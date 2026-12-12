@@ -178,7 +178,7 @@ for ABI in "${ABIS[@]}"; do
   cmake -S "$TD_SRC" -B "$OUT" \
     -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI="${ABI}" \
-    -DANDROID_PLATFORM=android-21 \
+    -DANDROID_PLATFORM=android-24 \
     -DCMAKE_BUILD_TYPE=Release \
     -DTD_ENABLE_LTO="${TD_ENABLE_LTO:-ON}" \
     -DOPENSSL_ROOT_DIR="$OSSL" \

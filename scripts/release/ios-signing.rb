@@ -8,6 +8,10 @@ team = profile.fetch('TeamIdentifier').fetch(0)
 uuid = profile.fetch('UUID')
 bundle_id = 'im.navo.app'
 
+if profile['IsXcodeManaged']
+  abort "Xcode-managed provisioning profiles cannot be used with manual signing. Create an App Store Connect profile for #{bundle_id}."
+end
+
 unless uuid.match?(/\A[0-9a-f-]{36}\z/i) &&
        entitlements['application-identifier'] == "#{team}.#{bundle_id}" &&
        entitlements['aps-environment'] == 'production' &&

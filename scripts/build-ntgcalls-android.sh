@@ -8,6 +8,22 @@ NDK="${NAVO_ANDROID_NDK:-$SDK/ndk/28.2.13676358}"
 export NAVO_ANDROID_NDK="$NDK"
 DEST="$REPO_ROOT/android/app/libs"
 test -d "$NDK" || { echo "ERROR: Android NDK 28.2 missing: $NDK" >&2; exit 1; }
+
+BASE="$REPO_ROOT/.tdlib-build/ntgcalls-dl/ntgcalls-2.2.5.aar"
+BASE_SHA256=4476d68888db27643abcdf424dd1e94cec8b511e45177cf97436523ef8742345
+mkdir -p "$(dirname "$BASE")" "$DEST"
+if ! printf '%s  %s\n' "$BASE_SHA256" "$BASE" | shasum -a 256 --check --status 2>/dev/null; then
+  archive_path=io/github/pytgcalls/ntgcalls/2.2.5/ntgcalls-2.2.5.aar
+  download="$(mktemp "${BASE}.XXXXXX")"
+  trap 'rm -f "$download"' EXIT
+  if ! curl -fLsS --connect-timeout 15 --max-time 120 "https://repo.maven.apache.org/maven2/$archive_path" -o "$download"; then
+    curl -fLsS --retry 3 --connect-timeout 15 --max-time 120 \
+      "https://maven-central.storage-download.googleapis.com/maven2/$archive_path" -o "$download"
+  fi
+  printf '%s  %s\n' "$BASE_SHA256" "$download" | shasum -a 256 --check --status
+  mv -f "$download" "$BASE"
+fi
+
 COMPILER="$REPO_ROOT/.tdlib-build/ntgcalls-clang-22"
 case "$(uname -s)-$(uname -m)" in
   Darwin-arm64) CLANG_HOST=Mac_arm64 ;;
@@ -93,11 +109,6 @@ PY
   cmake --build "$BUILD/jni" --parallel 6
   "$NDK/toolchains/llvm/prebuilt/$(if [[ "$CLANG_HOST" == Mac_arm64 ]]; then echo darwin-x86_64; else echo linux-x86_64; fi)/bin/llvm-strip" --strip-unneeded "$BUILD/jni/libntgcalls.so"
 done
-BASE="$REPO_ROOT/.tdlib-build/ntgcalls-dl/ntgcalls-2.2.5.aar"
-mkdir -p "$(dirname "$BASE")" "$DEST"
-if [[ ! -f "$BASE" ]]; then
-  curl -fL https://repo.maven.apache.org/maven2/io/github/pytgcalls/ntgcalls/2.2.5/ntgcalls-2.2.5.aar -o "$BASE"
-fi
 python3 - "$REPO_ROOT" "$BASE" "$DEST" <<'PY'
 import hashlib, json, sys, zipfile
 from pathlib import Path
