@@ -352,21 +352,23 @@ Use the local Dart CLI for development and diagnostics.
   `master` for pre-release or `release` for production. The workflow retains ABI
   packages, certificate SHA-256 verification, GitHub Release and Telegram
   announcements. It builds patched TDLib and call media from source.
-- **iOS, macOS DMG and Windows** use
+- **Android, iOS, macOS DMG and Windows** can also use
   [Signed release packages](../.github/workflows/release-packages.yml).
   Put the workflow on the repository's default branch so it can be dispatched.
   In Actions, run it against the `release` branch, select a platform or `all`,
   and start the workflow. It assigns a single UTC `YYMMDDHH` build number to
-  all selected platforms. Download the IPA and its dSYM ZIP, the
-  notarized arm64 DMG and its SHA-256 file, or the x64 installer and portable
-  ZIP. Store submissions and website uploads are separate from packaging.
+  all selected platforms. Download the signed Android APKs, the IPA and its
+  dSYM ZIP, the notarized arm64 DMG and its SHA-256 file, or the x64 installer
+  and portable ZIP from the run's artifacts. The manual workflow does not
+  publish a GitHub Release or send Telegram announcements.
 
 For Android, configure repository secrets `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`,
 `FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_B64`, `ANDROID_KEYSTORE_BASE64`,
-`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`
-(optional when it matches the store password), `TELEGRAM_BOT_TOKEN` and
-`TELEGRAM_CI_CHANNEL`. The repository variable `ANDROID_RELEASE_CERT_SHA256`
-must contain the approved APK signer certificate fingerprint.
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`
+(optional when it matches the store password). The repository variable
+`ANDROID_RELEASE_CERT_SHA256` must contain the approved APK signer certificate
+fingerprint. The separate Release APK workflow also uses `TELEGRAM_BOT_TOKEN`
+and `TELEGRAM_CI_CHANNEL` for announcements.
 
 Create GitHub Actions environments `release-ios`, `release-macos`, and
 `release-windows` and restrict their deployment branch to `release`.

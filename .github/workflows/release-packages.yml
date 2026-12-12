@@ -6,7 +6,7 @@ on:
       platform:
         description: Platform to package
         type: choice
-        options: [all, ios, macos, windows]
+        options: [all, android, ios, macos, windows]
         default: all
 
 permissions:
@@ -33,10 +33,105 @@ jobs:
           echo "build_stamp=$build_stamp" >> "$GITHUB_OUTPUT"
           echo "UTC build number: $build_stamp"
 
+  android:
+    name: Package Android ${{ matrix.abi }}
+    needs: prepare
+    if: inputs.platform == 'all' || inputs.platform == 'android'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            target: android-arm64
+          - abi: armeabi-v7a
+            target: android-arm
+    env:
+      BUILD_NUMBER: ${{ needs.prepare.outputs.build_stamp }}
+      NAVO_REQUIRE_RELEASE_SIGNING: '1'
+      NDK_VERSION: 28.2.13676358
+      HOST_OPENSSL_ROOT_DIR: /usr
+      TD_ENABLE_LTO: 'OFF'
+      FVP_DEPS_URL: https://github.com/wang-bin/mdk-sdk/releases/download/v0.36.0
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Materialize Android configuration and keystore
+        env:
+          FIREBASE_CONFIG_B64: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_B64 }}
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          EXPECTED_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          : "${ANDROID_KEYSTORE_BASE64:?Missing Android signing keystore}"
+          : "${EXPECTED_CERT_SHA256:?Missing approved Android signing certificate fingerprint}"
+          python3 scripts/release/configure.py android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.5'
+          cache: true
+
+      - name: Install Android build tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build gperf libssl-dev python3 curl unzip xz-utils
+
+      - name: Build patched native libraries
+        run: |
+          ./scripts/build-openssl-android.sh "${{ matrix.abi }}"
+          ./scripts/build-tdjson-android.sh "${{ matrix.abi }}"
+          bash scripts/build-ntgcalls-android.sh
+
+      - name: Build and verify signed APK
+        env:
+          NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
+          EXPECTED_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          version="$(awk '/^version:/ {print $2; exit}' pubspec.yaml)"
+          flutter build apk --release --split-per-abi \
+            --target-platform "${{ matrix.target }}" \
+            --build-name="${version%%+*}" --build-number="$BUILD_NUMBER" \
+            --dart-define="NAVO_NVIDIA_API_KEY=$NAVO_NVIDIA_API_KEY" \
+            --dart-define="GIT_COMMIT=${GITHUB_SHA::7}" --dart-define="CI_BUILD_STAMP=$BUILD_NUMBER"
+          apk="build/app/outputs/flutter-apk/app-${{ matrix.abi }}-release.apk"
+          python3 tool/verify_widget_jni.py "$apk"
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -1)"
+          "$signer" verify --print-certs "$apk" > "$RUNNER_TEMP/apk-signature.txt"
+          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-signature.txt" | tr '[:upper:]' '[:lower:]' | tr -d ':[:space:]')"
+          expected="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr '[:upper:]' '[:lower:]' | tr -d ':[:space:]')"
+          if [[ -z "$actual" || "$actual" != "$expected" ]] || grep -q 'CN=Android Debug' "$RUNNER_TEMP/apk-signature.txt"; then
+            echo 'APK signing certificate does not match the approved release certificate.' >&2
+            exit 1
+          fi
+          mkdir -p dist
+          cp "$apk" "dist/navo-${version%%+*}+$BUILD_NUMBER-${{ matrix.abi }}-release.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: navo-android-${{ matrix.abi }}-${{ needs.prepare.outputs.build_stamp }}-${{ github.run_attempt }}
+          path: dist/*-release.apk
+          if-no-files-found: error
+
   apple:
     name: Package ${{ matrix.platform }}
     needs: prepare
-    if: inputs.platform != 'windows'
+    if: inputs.platform == 'all' || inputs.platform == 'ios' || inputs.platform == 'macos'
     # iOS cross-compiles for arm64; the arm64 macOS DMG needs an arm64 host.
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 180
@@ -54,6 +149,35 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - name: Materialize client configuration
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          FIREBASE_CONFIG_B64: ${{ secrets.FIREBASE_CONFIG_B64 }}
+          NAVO_CLIENT_ENV_B64: ${{ secrets.NAVO_CLIENT_ENV_B64 }}
+        run: python3 scripts/release/configure.py "$PLATFORM"
+
+      - name: Check macOS signing and notarization configuration
+        if: matrix.platform == 'macos'
+        env:
+          APPLE_CERTIFICATE_B64: ${{ secrets.APPLE_CERTIFICATE_B64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_NOTARY_KEY_B64: ${{ secrets.APPLE_NOTARY_KEY_B64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+        run: |
+          missing=()
+          for name in APPLE_CERTIFICATE_B64 APPLE_CERTIFICATE_PASSWORD APPLE_NOTARY_KEY_B64 APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER; do
+            if [[ -z "${!name}" ]]; then
+              missing+=("$name")
+            fi
+          done
+          if (( ${#missing[@]} )); then
+            echo "Missing release-macos Secrets: ${missing[*]}" >&2
+            exit 1
+          fi
+
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.44.5'
@@ -64,15 +188,6 @@ jobs:
           brew install gperf ninja openssl@3
           echo "OPENSSL_ROOT_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
           dart pub get --directory buildscripts
-
-      - name: Materialize client configuration
-        env:
-          PLATFORM: ${{ matrix.platform }}
-          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
-          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
-          FIREBASE_CONFIG_B64: ${{ secrets.FIREBASE_CONFIG_B64 }}
-          NAVO_CLIENT_ENV_B64: ${{ secrets.NAVO_CLIENT_ENV_B64 }}
-        run: python3 scripts/release/configure.py "$PLATFORM"
 
       - name: Identify iOS native build inputs
         if: matrix.platform == 'ios'
@@ -246,10 +361,28 @@ jobs:
           $version = (Get-Content windows/flutter_sdk.version -Raw).Trim()
           "version=$version" >> $env:GITHUB_OUTPUT
 
+      - name: Provide unzip for Flutter setup
+        shell: pwsh
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          "$(Join-Path $env:ChocolateyInstall 'bin')" >> $env:GITHUB_PATH
+
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ steps.flutter.outputs.version }}
           cache: true
+
+      - name: Check Windows signing configuration
+        env:
+          WINDOWS_CERTIFICATE_B64: ${{ secrets.WINDOWS_CERTIFICATE_B64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if (-not $env:WINDOWS_CERTIFICATE_B64 -or -not $env:WINDOWS_CERTIFICATE_PASSWORD) {
+            throw 'Set WINDOWS_CERTIFICATE_B64 and WINDOWS_CERTIFICATE_PASSWORD in release-windows.'
+          }
 
       - name: Install native build tools
         run: |
