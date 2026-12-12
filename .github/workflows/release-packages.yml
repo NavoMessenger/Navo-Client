@@ -111,14 +111,7 @@ jobs:
             --dart-define="GIT_COMMIT=${GITHUB_SHA::7}" --dart-define="CI_BUILD_STAMP=$BUILD_NUMBER"
           apk="build/app/outputs/flutter-apk/app-${{ matrix.abi }}-release.apk"
           python3 tool/verify_widget_jni.py "$apk"
-          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -1)"
-          "$signer" verify --print-certs "$apk" > "$RUNNER_TEMP/apk-signature.txt"
-          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-signature.txt" | tr '[:upper:]' '[:lower:]' | tr -d ':[:space:]')"
-          expected="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr '[:upper:]' '[:lower:]' | tr -d ':[:space:]')"
-          if [[ -z "$actual" || "$actual" != "$expected" ]] || grep -q 'CN=Android Debug' "$RUNNER_TEMP/apk-signature.txt"; then
-            echo 'APK signing certificate does not match the approved release certificate.' >&2
-            exit 1
-          fi
+          bash scripts/release/verify-android-signature.sh "$apk" "$RUNNER_TEMP/apk-signature.txt"
           mkdir -p dist
           cp "$apk" "dist/navo-${version%%+*}+$BUILD_NUMBER-${{ matrix.abi }}-release.apk"
 

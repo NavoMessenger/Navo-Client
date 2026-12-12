@@ -249,15 +249,8 @@ jobs:
         env:
           EXPECTED_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
         run: |
-          set -euo pipefail
-          : "${EXPECTED_CERT_SHA256:?Configure the approved Release certificate SHA256}"
-          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -1)"
-          test -n "$signer"
-          "$signer" verify --print-certs "build/app/outputs/flutter-apk/app-${{ matrix.abi }}-release.apk" > dist/signature.txt
-          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' dist/signature.txt | tr '[:upper:]' '[:lower:]' | tr -d ':[:space:]')"
-          expected="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr '[:upper:]' '[:lower:]' | tr -d ':[:space:]')"
-          test -n "$actual" && test "$actual" = "$expected"
-          ! grep -q 'CN=Android Debug' dist/signature.txt
+          bash scripts/release/verify-android-signature.sh \
+            "build/app/outputs/flutter-apk/app-${{ matrix.abi }}-release.apk" dist/signature.txt
 
       - name: Archive R8 mapping and native symbols
         if: ${{ matrix.abi == 'arm64-v8a' }}
