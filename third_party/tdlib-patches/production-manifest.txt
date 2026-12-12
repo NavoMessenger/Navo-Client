@@ -1,0 +1,11 @@
+# Pinned TDLib source and the production patch order.
+#
+# Keep this file in sync with scripts/build-tdjson-{android,ios,macos,windows}.sh.
+# scripts/tdlib-diagnostics.sh audit fails if any platform builder drifts.
+tdlib_version 1.8.70
+tdlib_commit 03220f6b3043c6fd7785fbf0901d63f19ad19974
+patch navo-session-backup.patch
+patch navo-join-by-request-guard-bot.patch
+patch navo-silence-album-iv-noise.patch
+patch navo-force-server-older-history.patch
+patch navo-bot-ton-revenue.patch

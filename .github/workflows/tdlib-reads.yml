@@ -1,0 +1,24 @@
+name: TDLib subscription policy
+on:
+  pull_request:
+    paths: ['lib/**', 'tool/audit_tdlib_reads.dart', 'tool/audit_tdlib_reports.dart', 'docs/client-report-audit.json', 'docs/tdlib-read-audit.json', 'test/**', '.github/workflows/tdlib-reads.yml']
+  push:
+    branches: [master]
+    paths: ['lib/**', 'tool/audit_tdlib_reads.dart', 'tool/audit_tdlib_reports.dart', 'docs/client-report-audit.json', 'docs/tdlib-read-audit.json', 'test/**', '.github/workflows/tdlib-reads.yml']
+permissions:
+  contents: read
+jobs:
+  subscription-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.2'
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart run tool/audit_tdlib_reads.dart
+      - run: dart run tool/audit_tdlib_reports.dart
+      - run: flutter test test/tdlib_report_audit_test.dart test/td_reports_test.dart test/td_presence_reporter_test.dart test/td_attention_cache_test.dart test/unread_attention_search_test.dart test/chat_receipt_failure_test.dart test/resource_reporting_test.dart
+      - run: flutter test test/active_reactions_subscription_test.dart test/tdlib_read_audit_test.dart test/td_read_cache_test.dart test/td_id_projection_test.dart test/td_collection_subscription_test.dart test/group_call_banner_subscription_test.dart test/chat_folder_unread_sync_test.dart

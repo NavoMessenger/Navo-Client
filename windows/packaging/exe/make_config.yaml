@@ -1,0 +1,12 @@
+# Static defaults for Windows Inno Setup packaging.
+# setup.dart injects version / output name / source dir at build time.
+app_id: A7E3C912-4B5D-4F8A-9E2C-1D6F8A0B3C45
+app_name: navo
+display_name: Navo
+publisher: Navo
+publisher_url: https://www.navo.im
+executable_name: navo.exe
+setup_icon_file: windows/runner/resources/app_icon.ico
+chinese_isl: windows/packaging/exe/ChineseSimplified.isl
+privileges_required: lowest
+create_desktop_icon: true

@@ -1,0 +1,4 @@
+#include "../../Flutter/Flutter-Release.xcconfig"
+#include "Warnings.xcconfig"
+// Optional local override written by buildscripts/setup.dart --ad-hoc
+#include? "CodeSign.local.xcconfig"

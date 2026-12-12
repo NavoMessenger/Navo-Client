@@ -1,0 +1,13 @@
+{
+  "pins" : [
+    {
+      "identity" : "widget-sandbox",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/TelegramMessenger/widget-sandbox.git",
+      "state" : {
+        "revision" : "1cde0068daba8437f53eac0b61c395d29b8f89e3"
+      }
+    }
+  ],
+  "version" : 2
+}

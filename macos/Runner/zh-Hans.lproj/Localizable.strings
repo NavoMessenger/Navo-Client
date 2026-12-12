@@ -1,0 +1,6 @@
+"PHONE_CALL_MISSED" = "来自 %1$@ 的未接语音来电";
+"PUSH_PHONE_CALL_MISSED" = "来自 %1$@ 的未接语音来电";
+"PHONE_CALL_MISSED_SEPARATED" = "来自 %1$@ 的未接语音来电";
+"VIDEO_CALL_MISSED" = "来自 %1$@ 的未接视频来电";
+"PUSH_VIDEO_CALL_MISSED" = "来自 %1$@ 的未接视频来电";
+"VIDEO_CALL_MISSED_SEPARATED" = "来自 %1$@ 的未接视频来电";

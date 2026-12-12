@@ -1,0 +1,453 @@
+//
+//  chat_search_view.dart
+//
+//  In-chat message search (查找聊天记录). Runs `searchChatMessages` for the open
+//  chat and lists matching messages with sender, snippet and date. Opened from
+//  the chat-info screen.
+//
+
+import 'dart:async';
+
+import 'package:flutter/cupertino.dart';
+import 'package:navo/components/fixed_page_chrome.dart';
+import 'package:flutter/material.dart';
+import 'package:navo/l10n/app_localizations.dart';
+
+import '../components/modern_ui.dart';
+import '../components/search_field.dart';
+import '../components/desktop.dart';
+import 'package:navo/theme/glass_surface_style.dart';
+import '../components/photo_avatar.dart';
+import '../components/auto_pagination_trigger.dart';
+import '../l10n/telegram_language_controller.dart';
+import '../tdlib/json_helpers.dart';
+import '../tdlib/td_client.dart';
+import '../tdlib/td_models.dart';
+import '../theme/app_theme.dart';
+import '../theme/chat_wallpaper.dart';
+import '../theme/date_text.dart';
+
+enum _ChatSearchFilter {
+  all,
+  media,
+  links,
+  files,
+  music,
+  voice;
+
+  String get label => switch (this) {
+    _ChatSearchFilter.all => AppStrings.t(AppStringKeys.sharedMediaFilterAll),
+    _ChatSearchFilter.media => telegramText(
+      AppStringKeys.sharedMediaPhotosAndVideos,
+    ),
+    _ChatSearchFilter.links => telegramText(AppStringKeys.sharedMediaLinks),
+    _ChatSearchFilter.files => telegramText(AppStringKeys.topicPostContentFile),
+    _ChatSearchFilter.music => AppStrings.t(AppStringKeys.profileDetailMusic),
+    _ChatSearchFilter.voice => telegramText(AppStringKeys.sharedMediaVoice),
+  };
+
+  String get filterType => switch (this) {
+    _ChatSearchFilter.all => 'searchMessagesFilterEmpty',
+    _ChatSearchFilter.media => 'searchMessagesFilterPhotoAndVideo',
+    _ChatSearchFilter.links => 'searchMessagesFilterUrl',
+    _ChatSearchFilter.files => 'searchMessagesFilterDocument',
+    _ChatSearchFilter.music => 'searchMessagesFilterAudio',
+    _ChatSearchFilter.voice => 'searchMessagesFilterVoiceNote',
+  };
+}
+
+class ChatSearchView extends StatefulWidget {
+  const ChatSearchView({
+    super.key,
+    required this.chatId,
+    required this.title,
+    this.initialQuery,
+  });
+  final int chatId;
+  final String title;
+  final String? initialQuery;
+
+  @override
+  State<ChatSearchView> createState() => _ChatSearchViewState();
+}
+
+class _ChatSearchViewState extends State<ChatSearchView> {
+  final _controller = TextEditingController();
+  final _focus = FocusNode();
+  final _scrollController = ScrollController();
+  final TdClient _client = TdClient.shared;
+  Timer? _debounce;
+  String _query = '';
+  _ChatSearchFilter _filter = _ChatSearchFilter.all;
+  bool _loading = false;
+  bool _loadingMore = false;
+  bool _hasMore = false;
+  bool _loadFailed = false;
+  int _generation = 0;
+  List<ChatMessage> _results = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+    final initial = widget.initialQuery?.trim() ?? '';
+    if (initial.isNotEmpty) {
+      _query = initial;
+      _controller.text = initial;
+      _loading = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _onChanged(initial);
+      });
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
+    _controller.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String q) {
+    final generation = ++_generation;
+    setState(() {
+      _query = q;
+      _results = [];
+      _loading = q.trim().isNotEmpty;
+      _loadingMore = false;
+      _hasMore = false;
+      _loadFailed = false;
+    });
+    _debounce?.cancel();
+    if (q.trim().isEmpty) {
+      return;
+    }
+    _debounce = Timer(
+      const Duration(milliseconds: 350),
+      () => _run(q, generation: generation),
+    );
+  }
+
+  void _selectFilter(_ChatSearchFilter filter) {
+    if (_filter == filter) return;
+    _debounce?.cancel();
+    final generation = ++_generation;
+    setState(() {
+      _filter = filter;
+      _results = [];
+      _loadingMore = false;
+      _hasMore = false;
+      _loadFailed = false;
+      _loading = _query.trim().isNotEmpty;
+    });
+    if (_query.trim().isEmpty) return;
+    _run(_query, generation: generation);
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients ||
+        !_hasMore ||
+        _loadingMore ||
+        _loadFailed) {
+      return;
+    }
+    if (_scrollController.position.extentAfter < 240) {
+      _run(_query, generation: _generation, loadMore: true);
+    }
+  }
+
+  Future<void> _run(
+    String q, {
+    required int generation,
+    bool loadMore = false,
+  }) async {
+    if (generation != _generation || q.trim().isEmpty) return;
+    setState(() {
+      if (loadMore) {
+        _loadingMore = true;
+      } else {
+        _loading = true;
+      }
+      _loadFailed = false;
+    });
+    final fromMessageId = loadMore && _results.isNotEmpty
+        ? _results.last.id
+        : 0;
+    try {
+      final res = await _client.query({
+        '@type': 'searchChatMessages',
+        'chat_id': widget.chatId,
+        'query': q,
+        'sender_id': null,
+        'from_message_id': fromMessageId,
+        'offset': 0,
+        'limit': 50,
+        'filter': {'@type': _filter.filterType},
+      });
+      final list = res.objects('messages') ?? const <Map<String, dynamic>>[];
+      final parsed = list
+          .map(TDParse.message)
+          .whereType<ChatMessage>()
+          .toList();
+      if (!mounted || generation != _generation || q != _query) return;
+      final byId = <int, ChatMessage>{
+        if (loadMore)
+          for (final message in _results) message.id: message,
+        for (final message in parsed) message.id: message,
+      };
+      setState(() {
+        _results = byId.values.toList();
+        _loading = false;
+        _loadingMore = false;
+        _hasMore =
+            parsed.length == 50 &&
+            (!loadMore || parsed.any((message) => message.id != fromMessageId));
+      });
+    } catch (_) {
+      if (!mounted || generation != _generation || q != _query) return;
+      setState(() {
+        _loading = false;
+        _loadingMore = false;
+        _loadFailed = true;
+      });
+    }
+  }
+
+  void _retry() {
+    _run(_query, generation: _generation, loadMore: _results.isNotEmpty);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: opaqueSurfaceColor(context),
+      body: ChatWallpaperLayer(
+        child: NavoFixedChrome(header: _header(), body: _body()),
+      ),
+    );
+  }
+
+  Widget _header() {
+    final c = context.colors;
+    return SearchToolbar(
+      onBack: () => Navigator.of(context).pop(),
+      bottom: _tabBar(),
+      field: NavoSearchSurface(
+        onClear: _query.isEmpty
+            ? null
+            : () {
+                _controller.clear();
+                _onChanged('');
+              },
+        editor: CupertinoTextField(
+          controller: _controller,
+          focusNode: _focus,
+          autocorrect: false,
+          textInputAction: TextInputAction.search,
+          style: AppTextStyle.body(c.textPrimary),
+          placeholder: AppStrings.t(AppStringKeys.chatSearchHistoryTitle),
+          placeholderStyle: AppTextStyle.body(glassFieldHintColor(context)),
+          padding: EdgeInsets.zero,
+          decoration: null,
+          onChanged: _onChanged,
+        ),
+      ),
+    );
+  }
+
+  Widget _tabBar() {
+    return SizedBox(
+      height: 44,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        child: Row(
+          children: [
+            for (final tab in _ChatSearchFilter.values) _tabButton(tab),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tabButton(_ChatSearchFilter tab) {
+    final c = context.colors;
+    final selected = _filter == tab;
+    return DesktopClickable(
+      onTap: () => _selectFilter(tab),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: SizedBox(
+          height: 44,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              AnimatedDefaultTextStyle(
+                duration: AppMotion.duration(
+                  context,
+                  const Duration(milliseconds: 160),
+                ),
+                style: AppTextStyle.body(
+                  selected ? AppTheme.brand : c.textSecondary,
+                  weight: selected ? AppTextWeight.bold : AppTextWeight.medium,
+                ),
+                child: Text(tab.label, maxLines: 1),
+              ),
+              Positioned(
+                bottom: 4,
+                child: AnimatedContainer(
+                  duration: AppMotion.duration(
+                    context,
+                    const Duration(milliseconds: 160),
+                  ),
+                  width: selected ? 18 : 0,
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: AppTheme.brand,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _body() {
+    final c = context.colors;
+    if (_loading && _results.isEmpty) {
+      return const Center(
+        child: SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+        ),
+      );
+    }
+    if (_query.trim().isEmpty) {
+      return Center(
+        child: Text(
+          AppStrings.t(AppStringKeys.chatSearchMessagePlaceholder),
+          style: AppTextStyle.callout(c.textSecondary),
+        ),
+      );
+    }
+    if (_loadFailed && _results.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              AppStrings.t(AppStringKeys.groupManagementLoadFailed),
+              style: AppTextStyle.callout(c.textSecondary),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: _retry,
+              child: Text(AppStrings.t(AppStringKeys.summaryRetry)),
+            ),
+          ],
+        ),
+      );
+    }
+    if (_results.isEmpty) {
+      return Center(
+        child: Text(
+          AppStrings.t(AppStringKeys.chatSearchNoMessagesFound),
+          style: AppTextStyle.callout(c.textSecondary),
+        ),
+      );
+    }
+    return ListView.builder(
+      controller: _scrollController,
+      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+      itemCount:
+          _results.length + ((_hasMore || _loadingMore || _loadFailed) ? 1 : 0),
+      itemBuilder: (context, i) {
+        if (i == _results.length) {
+          return AutoPaginationTrigger(
+            hasMore: _hasMore,
+            loading: _loadingMore,
+            failed: _loadFailed,
+            pageKey: _results.isEmpty ? 0 : _results.last.id,
+            scopeKey: _generation,
+            onLoadMore: () =>
+                _run(_query, generation: _generation, loadMore: true),
+            onRetry: _retry,
+          );
+        }
+        return _row(_results[i]);
+      },
+    );
+  }
+
+  Widget _row(ChatMessage m) {
+    final c = context.colors;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => Navigator.of(context).pop(m.id),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: c.divider, width: 0.5)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            PhotoAvatar(
+              title: m.senderName ?? widget.title,
+              photo: m.senderPhoto,
+              size: 40,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          m.senderName ?? widget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.body(
+                            c.textPrimary,
+                            weight: AppTextWeight.medium,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        DateText.listLabel(m.date),
+                        style: AppTextStyle.caption(c.textTertiary),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    m.text.isEmpty
+                        ? telegramText(
+                            AppStringKeys.chatSearchMessageResultLabel,
+                          )
+                        : m.text.replaceAll('\n', ' '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyle.footnote(c.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

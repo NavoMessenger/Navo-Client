@@ -1,0 +1,11 @@
+name: navo_buildscripts
+description: Local packaging CLI for Navo (TDLib + Flutter release builds).
+publish_to: 'none'
+version: 1.0.0
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  args: ^2.6.0
+  path: ^1.9.1

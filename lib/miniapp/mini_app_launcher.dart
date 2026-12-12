@@ -1,0 +1,453 @@
+//
+//  mini_app_launcher.dart
+//
+//  Opens Telegram Mini Apps via TDLib + in-app WebView.
+//
+
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:navo/l10n/app_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../app/split_layout.dart';
+import '../app/independent_window_coordinator.dart';
+import '../app/navo_router.dart';
+import '../components/confirm_dialog.dart';
+import '../components/desktop.dart';
+import '../components/toast.dart';
+import '../tdlib/json_helpers.dart';
+import '../tdlib/td_client.dart';
+import '../theme/app_theme.dart';
+import 'mini_app_page.dart';
+import 'mini_app_theme.dart';
+import 'mini_app_webview.dart';
+
+String _allowedBotKey(int botUserId) => 'miniapp_allowed_bot_$botUserId';
+
+/// TDLib may return a plain string URL or a nested `webAppUrl { url, ... }`.
+@visibleForTesting
+String extractMiniAppUrl(Map<String, dynamic> object) {
+  final nested = object.obj('url');
+  if (nested != null) {
+    final nestedUrl = nested.str('url');
+    if (nestedUrl != null && nestedUrl.isNotEmpty) return nestedUrl;
+  }
+  return object.str('url') ?? '';
+}
+
+/// Open a Mini App from an inline keyboard WebApp button or bot menu button.
+Future<void> openMiniAppFromButton(
+  BuildContext context, {
+  required int chatId,
+  required int botUserId,
+  required String url,
+  String title = '',
+  int messageThreadId = 0,
+}) async {
+  await _openWithGuard(context, () async {
+    if (!await _confirmBotDataAccess(context, botUserId)) return;
+    if (!context.mounted) return;
+    final info = await _queryOpenWebApp(
+      context: context,
+      chatId: chatId,
+      botUserId: botUserId,
+      url: url,
+      messageThreadId: messageThreadId,
+    );
+    final launchUrl = extractMiniAppUrl(info);
+    final launchId = info.int64('launch_id') ?? info.integer('launch_id');
+    if (launchUrl.isEmpty) {
+      throw StateError('empty webAppInfo.url');
+    }
+    if (!context.mounted) return;
+    await _present(
+      context,
+      MiniAppLaunchArgs(
+        url: launchUrl,
+        botUserId: botUserId,
+        kind: MiniAppLaunchKind.session,
+        launchId: launchId,
+        title: title,
+      ),
+    );
+  });
+}
+
+Future<Map<String, dynamic>> _queryOpenWebApp({
+  required BuildContext context,
+  required int chatId,
+  required int botUserId,
+  required String url,
+  int messageThreadId = 0,
+}) async {
+  final request = <String, dynamic>{
+    '@type': 'openWebApp',
+    'chat_id': chatId,
+    'bot_user_id': botUserId,
+    'url': url,
+    'parameters': miniAppOpenParameters(context),
+  };
+  if (messageThreadId > 0) {
+    request['topic_id'] = {
+      '@type': 'messageTopicForum',
+      'forum_topic_id': messageThreadId,
+    };
+  }
+  try {
+    return await TdClient.shared.query(request);
+  } catch (e) {
+    // Retry once without theme if TDLib rejects themeParameters shape.
+    if (kDebugMode) debugPrint('openWebApp retry without theme: $e');
+    if (!context.mounted) rethrow;
+    request['parameters'] = {
+      '@type': 'webAppOpenParameters',
+      'application_name': 'navo',
+      'mode': {'@type': 'webAppOpenModeFullSize'},
+    };
+    return TdClient.shared.query(request);
+  }
+}
+
+/// Open a Mini App from a reply-keyboard WebApp button (`getWebAppUrl`).
+Future<void> openMiniAppFromReplyKeyboard(
+  BuildContext context, {
+  required int botUserId,
+  required String url,
+  required String buttonText,
+  String title = '',
+}) async {
+  await _openWithGuard(context, () async {
+    if (!await _confirmBotDataAccess(context, botUserId)) return;
+    if (!context.mounted) return;
+    final parameters = miniAppOpenParameters(context);
+    final result = await TdClient.shared.query({
+      '@type': 'getWebAppUrl',
+      'bot_user_id': botUserId,
+      'url': url,
+      'parameters': parameters,
+    });
+    final launchUrl = extractMiniAppUrl(result);
+    if (launchUrl.isEmpty) throw StateError('empty WebAppUrl.url');
+    if (!context.mounted) return;
+    await _present(
+      context,
+      MiniAppLaunchArgs(
+        url: launchUrl,
+        botUserId: botUserId,
+        kind: MiniAppLaunchKind.urlOnly,
+        buttonText: buttonText,
+        title: title.isEmpty ? buttonText : title,
+      ),
+    );
+  });
+}
+
+/// Open from `internalLinkTypeWebApp`.
+Future<void> openMiniAppFromWebAppLink(
+  BuildContext context, {
+  required String botUsername,
+  required String webAppShortName,
+  String startParameter = '',
+  int chatId = 0,
+}) async {
+  await _openWithGuard(context, () async {
+    if (botUsername.isEmpty || webAppShortName.isEmpty) {
+      throw StateError('missing web app link fields');
+    }
+    final botUserId = await _resolveBotUserId(botUsername);
+    if (botUserId == null) throw StateError('not a bot');
+
+    final found = await TdClient.shared.query({
+      '@type': 'searchWebApp',
+      'bot_user_id': botUserId,
+      'web_app_short_name': webAppShortName,
+    });
+    final requestWrite = found.boolean('request_write_access') ?? false;
+    var allowWrite = false;
+    if (requestWrite) {
+      if (!context.mounted) return;
+      allowWrite = await confirmDialog(
+        context,
+        title: AppStringKeys.miniAppWriteAccessTitle,
+        message: AppStringKeys.miniAppWriteAccessMessage,
+        confirmText: AppStringKeys.miniAppAllowConfirm,
+      );
+      if (!allowWrite) return;
+    } else {
+      if (!context.mounted) return;
+      if (!await _confirmBotDataAccess(context, botUserId)) return;
+    }
+
+    if (!context.mounted) return;
+    final result = await TdClient.shared.query({
+      '@type': 'getWebAppLinkUrl',
+      'chat_id': chatId,
+      'bot_user_id': botUserId,
+      'web_app_short_name': webAppShortName,
+      'start_parameter': startParameter,
+      'allow_write_access': allowWrite,
+      'parameters': miniAppOpenParameters(context),
+    });
+    final launchUrl = extractMiniAppUrl(result);
+    if (launchUrl.isEmpty) throw StateError('empty WebAppUrl.url');
+    final title =
+        found.obj('web_app')?.str('title') ??
+        found.str('title') ??
+        webAppShortName;
+    if (!context.mounted) return;
+    await _present(
+      context,
+      MiniAppLaunchArgs(
+        url: launchUrl,
+        botUserId: botUserId,
+        kind: MiniAppLaunchKind.urlOnly,
+        title: title,
+      ),
+    );
+  });
+}
+
+/// Open a bot's Main Mini App by user id (`getMainWebApp`).
+Future<void> openMiniAppMainWebApp(
+  BuildContext context, {
+  required int botUserId,
+  int chatId = 0,
+  String startParameter = '',
+  String title = '',
+}) async {
+  await _openWithGuard(context, () async {
+    if (botUserId <= 0) throw StateError('missing bot user id');
+    if (!await _confirmBotDataAccess(context, botUserId)) return;
+    if (!context.mounted) return;
+
+    final result = await TdClient.shared.query({
+      '@type': 'getMainWebApp',
+      'chat_id': chatId,
+      'bot_user_id': botUserId,
+      'start_parameter': startParameter,
+      'parameters': miniAppOpenParameters(context),
+    });
+    final launchUrl = extractMiniAppUrl(result);
+    if (launchUrl.isEmpty) throw StateError('empty MainWebApp.url');
+    if (!context.mounted) return;
+    await _present(
+      context,
+      MiniAppLaunchArgs(
+        url: launchUrl,
+        botUserId: botUserId,
+        kind: MiniAppLaunchKind.urlOnly,
+        title: title,
+      ),
+    );
+  });
+}
+
+/// Open from `internalLinkTypeMainWebApp`.
+Future<void> openMiniAppFromMainWebAppLink(
+  BuildContext context, {
+  required String botUsername,
+  String startParameter = '',
+  int chatId = 0,
+}) async {
+  if (botUsername.isEmpty) {
+    if (context.mounted) {
+      showToast(context, AppStringKeys.miniAppOpenFailed);
+    }
+    return;
+  }
+  final botUserId = await _resolveBotUserId(botUsername);
+  if (botUserId == null) {
+    if (context.mounted) {
+      showToast(context, AppStringKeys.miniAppOpenFailed);
+    }
+    return;
+  }
+  if (!context.mounted) return;
+  await openMiniAppMainWebApp(
+    context,
+    botUserId: botUserId,
+    chatId: chatId,
+    startParameter: startParameter,
+    title: botUsername,
+  );
+}
+
+Future<void> _openWithGuard(
+  BuildContext context,
+  Future<void> Function() action,
+) async {
+  try {
+    await action();
+  } catch (e) {
+    if (kDebugMode) {
+      debugPrint('MiniApp open failed: $e');
+    }
+    if (!context.mounted) return;
+    showToast(context, AppStringKeys.miniAppOpenFailed);
+  }
+}
+
+Future<bool> _confirmBotDataAccess(BuildContext context, int botUserId) async {
+  final prefs = await SharedPreferences.getInstance();
+  final key = _allowedBotKey(botUserId);
+  if (prefs.getBool(key) ?? false) return true;
+  if (!context.mounted) return false;
+  final ok = await confirmDialog(
+    context,
+    title: AppStringKeys.miniAppAllowTitle,
+    message: AppStringKeys.miniAppAllowMessage,
+    confirmText: AppStringKeys.miniAppAllowConfirm,
+  );
+  if (ok) await prefs.setBool(key, true);
+  return ok;
+}
+
+int? _botUserIdFromChat(Map<String, dynamic> chat) {
+  final type = chat.obj('type');
+  if (type?.type != 'chatTypePrivate') return null;
+  return type?.int64('user_id');
+}
+
+Future<int?> _resolveBotUserId(String botUsername) async {
+  final cached = TdClient.shared.cachedChatIdForUsername(botUsername);
+  Map<String, dynamic> chat;
+  if (cached != null) {
+    chat = await TdClient.shared.query({'@type': 'getChat', 'chat_id': cached});
+  } else {
+    chat = await TdClient.shared.query({
+      '@type': 'searchPublicChat',
+      'username': botUsername,
+    });
+    final cid = chat.int64('id');
+    if (cid != null) TdClient.shared.cacheChatIdForUsername(botUsername, cid);
+  }
+  final botUserId = _botUserIdFromChat(chat);
+  if (botUserId == null) return null;
+  final user = await TdClient.shared.query({
+    '@type': 'getUser',
+    'user_id': botUserId,
+  });
+  final userType = user.obj('type')?.type ?? '';
+  if (userType != 'userTypeBot') return null;
+  return botUserId;
+}
+
+/// Tablet / large phone landscape: prefer a centered panel over a full push.
+@visibleForTesting
+bool shouldPresentMiniAppAsTabletPanel(BuildContext context) {
+  if (isDesktopPlatform) return false;
+  if (usesSplitLayout(context)) return true;
+  final size = MediaQuery.sizeOf(context);
+  final minSide = math.min(size.width, size.height);
+  return minSide >= AppMetric.desktopSplitMinShortSide;
+}
+
+Future<void> _present(BuildContext context, MiniAppLaunchArgs args) async {
+  if (!supportsMiniAppWebView || !await canHostMiniAppWebView()) {
+    if (context.mounted) {
+      showToast(context, AppStringKeys.miniAppOpenFailed);
+    }
+    await _externalFallback(args.url);
+    return;
+  }
+  if (!context.mounted) return;
+
+  bool? opened;
+  final windows = IndependentWindowCoordinator.instance;
+  if (isDesktopPlatform && windows.isDesktopBackend) {
+    opened = await windows.openMiniApp(
+      context,
+      MiniAppSurfaceRequest(
+        accountSlot: TdClient.shared.activeSlot,
+        launch: args,
+      ),
+    );
+    // A helper failure must never recreate the WebView in the main process:
+    // doing so reintroduces the allocator/IOSurface high-water leak this
+    // process boundary exists to eliminate.
+    if (opened == false) return;
+  } else if (isDesktopPlatform) {
+    // Linux / unsupported desktop WebView host: external browser.
+    opened = false;
+  } else if (shouldPresentMiniAppAsTabletPanel(context)) {
+    opened = await _presentTabletPanel(context, args);
+  } else {
+    opened = await _presentPhoneRoute(context, args);
+  }
+
+  if (opened == false) {
+    if (context.mounted) {
+      showToast(context, AppStringKeys.miniAppOpenFailed);
+    }
+    await _externalFallback(args.url);
+  }
+}
+
+Future<bool?> _presentTabletPanel(
+  BuildContext context,
+  MiniAppLaunchArgs args,
+) => _presentAccountScopedMobileSurface(
+  context,
+  () => showGlassModalPanel<bool>(
+    context: context,
+    isDismissible: true,
+    useRootNavigator: true,
+    builder: (ctx) => Material(
+      type: MaterialType.transparency,
+      child: MiniAppPage(
+        args: args,
+        presentation: MiniAppPresentation.embedded,
+      ),
+    ),
+  ),
+);
+
+Future<bool?> _presentPhoneRoute(
+  BuildContext context,
+  MiniAppLaunchArgs args,
+) => _presentAccountScopedMobileSurface(
+  context,
+  () => NavoRouter.pushPage<bool>(
+    context,
+    MiniAppPage(args: args, presentation: MiniAppPresentation.route),
+    fullscreenDialog: true,
+  ),
+);
+
+Future<bool?> _presentAccountScopedMobileSurface(
+  BuildContext context,
+  Future<bool?> Function() present,
+) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  var closing = false;
+  void closeForAccountChange() {
+    if (closing) return;
+    closing = true;
+    unawaited(navigator.maybePop(false));
+  }
+
+  final windows = IndependentWindowCoordinator.instance;
+  windows.attachMobileSurfaceCloser(closeForAccountChange);
+  try {
+    return await present();
+  } finally {
+    windows.detachMobileSurfaceCloser(closeForAccountChange);
+  }
+}
+
+Future<void> _externalFallback(String url) async {
+  final uri = Uri.tryParse(url);
+  if (uri == null) return;
+  for (final mode in const [
+    LaunchMode.externalApplication,
+    LaunchMode.platformDefault,
+  ]) {
+    try {
+      if (await launchUrl(uri, mode: mode)) return;
+    } catch (_) {}
+  }
+}

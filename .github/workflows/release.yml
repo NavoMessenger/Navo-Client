@@ -1,0 +1,383 @@
+name: 🚀 Release APK
+
+# Builds per-ABI **release** APKs from master/release. Each ABI
+# (arm64-v8a, armeabi-v7a) builds in its OWN parallel matrix job and compiles
+# native TDLib (tdjson) from source with the Navo session-backup patch. A
+# final job creates the version tag from pubspec.yaml and publishes all the APKs:
+# master creates a pre-release, release creates a normal release.
+#
+# Pre-release by pushing to master. Release by pushing the desired pubspec.yaml
+# version to the release branch.
+#
+# Required repository secrets:
+#   TELEGRAM_API_ID, TELEGRAM_API_HASH   — baked into lib/config/secrets.dart
+#   ANDROID_KEYSTORE_BASE64              — base64 of the upload keystore (.jks)
+#   ANDROID_KEYSTORE_PASSWORD            — store password
+#   ANDROID_KEY_PASSWORD                 — key password
+#   ANDROID_KEY_ALIAS                    — key alias (e.g. navo)
+# Publication fails closed without the Release signing identity.
+
+on:
+  push:
+    branches: [master, release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Release source and visual gate
+    runs-on: macos-15
+    env:
+      NAVO_TEST_FONT: /System/Library/Fonts/STHeiti Medium.ttc
+      NAVO_TEST_EMOJI_FONT: /System/Library/Fonts/Apple Color Emoji.ttc
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.5'
+          channel: stable
+          cache: true
+      - name: Supply non-network test configuration
+        run: |
+          mkdir -p lib/config
+          printf '%s\n' 'class Secrets { static const int apiId = 0; static const String apiHash = ""; static bool get isConfigured => false; }' > lib/config/secrets.dart
+      - run: flutter pub get
+      - run: bash scripts/release-preflight.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-preflight
+          path: build/release-preflight/
+  prepare:
+    name: Read pubspec version
+    runs-on: ubuntu-latest
+    outputs:
+      app_version: ${{ steps.version.outputs.app_version }}
+      build_stamp: ${{ steps.version.outputs.build_stamp }}
+      release_tag: ${{ steps.version.outputs.release_tag }}
+      release_name: ${{ steps.version.outputs.release_name }}
+      release_channel: ${{ steps.version.outputs.release_channel }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      make_latest: ${{ steps.version.outputs.make_latest }}
+      short_sha: ${{ steps.version.outputs.short_sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Read version from pubspec.yaml
+        id: version
+        run: |
+          raw_version="$(awk '/^version:/ { print $2; exit }' pubspec.yaml)"
+          test -n "$raw_version"
+          app_version="${raw_version%%+*}"
+          build_stamp="$(date -u '+%y%m%d%H')"
+          short_sha="${GITHUB_SHA::7}"
+          branch_name="${GITHUB_REF_NAME:-${GITHUB_REF#refs/heads/}}"
+          case "$branch_name" in
+            master)
+              release_tag="v${app_version}-master.${build_stamp}.${short_sha}"
+              release_name="Navo ${app_version} master ${short_sha}"
+              release_channel="pre-release"
+              prerelease="true"
+              make_latest="false"
+              ;;
+            release)
+              release_tag="v$app_version"
+              release_name="Navo $app_version"
+              release_channel="release"
+              prerelease="false"
+              make_latest="true"
+              ;;
+            *)
+              echo "Unsupported release branch: $branch_name" >&2
+              exit 1
+              ;;
+          esac
+          echo "app_version=$app_version" >> "$GITHUB_OUTPUT"
+          echo "build_stamp=$build_stamp" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
+          echo "release_name=$release_name" >> "$GITHUB_OUTPUT"
+          echo "release_channel=$release_channel" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          echo "make_latest=$make_latest" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$short_sha" >> "$GITHUB_OUTPUT"
+          echo "Release tag: $release_tag"
+          echo "Release channel: $release_channel"
+          echo "GMT build stamp: $build_stamp"
+
+  build:
+    name: Build ${{ matrix.abi }} APK
+    needs: [prepare, validate]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - abi: arm64-v8a
+            target: android-arm64
+          - abi: armeabi-v7a
+            target: android-arm
+    env:
+      NAVO_REQUIRE_RELEASE_SIGNING: '1'
+      NDK_VERSION: 28.2.13676358
+      TD_COMMIT: 03220f6b3043c6fd7785fbf0901d63f19ad19974
+      # fvp defaults Android MDK downloads to SourceForge nightly builds. Pin a
+      # stable MDK release to avoid native-load crashes from broken nightlies.
+      FVP_DEPS_URL: https://github.com/wang-bin/mdk-sdk/releases/download/v0.36.0
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.5'
+          channel: stable
+          cache: true
+
+      - name: Install Android NDK 28.2.13676358
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" >/dev/null 2>&1 || \
+          yes | sdkmanager "ndk;28.2.13676358" >/dev/null 2>&1 || true
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Install tdjson build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build gperf libssl-dev python3 curl unzip xz-utils
+
+      - name: TDLib cache keys
+        id: tdlib
+        run: |
+          patch_hash="${{ hashFiles('third_party/tdlib-patches/*.patch', 'third_party/tdlib-patches/production-manifest.txt', 'scripts/build-tdjson-android.sh') }}"
+          echo "patch_hash=$patch_hash" >> "$GITHUB_OUTPUT"
+          echo "TD_COMMIT=$TD_COMMIT"
+          echo "patch_hash=$patch_hash"
+
+      - name: Cache OpenSSL (${{ matrix.abi }})
+        uses: actions/cache@v4
+        with:
+          path: .tdlib-build/openssl/${{ matrix.abi }}
+          key: openssl-android-${{ runner.os }}-3.3.2-${{ matrix.abi }}
+
+      - name: Cache jniLibs (${{ matrix.abi }})
+        id: jnilibs-cache
+        uses: actions/cache@v4
+        with:
+          path: android/app/src/main/jniLibs/${{ matrix.abi }}
+          key: jnilibs-${{ runner.os }}-${{ env.TD_COMMIT }}-${{ steps.tdlib.outputs.patch_hash }}-${{ matrix.abi }}
+
+      - name: Check cached tdjson
+        id: tdjson
+        run: |
+          if [ -s "android/app/src/main/jniLibs/${{ matrix.abi }}/libtdjson.so" ]; then
+            echo "cached=true" >> "$GITHUB_OUTPUT"
+            ls -lh "android/app/src/main/jniLibs/${{ matrix.abi }}/libtdjson.so"
+          else
+            echo "cached=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build OpenSSL + tdjson (${{ matrix.abi }})
+        if: steps.tdjson.outputs.cached != 'true'
+        env:
+          HOST_OPENSSL_ROOT_DIR: /usr
+          TD_ENABLE_LTO: OFF
+        run: |
+          ./scripts/build-openssl-android.sh "${{ matrix.abi }}"
+          ./scripts/build-tdjson-android.sh "${{ matrix.abi }}"
+          ls -lh "android/app/src/main/jniLibs/${{ matrix.abi }}/libtdjson.so"
+
+      - name: Cache patched Android call media
+        id: call-media-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            android/app/libs/ntgcalls-2.2.5-navo.aar
+            android/app/libs/ntgcalls-navo-build.json
+          key: navo-ntgcalls-${{ runner.os }}-2.2.5-${{ env.NDK_VERSION }}-${{ hashFiles('scripts/build-ntgcalls-android.sh', 'third_party/ntgcalls-patches/0003-unregister-outgoing-sinks.patch', 'third_party/ntgcalls-patches/apply_android_build_patches.py') }}
+
+      - name: Build patched Android call media
+        if: steps.call-media-cache.outputs.cache-hit != 'true'
+        run: bash scripts/build-ntgcalls-android.sh
+
+      - name: Flutter dependencies
+        run: flutter pub get
+
+      - name: Materialize client configuration and keystore
+        env:
+          FIREBASE_CONFIG_B64: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_B64 }}
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: python3 scripts/release/configure.py android
+
+      - name: Build ${{ matrix.abi }} release APK
+        env:
+          NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
+        run: |
+          flutter build apk --release --split-per-abi \
+            --target-platform ${{ matrix.target }} \
+            --build-name="${{ needs.prepare.outputs.app_version }}" \
+            --build-number="${{ needs.prepare.outputs.build_stamp }}" \
+            --dart-define="NAVO_NVIDIA_API_KEY=$NAVO_NVIDIA_API_KEY" \
+            --dart-define="GIT_COMMIT=${{ needs.prepare.outputs.short_sha }}" \
+            --dart-define="CI_BUILD_STAMP=${{ needs.prepare.outputs.build_stamp }}"
+
+      - name: Verify widget JNI ABI after R8
+        run: python3 tool/verify_widget_jni.py build/app/outputs/flutter-apk/app-${{ matrix.abi }}-release.apk
+
+      - name: Rename APK
+        run: |
+          mkdir -p dist
+          cp "build/app/outputs/flutter-apk/app-${{ matrix.abi }}-release.apk" \
+            "dist/navo-${{ needs.prepare.outputs.app_version }}+${{ needs.prepare.outputs.build_stamp }}-${{ matrix.abi }}-release.apk"
+
+      - name: Verify published APK certificate
+        env:
+          EXPECTED_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          : "${EXPECTED_CERT_SHA256:?Configure the approved Release certificate SHA256}"
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -1)"
+          test -n "$signer"
+          "$signer" verify --print-certs "build/app/outputs/flutter-apk/app-${{ matrix.abi }}-release.apk" > dist/signature.txt
+          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' dist/signature.txt | tr '[:upper:]' '[:lower:]' | tr -d ':[:space:]')"
+          expected="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr '[:upper:]' '[:lower:]' | tr -d ':[:space:]')"
+          test -n "$actual" && test "$actual" = "$expected"
+          ! grep -q 'CN=Android Debug' dist/signature.txt
+
+      - name: Archive R8 mapping and native symbols
+        if: ${{ matrix.abi == 'arm64-v8a' }}
+        run: |
+          mkdir -p dist/r8-release-metadata
+          for artifact in mapping.txt configuration.txt usage.txt resources.txt; do
+            test -s "build/app/outputs/mapping/release/$artifact"
+            cp "build/app/outputs/mapping/release/$artifact" dist/r8-release-metadata/
+          done
+          test -s build/app/outputs/native-debug-symbols/release/native-debug-symbols.zip
+          cp build/app/outputs/native-debug-symbols/release/native-debug-symbols.zip \
+            dist/r8-release-metadata/
+          printf '%s\n' \
+            "version=${{ needs.prepare.outputs.app_version }}" \
+            "build=${{ needs.prepare.outputs.build_stamp }}" \
+            "commit=$GITHUB_SHA" > dist/r8-release-metadata/build.txt
+
+      - name: Upload R8 metadata artifact
+        if: ${{ matrix.abi == 'arm64-v8a' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: r8-metadata-${{ needs.prepare.outputs.build_stamp }}
+          path: dist/r8-release-metadata
+          if-no-files-found: error
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ matrix.abi }}-${{ needs.prepare.outputs.build_stamp }}
+          path: dist/navo-${{ needs.prepare.outputs.app_version }}+${{ needs.prepare.outputs.build_stamp }}-${{ matrix.abi }}-release.apk
+          if-no-files-found: error
+
+      - name: Upload native debug symbols to Sentry
+        if: matrix.abi == 'arm64-v8a'
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          SENTRY_URL: ${{ secrets.SENTRY_URL }}
+        run: python3 scripts/release/sentry-symbols.py android
+
+  release:
+    permissions:
+      contents: write
+    name: Publish GitHub Release
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Download all ABI APKs
+        uses: actions/download-artifact@v4
+        with:
+          path: apks
+          pattern: apk-*
+          merge-multiple: true
+
+      - name: List artifacts
+        run: ls -lhR apks
+
+      - name: Create release tag
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release tag already exists; choose a new version instead of replacing published artifacts." >&2
+            exit 1
+          fi
+          git tag "$RELEASE_TAG" "$GITHUB_SHA"
+          git push origin "$RELEASE_TAG"
+
+      - name: Refuse to overwrite published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release already exists; published artifacts are immutable." >&2
+            exit 1
+          fi
+
+      - name: Publish to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.release_tag }}
+          name: ${{ needs.prepare.outputs.release_name }}
+          target_commitish: ${{ github.sha }}
+          prerelease: ${{ needs.prepare.outputs.prerelease }}
+          make_latest: ${{ needs.prepare.outputs.make_latest }}
+          files: apks/*.apk
+          overwrite_files: false
+          fail_on_unmatched_files: true
+
+      - name: Notify Telegram channel
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CI_CHANNEL: ${{ secrets.TELEGRAM_CI_CHANNEL }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+          RELEASE_CHANNEL: ${{ needs.prepare.outputs.release_channel }}
+          RELEASE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ needs.prepare.outputs.release_tag }}
+        run: |
+          test -n "$TELEGRAM_BOT_TOKEN"
+          test -n "$TELEGRAM_CI_CHANNEL"
+          response="$(curl -fsS \
+            -F "chat_id=$TELEGRAM_CI_CHANNEL" \
+            -F "text=🚀 Navo $RELEASE_CHANNEL $RELEASE_TAG
+
+          APKs: $RELEASE_URL" \
+            "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage")"
+          # Release CI announcements should stay in the channel history but not
+          # become pinned. If another automation or Telegram-side behavior pins
+          # the just-sent message, unpin that exact message best-effort.
+          message_id="$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("result", {}).get("message_id", ""))' <<< "$response")"
+          if [ -n "$message_id" ]; then
+            curl -fsS \
+              -F "chat_id=$TELEGRAM_CI_CHANNEL" \
+              -F "message_id=$message_id" \
+              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/unpinChatMessage" \
+              >/dev/null 2>&1 || true
+          fi

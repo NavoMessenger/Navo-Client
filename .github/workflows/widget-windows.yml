@@ -1,0 +1,49 @@
+name: Verify Windows Widget support
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      TD_COMMIT: 03220f6b3043c6fd7785fbf0901d63f19ad19974
+      TD_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.4
+          cache: true
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Install native dependencies
+        shell: pwsh
+        run: |
+          if ([int]($env:VisualStudioVersion.Split('.')[0]) -ge 18) {
+            "CMAKE_GENERATOR=Visual Studio 18 2026" >> $env:GITHUB_ENV
+          } else {
+            "CMAKE_GENERATOR=Visual Studio 17 2022" >> $env:GITHUB_ENV
+          }
+          choco install gperf --yes --no-progress
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install openssl:x64-windows zlib:x64-windows
+          "OPENSSL_ROOT_DIR=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" >> $env:GITHUB_ENV
+          "ZLIB_ROOT=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" >> $env:GITHUB_ENV
+      - name: Rebuild layer 233 TDLib and provenance
+        shell: bash
+        run: bash scripts/build-tdjson-windows.sh
+      - name: Build Windows application
+        shell: pwsh
+        run: |
+          flutter pub get
+          flutter build windows --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item windows/runner/tdjson-provenance.txt build/windows/x64/runner/Release/
+      - name: Upload reviewable application
+        uses: actions/upload-artifact@v4
+        with:
+          name: navo-windows-widget-release
+          path: build/windows/x64/runner/Release/
+          if-no-files-found: error

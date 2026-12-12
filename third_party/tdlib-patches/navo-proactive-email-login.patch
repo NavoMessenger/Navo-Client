@@ -1,0 +1,16 @@
+diff --git a/td/telegram/AuthManager.cpp b/td/telegram/AuthManager.cpp
+index 608be069c..5c7d7d439 100644
+--- a/td/telegram/AuthManager.cpp
++++ b/td/telegram/AuthManager.cpp
+@@ -773,7 +773,10 @@ void AuthManager::report_missing_code(uint64 query_id, string mobile_network_cod
+ }
+ 
+ void AuthManager::set_email_address(uint64 query_id, string email_address) {
+-  if (state_ != State::WaitEmailAddress) {
++  // 实验性补丁：允许从 WaitCode（普通验证码界面）主动发起邮箱验证码流程，
++  // 复用 account.sendVerifyEmailCode(emailVerifyPurposeLoginSetup)。服务器
++  // 是否接受由真机验证；不接受时客户端应隐藏入口并回退服务器驱动路径。
++  if (state_ != State::WaitEmailAddress && state_ != State::WaitCode) {
+     if (state_ == State::WaitEmailCode && net_query_id_ == 0) {
+       // ok
+     } else {

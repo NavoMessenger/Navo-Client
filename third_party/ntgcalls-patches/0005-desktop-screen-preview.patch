@@ -1,0 +1,11 @@
+--- a/ntgcalls/src/stream_manager.cpp
++++ b/ntgcalls/src/stream_manager.cpp
+@@ -467,7 +467,7 @@
+                     const auto frameSize = strong->streams[id]->frameSize();
+                     if (const auto stream = dynamic_cast<BaseStreamer*>(strong->streams[id].get())) {
+                         frameData.absoluteCaptureTimestampMs = webrtc::TimeMillis();
+-                        if (streamType == Video && isShared) {
++                        if (streamType == Video && (isShared || id.second == Screen)) {
+                             framesToEmit.push_back({0, {data.get(), data.get() + frameSize}, frameData});
+                         }
+                         stream->sendData(data.get(), frameSize, frameData);

@@ -1,0 +1,294 @@
+name: Signed release packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to package
+        type: choice
+        options: [all, ios, macos, windows]
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signed-release-packages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      build_stamp: ${{ steps.version.outputs.build_stamp }}
+    steps:
+      - name: Read the UTC build hour
+        id: version
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/release ]]; then
+            echo "Dispatch from the release branch." >&2
+            exit 1
+          fi
+          build_stamp="$(date -u '+%y%m%d%H')"
+          echo "build_stamp=$build_stamp" >> "$GITHUB_OUTPUT"
+          echo "UTC build number: $build_stamp"
+
+  apple:
+    name: Package ${{ matrix.platform }}
+    needs: prepare
+    if: inputs.platform != 'windows'
+    # iOS cross-compiles for arm64; the arm64 macOS DMG needs an arm64 host.
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-26-intel' || 'macos-26' }}
+    timeout-minutes: 180
+    environment: release-${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(inputs.platform == 'all' && '["ios","macos"]' || format('["{0}"]', inputs.platform)) }}
+    env:
+      BUILD_NUMBER: ${{ needs.prepare.outputs.build_stamp }}
+      TD_ENABLE_LTO: 'OFF'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.5'
+          cache: true
+
+      - name: Install native build tools
+        run: |
+          brew install gperf ninja openssl@3
+          echo "OPENSSL_ROOT_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
+          dart pub get --directory buildscripts
+
+      - name: Materialize client configuration
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          FIREBASE_CONFIG_B64: ${{ secrets.FIREBASE_CONFIG_B64 }}
+          NAVO_CLIENT_ENV_B64: ${{ secrets.NAVO_CLIENT_ENV_B64 }}
+        run: python3 scripts/release/configure.py "$PLATFORM"
+
+      - name: Identify iOS native build inputs
+        if: matrix.platform == 'ios'
+        id: native-key
+        env:
+          SOURCES: ${{ hashFiles('scripts/build-*-ios.sh', 'scripts/check-ios-minimum-version.py', 'scripts/check-tdjson-session-symbols.sh', 'scripts/write-tdlib-provenance.sh', 'third_party/ntgcalls-patches/**', 'third_party/tdlib-patches/**', 'buildscripts/platforms/ios.dart') }}
+        run: |
+          xcode_build="$(xcodebuild -version | awk '/Build version/ {print $3}')"
+          : "${xcode_build:?Missing Xcode build version}"
+          : "${SOURCES:?Missing native source fingerprint}"
+          echo "key=ios-device-native-v1-$RUNNER_ARCH-$xcode_build-$SOURCES" >> "$GITHUB_OUTPUT"
+
+      - name: Restore compiled iOS native libraries
+        if: matrix.platform == 'ios'
+        id: ios-native
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ios/tdjson/
+            ios/Runner/ntgcalls/
+          key: ${{ steps.native-key.outputs.key }}
+
+      - name: Build native iOS dependencies
+        if: matrix.platform == 'ios' && steps.ios-native.outputs.cache-hit != 'true'
+        env:
+          NAVO_IOS_DEVICE_ONLY: '1'
+          NAVO_IOS_BUILD_JOBS: '2'
+        working-directory: buildscripts
+        run: |
+          df -h "$PWD"
+          dart run setup.dart ios --out=native
+
+      - name: Verify iOS native libraries
+        if: matrix.platform == 'ios'
+        run: |
+          scripts/check-tdjson-session-symbols.sh ios/tdjson/tdjson.xcframework
+          xcrun lipo ios/tdjson/tdjson.xcframework/ios-arm64/tdjson.framework/tdjson -verify_arch arm64
+          xcrun lipo ios/Runner/ntgcalls/lib/libntgcalls.a -verify_arch arm64
+
+      - name: Save compiled iOS native libraries
+        if: matrix.platform == 'ios' && steps.ios-native.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ios/tdjson/
+            ios/Runner/ntgcalls/
+          key: ${{ steps.native-key.outputs.key }}
+
+      - name: Install Apple signing identity
+        env:
+          APPLE_CERTIFICATE_B64: ${{ secrets.APPLE_CERTIFICATE_B64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          IDENTITY: ${{ matrix.platform == 'ios' && 'Apple Distribution:' || 'Developer ID Application:' }}
+        run: bash scripts/release/apple-keychain.sh "$IDENTITY"
+
+      - name: Configure iOS provisioning
+        if: matrix.platform == 'ios'
+        env:
+          IOS_PROVISIONING_PROFILE_B64: ${{ secrets.IOS_PROVISIONING_PROFILE_B64 }}
+        run: |
+          : "${IOS_PROVISIONING_PROFILE_B64:?Missing iOS provisioning profile}"
+          umask 077
+          profile="$RUNNER_TEMP/navo.mobileprovision"
+          decoded="$RUNNER_TEMP/navo-profile.plist"
+          options="$RUNNER_TEMP/navo-export.plist"
+          printf '%s' "$IOS_PROVISIONING_PROFILE_B64" | base64 -D > "$profile"
+          security cms -D -i "$profile" > "$decoded"
+          uuid="$(ruby scripts/release/ios-signing.rb "$decoded" "$options")"
+          profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          mkdir -p "$profiles"
+          cp "$profile" "$profiles/$uuid.mobileprovision"
+          echo "NAVO_IOS_EXPORT_OPTIONS=$options" >> "$GITHUB_ENV"
+
+      - name: Build App Store Connect IPA
+        if: matrix.platform == 'ios'
+        working-directory: buildscripts
+        env:
+          NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
+        run: dart run setup.dart ios --skip-native --build-number="$BUILD_NUMBER"
+
+      - name: Configure notarization and optional macOS APNs profile
+        if: matrix.platform == 'macos'
+        env:
+          APPLE_NOTARY_KEY_B64: ${{ secrets.APPLE_NOTARY_KEY_B64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER: ${{ secrets.APPLE_NOTARY_ISSUER }}
+          MACOS_APNS_PROFILE_B64: ${{ secrets.MACOS_APNS_PROFILE_B64 }}
+        run: |
+          : "${APPLE_NOTARY_KEY_B64:?Missing notarization API private key}"
+          : "${APPLE_NOTARY_KEY_ID:?Missing notarization API key ID}"
+          : "${APPLE_NOTARY_ISSUER:?Missing notarization API issuer ID}"
+          umask 077
+          key="$(mktemp "$RUNNER_TEMP/navo-notary.XXXXXX")"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$APPLE_NOTARY_KEY_B64" | base64 -D > "$key"
+          xcrun notarytool store-credentials navo-notary --key "$key" \
+            --key-id "$APPLE_NOTARY_KEY_ID" --issuer "$APPLE_NOTARY_ISSUER"
+
+          if [[ -n "$MACOS_APNS_PROFILE_B64" ]]; then
+            profile="$RUNNER_TEMP/navo-developer-id.provisionprofile"
+            printf '%s' "$MACOS_APNS_PROFILE_B64" | base64 -D > "$profile"
+            echo "MACOS_APNS_PROFILE=$profile" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build, notarize and verify website DMG
+        if: matrix.platform == 'macos'
+        working-directory: buildscripts
+        env:
+          NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
+        run: |
+          args=(macos --arch=arm64 --notarize --build-number="$BUILD_NUMBER")
+          if [[ -n "${MACOS_APNS_PROFILE:-}" ]]; then
+            args+=(--apns-profile "$MACOS_APNS_PROFILE")
+          fi
+          dart run setup.dart "${args[@]}"
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'ios'
+        with:
+          name: navo-ios-${{ needs.prepare.outputs.build_stamp }}-${{ github.run_attempt }}
+          path: dist/*-ios.ipa
+          if-no-files-found: error
+
+      - name: Archive debug symbols
+        if: matrix.platform == 'ios'
+        run: ditto -c -k --keepParent build/ios/archive/Runner.xcarchive/dSYMs "$RUNNER_TEMP/navo-ios-dsyms.zip"
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'ios'
+        with:
+          name: navo-ios-symbols-${{ needs.prepare.outputs.build_stamp }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/navo-ios-dsyms.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'macos'
+        with:
+          name: navo-macos-${{ needs.prepare.outputs.build_stamp }}-${{ github.run_attempt }}
+          path: |
+            dist/*-macos-arm64.dmg
+            dist/*-macos-arm64.dmg.sha256
+          if-no-files-found: error
+
+      - name: Upload native debug symbols to Sentry
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          SENTRY_URL: ${{ secrets.SENTRY_URL }}
+        run: python3 scripts/release/sentry-symbols.py ${{ matrix.platform }}
+
+  windows:
+    name: Package Windows x64
+    needs: prepare
+    if: inputs.platform == 'all' || inputs.platform == 'windows'
+    runs-on: windows-2022
+    timeout-minutes: 180
+    environment: release-windows
+    env:
+      BUILD_NUMBER: ${{ needs.prepare.outputs.build_stamp }}
+      CMAKE_GENERATOR: Visual Studio 17 2022
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Read pinned Windows Flutter version
+        id: flutter
+        run: |
+          $version = (Get-Content windows/flutter_sdk.version -Raw).Trim()
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ steps.flutter.outputs.version }}
+          cache: true
+
+      - name: Install native build tools
+        run: |
+          choco install gperf innosetup --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install openssl:x64-windows zlib:x64-windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "OPENSSL_ROOT_DIR=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" >> $env:GITHUB_ENV
+          "ZLIB_ROOT=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" >> $env:GITHUB_ENV
+
+      - name: Materialize client configuration
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          NAVO_CLIENT_ENV_B64: ${{ secrets.NAVO_CLIENT_ENV_B64 }}
+        run: python scripts/release/configure.py windows
+
+      - name: Build and verify signed installer and portable ZIP
+        env:
+          WINDOWS_CERTIFICATE_B64: ${{ secrets.WINDOWS_CERTIFICATE_B64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
+        run: |
+          dart pub get --directory buildscripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ./scripts/release/windows-build.ps1 dart buildscripts/setup.dart windows --arch=amd64 "--build-number=$env:BUILD_NUMBER"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: navo-windows-${{ needs.prepare.outputs.build_stamp }}-${{ github.run_attempt }}
+          path: |
+            dist/*-windows.zip
+            dist/*-windows-setup.exe
+          if-no-files-found: error
+
+      - name: Upload native debug symbols to Sentry
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          SENTRY_URL: ${{ secrets.SENTRY_URL }}
+        run: python scripts/release/sentry-symbols.py windows

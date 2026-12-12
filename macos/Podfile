@@ -1,0 +1,124 @@
+platform :osx, '14.0'
+
+# CocoaPods analytics sends network stats synchronously affecting flutter build latency.
+ENV['COCOAPODS_DISABLE_STATS'] = 'true'
+
+project 'Runner', {
+  'Debug' => :debug,
+  'Profile' => :release,
+  'Release' => :release,
+}
+
+def flutter_root
+  generated_xcode_build_settings_path = File.expand_path(File.join('..', 'Flutter', 'ephemeral', 'Flutter-Generated.xcconfig'), __FILE__)
+  unless File.exist?(generated_xcode_build_settings_path)
+    raise "#{generated_xcode_build_settings_path} must exist. If you're running pod install manually, make sure \"flutter pub get\" is executed first"
+  end
+
+  File.foreach(generated_xcode_build_settings_path) do |line|
+    matches = line.match(/FLUTTER_ROOT\=(.*)/)
+    return matches[1].strip if matches
+  end
+  raise "FLUTTER_ROOT not found in #{generated_xcode_build_settings_path}. Try deleting Flutter-Generated.xcconfig, then run \"flutter pub get\""
+end
+
+# flutter_sound 9.x ships a broken macOS plugin (taudio.podspec + TaudioPlugin stub
+# instead of flutter_sound.podspec / FlutterSoundPlugin). Patch the pub-cache
+# symlink before CocoaPods resolves pods.
+def patch_flutter_sound_macos!
+  plugin_macos = File.expand_path(
+    File.join(__dir__, 'Flutter', 'ephemeral', '.symlinks', 'plugins', 'flutter_sound', 'macos'),
+  )
+  return unless File.directory?(plugin_macos)
+
+  patch_root = File.expand_path(File.join(__dir__, 'pod_patches', 'flutter_sound'))
+  dest_podspec = File.join(plugin_macos, 'flutter_sound.podspec')
+  dest_swift = File.join(plugin_macos, 'Classes', 'FlutterSoundPlugin.swift')
+
+  FileUtils.mkdir_p(File.join(plugin_macos, 'Classes'))
+  FileUtils.cp(File.join(patch_root, 'flutter_sound.podspec'), dest_podspec)
+  FileUtils.cp(File.join(patch_root, 'FlutterSoundPlugin.swift'), dest_swift)
+
+  # Keep upstream taudio.podspec from being picked up accidentally.
+  taudio = File.join(plugin_macos, 'taudio.podspec')
+  FileUtils.rm_f(taudio) if File.exist?(taudio)
+  taudio_swift = File.join(plugin_macos, 'Classes', 'TaudioPlugin.swift')
+  FileUtils.rm_f(taudio_swift) if File.exist?(taudio_swift)
+end
+
+require 'fileutils'
+patch_flutter_sound_macos!
+
+require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)
+
+flutter_macos_podfile_setup
+
+# CocoaPods does not run prepare_command for a local :path pod.
+Dir.chdir(File.expand_path('../ios/LocalPods/mdk', __dir__)) do
+  raise 'failed to prepare local MDK SDK' unless system('sh', 'install-mdk.sh')
+end
+
+# Restore only missing/empty framework links, keeping the built TDLib payload.
+tdjson_framework = File.expand_path('tdjson/tdjson.framework', __dir__)
+if File.directory?(File.join(tdjson_framework, 'Versions/A'))
+  {
+    'Versions/Current' => 'A',
+    'Resources' => 'Versions/Current/Resources',
+    'tdjson' => 'Versions/Current/tdjson',
+  }.each do |entry, destination|
+    link = File.join(tdjson_framework, entry)
+    next if File.symlink?(link) && File.exist?(link)
+    if File.exist?(link) && !(File.file?(link) && File.zero?(link))
+      raise "refusing to replace TDLib framework entry: #{link}"
+    end
+    FileUtils.rm_f(link)
+    File.symlink(destination, link)
+    puts "repaired framework link: #{link} -> #{destination}"
+  end
+  raise 'missing or empty TDLib framework binary' unless File.size?(File.join(tdjson_framework, 'tdjson'))
+end
+
+target 'Runner' do
+  use_frameworks!
+
+  # Use the same checksum-pinned MDK SDK as iOS. This avoids CocoaPods'
+  # unversioned nightly download and keeps the native player binary aligned
+  # with the tracked FVP 0.38.1 fork.
+  pod 'mdk', :path => '../ios/LocalPods/mdk'
+  flutter_install_all_macos_pods File.dirname(File.realpath(__FILE__))
+  target 'RunnerTests' do
+    inherit! :search_paths
+  end
+end
+
+post_install do |installer|
+  # Some plugin podspecs include PrivacyInfo.xcprivacy in both their source
+  # glob and a dedicated resource bundle. Keep the resource copy, not a bogus
+  # compiler input. Check real paths so shared/darwin symlinks also match.
+  bundled_privacy_manifests = installer.pods_project.targets.flat_map do |target|
+    next [] unless target.respond_to?(:resources_build_phase)
+    target.resources_build_phase.files.map do |build_file|
+      ref = build_file.file_ref
+      ref.real_path.to_s if ref && File.extname(ref.path.to_s) == '.xcprivacy'
+    end.compact
+  end
+
+  installer.pods_project.targets.each do |target|
+    flutter_additional_macos_build_settings(target)
+    target.build_configurations.each do |config|
+      config.build_settings['MACOSX_DEPLOYMENT_TARGET'] = '14.0'
+      # CocoaPods umbrella headers and Firebase's public headers use quoted
+      # imports. Match Flutter's iOS pod helper for this one compatibility
+      # diagnostic; keep Runner diagnostics unchanged and leave module
+      # verification settings managed by CocoaPods.
+      config.build_settings['CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER'] = 'NO'
+    end
+    next unless target.respond_to?(:source_build_phase)
+    target.source_build_phase.files.to_a.dup.each do |build_file|
+      ref = build_file.file_ref
+      next unless ref && File.extname(ref.path.to_s) == '.xcprivacy'
+      next unless bundled_privacy_manifests.include?(ref.real_path.to_s)
+      build_file.remove_from_project
+    end
+  end
+end

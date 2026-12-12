@@ -1,0 +1,37 @@
+diff --git a/td/telegram/MessagesManager.cpp b/td/telegram/MessagesManager.cpp
+index ae9d4f305..10bc49522 100644
+--- a/td/telegram/MessagesManager.cpp
++++ b/td/telegram/MessagesManager.cpp
+@@ -17346,8 +17346,21 @@ tl_object_ptr<td_api::messages> MessagesManager::get_dialog_history(DialogId dia
+             << " tries left, is_empty = " << d->is_empty << ", have_full_history = " << d->have_full_history
+             << ", have_full_history_source = " << d->have_full_history_source;
+ 
+-  auto message_ids = d->ordered_messages.get_history(d->last_message_id, from_message_id, offset, limit,
+-                                                     left_tries == 0 && !only_local);
++  // Navo: explicit "older history" requests (valid anchor, not from the end,
++  // not only-local) must always be served from the server. The local message
++  // database / in-memory chain can contain islands or holes (previous-session
++  // windows, TTL/auto-delete, deleted messages) and paging over them silently
++  // skips real messages. The server guarantees consecutive pages, matching the
++  // behavior of negative-offset (newer direction) requests. Secret chats are
++  // excluded: they have no server history, and forcing the server path there
++  // returns an empty page and permanently stalls older-history loading.
++  const bool navo_force_server_history =
++      !only_local && left_tries >= 3 && from_message_id != MessageId::max() && offset >= 0 &&
++      dialog_id.get_type() != DialogType::SecretChat;
++  auto message_ids = navo_force_server_history
++                         ? vector<MessageId>()
++                         : d->ordered_messages.get_history(d->last_message_id, from_message_id, offset, limit,
++                                                           left_tries == 0 && !only_local);
+   if (!message_ids.empty()) {
+     // maybe need some messages
+     CHECK(offset == 0);
+@@ -17356,7 +17366,7 @@ tl_object_ptr<td_api::messages> MessagesManager::get_dialog_history(DialogId dia
+   } else if (limit > 0 && left_tries != 0 && !(d->is_empty && d->have_full_history && left_tries < 3)) {
+     // there can be more messages in the database or on the server, need to load them
+     send_closure_later(actor_id(this), &MessagesManager::load_messages, dialog_id, from_message_id, offset, limit,
+-                       left_tries, only_local, std::move(promise));
++                       navo_force_server_history ? 2 : left_tries, only_local, std::move(promise));
+     return nullptr;
+   }
+ 

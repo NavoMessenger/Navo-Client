@@ -1,0 +1,71 @@
+name: Call media compile gate
+
+# Lightweight checks that call-media sources stay consistent.
+# Full macOS/Windows native builds need platform runners; Android is covered by
+# master-apk.yml. This job fails fast on missing sources / Dart analyze.
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'lib/call/**'
+      - 'macos/Runner/DesktopAudioIO.*'
+      - 'macos/Runner/DesktopAec.*'
+      - 'macos/Runner/CallMediaPlugin.mm'
+      - 'ios/Runner/CallMediaPlugin.mm'
+      - 'ios/Runner/DesktopAudioIO.*'
+      - 'android/app/src/main/kotlin/im/navo/app/CallMediaPlugin.kt'
+      - 'windows/runner/call_media_plugin.cpp'
+      - 'windows/runner/group_screen_preview.*'
+      - 'windows/runner/CMakeLists.txt'
+      - 'scripts/build-ntgcalls-*.sh'
+      - 'scripts/build-ntgcalls-windows.ps1'
+      - 'android/app/build.gradle.kts'
+      - 'scripts/build-ntgcalls-ios.sh'
+      - 'third_party/ntgcalls-patches/**'
+  pull_request:
+    paths:
+      - 'lib/call/**'
+      - 'macos/Runner/**'
+      - 'ios/Runner/**'
+      - 'android/app/src/main/kotlin/im/navo/app/CallMediaPlugin.kt'
+      - 'windows/runner/call_media_plugin.cpp'
+      - 'windows/runner/group_screen_preview.*'
+      - 'windows/runner/CMakeLists.txt'
+      - 'scripts/build-ntgcalls-*.sh'
+      - 'scripts/build-ntgcalls-windows.ps1'
+      - 'android/app/build.gradle.kts'
+  workflow_dispatch:
+
+concurrency:
+  group: call-media-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  contract-and-dart:
+    name: Call sources + dart analyze
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Require call media sources
+        run: |
+          test -f third_party/ntgcalls-patches/README.md
+          test -f macos/Runner/DesktopAec.cpp
+          test -f macos/Runner/DesktopAec.h
+          rg -n "mediaError|mediaAvailable|onMediaError" lib/call/call_manager.dart lib/call/tgcalls_media_engine.dart
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.2'
+          channel: stable
+          cache: true
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      - name: dart analyze call package
+        run: dart analyze lib/call lib/app/main_tab_view.dart

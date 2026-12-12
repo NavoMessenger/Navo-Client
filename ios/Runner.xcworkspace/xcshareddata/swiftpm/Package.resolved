@@ -1,0 +1,14 @@
+{
+  "originHash" : "c8bc164c0f4b6b3ac9760318183562e7c569e928e57309f1c78fdb9a97ca7f85",
+  "pins" : [
+    {
+      "identity" : "widget-sandbox",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/TelegramMessenger/widget-sandbox.git",
+      "state" : {
+        "revision" : "1cde0068daba8437f53eac0b61c395d29b8f89e3"
+      }
+    }
+  ],
+  "version" : 3
+}

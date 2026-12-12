@@ -1,0 +1,11 @@
+/* Localized versions of Info.plist keys */
+"NSCameraUsageDescription" = "Navo uses the camera for video calls, to take photos or videos you choose to send in chats, and to scan Telegram login QR codes.";
+"NSLocationWhenInUseUsageDescription" = "Navo needs your location while you use the app so you can share where you are in a chat.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Navo uses your location only when you choose to share your live location in a chat, including while the app is in the background.";
+"NSMicrophoneUsageDescription" = "Navo needs the microphone for voice and video calls and to record voice messages.";
+"NSPhotoLibraryUsageDescription" = "Navo needs photo library access to let you choose and send photos and videos in chats.";
+"NSUserTrackingUsageDescription" = "Navo uses this identifier to deliver more relevant ads in channels.";
+"NSCalendarsUsageDescription" = "Navo needs calendar access so you can add message dates to your calendar.";
+"NSCalendarsFullAccessUsageDescription" = "Navo needs calendar access so you can add message dates to your calendar.";
+"NSRemindersUsageDescription" = "Navo needs Reminders access so you can create reminders from message dates.";
+"NSRemindersFullAccessUsageDescription" = "Navo needs Reminders access so you can create reminders from message dates.";

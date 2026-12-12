@@ -1,0 +1,163 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+*.bak
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+/coverage/
+/test/failures/
+**/.cxx/
+
+# Website (tg.navo.im / Next.js)
+/website/node_modules/
+/website/.next/
+/website/out/
+/website/.vercel/
+/website/.env.local
+
+# Symbolication related
+app.*.symbols
+
+# Obfuscation related
+app.*.map.json
+
+# Android Studio will place build artifacts here
+/android/app/debug
+/android/app/profile
+/android/app/release
+/android/key.properties
+/android/app/maiyulao.jks
+
+# App secrets (TDLib api_id/api_hash) — copy secrets_example.dart to set up,
+# or generate from .env via scripts/gen-secrets.sh
+lib/config/secrets.dart
+
+# Raw local secrets consumed by scripts/gen-secrets.sh: Telegram api_id/api_hash
+# + base64 signing keystore & passwords. Never commit.
+.env
+.env.*
+!.env.example
+
+# Signing credentials and private service configuration.
+*.p12
+*.pfx
+*.p8
+*.jks
+*.keystore
+*.mobileprovision
+*.provisionprofile
+/sentry.properties
+/scripts/private_ci/
+
+# Firebase client config. These are generated from repository / Xcode Cloud
+# secrets in CI and may exist locally for simulator/device runs.
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+
+# Native TDLib binaries (large, platform-specific — built via scripts/)
+android/app/src/main/jniLibs/
+**/tdjson.xcframework/
+macos/tdjson/
+!macos/tdjson/
+macos/tdjson/*
+!macos/tdjson/provenance.txt
+macos/Runner/ntgcalls/
+ios/Runner/ntgcalls/
+macos/Runner/webrtc-apm/
+macos/Runner/Configs/CodeSign.local.xcconfig
+windows/runner/tdjson.dll
+windows/runner/tdjson.lib
+windows/runner/tdjson.exp
+windows/runner/zlib*.dll
+windows/runner/libcrypto*.dll
+windows/runner/libssl*.dll
+windows/runner/ntgcalls/
+windows/runner/webrtc-apm/
+windows/packaging/exe/vc_redist.x64.exe
+windows/packaging/exe/vc_redist.x64.exe.complete
+windows/packaging/exe/vc_redist.x64.exe.*.partial
+.tdlib-build/
+.tdlib-diagnostics/
+
+# Firebase desktop client config (generated locally / CI)
+macos/Runner/GoogleService-Info.plist
+
+# One-time working notes (not part of the app)
+/CLAUDE.md
+/SESSION.md
+/TODO.md
+
+# App Store submission / screenshot artifacts
+/app_store_connect_descriptions/
+/fastlane/
+/screenshots/
+/real_app_store_screenshots/
+/ios/RunnerUITests/
+/docs/app-store-connect-privacy.md
+/docs/privacy-policy.md
+/docs/privacy-policy.zh-Hans.md
+/docs/store
+
+# Local App Review login relay helpers. Keep the relay server/session tooling
+# off GitHub; Xcode Cloud only needs the REVIEW_RELAY dart-define.
+/scripts/review_code_relay/
+/workers/review-login-code/
+
+# Stray icon-generator output at repo root (real icons live in android/.../res/)
+/res/
+firebase.json
+
+# Third-party source/build drops stay local. The small TDLib patch set is an
+# exception: release tdjson binaries must always be reproducible from Git.
+third_party/
+!third_party/
+third_party/*
+!third_party/tdlib-patches/
+third_party/tdlib-patches/*
+!third_party/tdlib-patches/README.md
+!third_party/tdlib-patches/*.patch
+!third_party/tdlib-patches/production-manifest.txt
+!third_party/ntgcalls-patches/
+third_party/ntgcalls-patches/*
+!third_party/ntgcalls-patches/README.md
+!third_party/ntgcalls-patches/*.patch
+!third_party/ntgcalls-patches/*.py
+android/app/libs/ntgcalls-2.2.5-navo.aar
+android/app/libs/ntgcalls-navo-build.json
+buildscript/
+dist/
+/backend/supabase/.temp/
+/supabase/
+/packages/*
+/packages/*/build/
+/packages/*/example/**/ephemeral/
+!/packages/desktop_multi_window/
+!/packages/fvp/

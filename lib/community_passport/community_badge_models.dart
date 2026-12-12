@@ -1,0 +1,442 @@
+enum CommunityBadgePurpose {
+  custom,
+  founding,
+  anniversary,
+  event,
+  contribution,
+}
+
+enum CommunityBadgeStyle { aurora, midnight, sunrise }
+
+CommunityBadgeStyle communityBadgeStyleFromName(String? value) {
+  return CommunityBadgeStyle.values.firstWhere(
+    (style) => style.name == value,
+    orElse: () => CommunityBadgeStyle.aurora,
+  );
+}
+
+enum CommunityBadgePattern { none, glow, stars, rings, grid, grain }
+
+class CommunityBadgeTheme {
+  const CommunityBadgeTheme({
+    required this.presetId,
+    required this.colors,
+    this.angle = 135,
+    this.pattern = CommunityBadgePattern.glow,
+    this.intensity = .18,
+    this.foreground = '#FFFFFF',
+    this.version = 1,
+  });
+
+  factory CommunityBadgeTheme.fromJson(Map<String, dynamic>? json) {
+    if (json == null || json.isEmpty) return presets.first;
+    final rawColors = json['colors'];
+    final colors = rawColors is List
+        ? rawColors.map((value) => '$value').where(_validHex).take(3).toList()
+        : <String>[];
+    final patternName = '${json['pattern'] ?? ''}';
+    return CommunityBadgeTheme(
+      presetId: '${json['preset_id'] ?? 'custom'}',
+      colors: colors.length == 3 ? colors : presets.first.colors,
+      angle: ((json['angle'] as num?)?.toDouble() ?? 135).clamp(0, 360),
+      pattern: CommunityBadgePattern.values.firstWhere(
+        (value) => value.name == patternName,
+        orElse: () => CommunityBadgePattern.glow,
+      ),
+      intensity: ((json['intensity'] as num?)?.toDouble() ?? .18).clamp(0, .35),
+      foreground: _validHex('${json['foreground'] ?? ''}')
+          ? '${json['foreground']}'.toUpperCase()
+          : '#FFFFFF',
+      version: (json['version'] as num?)?.toInt() ?? 1,
+    );
+  }
+
+  factory CommunityBadgeTheme.fromLegacy(CommunityBadgeStyle style) =>
+      presets.firstWhere((theme) => theme.presetId == style.name);
+
+  final String presetId;
+  final List<String> colors;
+  final double angle;
+  final CommunityBadgePattern pattern;
+  final double intensity;
+  final String foreground;
+  final int version;
+
+  CommunityBadgeTheme copyWith({
+    String? presetId,
+    List<String>? colors,
+    double? angle,
+    CommunityBadgePattern? pattern,
+    double? intensity,
+    String? foreground,
+  }) => CommunityBadgeTheme(
+    presetId: presetId ?? this.presetId,
+    colors: colors ?? this.colors,
+    angle: angle ?? this.angle,
+    pattern: pattern ?? this.pattern,
+    intensity: intensity ?? this.intensity,
+    foreground: foreground ?? this.foreground,
+    version: version,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'version': version,
+    'preset_id': presetId,
+    'colors': colors,
+    'angle': angle.round(),
+    'pattern': pattern.name,
+    'intensity': double.parse(intensity.toStringAsFixed(2)),
+    'foreground': foreground,
+  };
+
+  static bool _validHex(String value) =>
+      RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(value);
+
+  static const presets = <CommunityBadgeTheme>[
+    CommunityBadgeTheme(
+      presetId: 'aurora',
+      colors: ['#111936', '#2547A8', '#40D7B2'],
+    ),
+    CommunityBadgeTheme(
+      presetId: 'midnight',
+      colors: ['#090B13', '#242A40', '#806BFF'],
+      pattern: CommunityBadgePattern.stars,
+    ),
+    CommunityBadgeTheme(
+      presetId: 'sunrise',
+      colors: ['#3B173E', '#E45B62', '#FFC76B'],
+    ),
+    CommunityBadgeTheme(
+      presetId: 'ocean',
+      colors: ['#061C32', '#087E8B', '#7FDBDA'],
+      pattern: CommunityBadgePattern.rings,
+    ),
+    CommunityBadgeTheme(
+      presetId: 'forest',
+      colors: ['#102820', '#28705B', '#D0A94B'],
+      pattern: CommunityBadgePattern.grain,
+    ),
+    CommunityBadgeTheme(
+      presetId: 'candy',
+      colors: ['#5B3FD1', '#E85AAD', '#FFCA6A'],
+    ),
+    CommunityBadgeTheme(
+      presetId: 'mono',
+      colors: ['#080808', '#383838', '#BEBEBE'],
+      pattern: CommunityBadgePattern.grid,
+    ),
+    CommunityBadgeTheme(
+      presetId: 'royal',
+      colors: ['#160B33', '#542A8B', '#D6B75A'],
+      pattern: CommunityBadgePattern.rings,
+    ),
+  ];
+}
+
+class CommunityBadgeCampaign {
+  CommunityBadgeCampaign({
+    required this.id,
+    required this.publicToken,
+    required this.chatId,
+    required this.chatTitle,
+    required this.chatUsername,
+    required this.isChannel,
+    required this.badgeTitle,
+    required this.tagline,
+    required this.style,
+    CommunityBadgeTheme? theme,
+    this.artworkUrl = '',
+    this.artworkThumbUrl = '',
+    this.visualSpec = const {},
+    this.artworkVersion = 0,
+    this.hasJoinLink = false,
+    this.purpose = CommunityBadgePurpose.custom,
+    this.isTargeted = false,
+    this.claimedByMe = false,
+    this.seriesId = '',
+    this.edition = 1,
+    required this.supply,
+    required this.claimedCount,
+    required this.status,
+    required this.createdAt,
+    this.expiresAt,
+  }) : theme = theme ?? CommunityBadgeTheme.fromLegacy(style);
+
+  factory CommunityBadgeCampaign.fromJson(Map<String, dynamic> json) {
+    return CommunityBadgeCampaign(
+      id: '${json['id'] ?? ''}',
+      publicToken: '${json['public_token'] ?? ''}',
+      chatId: (json['chat_id'] as num?)?.toInt() ?? 0,
+      chatTitle: '${json['chat_title'] ?? ''}',
+      chatUsername: '${json['chat_username'] ?? ''}',
+      isChannel: json['chat_kind'] == 'channel',
+      badgeTitle: '${json['badge_title'] ?? ''}',
+      tagline: '${json['tagline'] ?? ''}',
+      style: communityBadgeStyleFromName(json['badge_style'] as String?),
+      theme: json['card_theme'] is Map
+          ? CommunityBadgeTheme.fromJson(
+              Map<String, dynamic>.from(json['card_theme'] as Map),
+            )
+          : null,
+      artworkUrl: '${json['artwork_url'] ?? ''}',
+      artworkThumbUrl: '${json['artwork_thumb_url'] ?? ''}',
+      visualSpec: json['visual_spec'] is Map
+          ? Map<String, dynamic>.from(json['visual_spec'] as Map)
+          : const {},
+      artworkVersion: (json['artwork_version'] as num?)?.toInt() ?? 0,
+      hasJoinLink: json['has_join_link'] == true,
+      purpose: CommunityBadgePurpose.values.firstWhere(
+        (v) => v.name == json['purpose'],
+        orElse: () => CommunityBadgePurpose.custom,
+      ),
+      isTargeted: json['distribution'] == 'targeted',
+      claimedByMe: json['claimed_by_me'] == true,
+      seriesId: '${json['series_id'] ?? json['id'] ?? ''}',
+      edition: (json['edition'] as num?)?.toInt() ?? 1,
+      supply: (json['supply'] as num?)?.toInt() ?? 0,
+      claimedCount: (json['claimed_count'] as num?)?.toInt() ?? 0,
+      status: '${json['status'] ?? 'active'}',
+      createdAt:
+          DateTime.tryParse('${json['created_at'] ?? ''}') ?? DateTime.now(),
+      expiresAt: DateTime.tryParse('${json['expires_at'] ?? ''}'),
+    );
+  }
+
+  final String id;
+  final String publicToken;
+  final int chatId;
+  final String chatTitle;
+  final String chatUsername;
+  final bool isChannel;
+  final String badgeTitle;
+  final String tagline;
+  final CommunityBadgeStyle style;
+  final CommunityBadgeTheme theme;
+  final String artworkUrl;
+  final String artworkThumbUrl;
+  final Map<String, dynamic> visualSpec;
+  final int artworkVersion;
+  final bool hasJoinLink;
+  final CommunityBadgePurpose purpose;
+  final bool isTargeted;
+  final bool claimedByMe;
+  final String seriesId;
+  final int edition;
+  final int supply;
+  final int claimedCount;
+  final String status;
+  final DateTime createdAt;
+  final DateTime? expiresAt;
+
+  bool get isAvailable =>
+      status == 'active' &&
+      claimedCount < supply &&
+      (expiresAt == null || expiresAt!.isAfter(DateTime.now()));
+
+  String get claimUrl =>
+      'https://www.navo.im/pass.html?token=${Uri.encodeQueryComponent(publicToken)}';
+
+  String get appLink =>
+      'navo://passport?token=${Uri.encodeQueryComponent(publicToken)}';
+}
+
+class CommunityBadgeStudioDraft {
+  const CommunityBadgeStudioDraft({
+    required this.revision,
+    required this.step,
+    required this.payload,
+    required this.updatedAt,
+    required this.expiresAt,
+  });
+
+  factory CommunityBadgeStudioDraft.fromJson(Map<String, dynamic> json) =>
+      CommunityBadgeStudioDraft(
+        revision: (json['revision'] as num?)?.toInt() ?? 0,
+        step: (json['step'] as num?)?.toInt() ?? 0,
+        payload: json['payload'] is Map
+            ? Map<String, dynamic>.from(json['payload'] as Map)
+            : const {},
+        updatedAt:
+            DateTime.tryParse('${json['updated_at'] ?? ''}') ?? DateTime.now(),
+        expiresAt:
+            DateTime.tryParse('${json['expires_at'] ?? ''}') ??
+            DateTime.now().add(const Duration(days: 7)),
+      );
+
+  final int revision;
+  final int step;
+  final Map<String, dynamic> payload;
+  final DateTime updatedAt;
+  final DateTime expiresAt;
+}
+
+class CommunityBadgeArtworkDraft {
+  const CommunityBadgeArtworkDraft({required this.id, required this.url});
+
+  factory CommunityBadgeArtworkDraft.fromJson(Map<String, dynamic> json) =>
+      CommunityBadgeArtworkDraft(
+        id: '${json['id'] ?? ''}',
+        url: '${json['url'] ?? ''}',
+      );
+
+  final String id;
+  final String url;
+}
+
+class CommunityBadgeArtworkJob {
+  const CommunityBadgeArtworkJob({
+    required this.id,
+    required this.status,
+    required this.drafts,
+  });
+
+  factory CommunityBadgeArtworkJob.fromJson(Map<String, dynamic> json) =>
+      CommunityBadgeArtworkJob(
+        id: '${json['job_id'] ?? ''}',
+        status: '${json['status'] ?? ''}',
+        drafts: [
+          if (json['drafts'] is List)
+            for (final item in json['drafts'] as List)
+              if (item is Map)
+                CommunityBadgeArtworkDraft.fromJson(
+                  Map<String, dynamic>.from(item),
+                ),
+        ],
+      );
+
+  final String id;
+  final String status;
+  final List<CommunityBadgeArtworkDraft> drafts;
+}
+
+class CommunityBadgeClaim {
+  const CommunityBadgeClaim({
+    required this.id,
+    required this.publicToken,
+    required this.campaign,
+    required this.serialNumber,
+    required this.claimedAt,
+  });
+
+  factory CommunityBadgeClaim.fromJson(Map<String, dynamic> json) {
+    final campaignRaw = json['campaign'];
+    return CommunityBadgeClaim(
+      id: '${json['id'] ?? ''}',
+      publicToken: '${json['public_token'] ?? ''}',
+      campaign: CommunityBadgeCampaign.fromJson(
+        campaignRaw is Map
+            ? Map<String, dynamic>.from(campaignRaw)
+            : Map<String, dynamic>.from(json),
+      ),
+      serialNumber: (json['serial_no'] as num?)?.toInt() ?? 0,
+      claimedAt:
+          DateTime.tryParse('${json['claimed_at'] ?? ''}') ?? DateTime.now(),
+    );
+  }
+
+  final String id;
+  final String publicToken;
+  final CommunityBadgeCampaign campaign;
+  final int serialNumber;
+  final DateTime claimedAt;
+
+  String get proofUrl => publicToken.isEmpty
+      ? campaign.claimUrl
+      : 'https://www.navo.im/pass.html?claim=${Uri.encodeQueryComponent(publicToken)}';
+}
+
+enum CommunityBadgeWearScope { chat, featured }
+
+class CommunityBadgeWearSlot {
+  const CommunityBadgeWearSlot({
+    required this.scope,
+    required this.scopeChatId,
+    required this.campaignId,
+    required this.updatedAt,
+  });
+
+  factory CommunityBadgeWearSlot.fromJson(Map<String, dynamic> json) =>
+      CommunityBadgeWearSlot(
+        scope: CommunityBadgeWearScope.values.firstWhere(
+          (value) => value.name == '${json['scope'] ?? ''}',
+          orElse: () => CommunityBadgeWearScope.featured,
+        ),
+        scopeChatId: (json['scope_chat_id'] as num?)?.toInt() ?? 0,
+        campaignId: '${json['campaign_id'] ?? ''}',
+        updatedAt:
+            DateTime.tryParse('${json['updated_at'] ?? ''}') ?? DateTime.now(),
+      );
+
+  final CommunityBadgeWearScope scope;
+  final int scopeChatId;
+  final String campaignId;
+  final DateTime updatedAt;
+}
+
+class CommunityBadgeWear {
+  const CommunityBadgeWear({
+    required this.userId,
+    required this.claimId,
+    required this.serialNumber,
+    required this.campaignId,
+    required this.chatId,
+    required this.chatTitle,
+    required this.chatUsername,
+    required this.badgeTitle,
+    required this.artworkUrl,
+    required this.claimUrl,
+    required this.isContextual,
+  });
+
+  factory CommunityBadgeWear.fromJson(Map<String, dynamic> json) =>
+      CommunityBadgeWear(
+        userId: (json['tg_user_id'] as num?)?.toInt() ?? 0,
+        claimId: '${json['claim_id'] ?? ''}',
+        serialNumber: (json['serial_no'] as num?)?.toInt() ?? 0,
+        campaignId: '${json['campaign_id'] ?? ''}',
+        chatId: (json['chat_id'] as num?)?.toInt() ?? 0,
+        chatTitle: '${json['chat_title'] ?? ''}',
+        chatUsername: '${json['chat_username'] ?? ''}',
+        badgeTitle: '${json['badge_title'] ?? ''}',
+        artworkUrl: '${json['artwork_url'] ?? ''}',
+        claimUrl: '${json['claim_url'] ?? ''}',
+        isContextual: json['is_contextual'] == true,
+      );
+
+  final int userId;
+  final String claimId;
+  final int serialNumber;
+  final String campaignId;
+  final int chatId;
+  final String chatTitle;
+  final String chatUsername;
+  final String badgeTitle;
+  final String artworkUrl;
+  final String claimUrl;
+  final bool isContextual;
+}
+
+class CommunityBadgePage {
+  const CommunityBadgePage({
+    required this.items,
+    this.nextCursor,
+    this.identityVerified = false,
+  });
+  final List<CommunityBadgeCampaign> items;
+  final String? nextCursor;
+  final bool identityVerified;
+}
+
+String communityBadgeStatusKey(
+  CommunityBadgeCampaign campaign, {
+  DateTime? now,
+}) {
+  if (campaign.claimedByMe) return 'badgeGrantClaimed';
+  if (campaign.expiresAt != null &&
+      !campaign.expiresAt!.isAfter(now ?? DateTime.now()))
+    return 'badgeCatalogExpired';
+  if (campaign.status == 'paused') return 'badgeCatalogPaused';
+  if (campaign.status != 'active') return 'badgeCatalogClosed';
+  if (campaign.claimedCount >= campaign.supply) return 'badgeCatalogSoldOut';
+  return 'badgeCatalogAvailable';
+}

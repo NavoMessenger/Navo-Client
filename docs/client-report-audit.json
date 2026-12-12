@@ -1,0 +1,1455 @@
+{
+  "version": 1,
+  "note": "Static reporting and dynamic transport call sites; not traffic or server acceptance. Native and SDK lifecycle review is documented in client-reporting-2026-10-21.md.",
+  "reports": [
+    {
+      "file": "lib/ads/owner_ad_api.dart",
+      "line": 35,
+      "owner": "fetchCreatives",
+      "method": "callRpc",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/ads/owner_ad_api.dart",
+      "line": 57,
+      "owner": "listMine",
+      "method": "callRpc",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/ads/owner_ad_api.dart",
+      "line": 75,
+      "owner": "_ok",
+      "method": "callRpc",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/ads/owner_ad_api.dart",
+      "line": 97,
+      "owner": "saveCreative",
+      "method": "callRpc",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/ads/owner_ad_api.dart",
+      "line": 137,
+      "owner": "uploadImage",
+      "method": "post",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/ads/owner_ad_card.dart",
+      "line": 373,
+      "owner": "_report",
+      "method": "reportCreative",
+      "kind": "backend-or-sdk-report"
+    },
+    {
+      "file": "lib/ai/ai_gateway.dart",
+      "line": 197,
+      "owner": "_streamComplete",
+      "method": "postUrl",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/ai/ai_gateway.dart",
+      "line": 345,
+      "owner": "_post",
+      "method": "postUrl",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/ai/briefing/briefing_sheet.dart",
+      "line": 186,
+      "owner": "_run",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/ai/smart_reply/smart_reply_controller.dart",
+      "line": 52,
+      "owner": "query",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/app/app_review_prompt.dart",
+      "line": 361,
+      "owner": "_log",
+      "method": "logEvent",
+      "kind": "backend-or-sdk-report"
+    },
+    {
+      "file": "lib/auth/review_login_code_service.dart",
+      "line": 104,
+      "owner": "fetchSessionString",
+      "method": "post",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/call/call_manager.dart",
+      "line": 444,
+      "owner": "_sendSignaling",
+      "method": "sendCallSignalingData",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/call/group/group_call_manager.dart",
+      "line": 58,
+      "owner": "<initializer>",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/channels/forum_topic_controller.dart",
+      "line": 131,
+      "owner": "_ownedQuery",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/channels/forum_topic_controller.dart",
+      "line": 736,
+      "owner": "markRead",
+      "method": "viewMessages",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/channels/forum_topic_controller.dart",
+      "line": 744,
+      "owner": "markRead",
+      "method": "readAllForumTopicMentions",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/channels/forum_topic_controller.dart",
+      "line": 750,
+      "owner": "markRead",
+      "method": "readAllForumTopicReactions",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/channels/forum_topic_controller.dart",
+      "line": 1060,
+      "owner": "_onTopicUpdate",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/channels/topic_chat_view.dart",
+      "line": 108,
+      "owner": "_query",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/channels/topic_comments_sheet.dart",
+      "line": 83,
+      "owner": "_query",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/animated_emoji_interaction_controller.dart",
+      "line": 32,
+      "owner": "query",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/animated_emoji_interaction_controller.dart",
+      "line": 125,
+      "owner": "click",
+      "method": "clickAnimatedEmojiMessage",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/chat/animated_emoji_interaction_controller.dart",
+      "line": 182,
+      "owner": "effectReady",
+      "method": "sendChatAction",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/chat/audio_search_view.dart",
+      "line": 219,
+      "owner": "_send",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/chat_state_store.dart",
+      "line": 500,
+      "owner": "_commit",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/chat/chat_view.dart",
+      "line": 6109,
+      "owner": "_transcript",
+      "method": "report",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/chat_view.dart",
+      "line": 6163,
+      "owner": "_transcript",
+      "method": "report",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/chat_view.dart",
+      "line": 6335,
+      "owner": "_transcript",
+      "method": "report",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/chat_view.dart",
+      "line": 8065,
+      "owner": "_reportOwnerAd",
+      "method": "reportCreative",
+      "kind": "backend-or-sdk-report"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 756,
+      "owner": "switchMessageThread",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 756,
+      "owner": "switchMessageThread",
+      "method": "openChat",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 1988,
+      "owner": "query",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 2358,
+      "owner": "onAppear",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 2358,
+      "owner": "onAppear",
+      "method": "openChat",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 3035,
+      "owner": "_prepareDisappearOnce",
+      "method": "closeChat",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 3039,
+      "owner": "_prepareDisappearOnce",
+      "method": "closeChat",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 3047,
+      "owner": "_mirrorDraftToSession",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 3062,
+      "owner": "_mirrorDraftToSession",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 3172,
+      "owner": "sendTyping",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 3173,
+      "owner": "sendTyping",
+      "method": "sendChatAction",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 3234,
+      "owner": "writeInlineDraftToChat",
+      "method": "setChatDraftMessage",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 3255,
+      "owner": "_setChatDraftRequest",
+      "method": "setChatDraftMessage",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 3692,
+      "owner": "_applyRemoteDraft",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 4137,
+      "owner": "_dispatchMedia",
+      "method": "sendTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 4143,
+      "owner": "_dispatchOutgoing",
+      "method": "sendTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 5914,
+      "owner": "_loadChatHeader",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 5936,
+      "owner": "_loadChatHeader",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 6563,
+      "owner": "loadDirectMessagesTopics",
+      "method": "openChat",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 7865,
+      "owner": "_sendViewReceipt",
+      "method": "viewMessages",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 7882,
+      "owner": "_sendViewReceipt",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 11047,
+      "owner": "_resolveUserSender",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/chat/conversation_history_repository.dart",
+      "line": 77,
+      "owner": "<initializer>",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/link_handler.dart",
+      "line": 1464,
+      "owner": "_setChatDraft",
+      "method": "setChatDraftMessage",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/chat/message_reaction_chip.dart",
+      "line": 211,
+      "owner": "_resolve",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/chat/oauth_link_handler.dart",
+      "line": 209,
+      "owner": "openTelegramOauthLink",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/oauth_link_handler.dart",
+      "line": 256,
+      "owner": "openTelegramOauthLink",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/oauth_link_handler.dart",
+      "line": 292,
+      "owner": "_loadOauthSnapshot",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/oauth_link_handler.dart",
+      "line": 327,
+      "owner": "_decline",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/service_message_row.dart",
+      "line": 740,
+      "owner": "acquire",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/sticker_set_detail_view.dart",
+      "line": 153,
+      "owner": "_sendSticker",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/text_input_clamp.dart",
+      "line": 51,
+      "owner": "send",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/tgs_decode_pool.dart",
+      "line": 45,
+      "owner": "decodePath",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/tgs_decode_pool.dart",
+      "line": 97,
+      "owner": "_stopWorker",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/tgs_decode_pool.dart",
+      "line": 154,
+      "owner": "_workerMain",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/tgs_decode_pool.dart",
+      "line": 159,
+      "owner": "_workerMain",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/tgs_decode_pool.dart",
+      "line": 168,
+      "owner": "_workerMain",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/tgs_decode_pool.dart",
+      "line": 176,
+      "owner": "_workerMain",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/tgs_decode_pool.dart",
+      "line": 179,
+      "owner": "_workerMain",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/tgs_decode_pool.dart",
+      "line": 181,
+      "owner": "_workerMain",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/tgs_frame_pictures.dart",
+      "line": 131,
+      "owner": "_replace",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/chats/chat_list_view_model.dart",
+      "line": 1549,
+      "owner": "send",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chats/chat_list_view_model.dart",
+      "line": 1564,
+      "owner": "_forceReadChat",
+      "method": "viewMessages",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/chats/chat_list_view_model.dart",
+      "line": 1570,
+      "owner": "_forceReadChat",
+      "method": "readAllChatMentions",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/chats/chat_list_view_model.dart",
+      "line": 1571,
+      "owner": "_forceReadChat",
+      "method": "readAllChatReactions",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/community_passport/community_passport_api.dart",
+      "line": 32,
+      "owner": "request",
+      "method": "callFunction",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/community_passport/community_passport_api.dart",
+      "line": 76,
+      "owner": "recordEvent",
+      "method": "callRpc",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/community_passport/community_passport_api.dart",
+      "line": 139,
+      "owner": "preview",
+      "method": "callRpc",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/community_passport/community_passport_api.dart",
+      "line": 148,
+      "owner": "claimPreview",
+      "method": "callRpc",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/community_passport/community_passport_api.dart",
+      "line": 200,
+      "owner": "create",
+      "method": "callRpc",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/community_passport/community_passport_api.dart",
+      "line": 240,
+      "owner": "generateArtwork",
+      "method": "callFunction",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/community_passport/community_passport_api.dart",
+      "line": 352,
+      "owner": "communityJoinTarget",
+      "method": "callRpc",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/community_passport/community_passport_api.dart",
+      "line": 369,
+      "owner": "_studioCall",
+      "method": "callFunction",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/community_passport/community_passport_api.dart",
+      "line": 391,
+      "owner": "claim",
+      "method": "callRpc",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/community_passport/community_passport_api.dart",
+      "line": 400,
+      "owner": "passport",
+      "method": "callRpc",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/community_passport/community_passport_api.dart",
+      "line": 422,
+      "owner": "equipCommunityBadge",
+      "method": "callFunction",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/community_passport/community_passport_api.dart",
+      "line": 446,
+      "owner": "unequipCommunityBadge",
+      "method": "callFunction",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/community_passport/community_passport_api.dart",
+      "line": 465,
+      "owner": "getMyCommunityBadgeWearState",
+      "method": "callFunction",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/community_passport/community_passport_api.dart",
+      "line": 484,
+      "owner": "profileWears",
+      "method": "callRpc",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/community_passport/community_passport_api.dart",
+      "line": 502,
+      "owner": "resolveCommunityBadgeWear",
+      "method": "callRpc",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/l10n/telegram_language_controller.dart",
+      "line": 273,
+      "owner": "_applyLocalizationTarget",
+      "method": "setOption",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/l10n/telegram_language_controller.dart",
+      "line": 306,
+      "owner": "_applyPack",
+      "method": "setOption",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/main.dart",
+      "line": 289,
+      "owner": "_initTelemetry",
+      "method": "setAnalyticsCollectionEnabled",
+      "kind": "backend-or-sdk-report"
+    },
+    {
+      "file": "lib/main.dart",
+      "line": 293,
+      "owner": "_initTelemetry",
+      "method": "logAppOpen",
+      "kind": "backend-or-sdk-report"
+    },
+    {
+      "file": "lib/monetization/monetization_store.dart",
+      "line": 107,
+      "owner": "query",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/monetization/monetization_store.dart",
+      "line": 210,
+      "owner": "query",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/monetization/monetization_store.dart",
+      "line": 252,
+      "owner": "query",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/notifications/firebase_push_background.dart",
+      "line": 236,
+      "owner": "_processTemporaryAndroidPush",
+      "method": "processPushNotification",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/notifications/notification_controller.dart",
+      "line": 226,
+      "owner": "_configureClient",
+      "method": "setOption",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/notifications/notification_controller.dart",
+      "line": 231,
+      "owner": "_configureClient",
+      "method": "setOption",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/notifications/notification_controller.dart",
+      "line": 1371,
+      "owner": "_handleDurableOpen",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/notifications/notification_controller.dart",
+      "line": 1422,
+      "owner": "_handleDurableOpen",
+      "method": "removeNotification",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/notifications/notification_controller.dart",
+      "line": 1497,
+      "owner": "_handleDismissedPayload",
+      "method": "removeNotification",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/notifications/push_device_registrar.dart",
+      "line": 1225,
+      "owner": "_dismissRemoteDelivery",
+      "method": "removeNotification",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/notifications/push_device_registrar.dart",
+      "line": 1516,
+      "owner": "_registerReadyClients",
+      "method": "registerDevice",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/notifications/push_device_registrar.dart",
+      "line": 1676,
+      "owner": "_unregisterReadyClients",
+      "method": "registerDevice",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/notifications/push_device_registrar.dart",
+      "line": 1967,
+      "owner": "_processPayloadForReceiver",
+      "method": "processPushNotification",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/notifications/push_device_registrar.dart",
+      "line": 2199,
+      "owner": "_acknowledgeOpenedDelivery",
+      "method": "removeNotification",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/notifications/push_device_registrar.dart",
+      "line": 2219,
+      "owner": "_messageThreadTarget",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/notifications/push_device_registrar.dart",
+      "line": 2460,
+      "owner": "_inspectPushAccounts",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/notifications/tdlib_runtime_ownership.dart",
+      "line": 39,
+      "owner": "activate",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/platform/download_foreground_service.dart",
+      "line": 177,
+      "owner": "_drain",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/plus/plus_entitlement_store.dart",
+      "line": 275,
+      "owner": "_fetch",
+      "method": "requestForTelegram",
+      "kind": "backend-protocol-wrapper-review"
+    },
+    {
+      "file": "lib/plus/plus_identity_service.dart",
+      "line": 348,
+      "owner": "_requestWithSession",
+      "method": "post",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/plus/plus_identity_service.dart",
+      "line": 417,
+      "owner": "_performSessionRefresh",
+      "method": "post",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/profile/bot_permission_sheet.dart",
+      "line": 114,
+      "owner": "_query",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/profile/peer_profile/similar_channels_tab.dart",
+      "line": 297,
+      "owner": "_chatChanged",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/profile/profile_detail_view.dart",
+      "line": 317,
+      "owner": "_queryOwned",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/resource/owner_session_store.dart",
+      "line": 35,
+      "owner": "token",
+      "method": "post",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/resource/resource_api.dart",
+      "line": 120,
+      "owner": "registerDevice",
+      "method": "post",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/resource/resource_api.dart",
+      "line": 216,
+      "owner": "_rpc",
+      "method": "post",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/resource/resource_api.dart",
+      "line": 257,
+      "owner": "callFunction",
+      "method": "post",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/resource/resource_api.dart",
+      "line": 293,
+      "owner": "loginWithTelegram",
+      "method": "post",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/resource/resource_api.dart",
+      "line": 327,
+      "owner": "startOwnerBinding",
+      "method": "post",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/resource/resource_api.dart",
+      "line": 360,
+      "owner": "checkOwnerBinding",
+      "method": "post",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/resource/resource_api.dart",
+      "line": 568,
+      "owner": "unbindOwner",
+      "method": "post",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/resource/resource_api.dart",
+      "line": 591,
+      "owner": "refreshEntryAvatar",
+      "method": "post",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/resource/resource_api.dart",
+      "line": 767,
+      "owner": "checkBotMembership",
+      "method": "post",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/resource/resource_api.dart",
+      "line": 790,
+      "owner": "checkOwner",
+      "method": "post",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/resource/resource_controller.dart",
+      "line": 467,
+      "owner": "_maybeClaimInstall",
+      "method": "claimInstallByTg",
+      "kind": "backend-or-sdk-report"
+    },
+    {
+      "file": "lib/resource/resource_controller.dart",
+      "line": 511,
+      "owner": "verifyVisibleEntries",
+      "method": "reportEntryVerification",
+      "kind": "backend-or-sdk-report"
+    },
+    {
+      "file": "lib/resource/resource_controller.dart",
+      "line": 535,
+      "owner": "query",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/resource/resource_controller.dart",
+      "line": 1170,
+      "owner": "_recordViewRemote",
+      "method": "reportEvent",
+      "kind": "backend-or-sdk-report"
+    },
+    {
+      "file": "lib/resource/resource_controller.dart",
+      "line": 1171,
+      "owner": "_recordViewRemote",
+      "method": "recordRecentView",
+      "kind": "backend-or-sdk-report"
+    },
+    {
+      "file": "lib/resource/resource_controller.dart",
+      "line": 1196,
+      "owner": "recordJoin",
+      "method": "reportEvent",
+      "kind": "backend-or-sdk-report"
+    },
+    {
+      "file": "lib/resource/resource_controller.dart",
+      "line": 1282,
+      "owner": "bindOwnerAutomatically",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/settings/auto_reaction_controller.dart",
+      "line": 53,
+      "owner": "query",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/settings/download_manager_controller.dart",
+      "line": 746,
+      "owner": "_searchInto",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/settings/phone_ownership_confirmation_view.dart",
+      "line": 84,
+      "owner": "_sendCode",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/settings/proxy_ping.dart",
+      "line": 78,
+      "owner": "pingProxyConfig",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/settings/translation_api.dart",
+      "line": 243,
+      "owner": "_postJson",
+      "method": "postUrl",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/tdlib/connection_status.dart",
+      "line": 39,
+      "owner": "<initializer>",
+      "method": "setNetworkType",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/tdlib/network_path_reporter.dart",
+      "line": 99,
+      "owner": "_submit",
+      "method": "report",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 546,
+      "owner": "_initialize",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 668,
+      "owner": "_shutdown",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 749,
+      "owner": "_stopReceivePump",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 822,
+      "owner": "_consumeReceiveBatch",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 838,
+      "owner": "addSlot",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 873,
+      "owner": "restartActiveClientPreservingData",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 974,
+      "owner": "_restoreImportedSessionSlot",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 1016,
+      "owner": "_createFreshSessionWithQrLogin",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 1633,
+      "owner": "closeSlotAndWait",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 1723,
+      "owner": "_closeClientForSlot",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 1916,
+      "owner": "_closeStaleDebugClients",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 1954,
+      "owner": "_sendParameters",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 2000,
+      "owner": "<initializer>",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 2202,
+      "owner": "send",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 2211,
+      "owner": "sendTo",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 2222,
+      "owner": "query",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 2273,
+      "owner": "_queryUncached",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 2508,
+      "owner": "_receiveEntry",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_client.dart",
+      "line": 2531,
+      "owner": "_receiveEntry",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_image_loader.dart",
+      "line": 516,
+      "owner": "_queryForSlot",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_presence_reporter.dart",
+      "line": 69,
+      "owner": "_sync",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_presence_reporter.dart",
+      "line": 70,
+      "owner": "_sync",
+      "method": "setOption",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/tdlib/td_reports.dart",
+      "line": 65,
+      "owner": "_send",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_reports.dart",
+      "line": 102,
+      "owner": "opened",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_reports.dart",
+      "line": 103,
+      "owner": "opened",
+      "method": "openMessageContent",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/tdlib/td_reports.dart",
+      "line": 143,
+      "owner": "_enqueue",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_reports.dart",
+      "line": 144,
+      "owner": "_enqueue",
+      "method": "closeStory",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/tdlib/td_reports.dart",
+      "line": 151,
+      "owner": "_enqueue",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/tdlib/td_reports.dart",
+      "line": 152,
+      "owner": "_enqueue",
+      "method": "openStory",
+      "kind": "tdlib-command"
+    },
+    {
+      "file": "lib/tdlib/telegram_entity_store.dart",
+      "line": 333,
+      "owner": "_queryCached",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/theme/chat_wallpaper.dart",
+      "line": 815,
+      "owner": "_resolve",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/td_background_preview.dart",
+      "line": 1463,
+      "owner": "render",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/theme/td_background_preview.dart",
+      "line": 1505,
+      "owner": "_gradientWorkerMain",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/theme/td_background_preview.dart",
+      "line": 1509,
+      "owner": "_gradientWorkerMain",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/theme/td_background_preview.dart",
+      "line": 1511,
+      "owner": "_gradientWorkerMain",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 147,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 148,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 149,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 150,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 151,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 152,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 153,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 154,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 155,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 156,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 157,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 158,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 159,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 160,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 161,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 162,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 163,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 164,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 165,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 166,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 167,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 168,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 169,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 170,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 171,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 172,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 173,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 174,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    },
+    {
+      "file": "lib/theme/theme_pack.dart",
+      "line": 180,
+      "owner": "toJson",
+      "method": "put",
+      "kind": "backend-http-boundary-review"
+    }
+  ]
+}

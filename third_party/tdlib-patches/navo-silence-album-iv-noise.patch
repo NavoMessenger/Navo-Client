@@ -1,0 +1,22 @@
+diff --git a/td/telegram/WebPagesManager.cpp b/td/telegram/WebPagesManager.cpp
+index 52e011666..466b1f6ad 100644
+--- a/td/telegram/WebPagesManager.cpp
++++ b/td/telegram/WebPagesManager.cpp
+@@ -1624,14 +1624,15 @@ td_api::object_ptr<td_api::LinkPreviewType> WebPagesManager::get_link_preview_ty
+         break;
+       }
+       default:
+-        LOG(ERROR) << "Receive " << to_string(block_object);
++        // Instant View may include AI summary quotes / paragraphs that are not
++        // album media (e.g. "Cocoon AI Summary"). Ignore — logging ERROR here
++        // spams the console on every searchChatMessages that returns the preview.
+         break;
+     }
+   }
+   if (!media.empty()) {
+     return td_api::make_object<td_api::linkPreviewTypeAlbum>(std::move(media), caption_text);
+   }
+-  LOG(ERROR) << "Have no media in Telegram album for " << instant_view.url_;
+   return td_api::make_object<td_api::linkPreviewTypeUnsupported>();
+ }
+ 

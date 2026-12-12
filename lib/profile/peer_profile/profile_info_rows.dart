@@ -1,0 +1,228 @@
+//
+//  profile_info_rows.dart
+//
+//  Flat Telegram-style info / settings rows for peer profiles.
+//
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:navo/l10n/app_localizations.dart';
+
+import '../../chat/telegram_rich_text.dart';
+import '../../components/app_icons.dart';
+import '../../components/desktop.dart';
+import 'package:navo/theme/glass_surface_style.dart';
+import '../../components/toast.dart';
+import '../../tdlib/td_models.dart';
+import '../../theme/app_theme.dart';
+import 'package:navo/components/navo_glass_components.dart';
+
+class ProfileInfoRowData {
+  const ProfileInfoRowData({
+    required this.title,
+    this.value = '',
+    this.subtitle,
+    this.entities = const [],
+    this.valueChild,
+    this.onTap,
+    this.copyable = false,
+    this.copyText,
+    this.destructive = false,
+    this.showChevron = false,
+    this.accentValue = false,
+    this.multiline = false,
+    this.trailingSwitch,
+  });
+
+  final String title;
+  final String value;
+  final String? subtitle;
+  final List<MessageTextEntity> entities;
+  final Widget? valueChild;
+  final VoidCallback? onTap;
+  final bool copyable;
+
+  /// 复制按钮实际写入剪贴板的内容；为空时回退到 [value]。
+  final String? copyText;
+  final bool destructive;
+  final bool showChevron;
+  final bool accentValue;
+  final bool multiline;
+
+  /// When set, shows a Cupertino-style switch as trailing control.
+  /// Pass `onChanged: null` to show a disabled switch (e.g. master feature off).
+  final ({bool value, ValueChanged<bool>? onChanged})? trailingSwitch;
+}
+
+class ProfileInfoSection extends StatelessWidget {
+  const ProfileInfoSection({super.key, required this.rows});
+
+  final List<ProfileInfoRowData> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    if (rows.isEmpty) return const SizedBox.shrink();
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: glassSurface(
+        semantic: GlassSemantic.card,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        child: Column(
+          children: [
+            for (var i = 0; i < rows.length; i++) ...[
+              ProfileInfoRow(data: rows[i]),
+              if (i != rows.length - 1)
+                Divider(
+                  height: AppMetric.divider,
+                  thickness: AppMetric.divider,
+                  indent: 16,
+                  color: c.divider,
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ProfileInfoRow extends StatelessWidget {
+  const ProfileInfoRow({super.key, required this.data});
+
+  final ProfileInfoRowData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final switchDisabled =
+        data.trailingSwitch != null && data.trailingSwitch!.onChanged == null;
+    final titleColor = data.destructive
+        ? AppTheme.tagRed
+        : (switchDisabled ? c.textTertiary : AppTheme.brand);
+    final valueColor = data.destructive
+        ? AppTheme.tagRed
+        : (data.accentValue ? AppTheme.brand : c.textPrimary);
+
+    Future<void> copy() async {
+      final copySource = (data.copyText ?? data.value).trim();
+      final text = copySource.isNotEmpty ? copySource : data.title;
+      await Clipboard.setData(ClipboardData(text: text));
+      if (context.mounted) {
+        showToast(context, AppStringKeys.topicPostContentCopied);
+      }
+    }
+
+    Widget valueWidget;
+    if (data.valueChild != null) {
+      valueWidget = data.valueChild!;
+    } else if (data.value.isNotEmpty &&
+        (data.entities.isNotEmpty || data.multiline)) {
+      valueWidget = TelegramRichText(
+        text: data.value,
+        entities: data.entities,
+        style: AppTextStyle.bodyLarge(valueColor).copyWith(height: 1.25),
+      );
+    } else if (data.value.isNotEmpty) {
+      valueWidget = Text(
+        data.value,
+        maxLines: data.multiline ? 8 : 2,
+        overflow: TextOverflow.ellipsis,
+        style: AppTextStyle.bodyLarge(valueColor).copyWith(height: 1.25),
+      );
+    } else {
+      valueWidget = const SizedBox.shrink();
+    }
+
+    final content = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      child: Row(
+        crossAxisAlignment: data.multiline
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(data.title, style: AppTextStyle.footnote(titleColor)),
+                if (data.value.isNotEmpty || data.valueChild != null) ...[
+                  const SizedBox(height: 4),
+                  valueWidget,
+                ],
+                if (data.subtitle != null && data.subtitle!.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    data.subtitle!,
+                    style: AppTextStyle.footnote(c.textTertiary),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (data.trailingSwitch != null) ...[
+            const SizedBox(width: 8),
+            NavoGlassSwitch(
+              value: data.trailingSwitch!.value,
+              onChanged: data.trailingSwitch!.onChanged,
+            ),
+          ],
+          if (data.copyable) ...[
+            const SizedBox(width: 8),
+            DesktopClickable(
+              onTap: copy,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: AppIcon(
+                  HeroAppIcons.copy,
+                  size: 18,
+                  color: c.textTertiary,
+                ),
+              ),
+            ),
+          ],
+          if (data.showChevron) ...[
+            const SizedBox(width: 4),
+            AppIcon(HeroAppIcons.chevronRight, size: 16, color: c.textTertiary),
+          ],
+        ],
+      ),
+    );
+
+    if (data.onTap == null && !data.copyable) return content;
+    return DesktopClickable.row(
+      onTap: data.onTap ?? (data.copyable ? copy : null),
+      child: content,
+    );
+  }
+}
+
+/// Scan plain text for http(s) URLs and @usernames to build temporary entities.
+List<MessageTextEntity> scanPlainTextEntities(String text) {
+  if (text.isEmpty) return const [];
+  final result = <MessageTextEntity>[];
+  final url = RegExp(r'https?://[^\s<>\]]+', caseSensitive: false);
+  for (final m in url.allMatches(text)) {
+    result.add(
+      MessageTextEntity(
+        type: 'textEntityTypeUrl',
+        offset: m.start,
+        length: m.end - m.start,
+      ),
+    );
+  }
+  final mention = RegExp(r'(?<![\w@])@([A-Za-z0-9_]{3,32})(?![\w@])');
+  for (final m in mention.allMatches(text)) {
+    result.add(
+      MessageTextEntity(
+        type: 'textEntityTypeMention',
+        offset: m.start,
+        length: m.end - m.start,
+      ),
+    );
+  }
+  result.sort((a, b) => a.offset.compareTo(b.offset));
+  return result;
+}

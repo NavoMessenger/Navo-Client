@@ -1,0 +1,165 @@
+diff --git a/ntgcalls/include/ntgcalls/devices/desktop_capturer_module.hpp b/ntgcalls/include/ntgcalls/devices/desktop_capturer_module.hpp
+index 7d7a733..5743bd6 100644
+--- a/ntgcalls/include/ntgcalls/devices/desktop_capturer_module.hpp
++++ b/ntgcalls/include/ntgcalls/devices/desktop_capturer_module.hpp
+@@ -21,7 +21,7 @@ namespace ntgcalls {
+         VideoDescription desc;
+         webrtc::PlatformThread thread;
+ 
+-        static std::unique_ptr<webrtc::DesktopCapturer> CreateCapturer();
++        static std::unique_ptr<webrtc::DesktopCapturer> CreateCapturer(bool display = true);
+ 
+     public:
+         DesktopCapturerModule(const VideoDescription& desc, BaseSink* sink);
+@@ -39,4 +39,4 @@ namespace ntgcalls {
+ 
+ } // ntgcalls
+ 
+-#endif
+\ No newline at end of file
++#endif
+diff --git a/ntgcalls/src/devices/desktop_capturer_module.cpp b/ntgcalls/src/devices/desktop_capturer_module.cpp
+index 84d217a..7073f2f 100644
+--- a/ntgcalls/src/devices/desktop_capturer_module.cpp
++++ b/ntgcalls/src/devices/desktop_capturer_module.cpp
+@@ -11,10 +11,15 @@
+ 
+ namespace ntgcalls {
+     DesktopCapturerModule::DesktopCapturerModule(const VideoDescription& desc, BaseSink* sink): BaseIO(sink), BaseReader(sink), SyncHelper(sink->frameTime()), desc(desc) {
+-        capturer = CreateCapturer();
++        if (desc.width <= 0 || desc.height <= 0 || (desc.width & 1) || (desc.height & 1)) {
++            throw MediaDeviceError("Desktop output dimensions must be positive and even");
++        }
+         try {
+             auto sourceMetadata = json::parse(desc.input);
+-            capturer->SelectSource(sourceMetadata["id"].get<webrtc::DesktopCapturer::SourceId>());
++            capturer = CreateCapturer(!sourceMetadata["type"].is_string() || sourceMetadata["type"].get<std::string>() == "screen");
++            if (!capturer || !capturer->SelectSource(sourceMetadata["id"].get<webrtc::DesktopCapturer::SourceId>())) {
++                throw MediaDeviceError("Desktop source no longer available");
++            }
+         } catch (...) {
+             throw MediaDeviceError("Invalid device metadata");
+         }
+@@ -27,7 +32,7 @@ namespace ntgcalls {
+         GLibLoopManager::RemoveInstance();
+     }
+ 
+-    std::unique_ptr<webrtc::DesktopCapturer> DesktopCapturerModule::CreateCapturer() {
++    std::unique_ptr<webrtc::DesktopCapturer> DesktopCapturerModule::CreateCapturer(const bool display) {
+         auto options = webrtc::DesktopCaptureOptions::CreateDefault();
+         options.set_detect_updated_region(true);
+ #ifdef IS_WINDOWS
+@@ -37,27 +42,38 @@ namespace ntgcalls {
+ #elif IS_LINUX
+         options.set_allow_pipewire(true);
+ #endif
++#ifdef IS_WINDOWS
++        // GenericCapturer is a null stub in the packaged Windows WebRTC.
++        return display ? webrtc::DesktopCapturer::CreateScreenCapturer(options)
++                       : webrtc::DesktopCapturer::CreateWindowCapturer(options);
++#else
+         return webrtc::DesktopCapturer::CreateGenericCapturer(options);
++#endif
+     }
+ 
+     void DesktopCapturerModule::OnCaptureResult(const webrtc::DesktopCapturer::Result result, const std::unique_ptr<webrtc::DesktopFrame> frame) {
+         if (!status) return;
+-        if (result == webrtc::DesktopCapturer::Result::SUCCESS) {
++        if (result == webrtc::DesktopCapturer::Result::SUCCESS && frame) {
+             const int width = frame->size().width();
+             const int height = frame->size().height();
+-
+-            const auto ySize = width * height;
+-            const auto uvSize = ySize / 4;
++            if (width <= 0 || height <= 0) return;
++
++            // Windows may have an odd window width or height. I420 chroma
++            // planes round UP independently, rather than truncating area / 4.
++            const auto uvWidth = (width + 1) / 2;
++            const auto uvHeight = (height + 1) / 2;
++            const auto ySize = static_cast<size_t>(width) * height;
++            const auto uvSize = static_cast<size_t>(uvWidth) * uvHeight;
+             const auto yPlane = std::make_unique<uint8_t[]>(ySize);
+             const auto uPlane = std::make_unique<uint8_t[]>(uvSize);
+             const auto vPlane = std::make_unique<uint8_t[]>(uvSize);
+-            libyuv::ARGBToI420(
++            if (libyuv::ARGBToI420(
+                 frame->data(), frame->stride(),
+                 yPlane.get(), width,
+-                uPlane.get(), width / 2,
+-                vPlane.get(), width / 2,
++                uPlane.get(), uvWidth,
++                vPlane.get(), uvWidth,
+                 width, height
+-            );
++            ) != 0) return;
+ 
+             const auto yScaledSize = desc.width * desc.height;
+             const auto uvScaledSize = yScaledSize / 4;
+@@ -72,17 +88,17 @@ namespace ntgcalls {
+                 const auto uScaledPlane = std::make_unique<uint8_t[]>(uvScaledSize);
+                 const auto vScaledPlane = std::make_unique<uint8_t[]>(uvScaledSize);
+ 
+-                I420Scale(
++                if (I420Scale(
+                     yPlane.get(), width,
+-                    uPlane.get(), width / 2,
+-                    vPlane.get(), width / 2,
++                    uPlane.get(), uvWidth,
++                    vPlane.get(), uvWidth,
+                     width, height,
+                     yScaledPlane.get(), desc.width,
+                     uScaledPlane.get(), desc.width / 2,
+                     vScaledPlane.get(), desc.width / 2,
+                     desc.width, desc.height,
+                     libyuv::kFilterBox
+-                );
++                ) != 0) return;
+ 
+                 memcpy(yuv.get(), yScaledPlane.get(), yScaledSize);
+                 memcpy(yuv.get() + yScaledSize, uScaledPlane.get(), uvScaledSize);
+@@ -102,20 +118,24 @@ namespace ntgcalls {
+ 
+ 
+     std::vector<DeviceInfo> DesktopCapturerModule::GetSources() {
+-        const auto capturer = CreateCapturer();
+-        if (!capturer) {
+-            throw MediaDeviceError("Failed to create desktop capturer");
+-        }
+-        webrtc::DesktopCapturer::SourceList sources;
+-        capturer->GetSourceList(&sources);
+         std::vector<DeviceInfo> devices;
+-        for (const auto& [id, title, display_id] : sources) {
+-            const json metadata{
+-                {"id", id},
+-                {"display_id", display_id}
+-            };
+-            devices.emplace_back(title.empty() ? "Screen" : title, metadata.dump());
+-        }
++        auto append = [&](const bool display) {
++            const auto sourceCapturer = CreateCapturer(display);
++            if (!sourceCapturer) return;
++            webrtc::DesktopCapturer::SourceList sources;
++            if (!sourceCapturer->GetSourceList(&sources)) return;
++            for (const auto& [id, title, display_id] : sources) {
++                json metadata{{"id", id}, {"display_id", display_id}};
++#ifdef IS_WINDOWS
++                metadata["type"] = display ? "screen" : "window";
++#endif
++                devices.emplace_back(title.empty() ? "Screen" : title, metadata.dump());
++            }
++        };
++        append(true);
++#ifdef IS_WINDOWS
++        append(false);
++#endif
+         return devices;
+     }
+ 
+@@ -142,4 +162,4 @@ namespace ntgcalls {
+     }
+ } // ntgcalls
+ 
+-#endif
+\ No newline at end of file
++#endif

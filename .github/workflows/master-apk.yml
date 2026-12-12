@@ -1,0 +1,281 @@
+name: 🧪 Master APK
+
+# Every push to master builds a signed arm64-v8a APK and posts it to the
+# configured Telegram CI channel. This is intentionally not a release workflow:
+# it does not bump pubspec.yaml, create tags, or publish GitHub Releases.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: master-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-upload:
+    name: Build arm64-v8a APK and upload
+    runs-on: ubuntu-latest
+    env:
+      ABI: arm64-v8a
+      TARGET_PLATFORM: android-arm64
+      NDK_VERSION: 28.2.13676358
+      TD_COMMIT: 03220f6b3043c6fd7785fbf0901d63f19ad19974
+      # fvp defaults Android MDK downloads to SourceForge nightly builds. Pin a
+      # stable MDK release to avoid native-load crashes from broken nightlies.
+      FVP_DEPS_URL: https://github.com/wang-bin/mdk-sdk/releases/download/v0.36.0
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.5'
+          channel: stable
+          cache: true
+
+      - name: Install Android NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" >/dev/null 2>&1 || \
+          yes | sdkmanager "ndk;$NDK_VERSION" >/dev/null 2>&1 || true
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Install tdjson build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build gperf libssl-dev python3 curl unzip xz-utils
+
+      - name: TDLib cache keys
+        id: tdlib
+        run: |
+          patch_hash="${{ hashFiles('third_party/tdlib-patches/*.patch', 'third_party/tdlib-patches/production-manifest.txt', 'scripts/build-tdjson-android.sh') }}"
+          echo "patch_hash=$patch_hash" >> "$GITHUB_OUTPUT"
+
+      - name: Cache OpenSSL (${{ env.ABI }})
+        uses: actions/cache@v4
+        with:
+          path: .tdlib-build/openssl/${{ env.ABI }}
+          key: openssl-android-${{ runner.os }}-3.3.2-${{ env.ABI }}
+
+      - name: Cache jniLibs (${{ env.ABI }})
+        id: jnilibs-cache
+        uses: actions/cache@v4
+        with:
+          path: android/app/src/main/jniLibs/${{ env.ABI }}
+          key: jnilibs-${{ runner.os }}-${{ env.TD_COMMIT }}-${{ steps.tdlib.outputs.patch_hash }}-${{ env.ABI }}
+
+      - name: Check cached tdjson
+        id: tdjson
+        run: |
+          if [ -s "android/app/src/main/jniLibs/$ABI/libtdjson.so" ]; then
+            echo "cached=true" >> "$GITHUB_OUTPUT"
+            ls -lh "android/app/src/main/jniLibs/$ABI/libtdjson.so"
+          else
+            echo "cached=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build OpenSSL + tdjson (${{ env.ABI }})
+        if: steps.tdjson.outputs.cached != 'true'
+        env:
+          HOST_OPENSSL_ROOT_DIR: /usr
+          TD_ENABLE_LTO: OFF
+        run: |
+          ./scripts/build-openssl-android.sh "$ABI"
+          ./scripts/build-tdjson-android.sh "$ABI"
+          ls -lh "android/app/src/main/jniLibs/$ABI/libtdjson.so"
+
+      - name: Cache patched Android call media
+        id: call-media-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            android/app/libs/ntgcalls-2.2.5-navo.aar
+            android/app/libs/ntgcalls-navo-build.json
+          key: navo-ntgcalls-${{ runner.os }}-2.2.5-${{ env.NDK_VERSION }}-${{ hashFiles('scripts/build-ntgcalls-android.sh', 'third_party/ntgcalls-patches/0003-unregister-outgoing-sinks.patch', 'third_party/ntgcalls-patches/apply_android_build_patches.py') }}
+
+      - name: Build patched Android call media
+        if: steps.call-media-cache.outputs.cache-hit != 'true'
+        run: bash scripts/build-ntgcalls-android.sh
+
+      - name: Flutter dependencies
+        run: flutter pub get
+
+      - name: Build metadata
+        id: build-meta
+        run: |
+          raw_version="$(awk '/^version:/ { print $2; exit }' pubspec.yaml)"
+          test -n "$raw_version"
+          app_version="${raw_version%%+*}"
+          build_stamp="$(date -u '+%y%m%d%H')"
+          apk_name="navo-${app_version}+${build_stamp}-master-${GITHUB_SHA::7}-${ABI}-release.apk"
+          echo "app_version=$app_version" >> "$GITHUB_OUTPUT"
+          echo "build_stamp=$build_stamp" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$apk_name" >> "$GITHUB_OUTPUT"
+          echo "GMT build stamp: $build_stamp"
+
+      - name: Materialize client configuration and keystore
+        env:
+          FIREBASE_CONFIG_B64: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_B64 }}
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: python3 scripts/release/configure.py android
+
+      - name: Build arm64-v8a release APK
+        env:
+          NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
+        run: |
+          flutter build apk --release --split-per-abi \
+            --target-platform "$TARGET_PLATFORM" \
+            --build-name="${{ steps.build-meta.outputs.app_version }}" \
+            --build-number="${{ steps.build-meta.outputs.build_stamp }}" \
+            --dart-define="NAVO_NVIDIA_API_KEY=$NAVO_NVIDIA_API_KEY" \
+            --dart-define="GIT_COMMIT=${GITHUB_SHA::7}" \
+            --dart-define="CI_BUILD_STAMP=${{ steps.build-meta.outputs.build_stamp }}"
+
+      - name: Verify widget JNI ABI after R8
+        run: python3 tool/verify_widget_jni.py build/app/outputs/flutter-apk/app-${{ env.ABI }}-release.apk
+
+      - name: Rename APK
+        run: |
+          mkdir -p dist
+          cp "build/app/outputs/flutter-apk/app-${ABI}-release.apk" \
+            "dist/${{ steps.build-meta.outputs.apk_name }}"
+
+      - name: Archive R8 mapping and native symbols
+        run: |
+          mkdir -p dist/r8-release-metadata
+          for artifact in mapping.txt configuration.txt usage.txt resources.txt; do
+            test -s "build/app/outputs/mapping/release/$artifact"
+            cp "build/app/outputs/mapping/release/$artifact" dist/r8-release-metadata/
+          done
+          test -s build/app/outputs/native-debug-symbols/release/native-debug-symbols.zip
+          cp build/app/outputs/native-debug-symbols/release/native-debug-symbols.zip \
+            dist/r8-release-metadata/
+          printf '%s\n' \
+            "version=${{ steps.build-meta.outputs.app_version }}" \
+            "build=${{ steps.build-meta.outputs.build_stamp }}" \
+            "commit=$GITHUB_SHA" > dist/r8-release-metadata/build.txt
+
+      - name: Upload R8 metadata artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: r8-metadata-${{ steps.build-meta.outputs.build_stamp }}
+          path: dist/r8-release-metadata
+          if-no-files-found: error
+
+      - name: Upload native debug symbols to Sentry
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          SENTRY_URL: ${{ secrets.SENTRY_URL }}
+        run: python3 scripts/release/sentry-symbols.py android
+
+      - name: Upload APK artifact
+        id: upload-apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ env.ABI }}-${{ steps.build-meta.outputs.build_stamp }}
+          path: dist/${{ steps.build-meta.outputs.apk_name }}
+          if-no-files-found: error
+
+      - name: Upload APK to Telegram channel
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CI_CHANNEL: ${{ secrets.TELEGRAM_CI_CHANNEL }}
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          APK_PATH: dist/${{ steps.build-meta.outputs.apk_name }}
+          ARTIFACT_URL: ${{ steps.upload-apk.outputs.artifact-url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          test -n "$TELEGRAM_BOT_TOKEN"
+          test -n "$TELEGRAM_CI_CHANNEL"
+
+          build_date="$(date -u '+%Y-%m-%d %H:%M UTC')"
+          commit_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
+          commit_message="$(git log -1 --pretty=%s | tr '\n' ' ' | cut -c1-180)"
+          caption="$(printf '🧪 Navo master %s · arm64-v8a · %s\nDate: %s\nCommit: %s\nMessage: %s' \
+            "${GITHUB_SHA::7}" "${{ steps.build-meta.outputs.build_stamp }}" "$build_date" "$commit_url" "$commit_message")"
+          response=/tmp/telegram-response.json
+
+          upload_document() {
+            local path="$1"
+            local caption="$2"
+            local bot_api_url="${3:-https://api.telegram.org}"
+            curl -sS -o "$response" -w "%{http_code}" \
+              -F "chat_id=$TELEGRAM_CI_CHANNEL" \
+              -F "document=@$path" \
+              -F "caption=$caption" \
+              "${bot_api_url}/bot${TELEGRAM_BOT_TOKEN}/sendDocument"
+          }
+
+          send_message() {
+            local text="$1"
+            curl -fsS \
+              -F "chat_id=$TELEGRAM_CI_CHANNEL" \
+              -F "text=$text" \
+              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage"
+          }
+
+          max_bytes=$((50 * 1024 * 1024))
+          apk_size="$(stat -c '%s' "$APK_PATH")"
+
+          if [ "$apk_size" -lt "$max_bytes" ]; then
+            status="$(upload_document "$APK_PATH" "$caption")"
+            if [ "$status" = "200" ]; then
+              exit 0
+            fi
+            cat "$response"
+            exit 1
+          fi
+
+          : "${TELEGRAM_API_ID:?set TELEGRAM_API_ID in repository secrets}"
+          : "${TELEGRAM_API_HASH:?set TELEGRAM_API_HASH in repository secrets}"
+          mkdir -p "$RUNNER_TEMP/telegram-bot-api"
+          docker run -d --rm \
+            --name navo-telegram-bot-api \
+            -p 127.0.0.1:8081:8081 \
+            -v "$RUNNER_TEMP/telegram-bot-api:/var/lib/telegram-bot-api" \
+            -e TELEGRAM_API_ID="$TELEGRAM_API_ID" \
+            -e TELEGRAM_API_HASH="$TELEGRAM_API_HASH" \
+            -e TELEGRAM_LOCAL=1 \
+            aiogram/telegram-bot-api:latest
+          trap 'docker stop navo-telegram-bot-api >/dev/null 2>&1 || true' EXIT
+
+          for attempt in $(seq 1 30); do
+            if curl -fsS "http://127.0.0.1:8081/bot${TELEGRAM_BOT_TOKEN}/getMe" >/dev/null; then
+              break
+            fi
+            if [ "$attempt" = "30" ]; then
+              docker logs navo-telegram-bot-api || true
+              exit 1
+            fi
+            sleep 1
+          done
+
+          status="$(upload_document "$APK_PATH" "$caption" "http://127.0.0.1:8081")"
+          if [ "$status" = "200" ]; then
+            exit 0
+          fi
+          cat "$response"
+          send_message "$caption
+
+          APK upload failed.
+          Artifact: $ARTIFACT_URL
+          Run: $RUN_URL"
+          exit 1

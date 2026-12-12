@@ -1,0 +1,51 @@
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+const androidNotificationIcon = '@mipmap/ic_launcher_monochrome';
+
+const androidMessageChannel = AndroidNotificationChannel(
+  'messages',
+  'Messages',
+  description: 'Incoming Navo messages',
+  importance: Importance.high,
+);
+
+const androidSilentMessageChannel = AndroidNotificationChannel(
+  'messages_silent',
+  'Message updates',
+  description: 'Silent messages and notification updates',
+  importance: Importance.high,
+  playSound: false,
+  enableVibration: false,
+);
+
+const androidBackgroundMessageChannel = AndroidNotificationChannel(
+  'push_generic',
+  'Background message alerts',
+  description: 'Private alerts when message details are unavailable',
+  importance: Importance.high,
+);
+
+/// Null means the OS has no channel information (for example, before Android 8).
+bool? androidChannelSoundEnabled(
+  List<AndroidNotificationChannel>? channels,
+  String id,
+) {
+  for (final channel in channels ?? const <AndroidNotificationChannel>[]) {
+    if (channel.id == id) {
+      return channel.playSound &&
+          channel.importance.value >= Importance.defaultImportance.value;
+    }
+  }
+  return null;
+}
+
+String androidDetailedNotificationGroup(int slot, int groupId) =>
+    'navo.$slot.$groupId';
+
+final _detailedGroup = RegExp(r'^navo\.(\d+)\.\d+$');
+
+int? androidDetailedNotificationSlot(String? groupKey) =>
+    int.tryParse(_detailedGroup.firstMatch(groupKey ?? '')?.group(1) ?? '');
+
+String androidGenericNotificationGroup(String deliveryId) =>
+    'navo.push.$deliveryId';

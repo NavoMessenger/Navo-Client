@@ -1,0 +1,36 @@
+--- a/cmake/FindWebRTC.cmake
++++ b/cmake/FindWebRTC.cmake
+@@ -28,6 +28,20 @@ if(NOT TARGET WebRTC::webrtc)
+         set(PLATFORM android)
+         set(ARCHIVE_FORMAT .tar.gz)
+         set(ARCH ${ANDROID_ABI})
++    elseif (IOS)
++        # Upstream does not publish iOS webrtc archives. Prefer a vendored tree:
++        #   NAVO_WEBRTC_ROOT/{include,lib/libwebrtc.a}
++        if (DEFINED ENV{NAVO_WEBRTC_ROOT} AND EXISTS "$ENV{NAVO_WEBRTC_ROOT}/lib")
++            set(WEBRTC_SRC "$ENV{NAVO_WEBRTC_ROOT}")
++            set(WEBRTC_INCLUDE ${WEBRTC_SRC}/include)
++            set(WEBRTC_LIB_DIR ${WEBRTC_SRC}/lib)
++            set(WEBRTC_LIB ${WEBRTC_LIB_DIR}/${CMAKE_STATIC_LIBRARY_PREFIX}webrtc${CMAKE_STATIC_LIBRARY_SUFFIX})
++            set(SKIP_WEBRTC_DOWNLOAD TRUE)
++        else ()
++            set(FAILED_CHECK TRUE)
++        endif ()
+     elseif (LINUX)
+         set(PLATFORM ubuntu-22.04)
+         set(ARCHIVE_FORMAT .tar.gz)
+@@ -46,6 +60,7 @@ if(NOT TARGET WebRTC::webrtc)
+         set(FAILED_CHECK TRUE)
+     endif ()
+ 
++    if (NOT SKIP_WEBRTC_DOWNLOAD)
+     if (FAILED_CHECK)
+         message(FATAL_ERROR "${CMAKE_SYSTEM_NAME} with ${CMAKE_HOST_SYSTEM_PROCESSOR} is not supported yet")
+     endif ()
+@@ -58,6 +73,7 @@ if(NOT TARGET WebRTC::webrtc)
+         DOWNLOAD_DIR ${WEBRTC_DIR}/download
+         SOURCE_DIR ${WEBRTC_SRC}
+     )
++    endif ()
+ 
+     add_library(WebRTC::webrtc STATIC IMPORTED)

@@ -1,0 +1,519 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../chat/media_send_prepare.dart';
+import '../l10n/app_localizations.dart';
+import '../tdlib/json_helpers.dart';
+import '../tdlib/td_client.dart';
+import 'community_badge_engagement.dart';
+import 'community_badge_models.dart';
+import 'community_passport_api.dart';
+
+enum CommunityBadgeStoryPrivacy { everyone, contacts, closeFriends }
+
+/// postStory returns a temporary story. Only these scoped updates describe
+/// the final server outcome for that temporary identifier.
+String? communityBadgeStoryOutcome(
+  Map<String, dynamic> update,
+  int temporaryStoryId,
+) {
+  if (update.type == 'updateStoryPostSucceeded' &&
+      update.int64('old_story_id') == temporaryStoryId) {
+    return 'posted';
+  }
+  if (update.type == 'updateStoryPostFailed' &&
+      update.obj('story')?.int64('id') == temporaryStoryId) {
+    return switch (update.obj('error_type')?.type) {
+      'canPostStoryResultPremiumNeeded' => 'story_premium_required',
+      'canPostStoryResultActiveStoryLimitExceeded' => 'story_active_limit',
+      'canPostStoryResultWeeklyLimitExceeded' => 'story_weekly_limit',
+      'canPostStoryResultMonthlyLimitExceeded' => 'story_monthly_limit',
+      _ => 'story_unavailable',
+    };
+  }
+  if (update.type == 'updateStoryDeleted' &&
+      update.int64('story_id') == temporaryStoryId) {
+    return 'story_unavailable';
+  }
+  return null;
+}
+
+String _oneLine(String value) => value
+    .replaceAll(RegExp(r'[\r\n\u0000-\u001F\u007F]'), ' ')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
+String _takeCharacters(String value, int max) {
+  if (max <= 0) return '';
+  final chars = value.characters;
+  return chars.length <= max ? value : chars.take(max).toString().trimRight();
+}
+
+String _localized(String key, Map<String, Object?> values, String fallback) {
+  final localized = AppStrings.t(key, values);
+  if (localized != key) return localized;
+  return fallback.replaceAllMapped(
+    RegExp(r'\{(\w+)\}'),
+    (match) => '${values[match.group(1)] ?? ''}',
+  );
+}
+
+String buildCommunityBadgeStoryCaption(
+  CommunityBadgeClaim claim,
+  int maxLength, {
+  String? linkOverride,
+}) {
+  if (claim.campaign.isTargeted) {
+    return badgeDistributionCaption(
+      claim.campaign,
+      personalUrl: claim.proofUrl,
+      serial: claim.serialNumber,
+      maxLength: maxLength,
+    );
+  }
+  final serial = claim.serialNumber.toString().padLeft(4, '0');
+  final badge = _oneLine(claim.campaign.badgeTitle);
+  final chat = _oneLine(claim.campaign.chatTitle);
+  final link = linkOverride ?? claim.proofUrl;
+  final variants = [
+    _localized(
+      AppStringKeys.communityPassportStoryCaptionFull,
+      {'value1': chat, 'value2': badge, 'value3': serial, 'value4': link},
+      'I claimed “{value2}” #{value3} from “{value1}”. '
+      'Claim your numbered badge: {value4}',
+    ),
+    _localized(AppStringKeys.communityPassportStoryCaptionCompact, {
+      'value1': badge,
+      'value2': serial,
+      'value3': chat,
+      'value4': link,
+    }, '“{value1}” #{value2} · From “{value3}”\n{value4}'),
+    _localized(AppStringKeys.communityPassportStoryCaptionShort, {
+      'value1': badge,
+      'value2': serial,
+      'value3': link,
+    }, '{value1} #{value2}\n{value3}'),
+    '#$serial\n$link',
+  ];
+  for (final value in variants) {
+    if (value.characters.length <= maxLength) return value;
+  }
+  if (link.characters.length >= maxLength) {
+    return _takeCharacters(link, maxLength);
+  }
+  final prefixMax = maxLength - link.characters.length - 1;
+  return '${_takeCharacters('#$serial', prefixMax)}\n$link';
+}
+
+/// Keep the existing bio intact and prefer a complete link over truncated text.
+String? buildCommunityBadgeBio(
+  CommunityBadgeClaim claim,
+  String existing,
+  int maxLength,
+) {
+  final campaign = claim.campaign;
+  final link = campaign.isTargeted ? claim.proofUrl : campaign.claimUrl;
+  final shortLink = link.replaceFirst('https://', '');
+  if (existing.contains(shortLink)) return existing;
+  final title = _oneLine(campaign.badgeTitle);
+  final badge = '🏅 $title';
+  final handle = campaign.chatUsername.trim().replaceFirst('@', '');
+  final variants = [
+    '$badge · $link',
+    link,
+    '$badge · $shortLink',
+    shortLink,
+    if (!campaign.isTargeted && handle.isNotEmpty) '$badge · @$handle',
+    badge,
+  ];
+  for (final line in variants) {
+    if (existing == line || existing.endsWith(' · $line')) return existing;
+    final updated = existing.trim().isEmpty ? line : '$existing · $line';
+    if (updated.runes.length <= maxLength) return updated;
+  }
+  return null;
+}
+
+class CommunityBadgeTelegramActions {
+  CommunityBadgeTelegramActions._();
+
+  /// Returns once TDLib accepts the upload; delivery remains visible in chat.
+  static Future<void> sendClaimCard({
+    required int chatId,
+    required int slot,
+    required int clientId,
+    required int userId,
+    required Uint8List pngBytes,
+    required String caption,
+  }) async {
+    final td = TdClient.shared;
+    void check() {
+      if (!td.isClientActiveForSlot(slot, clientId)) {
+        throw const CommunityPassportException('account_changed');
+      }
+    }
+
+    check();
+    final me = await td.queryTo({'@type': 'getMe'}, clientId);
+    check();
+    if (me.int64('id') != userId) {
+      throw const CommunityPassportException('account_changed');
+    }
+    final dir = await getTemporaryDirectory();
+    final file = File(
+      '${dir.path}/navo-badge-card-${DateTime.now().microsecondsSinceEpoch}.png',
+    );
+    await file.writeAsBytes(pngBytes, flush: true);
+    var submitted = false;
+    int? pendingId;
+    final completed = <int>{};
+    StreamSubscription<TdScopedUpdate>? subscription;
+    Timer? expiry;
+    Future<void> cleanup() async {
+      expiry?.cancel();
+      await subscription?.cancel();
+      try {
+        await file.delete();
+      } catch (_) {}
+    }
+
+    subscription = td.subscribeAll().listen((event) {
+      if (event.slot != slot || event.clientId != clientId) return;
+      final update = event.update;
+      if (update.type != 'updateMessageSendSucceeded' ||
+          update.obj('message')?.int64('chat_id') != chatId) {
+        return;
+      }
+      final oldId = update.int64('old_message_id');
+      if (oldId == null) return;
+      if (pendingId == oldId) {
+        unawaited(cleanup());
+      } else if (pendingId == null && completed.length < 32) {
+        completed.add(oldId);
+      }
+    });
+    // A long offline queue must keep its source file. Stop only this listener
+    // after a bounded interval; unconfirmed uploads retain their source.
+    expiry = Timer(const Duration(minutes: 30), () {
+      unawaited(subscription?.cancel());
+    });
+    try {
+      final content = await buildOutgoingPhotoContent(
+        file.path,
+        caption: {
+          '@type': 'formattedText',
+          'text': caption,
+          'entities': <Object>[],
+        },
+      );
+      check();
+      submitted = true;
+      final message = await td.queryTo({
+        '@type': 'sendMessage',
+        'chat_id': chatId,
+        'topic_id': null,
+        'input_message_content': content,
+      }, clientId);
+      pendingId = message.int64('id');
+      if (message.obj('sending_state') == null ||
+          completed.contains(pendingId)) {
+        await cleanup();
+      }
+      check();
+    } catch (_) {
+      expiry.cancel();
+      await subscription.cancel();
+      if (!submitted) {
+        try {
+          await file.delete();
+        } catch (_) {}
+      }
+      rethrow;
+    }
+  }
+
+  static Future<int> optionLimit(String name, int fallback, {int? clientId}) =>
+      _optionLimit(TdClient.shared, name, fallback, clientId: clientId);
+
+  static Future<int> _optionLimit(
+    TdClient td,
+    String name,
+    int fallback, {
+    int? clientId,
+  }) async {
+    try {
+      final value = await td.queryTo({
+        '@type': 'getOption',
+        'name': name,
+      }, clientId ?? td.requestClientId);
+      return (value.int64('value') ?? fallback).clamp(1, 4096);
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  static Future<void> appendCommunityBadgeToBio({
+    required CommunityBadgeClaim claim,
+    required int userId,
+    required int slot,
+    required int clientId,
+    TdClient? client,
+  }) async {
+    final td = client ?? TdClient.shared;
+    void checkAccount() {
+      if (!td.isClientActiveForSlot(slot, clientId)) {
+        throw const CommunityPassportException('account_changed');
+      }
+    }
+
+    checkAccount();
+    final me = await td.queryTo({'@type': 'getMe'}, clientId);
+    checkAccount();
+    if (me.int64('id') != userId) {
+      throw const CommunityPassportException('account_changed');
+    }
+    final limit = await _optionLimit(
+      td,
+      'bio_length_max',
+      70,
+      clientId: clientId,
+    );
+    final full = await td.queryTo({
+      '@type': 'getUserFullInfo',
+      'user_id': userId,
+    }, clientId);
+    checkAccount();
+    if (full.type != 'userFullInfo') {
+      throw const CommunityPassportException('bio_unavailable');
+    }
+    final existing = full.obj('bio')?.str('text') ?? '';
+    final updated = buildCommunityBadgeBio(claim, existing, limit);
+    if (updated == null) {
+      throw const CommunityPassportException('bio_no_space');
+    }
+    if (updated != existing) {
+      await td.queryTo({'@type': 'setBio', 'bio': updated}, clientId);
+    }
+  }
+
+  static Future<CommunityBadgeStoryPrivacy> loadStoryPrivacy(int userId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final name = prefs.getString('navo.communityPassport.storyPrivacy.$userId');
+    return CommunityBadgeStoryPrivacy.values.firstWhere(
+      (value) => value.name == name,
+      orElse: () => CommunityBadgeStoryPrivacy.contacts,
+    );
+  }
+
+  static Future<void> saveStoryPrivacy(
+    int userId,
+    CommunityBadgeStoryPrivacy privacy,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(
+      'navo.communityPassport.storyPrivacy.$userId',
+      privacy.name,
+    );
+  }
+
+  static Map<String, dynamic> _privacy(CommunityBadgeStoryPrivacy value) {
+    return switch (value) {
+      CommunityBadgeStoryPrivacy.everyone => {
+        '@type': 'storyPrivacySettingsEveryone',
+        'except_user_ids': <int>[],
+      },
+      CommunityBadgeStoryPrivacy.contacts => {
+        '@type': 'storyPrivacySettingsContacts',
+        'except_user_ids': <int>[],
+      },
+      CommunityBadgeStoryPrivacy.closeFriends => {
+        '@type': 'storyPrivacySettingsCloseFriends',
+      },
+    };
+  }
+
+  static Future<void> publishCommunityBadgeStory({
+    required Uint8List pngBytes,
+    required String caption,
+    required CommunityBadgeStoryPrivacy privacy,
+    String link = '',
+    required int slot,
+    required int clientId,
+  }) async {
+    if (pngBytes.isEmpty) {
+      throw const CommunityPassportException('encode_failed');
+    }
+    final td = TdClient.shared;
+    void checkAccount() {
+      if (!td.isClientActiveForSlot(slot, clientId)) {
+        throw const CommunityPassportException('account_changed');
+      }
+    }
+
+    checkAccount();
+    final me = await td.queryTo({'@type': 'getMe'}, clientId);
+    checkAccount();
+    final userId = me.int64('id') ?? 0;
+    if (userId <= 0) {
+      throw const CommunityPassportException('account_changed');
+    }
+    final saved = await td.queryTo({
+      '@type': 'createPrivateChat',
+      'user_id': userId,
+      'force': false,
+    }, clientId);
+    checkAccount();
+    final savedChatId = saved.int64('id') ?? 0;
+    final ability = await td.queryTo({
+      '@type': 'canPostStory',
+      'chat_id': savedChatId,
+    }, clientId);
+    checkAccount();
+    if (ability.type != 'canPostStoryResultOk') {
+      final code = switch (ability.type) {
+        'canPostStoryResultPremiumNeeded' => 'story_premium_required',
+        'canPostStoryResultBoostNeeded' => 'story_boost_required',
+        'canPostStoryResultActiveStoryLimitExceeded' => 'story_active_limit',
+        'canPostStoryResultWeeklyLimitExceeded' => 'story_weekly_limit',
+        'canPostStoryResultMonthlyLimitExceeded' => 'story_monthly_limit',
+        _ => 'story_unavailable',
+      };
+      throw CommunityPassportException(code);
+    }
+    var canUseLinkArea = false;
+    if (link.startsWith('https://')) {
+      try {
+        final option = await td.queryTo({
+          '@type': 'getOption',
+          'name': 'story_link_area_count_max',
+        }, clientId);
+        canUseLinkArea = (option.int64('value') ?? 0) > 0;
+      } catch (_) {}
+    }
+    checkAccount();
+    final dir = await getTemporaryDirectory();
+    final file = File(
+      '${dir.path}${Platform.pathSeparator}navo-passport-story-'
+      '${DateTime.now().microsecondsSinceEpoch}.png',
+    );
+    await file.writeAsBytes(pngBytes, flush: true);
+    StreamSubscription<TdScopedUpdate>? subscription;
+    final updates = <Map<String, dynamic>>[];
+    final outcome = Completer<String>();
+    int? temporaryStoryId;
+    subscription = td.subscribeAll().listen((event) {
+      if (event.slot != slot || event.clientId != clientId) return;
+      final id = temporaryStoryId;
+      if (id == null) {
+        if (event.update.type == 'updateStoryPostSucceeded' ||
+            event.update.type == 'updateStoryPostFailed' ||
+            event.update.type == 'updateStoryDeleted') {
+          updates.add(event.update);
+        }
+        return;
+      }
+      final result = communityBadgeStoryOutcome(event.update, id);
+      if (result != null && !outcome.isCompleted) outcome.complete(result);
+    });
+    var submitted = false;
+    try {
+      checkAccount();
+      // Keep the source file if TDLib accepts the request but its response is
+      // delayed or lost; the upload may still be reading it asynchronously.
+      submitted = true;
+      final temporaryStory = await td.queryTo({
+        '@type': 'postStory',
+        'chat_id': savedChatId,
+        'content': {
+          '@type': 'inputStoryContentPhoto',
+          'photo': {'@type': 'inputFileLocal', 'path': file.path},
+          'added_sticker_file_ids': <int>[],
+        },
+        'areas': canUseLinkArea
+            ? {
+                '@type': 'inputStoryAreas',
+                'areas': <Object>[
+                  {
+                    '@type': 'inputStoryArea',
+                    'position': {
+                      '@type': 'areaPosition',
+                      'x_percentage': 50.0,
+                      'y_percentage': 87.0,
+                      'width_percentage': 78.0,
+                      'height_percentage': 12.0,
+                      'rotation_angle': 0.0,
+                      'corner_radius_percentage': 18.0,
+                    },
+                    'type': {'@type': 'inputStoryAreaTypeLink', 'url': link},
+                  },
+                ],
+              }
+            : null,
+        'caption': {
+          '@type': 'formattedText',
+          'text': caption,
+          'entities': <Object>[],
+        },
+        'privacy_settings': _privacy(privacy),
+        'album_ids': <int>[],
+        'active_period': 86400,
+        'from_story_full_id': null,
+        'is_posted_to_chat_page': false,
+        'protect_content': false,
+      }, clientId);
+      checkAccount();
+      temporaryStoryId = temporaryStory.int64('id');
+      if (temporaryStoryId == null) {
+        throw const CommunityPassportException('story_unavailable');
+      }
+      for (final update in updates) {
+        final result = communityBadgeStoryOutcome(update, temporaryStoryId);
+        if (result != null && !outcome.isCompleted) outcome.complete(result);
+      }
+      final result = await outcome.future.timeout(
+        const Duration(seconds: 120),
+        onTimeout: () => 'story_pending',
+      );
+      checkAccount();
+      if (result != 'posted') throw CommunityPassportException(result);
+      try {
+        await saveStoryPrivacy(userId, privacy);
+      } catch (_) {
+        // The story was confirmed even if saving the preference failed.
+      }
+    } finally {
+      await subscription.cancel();
+      if (submitted) {
+        Timer(const Duration(minutes: 10), () async {
+          try {
+            if (await file.exists()) await file.delete();
+          } catch (_) {}
+        });
+      } else {
+        try {
+          if (await file.exists()) await file.delete();
+        } catch (_) {}
+      }
+    }
+  }
+
+  @Deprecated('Use publishCommunityBadgeStory')
+  static Future<void> publishStory({
+    required Uint8List pngBytes,
+    required String caption,
+    required CommunityBadgeStoryPrivacy privacy,
+    String link = '',
+  }) => publishCommunityBadgeStory(
+    pngBytes: pngBytes,
+    caption: caption,
+    privacy: privacy,
+    link: link,
+    slot: TdClient.shared.activeSlot,
+    clientId: TdClient.shared.requestClientId,
+  );
+}

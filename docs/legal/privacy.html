@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Navo Privacy Policy</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; line-height: 1.55; color: #111; }
+    a { color: #007AFF; }
+    pre { white-space: pre-wrap; font-family: inherit; }
+  </style>
+</head>
+<body>
+  <p><a href="https://www.navo.im">Navo</a> · <a href="./terms.html">Terms</a></p>
+  <pre id="content">Loading…</pre>
+  <script>
+    fetch('./privacy_policy.md').then(r => r.text()).then(t => {
+      document.getElementById('content').textContent = t;
+    }).catch(() => {
+      document.getElementById('content').textContent = 'Open privacy_policy.md in this folder, or visit the in-app About → Privacy Policy screen.';
+    });
+  </script>
+</body>
+</html>
