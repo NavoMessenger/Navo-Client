@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: signed-release-packages-${{ github.ref }}
+  group: signed-release-packages-${{ github.ref }}-${{ inputs.platform }}
   cancel-in-progress: false
 
 jobs:
@@ -259,7 +259,12 @@ jobs:
         working-directory: buildscripts
         env:
           NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
-        run: dart run setup.dart ios --skip-native --build-number="$BUILD_NUMBER"
+        run: |
+          # Build Swift packages at Runner's deployment floor. The app already
+          # selects a fallback widget view on iOS 15.
+          export XCODE_XCCONFIG_FILE="$RUNNER_TEMP/navo-ios-deployment.xcconfig"
+          printf 'IPHONEOS_DEPLOYMENT_TARGET = 15.0\n' > "$XCODE_XCCONFIG_FILE"
+          dart run setup.dart ios --skip-native --build-number="$BUILD_NUMBER"
 
       - name: Configure notarization and optional macOS APNs profile
         if: matrix.platform == 'macos'
