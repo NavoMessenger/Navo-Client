@@ -20,6 +20,9 @@ jobs:
     env:
       CMAKE_GENERATOR: Visual Studio 17 2022
     steps:
+      - name: Keep Git checkouts in LF for native patches
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
@@ -50,12 +53,24 @@ jobs:
         with:
           arch: x64
 
+      - uses: actions/cache/restore@v4
+        id: vcpkg
+        with:
+          path: ~/AppData/Local/vcpkg/archives
+          key: windows-store-vcpkg-${{ env.VCToolsVersion }}
+
       - name: Install native dependencies
         run: |
           & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install openssl:x64-windows zlib:x64-windows
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "OPENSSL_ROOT_DIR=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" >> $env:GITHUB_ENV
           "ZLIB_ROOT=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" >> $env:GITHUB_ENV
+
+      - uses: actions/cache/save@v4
+        if: steps.vcpkg.outputs.cache-hit != 'true'
+        with:
+          path: ~/AppData/Local/vcpkg/archives
+          key: ${{ steps.vcpkg.outputs.cache-primary-key }}
 
       - name: Materialize client configuration
         env:
