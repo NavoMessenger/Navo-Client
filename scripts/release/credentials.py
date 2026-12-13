@@ -4,21 +4,25 @@
 import argparse
 import base64
 from getpass import getpass
+import json
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
 import tempfile
+from urllib.parse import urlsplit
 
 import configure
 
 ROOT = Path(__file__).resolve().parents[2]
 STORE = ROOT / ".env.release"
 SHARED = (
-    "TELEGRAM_API_ID", "TELEGRAM_API_HASH", "NAVO_NVIDIA_API_KEY",
+    "TELEGRAM_API_ID", "TELEGRAM_API_HASH",
     "SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT", "SENTRY_URL",
 )
+LOCAL_ONLY = ("NAVO_NVIDIA_API_KEY",)
 SCOPES = {
     "android": (
         "FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_B64", "ANDROID_KEYSTORE_BASE64",
@@ -50,25 +54,94 @@ GITHUB_NAMES = {
     "MACOS_CERTIFICATE_B64": "APPLE_CERTIFICATE_B64",
     "MACOS_CERTIFICATE_PASSWORD": "APPLE_CERTIFICATE_PASSWORD",
 }
-KEYS = set(SHARED).union(*SCOPES.values())
+KEYS = set(SHARED).union(LOCAL_ONLY, *SCOPES.values())
+CLIENT_KEYS = {
+    "ENABLE_ADS", "ENABLE_ANALYTICS", "STORE_CHANNEL",
+    "NAVO_PLUS_SALES_ENABLED", "NAVO_PLUS_PLAY_BILLING", "NAVO_PLUS_ENVIRONMENT",
+    "NAVO_RESOURCE_URL", "NAVO_RESOURCE_ANON_KEY", "REVIEW_RELAY",
+    *(f"NAVO_GROUP_CALLS_{platform}" for platform in ("ANDROID", "IOS", "MACOS", "WINDOWS")),
+    *(f"ADMOB_{platform}_{kind}" for platform in ("ANDROID", "IOS") for kind in (
+        "APP_ID", "NATIVE_UNIT_ID", "BOT_BANNER_UNIT_ID",
+        "VIDEO_INTERSTITIAL_UNIT_ID", "MEDIA_INTERSTITIAL_UNIT_ID",
+    )),
+}
 
 
-def read_values(path):
-    if not path.is_file():
-        return {}
+def parse_dotenv(text):
     values = {}
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    for raw in text.splitlines():
         line = raw.strip()
         if line.startswith("export "):
             line = line[7:].lstrip()
         name, sep, value = line.partition("=")
         name, value = name.strip(), value.strip()
-        if sep and name in KEYS and value:
-            if value[0] in ("'", '"') and value[-1] == value[0]:
+        if sep and re.fullmatch(r"[A-Z][A-Z0-9_]*", name):
+            if len(value) >= 2 and value[0] in ("'", '"') and value[-1] == value[0]:
                 value = value[1:-1]
-            if value and not (value.startswith("<") and value.endswith(">")):
-                values[name] = value
+            values[name] = value
     return values
+
+
+def configured(value):
+    return bool(value) and not (value.startswith("<") and value.endswith(">"))
+
+
+def read_values(path):
+    if not path.is_file():
+        return {}
+    return {
+        name: value for name, value in parse_dotenv(path.read_text(encoding="utf-8")).items()
+        if name in KEYS and configured(value)
+    }
+
+
+def prepare_client_env(path, template):
+    if not path.exists():
+        configure.write_private(path, template.encode())
+        return parse_dotenv(template)
+    original = path.read_text(encoding="utf-8")
+    values = parse_dotenv(original)
+    missing = {key: value for key, value in parse_dotenv(template).items() if key not in values}
+    if missing:
+        additions = "".join(f"{key}={value}\n" for key, value in missing.items())
+        separator = "\n" if original and not original.endswith("\n") else ""
+        configure.write_private(path, (original + separator + "\n" + additions).encode(), replace=True)
+    return {**values, **missing}
+
+
+def is_client_resource_key(value):
+    if re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+", value):
+        return True
+    try:
+        _, payload, _ = value.split(".")
+        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+        return isinstance(claims, dict) and claims.get("role") == "anon"
+    except (ValueError, UnicodeError):
+        return False
+
+
+def sync_client_env(repo, values):
+    client = {
+        key: value for key, value in values.items()
+        if key in CLIENT_KEYS and configured(value)
+    }
+    if not client:
+        raise SystemExit("No client configuration to sync.")
+    for key in ("NAVO_RESOURCE_URL", "REVIEW_RELAY"):
+        if key in client:
+            url = urlsplit(client[key])
+            if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment:
+                raise SystemExit(f"{key} must be a plain HTTPS URL for the client.")
+    resource_key = client.get("NAVO_RESOURCE_ANON_KEY")
+    if resource_key and not is_client_resource_key(resource_key):
+        raise SystemExit("NAVO_RESOURCE_ANON_KEY must be a Supabase publishable or anon key.")
+    dotenv = "".join(f'{key}="{value}"\n' for key, value in sorted(client.items()))
+    subprocess.run(
+        ["gh", "secret", "set", "NAVO_CLIENT_ENV_B64", "--repo", repo],
+        input=base64.b64encode(dotenv.encode()),
+        check=True,
+    )
+    print(f"Set NAVO_CLIENT_ENV_B64 ({len(client)} client settings, repository)")
 
 
 def load():
@@ -87,7 +160,7 @@ def read_file(path):
 
 def init(platforms):
     values = load()
-    for key in (*SHARED, *(key for p in platforms for key in SCOPES[p])):
+    for key in (*SHARED, *LOCAL_ONLY, *(key for p in platforms for key in SCOPES[p])):
         if key.endswith(("_B64", "_BASE64")):
             default = ROOT / FILES[key] if key in FILES else None
             hint = "configured; Enter keeps it" if key in values else (
@@ -134,13 +207,14 @@ def command(args, env, **kwargs):
 def packaging_environment(env):
     return {
         key: value for key, value in env.items()
-        if key not in KEYS or key == "NAVO_NVIDIA_API_KEY"
+        if key not in KEYS or key in LOCAL_ONLY
         if key not in GITHUB_NAMES.values()
     }
 
 
 def build(platform, args, values):
-    env = dict(os.environ, **{key: values[key] for key in (*SHARED, *SCOPES[platform]) if key in values})
+    platform_keys = (*SHARED, *LOCAL_ONLY, *SCOPES[platform])
+    env = dict(os.environ, **{key: values[key] for key in platform_keys if key in values})
     for key in SCOPES[platform]:
         if key not in values:
             continue
@@ -243,6 +317,8 @@ def main():
         operation = sub.add_parser(name)
         operation.add_argument("--platform", choices=[*SCOPES, "all"], default="all")
         operation.add_argument("--repo", required=name == "sync")
+    client = sub.add_parser("client-env", help="Complete .env and optionally sync client settings")
+    client.add_argument("--repo", help="Sync the client settings to a GitHub repository")
     package = sub.add_parser("run")
     package.add_argument("platform", choices=SCOPES)
     package.add_argument("args", nargs=argparse.REMAINDER)
@@ -255,6 +331,11 @@ def main():
             init(platforms)
         if opts.repo:
             sync(platforms, opts.repo, load())
+    elif opts.action == "client-env":
+        values = prepare_client_env(ROOT / ".env", (ROOT / ".env.example").read_text(encoding="utf-8"))
+        print("Client settings are present in .env. Existing values were preserved.")
+        if opts.repo:
+            sync_client_env(opts.repo, values)
     elif opts.action == "run":
         build(opts.platform, opts.args, load())
     else:

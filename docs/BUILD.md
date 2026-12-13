@@ -335,6 +335,13 @@ environments before syncing. Apple certificates use `IOS_CERTIFICATE_*` and
 GitHub environments. Firebase files follow the same environment mapping.
 Local Apple builds can use an existing Keychain identity when no P12 is set.
 
+Run `python3 scripts/release/credentials.py client-env` to fill in missing
+client settings from `.env.example` while preserving existing values. Add
+`--repo OWNER/REPO` to sync configured client settings as the repository
+Secret `NAVO_CLIENT_ENV_B64`. The command skips placeholders and only includes
+recognized client settings. `NAVO_NVIDIA_API_KEY` stays in the local environment.
+Use the existing `sync` command for build credentials.
+
 - **NVIDIA** uses `NAVO_NVIDIA_API_KEY` to enable the built-in mode. The app
   sends this key only to the default NVIDIA endpoint. This is a client-side
   credential and can be extracted from a distributed binary. Use a key
