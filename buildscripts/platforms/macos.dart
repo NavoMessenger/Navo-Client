@@ -16,6 +16,11 @@ class MacosCommand extends PlatformBuildCommand {
           'to skip.',
     );
     argParser.addFlag(
+      'reuse-ntgcalls',
+      negatable: false,
+      help: 'Use the existing macOS ntgcalls build without rebuilding it.',
+    );
+    argParser.addFlag(
       'ad-hoc',
       help:
           'Local DMG without Apple cert (FLUTTER_XCODE_* + AdHoc.entitlements, '
@@ -68,6 +73,14 @@ class MacosCommand extends PlatformBuildCommand {
     final arch = await resolveArch();
     print('macOS arch: ${arch.name}');
     final adHoc = argResults!['ad-hoc'] as bool;
+    final withNtgcalls = argResults!['with-ntgcalls'] as bool;
+    final reuseNtgcalls = argResults!['reuse-ntgcalls'] as bool;
+    if (reuseNtgcalls && (!withNtgcalls || outMode != 'app')) {
+      throw UsageException(
+        '--reuse-ntgcalls requires an app build with ntgcalls enabled.',
+        usage,
+      );
+    }
     final pushProfilePath = argResults!['apns-profile'] as String?;
     final pushProfile = pushProfilePath == null ? null : File(pushProfilePath);
     final notarize = argResults!['notarize'] as bool;
@@ -134,8 +147,7 @@ class MacosCommand extends PlatformBuildCommand {
       await Build.ensureMacosTdjsonLinked();
     }
 
-    final withNtgcalls = argResults!['with-ntgcalls'] as bool;
-    if (withNtgcalls) {
+    if (withNtgcalls && !reuseNtgcalls) {
       await Build.execScript(
         'scripts/fetch-ntgcalls-desktop.sh',
         args: ['macos'],

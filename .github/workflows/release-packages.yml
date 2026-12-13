@@ -97,11 +97,38 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build gperf libssl-dev python3 curl unzip xz-utils
 
+      - name: Restore Android native libraries
+        id: android-native
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            android/app/src/main/jniLibs/${{ matrix.abi }}
+            android/app/libs/ntgcalls-2.2.5-navo.aar
+            android/app/libs/ntgcalls-navo-build.json
+          key: release-android-native-v1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.abi }}-${{ env.NDK_VERSION }}-${{ hashFiles('scripts/build-*-android.sh', 'scripts/check-tdjson-session-symbols.sh', 'scripts/write-tdlib-provenance.sh', 'third_party/tdlib-patches/**', 'third_party/ntgcalls-patches/**') }}
+
       - name: Build patched native libraries
+        if: steps.android-native.outputs.cache-hit != 'true'
         run: |
           ./scripts/build-openssl-android.sh "${{ matrix.abi }}"
           ./scripts/build-tdjson-android.sh "${{ matrix.abi }}"
           bash scripts/build-ntgcalls-android.sh
+
+      - name: Verify Android native inputs
+        run: |
+          bash scripts/check-tdjson-session-symbols.sh "android/app/src/main/jniLibs/${{ matrix.abi }}/libtdjson.so"
+          test -s android/app/libs/ntgcalls-2.2.5-navo.aar
+          test -s android/app/libs/ntgcalls-navo-build.json
+
+      - name: Save Android native libraries
+        if: steps.android-native.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            android/app/src/main/jniLibs/${{ matrix.abi }}
+            android/app/libs/ntgcalls-2.2.5-navo.aar
+            android/app/libs/ntgcalls-navo-build.json
+          key: ${{ steps.android-native.outputs.cache-primary-key }}
 
       - name: Build and verify signed APK
         env:
@@ -176,17 +203,8 @@ jobs:
           flutter-version: '3.44.5'
           cache: true
 
-      - name: Install native build tools
-        run: |
-          brew install gperf ninja openssl@3
-          echo "OPENSSL_ROOT_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
-          dart pub get --directory buildscripts
-
-      - name: Install macOS WebRTC audio build tools
-        if: matrix.platform == 'macos'
-        run: |
-          brew install meson
-          meson --version
+      - name: Prepare shared packaging CLI
+        run: dart pub get --directory buildscripts
 
       - name: Identify iOS native build inputs
         if: matrix.platform == 'ios'
@@ -208,6 +226,60 @@ jobs:
             ios/tdjson/
             ios/Runner/ntgcalls/
           key: ${{ steps.native-key.outputs.key }}
+
+      - name: Install native build tools
+        if: matrix.platform == 'macos' || steps.ios-native.outputs.cache-hit != 'true'
+        run: |
+          brew install gperf ninja openssl@3
+          echo "OPENSSL_ROOT_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
+
+      - name: Identify macOS native build inputs
+        if: matrix.platform == 'macos'
+        id: macos-native-key
+        env:
+          SOURCES: ${{ hashFiles('scripts/build-tdjson-macos.sh', 'scripts/fetch-ntgcalls-desktop.sh', 'scripts/build-ntgcalls-macos.sh', 'scripts/build-webrtc-apm-macos.sh', 'scripts/check-tdjson-session-symbols.sh', 'scripts/write-tdlib-provenance.sh', 'third_party/tdlib-patches/**', 'third_party/ntgcalls-patches/**') }}
+        run: |
+          xcode_build="$(xcodebuild -version | awk '/Build version/ {print $3}')"
+          openssl_version="$(brew list --versions openssl@3 | awk '{print $NF}')"
+          : "${xcode_build:?Missing Xcode build version}"
+          : "${openssl_version:?Missing OpenSSL version}"
+          : "${SOURCES:?Missing native source fingerprint}"
+          echo "key=release-macos-native-v1-$RUNNER_ARCH-$xcode_build-$openssl_version-$SOURCES" >> "$GITHUB_OUTPUT"
+
+      - name: Restore macOS native libraries
+        if: matrix.platform == 'macos'
+        id: macos-native
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            macos/tdjson/
+            macos/Runner/ntgcalls/
+            macos/Runner/webrtc-apm/
+          key: ${{ steps.macos-native-key.outputs.key }}
+
+      - name: Build macOS native libraries
+        if: matrix.platform == 'macos' && steps.macos-native.outputs.cache-hit != 'true'
+        run: |
+          brew install meson
+          dart buildscripts/setup.dart macos --arch=arm64 --out=native
+          bash scripts/build-webrtc-apm-macos.sh
+
+      - name: Verify macOS native inputs
+        if: matrix.platform == 'macos'
+        run: |
+          bash scripts/check-tdjson-session-symbols.sh macos/tdjson/tdjson.framework
+          xcrun lipo macos/Runner/ntgcalls/lib/libntgcalls.dylib -verify_arch arm64
+          xcrun lipo macos/Runner/webrtc-apm/lib/libwebrtc-audio-processing-2.a -verify_arch arm64
+
+      - name: Save macOS native libraries
+        if: matrix.platform == 'macos' && steps.macos-native.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            macos/tdjson/
+            macos/Runner/ntgcalls/
+            macos/Runner/webrtc-apm/
+          key: ${{ steps.macos-native.outputs.cache-primary-key }}
 
       - name: Build native iOS dependencies
         if: matrix.platform == 'ios' && steps.ios-native.outputs.cache-hit != 'true'
@@ -305,7 +377,7 @@ jobs:
           # Resolve FlutterFire through the existing CocoaPods integration,
           # where the plugins share the Firebase SDK version from firebase_core.
           flutter config --no-enable-swift-package-manager
-          args=(macos --arch=arm64 --notarize --build-number="$BUILD_NUMBER")
+          args=(macos --arch=arm64 --skip-native --reuse-ntgcalls --notarize --build-number="$BUILD_NUMBER")
           if [[ -n "${MACOS_APNS_PROFILE:-}" ]]; then
             args+=(--apns-profile "$MACOS_APNS_PROFILE")
           fi
