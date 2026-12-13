@@ -365,7 +365,7 @@ corresponding settings.
 
 | Platform | Release artifacts | Distribution |
 | --- | --- | --- |
-| Android | Signed arm64-v8a and armeabi-v7a APKs | Download the APK that matches the device. Use the same signing certificate for updates. |
+| Android | Signed arm64-v8a and armeabi-v7a APKs, plus one signed AAB for both ABIs | Download the APK that matches the device for direct installation. Upload the AAB to Google Play. |
 | iOS | App Store Connect IPA | Upload to App Store Connect for TestFlight or App Store distribution. Installing an IPA on registered test devices requires a separate Ad Hoc export and provisioning profile. |
 | macOS | Developer ID-signed, notarized arm64 DMG and SHA-256 | Distribute the DMG. Configure the local notarization credentials for the same release verification. |
 | Windows | x64 Inno Setup EXE and portable ZIP | Distribute the EXE for installation or the ZIP for portable use. With an Authenticode certificate, the build signs both the application and installer. |

@@ -38,7 +38,7 @@ jobs:
           echo "UTC build number: $build_stamp"
 
   android:
-    name: Package Android ${{ matrix.abi }}
+    name: Package Android ${{ matrix.bundle && 'AAB' || matrix.abi }}
     needs: prepare
     if: inputs.platform == 'all' || inputs.platform == 'android'
     runs-on: ubuntu-24.04
@@ -51,6 +51,8 @@ jobs:
             arch: arm64
           - abi: armeabi-v7a
             arch: arm
+          - abi: arm64-v8a
+            bundle: true
     env:
       BUILD_NUMBER: ${{ needs.prepare.outputs.build_stamp }}
       NAVO_REQUIRE_RELEASE_SIGNING: '1'
@@ -114,6 +116,23 @@ jobs:
           ./scripts/build-tdjson-android.sh "${{ matrix.abi }}"
           bash scripts/build-ntgcalls-android.sh
 
+      - name: Restore ARMv7 native libraries for AAB
+        if: matrix.bundle
+        id: bundle-arm-native
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            android/app/src/main/jniLibs/armeabi-v7a
+            android/app/libs/ntgcalls-2.2.5-navo.aar
+            android/app/libs/ntgcalls-navo-build.json
+          key: release-android-native-v1-${{ runner.os }}-${{ runner.arch }}-armeabi-v7a-${{ env.NDK_VERSION }}-${{ hashFiles('scripts/build-*-android.sh', 'scripts/check-tdjson-session-symbols.sh', 'scripts/write-tdlib-provenance.sh', 'third_party/tdlib-patches/**', 'third_party/ntgcalls-patches/**') }}
+
+      - name: Build ARMv7 native libraries for AAB
+        if: matrix.bundle && steps.bundle-arm-native.outputs.cache-hit != 'true'
+        run: |
+          ./scripts/build-openssl-android.sh armeabi-v7a
+          ./scripts/build-tdjson-android.sh armeabi-v7a
+
       - name: Verify Android native inputs
         run: |
           bash scripts/check-tdjson-session-symbols.sh "android/app/src/main/jniLibs/${{ matrix.abi }}/libtdjson.so"
@@ -121,7 +140,7 @@ jobs:
           test -s android/app/libs/ntgcalls-navo-build.json
 
       - name: Save Android native libraries
-        if: steps.android-native.outputs.cache-hit != 'true'
+        if: ${{ !matrix.bundle && steps.android-native.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: |
@@ -131,6 +150,7 @@ jobs:
           key: ${{ steps.android-native.outputs.cache-primary-key }}
 
       - name: Build and verify signed APK
+        if: '!matrix.bundle'
         env:
           NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
           EXPECTED_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
@@ -143,9 +163,29 @@ jobs:
           bash scripts/release/verify-android-signature.sh "${apk[0]}" "$RUNNER_TEMP/apk-signature.txt"
 
       - uses: actions/upload-artifact@v4
+        if: '!matrix.bundle'
         with:
           name: navo-android-${{ matrix.abi }}-${{ needs.prepare.outputs.build_stamp }}-${{ github.run_attempt }}
           path: dist/*-release.apk
+          if-no-files-found: error
+
+      - name: Build and verify signed AAB
+        if: matrix.bundle
+        env:
+          EXPECTED_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+        run: |
+          bash scripts/check-tdjson-session-symbols.sh android/app/src/main/jniLibs/armeabi-v7a/libtdjson.so
+          dart pub get --directory buildscripts
+          dart buildscripts/setup.dart android --aab-only --skip-native --build-number="$BUILD_NUMBER"
+          bundles=(dist/*-release.aab)
+          test "${#bundles[@]}" -eq 1 && test -f "${bundles[0]}"
+          bash scripts/release/verify-android-signature.sh "${bundles[0]}" "$RUNNER_TEMP/aab-signature.txt"
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.bundle
+        with:
+          name: navo-android-aab-${{ needs.prepare.outputs.build_stamp }}-${{ github.run_attempt }}
+          path: dist/*-release.aab
           if-no-files-found: error
 
   apple:

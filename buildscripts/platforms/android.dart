@@ -14,6 +14,11 @@ class AndroidCommand extends PlatformBuildCommand {
           '(matches release CI).',
     );
     argParser.addFlag('aab', help: 'Also build an Android App Bundle (.aab)');
+    argParser.addFlag(
+      'aab-only',
+      negatable: false,
+      help: 'Build an Android App Bundle without building APKs.',
+    );
   }
 
   @override
@@ -88,45 +93,50 @@ class AndroidCommand extends PlatformBuildCommand {
         .join(',');
 
     await Build.flutterPubGet();
-    await Build.exec([
-      'flutter',
-      'build',
-      'apk',
-      '--no-pub',
-      '--release',
-      '--split-per-abi',
-      '--target-platform',
-      platforms,
-      '--build-name=$version',
-      '--build-number=$stamp',
-      ...defines,
-    ], name: 'flutter build apk');
-
-    await Build.ensureDistDir();
-    for (final item in items) {
-      final abi = item.androidAbi!;
-      final src = p.join(
-        Build.repoRoot,
+    final aabOnly = argResults!['aab-only'] as bool;
+    if (!aabOnly) {
+      await Build.exec([
+        'flutter',
         'build',
-        'app',
-        'outputs',
-        'flutter-apk',
-        'app-$abi-release.apk',
-      );
-      final dest = p.join(
-        Build.distDir,
-        'navo-$version+$stamp-$abi-release.apk',
-      );
-      await Build.copyFile(src, dest);
+        'apk',
+        '--no-pub',
+        '--release',
+        '--split-per-abi',
+        '--target-platform',
+        platforms,
+        '--build-name=$version',
+        '--build-number=$stamp',
+        ...defines,
+      ], name: 'flutter build apk');
+
+      await Build.ensureDistDir();
+      for (final item in items) {
+        final abi = item.androidAbi!;
+        final src = p.join(
+          Build.repoRoot,
+          'build',
+          'app',
+          'outputs',
+          'flutter-apk',
+          'app-$abi-release.apk',
+        );
+        final dest = p.join(
+          Build.distDir,
+          'navo-$version+$stamp-$abi-release.apk',
+        );
+        await Build.copyFile(src, dest);
+      }
     }
 
-    if (argResults!['aab'] as bool) {
+    if (aabOnly || (argResults!['aab'] as bool)) {
       await Build.exec([
         'flutter',
         'build',
         'appbundle',
         '--no-pub',
         '--release',
+        '--target-platform',
+        platforms,
         '--build-name=$version',
         '--build-number=$stamp',
         ...defines,
