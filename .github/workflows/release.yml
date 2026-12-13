@@ -119,9 +119,9 @@ jobs:
       matrix:
         include:
           - abi: arm64-v8a
-            target: android-arm64
+            arch: arm64
           - abi: armeabi-v7a
-            target: android-arm
+            arch: arm
     env:
       NAVO_REQUIRE_RELEASE_SIGNING: '1'
       NDK_VERSION: 28.2.13676358
@@ -210,14 +210,12 @@ jobs:
         if: steps.call-media-cache.outputs.cache-hit != 'true'
         run: bash scripts/build-ntgcalls-android.sh
 
-      - name: Flutter dependencies
-        run: flutter pub get
-
       - name: Materialize client configuration and keystore
         env:
           FIREBASE_CONFIG_B64: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_B64 }}
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          NAVO_CLIENT_ENV_B64: ${{ secrets.NAVO_CLIENT_ENV_B64 }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -228,29 +226,19 @@ jobs:
         env:
           NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
         run: |
-          flutter build apk --release --split-per-abi \
-            --target-platform ${{ matrix.target }} \
-            --build-name="${{ needs.prepare.outputs.app_version }}" \
-            --build-number="${{ needs.prepare.outputs.build_stamp }}" \
-            --dart-define="NAVO_NVIDIA_API_KEY=$NAVO_NVIDIA_API_KEY" \
-            --dart-define="GIT_COMMIT=${{ needs.prepare.outputs.short_sha }}" \
-            --dart-define="CI_BUILD_STAMP=${{ needs.prepare.outputs.build_stamp }}"
+          dart pub get --directory buildscripts
+          dart buildscripts/setup.dart android --arch="${{ matrix.arch }}" --skip-native \
+            --build-number="${{ needs.prepare.outputs.build_stamp }}"
 
       - name: Verify widget JNI ABI after R8
-        run: python3 tool/verify_widget_jni.py build/app/outputs/flutter-apk/app-${{ matrix.abi }}-release.apk
-
-      - name: Rename APK
-        run: |
-          mkdir -p dist
-          cp "build/app/outputs/flutter-apk/app-${{ matrix.abi }}-release.apk" \
-            "dist/navo-${{ needs.prepare.outputs.app_version }}+${{ needs.prepare.outputs.build_stamp }}-${{ matrix.abi }}-release.apk"
+        run: python3 tool/verify_widget_jni.py "dist/navo-${{ needs.prepare.outputs.app_version }}+${{ needs.prepare.outputs.build_stamp }}-${{ matrix.abi }}-release.apk"
 
       - name: Verify published APK certificate
         env:
           EXPECTED_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
         run: |
           bash scripts/release/verify-android-signature.sh \
-            "build/app/outputs/flutter-apk/app-${{ matrix.abi }}-release.apk" dist/signature.txt
+            "dist/navo-${{ needs.prepare.outputs.app_version }}+${{ needs.prepare.outputs.build_stamp }}-${{ matrix.abi }}-release.apk" dist/signature.txt
 
       - name: Archive R8 mapping and native symbols
         if: ${{ matrix.abi == 'arm64-v8a' }}

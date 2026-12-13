@@ -1,7 +1,23 @@
-name: Windows Store MSIX
+name: Windows release packages
 
 on:
   workflow_dispatch:
+    inputs:
+      distribution:
+        description: Windows package type
+        type: choice
+        options: [direct, store, both]
+        default: direct
+  workflow_call:
+    inputs:
+      distribution:
+        type: string
+        default: direct
+      build_number:
+        type: string
+      require_signing:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,7 +28,7 @@ concurrency:
 
 jobs:
   package:
-    name: Build and verify Windows Store MSIX (x64)
+    name: Build and verify Windows release (x64)
     if: github.ref == 'refs/heads/release'
     runs-on: windows-2022
     environment: release-windows
@@ -29,10 +45,28 @@ jobs:
 
       - name: Read UTC build number and pinned Flutter version
         id: versions
+        env:
+          COORDINATED_BUILD_NUMBER: ${{ inputs.build_number }}
         run: |
           $stamp = [DateTime]::UtcNow.ToString('yyMMddHH', [Globalization.CultureInfo]::InvariantCulture)
+          if ($env:COORDINATED_BUILD_NUMBER) { $stamp = $env:COORDINATED_BUILD_NUMBER }
           "stamp=$stamp" >> $env:GITHUB_OUTPUT
           "flutter=$((Get-Content windows/flutter_sdk.version -Raw).Trim())" >> $env:GITHUB_OUTPUT
+
+      - name: Check Windows signing configuration
+        if: inputs.distribution != 'store'
+        id: signing
+        env:
+          REQUIRE_SIGNING: ${{ inputs.require_signing }}
+          WINDOWS_CERTIFICATE_B64: ${{ secrets.WINDOWS_CERTIFICATE_B64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $hasCertificate = [bool]$env:WINDOWS_CERTIFICATE_B64
+          $hasPassword = [bool]$env:WINDOWS_CERTIFICATE_PASSWORD
+          if ($hasCertificate -ne $hasPassword -or ($env:REQUIRE_SIGNING -eq 'true' -and -not $hasCertificate)) {
+            throw 'Set WINDOWS_CERTIFICATE_B64 and WINDOWS_CERTIFICATE_PASSWORD together in release-windows.'
+          }
+          "enabled=$($hasCertificate.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
 
       - name: Prepare Windows build tools
         run: |
@@ -43,6 +77,10 @@ jobs:
           "$(Join-Path $env:ChocolateyInstall 'bin')" >> $env:GITHUB_PATH
           choco install gperf --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install Inno Setup
+        if: inputs.distribution != 'store'
+        run: choco install innosetup --yes --no-progress
 
       - uses: subosito/flutter-action@v2
         with:
@@ -121,6 +159,10 @@ jobs:
         env:
           BUILD_NUMBER: ${{ steps.versions.outputs.stamp }}
           NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
+          WINDOWS_CERTIFICATE_B64: ${{ secrets.WINDOWS_CERTIFICATE_B64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          SIGNING_ENABLED: ${{ steps.signing.outputs.enabled }}
+          DISTRIBUTION: ${{ inputs.distribution }}
           NAVO_WINDOWS_STAGE_FLUTTER: '1'
           NAVO_WINDOWS_VERBOSE_BUILD: '1'
         run: |
@@ -129,7 +171,8 @@ jobs:
 
           $PSNativeCommandUseErrorActionPreference = $false
           $log = Join-Path $env:RUNNER_TEMP 'navo-flutter-windows.log'
-          $buildArgs = @('buildscripts/setup.dart', 'windows', '--arch=amd64', '--no-installer', '--skip-native', '--no-with-ntgcalls', "--build-number=$env:BUILD_NUMBER")
+          $buildArgs = @('buildscripts/setup.dart', 'windows', '--arch=amd64', '--skip-native', '--no-with-ntgcalls', "--build-number=$env:BUILD_NUMBER")
+          if ($env:DISTRIBUTION -eq 'store') { $buildArgs += '--no-installer' }
 
           function Show-Failure {
             # Only publish diagnostics. Verbose tool commands can expose Dart defines.
@@ -143,7 +186,12 @@ jobs:
           }
 
           try {
-            dart @buildArgs *> $log
+            if ($env:SIGNING_ENABLED -eq 'true') {
+              & ./scripts/release/windows-build.ps1 dart @buildArgs *> $log
+            } else {
+              Remove-Item Env:WINDOWS_CERTIFICATE_B64, Env:WINDOWS_CERTIFICATE_PASSWORD -ErrorAction SilentlyContinue
+              dart @buildArgs *> $log
+            }
             $buildExit = $LASTEXITCODE
             if ($buildExit -eq 0) { exit 0 }
             Show-Failure
@@ -153,15 +201,40 @@ jobs:
             Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
           }
 
+      - name: Verify direct-download packages with a clean install
+        if: inputs.distribution != 'store'
+        run: ./scripts/release/verify-windows-distribution.ps1
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.distribution != 'store'
+        with:
+          name: navo-windows-${{ steps.versions.outputs.stamp }}-${{ github.run_attempt }}
+          path: |
+            dist/*-windows.zip
+            dist/*-windows-setup.exe
+          if-no-files-found: error
+          compression-level: 0
+
       - name: Pack and verify MSIX with the Windows SDK
+        if: inputs.distribution != 'direct'
         env:
           BUILD_NUMBER: ${{ steps.versions.outputs.stamp }}
         run: |
           ./scripts/release/windows-store.ps1 -BuildNumber $env:BUILD_NUMBER
 
       - uses: actions/upload-artifact@v4
+        if: inputs.distribution != 'direct'
         with:
           name: navo-windows-store-x64-${{ steps.versions.outputs.stamp }}-${{ github.run_attempt }}
           path: dist/*-store-x64.msix
           if-no-files-found: error
           compression-level: 0
+
+      - name: Upload native debug symbols to Sentry
+        if: inputs.distribution != 'store'
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+          SENTRY_URL: ${{ secrets.SENTRY_URL }}
+        run: python scripts/release/sentry-symbols.py windows

@@ -199,6 +199,13 @@ dart run setup.dart android --gen-secrets --arch arm64
 - Branding / script: [`windows/packaging/exe/`](../windows/packaging/exe/)
 - Artifacts: `dist/navo-<version>+<stamp>-windows.zip` and
   `dist/navo-<version>+<stamp>-windows-setup.exe` (installs to `%LOCALAPPDATA%\Navo`)
+- In GitHub Actions, run **Windows release packages** from `release` with
+  `direct` to produce these same two files. Choose `store` for the Microsoft
+  Store MSIX or `both` for both distribution channels. Download the direct
+  artifacts from the run. Authenticode signing uses the certificate in
+  `release-windows` when configured. Without it, Windows may show a
+  SmartScreen warning. Enable `require_windows_signing` in **Release packages**
+  to require a certificate.
 - The Inno installer embeds Microsoft VC++ 2015–2022 x64 redistributable
   (`vc_redist.x64.exe`, auto-downloaded by `setup.dart` on first packaging) and
   installs it when `VCRUNTIME140` is missing — required by `tdjson` / OpenSSL DLLs.
@@ -344,23 +351,32 @@ Use newly issued credentials in place of the old values from Git history.
 
 ## Hosted release builds
 
-GitHub Actions uses GitHub-hosted Ubuntu for Android, Intel macOS for the iOS
-arm64 IPA, Apple Silicon for the macOS arm64 DMG, and Windows for the x64 installer.
-Use the local Dart CLI for development and diagnostics.
+GitHub Actions uses the same `buildscripts/setup.dart` packaging commands as
+local builds. The hosted jobs set up the SDKs and inject credentials from
+GitHub Secrets. Locally, `scripts/release/credentials.py run` supplies the
+corresponding settings.
+
+| Platform | Release artifacts | Distribution |
+| --- | --- | --- |
+| Android | Signed arm64-v8a and armeabi-v7a APKs | Download the APK that matches the device. Use the same signing certificate for updates. |
+| iOS | App Store Connect IPA | Upload to App Store Connect for TestFlight or App Store distribution. Installing an IPA on registered test devices requires a separate Ad Hoc export and provisioning profile. |
+| macOS | Developer ID-signed, notarized arm64 DMG and SHA-256 | Distribute the DMG. Configure the local notarization credentials for the same release verification. |
+| Windows | x64 Inno Setup EXE and portable ZIP | Distribute the EXE for installation or the ZIP for portable use. With an Authenticode certificate, the build signs both the application and installer. |
 
 - **Android APKs** use [Release APK](../.github/workflows/release.yml). Push to
   `master` for pre-release or `release` for production. The workflow retains ABI
   packages, certificate SHA-256 verification, GitHub Release and Telegram
   announcements. It builds patched TDLib and call media from source.
-- **Android, iOS, macOS DMG and Windows** can also use
-  [Signed release packages](../.github/workflows/release-packages.yml).
+- **Android, iOS, macOS DMG and Windows** can use
+  [Release packages](../.github/workflows/release-packages.yml).
   Put the workflow on the repository's default branch so it can be dispatched.
   In Actions, run it against the `release` branch, select a platform or `all`,
   and start the workflow. It assigns a single UTC `YYMMDDHH` build number to
   all selected platforms. Download the signed Android APKs, the IPA and its
   dSYM ZIP, the notarized arm64 DMG and its SHA-256 file, or the x64 installer
-  and portable ZIP from the run's artifacts. The manual workflow does not
-  publish a GitHub Release or send Telegram announcements.
+  and portable ZIP from the run's artifacts. Set `require_windows_signing`
+  when Authenticode signing is mandatory. The run produces GitHub Actions
+  artifacts.
 
 For Android, configure repository secrets `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`,
 `FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_B64`, `ANDROID_KEYSTORE_BASE64`,

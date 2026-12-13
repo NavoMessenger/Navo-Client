@@ -1,4 +1,4 @@
-name: Signed release packages
+name: Release packages
 
 on:
   workflow_dispatch:
@@ -8,6 +8,10 @@ on:
         type: choice
         options: [all, android, ios, macos, windows]
         default: all
+      require_windows_signing:
+        description: Require Authenticode signing for the Windows installer
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,9 +48,9 @@ jobs:
       matrix:
         include:
           - abi: arm64-v8a
-            target: android-arm64
+            arch: arm64
           - abi: armeabi-v7a
-            target: android-arm
+            arch: arm
     env:
       BUILD_NUMBER: ${{ needs.prepare.outputs.build_stamp }}
       NAVO_REQUIRE_RELEASE_SIGNING: '1'
@@ -65,6 +69,7 @@ jobs:
           FIREBASE_CONFIG_B64: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_B64 }}
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          NAVO_CLIENT_ENV_B64: ${{ secrets.NAVO_CLIENT_ENV_B64 }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -103,17 +108,12 @@ jobs:
           NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
           EXPECTED_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
         run: |
-          version="$(awk '/^version:/ {print $2; exit}' pubspec.yaml)"
-          flutter build apk --release --split-per-abi \
-            --target-platform "${{ matrix.target }}" \
-            --build-name="${version%%+*}" --build-number="$BUILD_NUMBER" \
-            --dart-define="NAVO_NVIDIA_API_KEY=$NAVO_NVIDIA_API_KEY" \
-            --dart-define="GIT_COMMIT=${GITHUB_SHA::7}" --dart-define="CI_BUILD_STAMP=$BUILD_NUMBER"
-          apk="build/app/outputs/flutter-apk/app-${{ matrix.abi }}-release.apk"
-          python3 tool/verify_widget_jni.py "$apk"
-          bash scripts/release/verify-android-signature.sh "$apk" "$RUNNER_TEMP/apk-signature.txt"
-          mkdir -p dist
-          cp "$apk" "dist/navo-${version%%+*}+$BUILD_NUMBER-${{ matrix.abi }}-release.apk"
+          dart pub get --directory buildscripts
+          dart buildscripts/setup.dart android --arch="${{ matrix.arch }}" --skip-native --build-number="$BUILD_NUMBER"
+          apk=(dist/*-${{ matrix.abi }}-release.apk)
+          test "${#apk[@]}" -eq 1 && test -f "${apk[0]}"
+          python3 tool/verify_widget_jni.py "${apk[0]}"
+          bash scripts/release/verify-android-signature.sh "${apk[0]}" "$RUNNER_TEMP/apk-signature.txt"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -350,85 +350,9 @@ jobs:
     name: Package Windows x64
     needs: prepare
     if: inputs.platform == 'all' || inputs.platform == 'windows'
-    runs-on: windows-2022
-    timeout-minutes: 180
-    environment: release-windows
-    env:
-      BUILD_NUMBER: ${{ needs.prepare.outputs.build_stamp }}
-      CMAKE_GENERATOR: Visual Studio 17 2022
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          submodules: recursive
-          persist-credentials: false
-
-      - name: Read pinned Windows Flutter version
-        id: flutter
-        run: |
-          $version = (Get-Content windows/flutter_sdk.version -Raw).Trim()
-          "version=$version" >> $env:GITHUB_OUTPUT
-
-      - name: Provide unzip for Flutter setup
-        shell: pwsh
-        run: |
-          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
-            choco install unzip --yes --no-progress
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          "$(Join-Path $env:ChocolateyInstall 'bin')" >> $env:GITHUB_PATH
-
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ steps.flutter.outputs.version }}
-          cache: true
-
-      - name: Check Windows signing configuration
-        env:
-          WINDOWS_CERTIFICATE_B64: ${{ secrets.WINDOWS_CERTIFICATE_B64 }}
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-        run: |
-          if (-not $env:WINDOWS_CERTIFICATE_B64 -or -not $env:WINDOWS_CERTIFICATE_PASSWORD) {
-            throw 'Set WINDOWS_CERTIFICATE_B64 and WINDOWS_CERTIFICATE_PASSWORD in release-windows.'
-          }
-
-      - name: Install native build tools
-        run: |
-          choco install gperf innosetup --yes --no-progress
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install openssl:x64-windows zlib:x64-windows
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "OPENSSL_ROOT_DIR=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" >> $env:GITHUB_ENV
-          "ZLIB_ROOT=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" >> $env:GITHUB_ENV
-
-      - name: Materialize client configuration
-        env:
-          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
-          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
-          NAVO_CLIENT_ENV_B64: ${{ secrets.NAVO_CLIENT_ENV_B64 }}
-        run: python scripts/release/configure.py windows
-
-      - name: Build and verify signed installer and portable ZIP
-        env:
-          WINDOWS_CERTIFICATE_B64: ${{ secrets.WINDOWS_CERTIFICATE_B64 }}
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-          NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
-        run: |
-          dart pub get --directory buildscripts
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & ./scripts/release/windows-build.ps1 dart buildscripts/setup.dart windows --arch=amd64 "--build-number=$env:BUILD_NUMBER"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: navo-windows-${{ needs.prepare.outputs.build_stamp }}-${{ github.run_attempt }}
-          path: |
-            dist/*-windows.zip
-            dist/*-windows-setup.exe
-          if-no-files-found: error
-
-      - name: Upload native debug symbols to Sentry
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
-          SENTRY_URL: ${{ secrets.SENTRY_URL }}
-        run: python scripts/release/sentry-symbols.py windows
+    uses: ./.github/workflows/windows-store.yml
+    with:
+      distribution: direct
+      build_number: ${{ needs.prepare.outputs.build_stamp }}
+      require_signing: ${{ inputs.require_windows_signing }}
+    secrets: inherit
