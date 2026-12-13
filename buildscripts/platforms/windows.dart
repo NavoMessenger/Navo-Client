@@ -131,6 +131,8 @@ class WindowsCommand extends PlatformBuildCommand {
     await Build.patchFirebaseWindowsCmakeMinVersion();
     await Build.exec([
       'flutter',
+      if (Platform.environment['NAVO_WINDOWS_VERBOSE_BUILD'] == '1')
+        '--verbose',
       'build',
       'windows',
       '--no-pub',

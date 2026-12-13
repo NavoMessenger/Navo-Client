@@ -131,37 +131,52 @@ jobs:
           key: ${{ steps.native.outputs.cache-primary-key }}
 
       - name: Build Windows release
-        id: windows-release
         env:
           BUILD_NUMBER: ${{ steps.versions.outputs.stamp }}
           NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
+          NAVO_WINDOWS_VERBOSE_BUILD: '1'
         run: |
           dart pub get --directory buildscripts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dart buildscripts/setup.dart windows --arch=amd64 --no-installer --skip-native --no-with-ntgcalls "--build-number=$env:BUILD_NUMBER"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Report Flutter assembly failure details
-        if: failure() && steps.windows-release.outcome == 'failure'
-        env:
-          VERBOSE_SCRIPT_LOGGING: 'true'
-        run: |
-          if (-not (Test-Path 'build/windows/x64/flutter/flutter_assemble.vcxproj')) { exit 0 }
           $PSNativeCommandUseErrorActionPreference = $false
-          $log = Join-Path $env:RUNNER_TEMP 'navo-flutter-assemble.log'
-          try {
-            cmake --build build/windows/x64 --config Release --target flutter_assemble --verbose *> $log
-            $assemblyExit = $LASTEXITCODE
-            # Raw MSBuild and Flutter traces can contain encoded Dart defines.
+          $log = Join-Path $env:RUNNER_TEMP 'navo-flutter-windows.log'
+          $buildArgs = @('buildscripts/setup.dart', 'windows', '--arch=amd64', '--no-installer', '--skip-native', '--no-with-ntgcalls', "--build-number=$env:BUILD_NUMBER")
+
+          function Show-Failure {
+            # Only publish diagnostics. Verbose tool commands can expose Dart defines.
             Get-Content -LiteralPath $log |
               Where-Object {
                 $_ -match '(?i)\b(error|failed|exception|unhandled|cannot|denied|not found|unable to)\b' -and
-                $_ -notmatch '(?i)dart[-_]?defines?|(?:^|\s)executing:|api[_-]?key|token|password|credential'
+                $_ -notmatch '(?i)dart[-_]?defines?|executing:|dartaotruntime|frontend_server|gen_snapshot|api[_-]?key|token|password|credential|(?:^|\s)-D\w'
               } |
               Select-Object -Last 65 |
-              ForEach-Object { $_ -replace '[A-Za-z0-9+/=_-]{32,}', '<redacted>' } |
-              Write-Host
-            Write-Host "Flutter assembly diagnostic stopped with exit code $assemblyExit."
+              ForEach-Object { Write-Host ($_ -replace '[A-Za-z0-9+/=_-]{32,}', '<redacted>') }
+          }
+
+          try {
+            dart @buildArgs *> $log
+            $buildExit = $LASTEXITCODE
+            if ($buildExit -eq 0) { exit 0 }
+            Show-Failure
+
+            $assemblyFailure = Select-String -LiteralPath $log -Pattern 'error MSB8066:.*flutter_assemble' -Quiet
+            if (-not $assemblyFailure) { exit $buildExit }
+
+            # The failed target builds successfully on its own in the same worktree.
+            # Let it complete with the generated release configuration before retrying.
+            $env:VERBOSE_SCRIPT_LOGGING = 'true'
+            cmake --build build/windows/x64 --config Release --target flutter_assemble --verbose *> $log
+            if ($LASTEXITCODE -ne 0) {
+              Show-Failure
+              exit $buildExit
+            }
+
+            Write-Host 'Isolated Flutter assembly succeeded. Retrying the Windows release once.'
+            dart @buildArgs *> $log
+            $buildExit = $LASTEXITCODE
+            if ($buildExit -ne 0) { Show-Failure }
+            exit $buildExit
           } finally {
             Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
           }
