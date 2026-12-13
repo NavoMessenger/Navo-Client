@@ -135,7 +135,7 @@ jobs:
             # Only publish diagnostics. Verbose tool commands can expose Dart defines.
             Get-Content -LiteralPath $log |
               Where-Object {
-                $_ -match '(?i)\b(error|failed|exception|unhandled|cannot|denied|not found|unable to)\b' -and
+                $_ -match '(?i)^(run |ERROR:)|\b(error|failed|[a-z]*exception|unhandled|cannot|denied|not found|unable to)\b' -and
                 $_ -notmatch '(?i)dart[-_]?defines?|executing:|dartaotruntime|frontend_server|gen_snapshot|api[_-]?key|token|password|credential|(?:^|\s)-D\w'
               } |
               Select-Object -Last 65 |

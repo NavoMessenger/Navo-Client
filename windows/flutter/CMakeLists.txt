@@ -86,22 +86,21 @@ add_dependencies(flutter_wrapper_app flutter_assemble)
 # === Flutter tool backend ===
 # Keep the backend and its generated files on a single target. The Store build
 # invokes the backend separately before building the native INSTALL target.
-set(flutter_backend_target flutter_assemble)
 set(flutter_wrapper_sources ${CPP_WRAPPER_SOURCES_CORE}
   ${CPP_WRAPPER_SOURCES_PLUGIN} ${CPP_WRAPPER_SOURCES_APP})
 if("$ENV{NAVO_WINDOWS_STAGE_FLUTTER}" STREQUAL "1")
-  set(flutter_backend_target flutter_backend)
   add_custom_target(flutter_assemble)
   set_source_files_properties(${flutter_wrapper_sources} PROPERTIES GENERATED TRUE)
+  string(JOIN "\n" flutter_backend_environment ${FLUTTER_TOOL_ENVIRONMENT})
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/flutter_backend.env"
+    "${flutter_backend_environment}\n")
 else()
-  set(flutter_backend_byproducts BYPRODUCTS ${FLUTTER_LIBRARY}
-    ${FLUTTER_LIBRARY_HEADERS} ${flutter_wrapper_sources})
+  add_custom_target(flutter_assemble
+    BYPRODUCTS ${FLUTTER_LIBRARY} ${FLUTTER_LIBRARY_HEADERS} ${flutter_wrapper_sources}
+    COMMAND ${CMAKE_COMMAND} -E env
+      ${FLUTTER_TOOL_ENVIRONMENT}
+      "${FLUTTER_ROOT}/packages/flutter_tools/bin/tool_backend.bat"
+        ${FLUTTER_TARGET_PLATFORM} $<CONFIG>
+    VERBATIM
+  )
 endif()
-add_custom_target(${flutter_backend_target}
-  ${flutter_backend_byproducts}
-  COMMAND ${CMAKE_COMMAND} -E env
-    ${FLUTTER_TOOL_ENVIRONMENT}
-    "${FLUTTER_ROOT}/packages/flutter_tools/bin/tool_backend.bat"
-      ${FLUTTER_TARGET_PLATFORM} $<CONFIG>
-  VERBATIM
-)

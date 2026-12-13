@@ -168,17 +168,49 @@ class WindowsCommand extends PlatformBuildCommand {
           'CMake executable not found in $buildDir/CMakeCache.txt.',
         );
       }
-      final build = [cmakeCommand, '--build', buildDir, '--config', 'Release'];
+      final backendEnvironment = <String, String>{};
+      for (final entry in File(
+        p.join(buildDir, 'flutter', 'flutter_backend.env'),
+      ).readAsLinesSync()) {
+        final separator = entry.indexOf('=');
+        if (separator > 0) {
+          backendEnvironment[entry.substring(0, separator)] = entry.substring(
+            separator + 1,
+          );
+        }
+      }
+      final flutterRoot = backendEnvironment['FLUTTER_ROOT'];
+      if (flutterRoot == null || flutterRoot.isEmpty) {
+        throw StateError(
+          'FLUTTER_ROOT missing from generated Flutter configuration.',
+        );
+      }
       await Build.exec(
-        [...build, '--target', 'flutter_backend', '--parallel', '1'],
+        [
+          Platform.resolvedExecutable,
+          p.join(
+            flutterRoot,
+            'packages',
+            'flutter_tools',
+            'bin',
+            'tool_backend.dart',
+          ),
+          arch == Arch.arm64 ? 'windows-arm64' : 'windows-x64',
+          'Release',
+        ],
         name: 'assemble Flutter assets',
         environment: {
+          ...backendEnvironment,
           if (Platform.environment['NAVO_WINDOWS_VERBOSE_BUILD'] == '1')
             'VERBOSE_SCRIPT_LOGGING': 'true',
         },
       );
       await Build.exec([
-        ...build,
+        cmakeCommand,
+        '--build',
+        buildDir,
+        '--config',
+        'Release',
         '--target',
         'INSTALL',
       ], name: 'compile Windows release');
