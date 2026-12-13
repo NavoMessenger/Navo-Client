@@ -302,6 +302,9 @@ jobs:
         env:
           NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
         run: |
+          # Resolve FlutterFire through the existing CocoaPods integration,
+          # where the plugins share the Firebase SDK version from firebase_core.
+          flutter config --no-enable-swift-package-manager
           args=(macos --arch=arm64 --notarize --build-number="$BUILD_NUMBER")
           if [[ -n "${MACOS_APNS_PROFILE:-}" ]]; then
             args+=(--apns-profile "$MACOS_APNS_PROFILE")
