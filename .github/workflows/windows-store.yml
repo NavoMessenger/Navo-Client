@@ -131,6 +131,7 @@ jobs:
           key: ${{ steps.native.outputs.cache-primary-key }}
 
       - name: Build Windows release
+        id: windows-release
         env:
           BUILD_NUMBER: ${{ steps.versions.outputs.stamp }}
           NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
@@ -139,6 +140,31 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dart buildscripts/setup.dart windows --arch=amd64 --no-installer --skip-native --no-with-ntgcalls "--build-number=$env:BUILD_NUMBER"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Report Flutter assembly failure details
+        if: failure() && steps.windows-release.outcome == 'failure'
+        env:
+          VERBOSE_SCRIPT_LOGGING: 'true'
+        run: |
+          if (-not (Test-Path 'build/windows/x64/flutter/flutter_assemble.vcxproj')) { exit 0 }
+          $PSNativeCommandUseErrorActionPreference = $false
+          $log = Join-Path $env:RUNNER_TEMP 'navo-flutter-assemble.log'
+          try {
+            cmake --build build/windows/x64 --config Release --target flutter_assemble --verbose *> $log
+            $assemblyExit = $LASTEXITCODE
+            # Raw MSBuild and Flutter traces can contain encoded Dart defines.
+            Get-Content -LiteralPath $log |
+              Where-Object {
+                $_ -match '(?i)\b(error|failed|exception|unhandled|cannot|denied|not found|unable to)\b' -and
+                $_ -notmatch '(?i)dart[-_]?defines?|(?:^|\s)executing:|api[_-]?key|token|password|credential'
+              } |
+              Select-Object -Last 65 |
+              ForEach-Object { $_ -replace '[A-Za-z0-9+/=_-]{32,}', '<redacted>' } |
+              Write-Host
+            Write-Host "Flutter assembly diagnostic stopped with exit code $assemblyExit."
+          } finally {
+            Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+          }
 
       - name: Pack and verify MSIX with the Windows SDK
         env:
