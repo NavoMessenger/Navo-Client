@@ -1,0 +1,88 @@
+name: Windows Store MSIX
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-store-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Build and verify Windows Store MSIX (x64)
+    if: github.ref == 'refs/heads/release'
+    runs-on: windows-2022
+    environment: release-windows
+    timeout-minutes: 180
+    env:
+      CMAKE_GENERATOR: Visual Studio 17 2022
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Read UTC build number and pinned Flutter version
+        id: versions
+        run: |
+          $stamp = [DateTime]::UtcNow.ToString('yyMMddHH', [Globalization.CultureInfo]::InvariantCulture)
+          "stamp=$stamp" >> $env:GITHUB_OUTPUT
+          "flutter=$((Get-Content windows/flutter_sdk.version -Raw).Trim())" >> $env:GITHUB_OUTPUT
+
+      - name: Prepare Windows build tools
+        run: |
+          if (-not (Get-Command unzip -ErrorAction SilentlyContinue)) {
+            choco install unzip --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          "$(Join-Path $env:ChocolateyInstall 'bin')" >> $env:GITHUB_PATH
+          choco install gperf --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ steps.versions.outputs.flutter }}
+          cache: true
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install native dependencies
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install openssl:x64-windows zlib:x64-windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "OPENSSL_ROOT_DIR=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" >> $env:GITHUB_ENV
+          "ZLIB_ROOT=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" >> $env:GITHUB_ENV
+
+      - name: Materialize client configuration
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          NAVO_CLIENT_ENV_B64: ${{ secrets.NAVO_CLIENT_ENV_B64 }}
+        run: python scripts/release/configure.py windows
+
+      - name: Build Windows release
+        env:
+          BUILD_NUMBER: ${{ steps.versions.outputs.stamp }}
+          NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
+        run: |
+          dart pub get --directory buildscripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dart buildscripts/setup.dart windows --arch=amd64 --no-installer "--build-number=$env:BUILD_NUMBER"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Pack and verify MSIX with the Windows SDK
+        env:
+          BUILD_NUMBER: ${{ steps.versions.outputs.stamp }}
+        run: |
+          ./scripts/release/windows-store.ps1 -BuildNumber $env:BUILD_NUMBER
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: navo-windows-store-x64-${{ steps.versions.outputs.stamp }}-${{ github.run_attempt }}
+          path: dist/*-store-x64.msix
+          if-no-files-found: error
+          compression-level: 0
