@@ -61,10 +61,16 @@ jobs:
         run: python scripts/release/configure.py windows
 
       - name: Diagnose Windows Flutter asset assembly
+        env:
+          BUILD_NUMBER: ${{ steps.versions.outputs.stamp }}
         run: |
           flutter pub get
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          flutter assemble --no-version-check --output=build -dTargetPlatform=windows-x64 -dBuildMode=release -dTargetFile=lib/main.dart -dTrackWidgetCreation=false -dTreeShakeIcons=true -dDartObfuscation=false release_bundle_windows-x64_assets
+          $env:PROJECT_DIR = $PWD.Path
+          $env:FLUTTER_TARGET = 'lib/main.dart'
+          $env:TREE_SHAKE_ICONS = 'true'
+          $env:VERBOSE_SCRIPT_LOGGING = 'true'
+          & "$env:FLUTTER_ROOT/packages/flutter_tools/bin/tool_backend.bat" windows-x64 Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - uses: actions/cache/restore@v4
