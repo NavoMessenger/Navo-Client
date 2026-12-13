@@ -90,6 +90,9 @@ class _ScrollEdgeFrostState extends State<ScrollEdgeFrost> {
           // Keep the strips disjoint so they can share the backdrop capture.
           final maxHeight =
               constraints.maxHeight * (widget.blurBackdrop ? .34 : .24);
+          // Keep chat frost within the measured bars so the first and last
+          // readable lines sit outside the tint and backdrop filter.
+          final fadeExtension = widget.blurBackdrop ? 0.0 : 16.0;
 
           Widget strip({required bool top, required double height}) {
             final tintFade = DecoratedBox(
@@ -135,12 +138,15 @@ class _ScrollEdgeFrostState extends State<ScrollEdgeFrost> {
           final strips = Stack(
             children: [
               if (insets.top > 0)
-                strip(top: true, height: math.min(insets.top + 16, maxHeight)),
+                strip(
+                  top: true,
+                  height: math.min(insets.top + fadeExtension, maxHeight),
+                ),
               if (insets.bottom > 0)
                 strip(
                   top: false,
                   height: math.min(
-                    insets.bottom + (widget.blurBackdrop ? 22 : 16),
+                    insets.bottom + fadeExtension,
                     widget.blurBackdrop ? maxHeight : math.min(116, maxHeight),
                   ),
                 ),

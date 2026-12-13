@@ -528,6 +528,14 @@ void main() {
         tester.getRect(blur.first).bottom,
         lessThan(tester.getRect(blur.last).top),
       );
+      void expectFrostWithinChrome() {
+        final viewport = tester.getRect(edge);
+        final insets = tester.widget<ScrollEdgeFrost>(edge).insets;
+        expect(tester.getRect(blur.first).bottom, viewport.top + insets.top);
+        expect(tester.getRect(blur.last).top, viewport.bottom - insets.bottom);
+      }
+
+      expectFrostWithinChrome();
       for (final control in [title, field]) {
         expect(
           find.ancestor(
@@ -585,6 +593,18 @@ void main() {
 
       await expectTintedWallpaperBetween(back, title);
       await expectTintedWallpaperBetween(attachment, field);
+      vm.pinnedMessage = ChatMessage(
+        id: 7,
+        text: 'pinned message',
+        date: 1,
+        isOutgoing: false,
+        contentType: 'messageText',
+      );
+      vm.notifyTranscript();
+      await tester.pumpAndSettle();
+      expect(find.text('pinned message'), findsOneWidget);
+      expectFrostWithinChrome();
+
       tester.view.viewInsets = const FakeViewPadding(bottom: 220);
       addTearDown(tester.view.resetViewInsets);
       await tester.pumpAndSettle();
@@ -592,6 +612,7 @@ void main() {
         tester.widget<ScrollEdgeFrost>(edge).borderRadius,
         const BorderRadius.vertical(top: Radius.circular(28)),
       );
+      expectFrostWithinChrome();
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
       await tester.tap(attachment);
