@@ -60,19 +60,6 @@ jobs:
           NAVO_CLIENT_ENV_B64: ${{ secrets.NAVO_CLIENT_ENV_B64 }}
         run: python scripts/release/configure.py windows
 
-      - name: Diagnose Windows Flutter asset assembly
-        env:
-          BUILD_NUMBER: ${{ steps.versions.outputs.stamp }}
-        run: |
-          flutter pub get
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $env:PROJECT_DIR = $PWD.Path
-          $env:FLUTTER_TARGET = 'lib/main.dart'
-          $env:TREE_SHAKE_ICONS = 'true'
-          $env:VERBOSE_SCRIPT_LOGGING = 'true'
-          & "$env:FLUTTER_ROOT/packages/flutter_tools/bin/tool_backend.bat" windows-x64 Release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
       - uses: actions/cache/restore@v4
         id: vcpkg
         with:
@@ -160,22 +147,6 @@ jobs:
             if ($buildExit -eq 0) { exit 0 }
             Show-Failure
 
-            $assemblyFailure = Select-String -LiteralPath $log -Pattern 'error MSB8066:.*flutter_assemble' -Quiet
-            if (-not $assemblyFailure) { exit $buildExit }
-
-            # The failed target builds successfully on its own in the same worktree.
-            # Let it complete with the generated release configuration before retrying.
-            $env:VERBOSE_SCRIPT_LOGGING = 'true'
-            cmake --build build/windows/x64 --config Release --target flutter_assemble --verbose *> $log
-            if ($LASTEXITCODE -ne 0) {
-              Show-Failure
-              exit $buildExit
-            }
-
-            Write-Host 'Isolated Flutter assembly succeeded. Retrying the Windows release once.'
-            dart @buildArgs *> $log
-            $buildExit = $LASTEXITCODE
-            if ($buildExit -ne 0) { Show-Failure }
             exit $buildExit
           } finally {
             Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
