@@ -121,6 +121,7 @@ jobs:
         env:
           BUILD_NUMBER: ${{ steps.versions.outputs.stamp }}
           NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
+          NAVO_WINDOWS_STAGE_FLUTTER: '1'
           NAVO_WINDOWS_VERBOSE_BUILD: '1'
         run: |
           dart pub get --directory buildscripts

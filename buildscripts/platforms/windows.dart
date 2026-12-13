@@ -129,18 +129,60 @@ class WindowsCommand extends PlatformBuildCommand {
       'tool/generate_windows_icons.dart',
     ], name: 'generate rounded Windows icons');
     await Build.patchFirebaseWindowsCmakeMinVersion();
-    await Build.exec([
-      'flutter',
-      if (Platform.environment['NAVO_WINDOWS_VERBOSE_BUILD'] == '1')
-        '--verbose',
-      'build',
-      'windows',
-      '--no-pub',
-      '--release',
-      '--build-name=$version',
-      '--build-number=$stamp',
-      ...defines,
-    ], name: 'flutter build windows');
+    final stagedFlutter =
+        Platform.environment['NAVO_WINDOWS_STAGE_FLUTTER'] == '1';
+    await Build.exec(
+      [
+        'flutter',
+        if (Platform.environment['NAVO_WINDOWS_VERBOSE_BUILD'] == '1')
+          '--verbose',
+        'build',
+        'windows',
+        '--no-pub',
+        '--release',
+        '--build-name=$version',
+        '--build-number=$stamp',
+        if (stagedFlutter) '--config-only',
+        ...defines,
+      ],
+      name: stagedFlutter
+          ? 'configure Windows release'
+          : 'flutter build windows',
+    );
+    if (stagedFlutter) {
+      final buildDir = p.join(
+        Build.repoRoot,
+        'build',
+        'windows',
+        arch == Arch.arm64 ? 'arm64' : 'x64',
+      );
+      final cmakeCommand =
+          RegExp(r'^CMAKE_COMMAND:INTERNAL=(.+)$', multiLine: true)
+              .firstMatch(
+                File(p.join(buildDir, 'CMakeCache.txt')).readAsStringSync(),
+              )
+              ?.group(1)
+              ?.trim();
+      if (cmakeCommand == null || cmakeCommand.isEmpty) {
+        throw StateError(
+          'CMake executable not found in $buildDir/CMakeCache.txt.',
+        );
+      }
+      final build = [cmakeCommand, '--build', buildDir, '--config', 'Release'];
+      await Build.exec(
+        [...build, '--target', 'flutter_backend', '--parallel', '1'],
+        name: 'assemble Flutter assets',
+        environment: {
+          if (Platform.environment['NAVO_WINDOWS_VERBOSE_BUILD'] == '1')
+            'VERBOSE_SCRIPT_LOGGING': 'true',
+        },
+      );
+      await Build.exec([
+        ...build,
+        '--target',
+        'INSTALL',
+      ], name: 'compile Windows release');
+    }
 
     final candidates = <String>[
       p.join(
