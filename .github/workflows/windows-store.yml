@@ -53,6 +53,20 @@ jobs:
         with:
           arch: x64
 
+      - name: Materialize client configuration
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          NAVO_CLIENT_ENV_B64: ${{ secrets.NAVO_CLIENT_ENV_B64 }}
+        run: python scripts/release/configure.py windows
+
+      - name: Diagnose Windows Flutter asset assembly
+        run: |
+          flutter pub get
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          flutter assemble --no-version-check --output=build -dTargetPlatform=windows-x64 -dBuildMode=release -dTargetFile=lib/main.dart -dTrackWidgetCreation=false -dTreeShakeIcons=true -dDartObfuscation=false release_bundle_windows-x64_assets
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - uses: actions/cache/restore@v4
         id: vcpkg
         with:
@@ -72,12 +86,43 @@ jobs:
           path: ~/AppData/Local/vcpkg/archives
           key: ${{ steps.vcpkg.outputs.cache-primary-key }}
 
-      - name: Materialize client configuration
-        env:
-          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
-          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
-          NAVO_CLIENT_ENV_B64: ${{ secrets.NAVO_CLIENT_ENV_B64 }}
-        run: python scripts/release/configure.py windows
+      - name: Restore native release libraries
+        uses: actions/cache/restore@v4
+        id: native
+        with:
+          path: |
+            windows/runner/tdjson.dll
+            windows/runner/tdjson.lib
+            windows/runner/tdjson-provenance.txt
+            windows/runner/libcrypto*.dll
+            windows/runner/libssl*.dll
+            windows/runner/zlib*.dll
+            windows/runner/libz.dll
+            windows/runner/ntgcalls
+          key: windows-store-native-${{ env.VCToolsVersion }}-${{ hashFiles('scripts/build-tdjson-windows.sh', 'scripts/build-ntgcalls-windows.ps1', 'third_party/tdlib-patches/**', 'third_party/ntgcalls-patches/**') }}
+
+      - name: Build native release libraries
+        if: steps.native.outputs.cache-hit != 'true'
+        run: |
+          dart pub get --directory buildscripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dart buildscripts/setup.dart windows --arch=amd64 --out=native --no-installer
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Cache native release libraries
+        if: steps.native.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            windows/runner/tdjson.dll
+            windows/runner/tdjson.lib
+            windows/runner/tdjson-provenance.txt
+            windows/runner/libcrypto*.dll
+            windows/runner/libssl*.dll
+            windows/runner/zlib*.dll
+            windows/runner/libz.dll
+            windows/runner/ntgcalls
+          key: ${{ steps.native.outputs.cache-primary-key }}
 
       - name: Build Windows release
         env:
@@ -86,7 +131,7 @@ jobs:
         run: |
           dart pub get --directory buildscripts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dart buildscripts/setup.dart windows --arch=amd64 --no-installer "--build-number=$env:BUILD_NUMBER"
+          dart buildscripts/setup.dart windows --arch=amd64 --no-installer --skip-native --no-with-ntgcalls "--build-number=$env:BUILD_NUMBER"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Pack and verify MSIX with the Windows SDK
