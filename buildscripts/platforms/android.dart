@@ -129,6 +129,7 @@ class AndroidCommand extends PlatformBuildCommand {
     }
 
     if (aabOnly || (argResults!['aab'] as bool)) {
+      final bundleAbis = items.map((item) => item.androidAbi!).join(',');
       await Build.exec([
         'flutter',
         'build',
@@ -137,6 +138,7 @@ class AndroidCommand extends PlatformBuildCommand {
         '--release',
         '--target-platform',
         platforms,
+        '--android-project-arg=navo-bundle-abis=$bundleAbis',
         '--build-name=$version',
         '--build-number=$stamp',
         ...defines,

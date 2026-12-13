@@ -19,6 +19,7 @@ if (keystorePropertiesFile.exists()) {
 }
 val requireReleaseSigning =
     providers.environmentVariable("NAVO_REQUIRE_RELEASE_SIGNING").orNull == "1"
+val bundleAbis = providers.gradleProperty("navo-bundle-abis").orNull
 
 android {
     namespace = "im.navo.app"
@@ -41,6 +42,13 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        if (bundleAbis != null) {
+            // Match the AAB's Flutter targets so dependencies can't add a partial ABI.
+            ndk {
+                abiFilters.clear()
+                abiFilters.addAll(bundleAbis.split(','))
+            }
+        }
         // Custom Application silences noisy Google Mobile Ads log tags.
         manifestPlaceholders["applicationName"] = "im.navo.app.NavoApplication"
         externalNativeBuild {
