@@ -147,8 +147,12 @@ class Build {
     }
     // Always invoke via bash so missing +x (common after sync/checkout) does
     // not raise ProcessException: Permission denied.
+    // On Windows, CreateProcess can find the System32 WSL shim before PATH.
+    final bash = Platform.isWindows
+        ? (Platform.environment['NAVO_WINDOWS_GIT_BASH'] ?? 'bash')
+        : 'bash';
     await exec(
-      ['bash', scriptPath, ...args],
+      [bash, scriptPath, ...args],
       name: name ?? relativeScript,
       environment: environment,
     );

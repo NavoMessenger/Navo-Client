@@ -66,6 +66,7 @@ function Find-Bash {
 $bash = Find-Bash
 if (-not $bash) { Install-Package 'Git.Git'; $bash = Find-Bash }
 if (-not $bash) { throw 'Git Bash was installed but bash.exe could not be located.' }
+$env:NAVO_WINDOWS_GIT_BASH = $bash
 Add-ToolDirectory (Split-Path $bash)
 Add-ToolDirectory (Join-Path (Split-Path (Split-Path $bash)) 'cmd')
 Write-Host "Git Bash: $bash"
