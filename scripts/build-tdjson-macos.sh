@@ -38,16 +38,18 @@ if [[ ! -f "$PATCH" ]]; then
 fi
 
 mkdir -p "$BUILD_DIR"
-TD_SRC="$BUILD_DIR/td"
-if [[ ! -d "$TD_SRC/.git" ]]; then
-  echo "Cloning TDLib..."
-  rm -rf "$TD_SRC"
-  git clone "$TD_REPO" "$TD_SRC"
+td_cache() {
+  python3 "$REPO_ROOT/scripts/tdlib-cache.py" "$1" macos "$BUILD_DIR" "$OPENSSL_ROOT" "$TD_COMMIT" \
+    "$OUT_DIR/tdjson.framework" "$OUT_DIR/provenance.txt"
+}
+if td_cache check; then
+  "$REPO_ROOT/scripts/check-tdjson-session-symbols.sh" "$OUT_DIR/tdjson.framework"
+  echo "Reusing verified TDLib for macos"
+  exit 0
 fi
-git -C "$TD_SRC" fetch --quiet origin "$TD_COMMIT"
-git -C "$TD_SRC" checkout --quiet --force "$TD_COMMIT"
-git -C "$TD_SRC" reset --hard "$TD_COMMIT"
-git -C "$TD_SRC" clean -fdx
+
+TD_SRC="$BUILD_DIR/td"
+bash "$REPO_ROOT/scripts/prepare-tdlib.sh" "$TD_SRC" "$TD_REPO" "$TD_COMMIT"
 
 echo "Applying Navo session-backup patch..."
 if git -C "$TD_SRC" apply --unidiff-zero --check "$PATCH"; then
@@ -198,6 +200,7 @@ fi
   "$OUT_DIR/tdjson.framework/Versions/A/tdjson" \
   "$OUT_DIR/provenance.txt"
 
+td_cache save || true
 echo "Done: $OUT_DIR/tdjson.framework"
 echo "Next: ruby macos/add_tdjson.rb   # once, to link into Xcode project"
 echo "Then: flutter run -d macos"

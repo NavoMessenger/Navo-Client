@@ -149,6 +149,13 @@ windows --release` (or `./scripts/flutter-windows.ps1 test`). CMake rejects a
 different SDK because Flutter 3.50 has an ANGLE multi-engine crash; switching
 to Skia alone does not fix it.
 
+On Android, iOS and macOS the first successful local TDLib build writes a
+receipt under `.tdlib-build/receipts/`. Subsequent builds check the pinned
+revision, patches, toolchain, OpenSSL, build options and output hashes before
+reusing TDLib. Set `NAVO_REBUILD_TDLIB=1` to force recompilation. Android checks
+each ABI separately and prepares host tools once for all missing ABIs.
+The explicit `--skip-native` option still bypasses native compilation.
+
 ```bash
 cd buildscripts && dart pub get
 

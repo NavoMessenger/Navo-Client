@@ -98,24 +98,10 @@ jobs:
           NAVO_CLIENT_ENV_B64: ${{ secrets.NAVO_CLIENT_ENV_B64 }}
         run: python scripts/release/configure.py windows
 
-      - uses: actions/cache/restore@v4
-        id: vcpkg
-        with:
-          path: ~/AppData/Local/vcpkg/archives
-          key: windows-store-vcpkg-${{ env.VCToolsVersion }}
-
-      - name: Install native dependencies
+      - name: Prepare packaging CLI
         run: |
-          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install openssl:x64-windows zlib:x64-windows
+          dart pub get --directory buildscripts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "OPENSSL_ROOT_DIR=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" >> $env:GITHUB_ENV
-          "ZLIB_ROOT=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" >> $env:GITHUB_ENV
-
-      - uses: actions/cache/save@v4
-        if: steps.vcpkg.outputs.cache-hit != 'true'
-        with:
-          path: ~/AppData/Local/vcpkg/archives
-          key: ${{ steps.vcpkg.outputs.cache-primary-key }}
 
       - name: Restore native release libraries
         uses: actions/cache/restore@v4
@@ -130,13 +116,32 @@ jobs:
             windows/runner/zlib*.dll
             windows/runner/libz.dll
             windows/runner/ntgcalls
-          key: windows-store-native-${{ env.VCToolsVersion }}-${{ hashFiles('scripts/build-tdjson-windows.sh', 'scripts/build-ntgcalls-windows.ps1', 'third_party/tdlib-patches/**', 'third_party/ntgcalls-patches/**') }}
+          key: windows-store-native-${{ env.VCToolsVersion }}-${{ hashFiles('scripts/build-tdjson-windows.sh', 'scripts/build-ntgcalls-windows.ps1', 'scripts/prepare-tdlib.sh', 'third_party/tdlib-patches/**', 'third_party/ntgcalls-patches/**') }}
+
+      - uses: actions/cache/restore@v4
+        id: vcpkg
+        if: steps.native.outputs.cache-hit != 'true'
+        with:
+          path: ~/AppData/Local/vcpkg/archives
+          key: windows-store-vcpkg-${{ env.VCToolsVersion }}
+
+      - name: Install native dependencies
+        if: steps.native.outputs.cache-hit != 'true'
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install openssl:x64-windows zlib:x64-windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "OPENSSL_ROOT_DIR=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" >> $env:GITHUB_ENV
+          "ZLIB_ROOT=$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows" >> $env:GITHUB_ENV
+
+      - uses: actions/cache/save@v4
+        if: steps.native.outputs.cache-hit != 'true' && steps.vcpkg.outputs.cache-hit != 'true'
+        with:
+          path: ~/AppData/Local/vcpkg/archives
+          key: ${{ steps.vcpkg.outputs.cache-primary-key }}
 
       - name: Build native release libraries
         if: steps.native.outputs.cache-hit != 'true'
         run: |
-          dart pub get --directory buildscripts
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dart buildscripts/setup.dart windows --arch=amd64 --out=native --no-installer
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -166,9 +171,6 @@ jobs:
           NAVO_WINDOWS_STAGE_FLUTTER: '1'
           NAVO_WINDOWS_VERBOSE_BUILD: '1'
         run: |
-          dart pub get --directory buildscripts
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
           $PSNativeCommandUseErrorActionPreference = $false
           $log = Join-Path $env:RUNNER_TEMP 'navo-flutter-windows.log'
           $buildArgs = @('buildscripts/setup.dart', 'windows', '--arch=amd64', '--skip-native', '--no-with-ntgcalls', "--build-number=$env:BUILD_NUMBER")

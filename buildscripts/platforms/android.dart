@@ -48,18 +48,19 @@ class AndroidCommand extends PlatformBuildCommand {
   }
 
   Future<void> buildNative(List<BuildItem> items) async {
-    for (final item in items) {
-      final abi = item.androidAbi!;
-      await Build.execScript(
-        'scripts/build-openssl-android.sh',
-        args: [abi],
-        name: 'openssl $abi',
-      );
-      await Build.execScript(
-        'scripts/build-tdjson-android.sh',
-        args: [abi],
-        name: 'tdjson $abi',
-      );
+    // Both scripts accept multiple ABIs. Prepare TDLib host tools only once.
+    final abis = items.map((item) => item.androidAbi!).toList();
+    await Build.execScript(
+      'scripts/build-openssl-android.sh',
+      args: abis,
+      name: 'openssl ${abis.join(', ')}',
+    );
+    await Build.execScript(
+      'scripts/build-tdjson-android.sh',
+      args: abis,
+      name: 'tdjson ${abis.join(', ')}',
+    );
+    for (final abi in abis) {
       final so = p.join(
         Build.repoRoot,
         'android',

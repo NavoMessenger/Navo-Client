@@ -206,15 +206,7 @@ fi
 
 mkdir -p "$BUILD_DIR"
 TD_SRC="$BUILD_DIR/td"
-if [[ ! -d "$TD_SRC/.git" ]]; then
-  echo "Cloning TDLib..."
-  rm -rf "$TD_SRC"
-  git clone "$TD_REPO" "$TD_SRC"
-fi
-git -C "$TD_SRC" fetch --quiet origin "$TD_COMMIT"
-git -C "$TD_SRC" checkout --quiet --force "$TD_COMMIT"
-git -C "$TD_SRC" reset --hard "$TD_COMMIT"
-git -C "$TD_SRC" clean -fdx
+bash "$REPO_ROOT/scripts/prepare-tdlib.sh" "$TD_SRC" "$TD_REPO" "$TD_COMMIT"
 
 echo "Applying Navo session-backup patch..."
 if git -C "$TD_SRC" apply --unidiff-zero --check "$PATCH"; then

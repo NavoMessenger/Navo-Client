@@ -46,16 +46,23 @@ if [[ ! -f "$PATCH" ]]; then
 fi
 
 mkdir -p "$BUILD_DIR"
-TD_SRC="$BUILD_DIR/td"
-if [[ ! -d "$TD_SRC/.git" ]]; then
-  echo "Cloning TDLib..."
-  rm -rf "$TD_SRC"
-  git clone "$TD_REPO" "$TD_SRC"
+# Ensure iOS OpenSSL exists.
+# Validate the compiler/deployment fingerprint even when libraries exist.
+IOS_DEPLOYMENT_TARGET="$IOS_DEPLOYMENT_TARGET" \
+  bash "$REPO_ROOT/scripts/build-openssl-ios.sh"
+
+td_cache() {
+  python3 "$REPO_ROOT/scripts/tdlib-cache.py" "$1" ios "$BUILD_DIR" "$HOST_OPENSSL" "$TD_COMMIT" \
+    "$OUT_DIR/tdjson.xcframework" "$OUT_DIR"/provenance-*.txt
+}
+if td_cache check; then
+  "$REPO_ROOT/scripts/check-tdjson-session-symbols.sh" "$OUT_DIR/tdjson.xcframework"
+  echo "Reusing verified TDLib for ios"
+  exit 0
 fi
-git -C "$TD_SRC" fetch --quiet origin "$TD_COMMIT"
-git -C "$TD_SRC" checkout --quiet --force "$TD_COMMIT"
-git -C "$TD_SRC" reset --hard "$TD_COMMIT"
-git -C "$TD_SRC" clean -fdx
+
+TD_SRC="$BUILD_DIR/td"
+bash "$REPO_ROOT/scripts/prepare-tdlib.sh" "$TD_SRC" "$TD_REPO" "$TD_COMMIT"
 
 echo "Applying Navo session-backup patch..."
 if git -C "$TD_SRC" apply --unidiff-zero --check "$PATCH"; then
@@ -151,11 +158,6 @@ cmake -S "$TD_SRC" -B "$BUILD_DIR/build-ios-native" \
   -DTD_GENERATE_SOURCE_FILES=ON \
   -DOPENSSL_ROOT_DIR="$HOST_OPENSSL"
 cmake --build "$BUILD_DIR/build-ios-native" -j"${TD_BUILD_JOBS:-2}"
-
-# Ensure iOS OpenSSL exists.
-# Validate the compiler/deployment fingerprint even when libraries exist.
-IOS_DEPLOYMENT_TARGET="$IOS_DEPLOYMENT_TARGET" \
-  bash "$REPO_ROOT/scripts/build-openssl-ios.sh"
 
 make_framework() {
   local dylib="$1"
@@ -269,5 +271,6 @@ else
   rm -f "$OUT_DIR/provenance-simulator.txt"
 fi
 
+td_cache save || true
 echo "Done: $OUT_DIR/tdjson.xcframework"
 echo "Next: cd ios && pod install   (then: flutter run)"

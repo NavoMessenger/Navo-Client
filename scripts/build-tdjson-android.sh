@@ -58,16 +58,26 @@ fi
 echo "NDK: $ANDROID_NDK_HOME"
 
 mkdir -p "$BUILD_DIR"
+td_cache() {
+  local abi="$2"
+  ANDROID_NDK_HOME="$ANDROID_NDK_HOME" python3 "$REPO_ROOT/scripts/tdlib-cache.py" "$1" \
+    "android-$abi" "$BUILD_DIR" "${OPENSSL_ROOT_DIR:-$BUILD_DIR/openssl/$abi}" "$TD_COMMIT" \
+    "$JNI_DIR/$abi/libtdjson.so" "$REPO_ROOT/android/tdjson/provenance-$abi.txt"
+}
+pending=()
+for abi in "${ABIS[@]}"; do
+  if td_cache check "$abi"; then
+    "$REPO_ROOT/scripts/check-tdjson-session-symbols.sh" "$JNI_DIR/$abi/libtdjson.so"
+    echo "Reusing verified TDLib for $abi"
+  else
+    pending+=("$abi")
+  fi
+done
+if (( ${#pending[@]} == 0 )); then exit 0; fi
+ABIS=("${pending[@]}")
+
 TD_SRC="$BUILD_DIR/td"
-if [[ ! -d "$TD_SRC/.git" ]]; then
-  echo "Cloning TDLib..."
-  rm -rf "$TD_SRC"
-  git clone "$TD_REPO" "$TD_SRC"
-fi
-git -C "$TD_SRC" fetch --quiet origin "$TD_COMMIT"
-git -C "$TD_SRC" checkout --quiet --force "$TD_COMMIT"
-git -C "$TD_SRC" reset --hard "$TD_COMMIT"
-git -C "$TD_SRC" clean -fdx
+bash "$REPO_ROOT/scripts/prepare-tdlib.sh" "$TD_SRC" "$TD_REPO" "$TD_COMMIT"
 
 echo "Applying Navo session-backup patch..."
 if git -C "$TD_SRC" apply --unidiff-zero --check "$PATCH"; then
@@ -204,6 +214,7 @@ for ABI in "${ABIS[@]}"; do
   "$REPO_ROOT/scripts/check-tdjson-session-symbols.sh" "$JNI_DIR/${ABI}/libtdjson.so"
   "$REPO_ROOT/scripts/write-tdlib-provenance.sh" "android-${ABI}" \
     "$JNI_DIR/${ABI}/libtdjson.so" "$REPO_ROOT/android/tdjson/provenance-${ABI}.txt"
+  td_cache save "$ABI" || true
 done
 
 echo "Done. Run: flutter run"

@@ -58,7 +58,7 @@ jobs:
       - name: TDLib cache keys
         id: tdlib
         run: |
-          patch_hash="${{ hashFiles('third_party/tdlib-patches/*.patch', 'third_party/tdlib-patches/production-manifest.txt', 'scripts/build-tdjson-android.sh') }}"
+          patch_hash="${{ hashFiles('scripts/prepare-tdlib.sh', 'third_party/tdlib-patches/*.patch', 'third_party/tdlib-patches/production-manifest.txt', 'scripts/build-tdjson-android.sh') }}"
           echo "patch_hash=$patch_hash" >> "$GITHUB_OUTPUT"
 
       - name: Cache OpenSSL (${{ env.ABI }})
@@ -190,6 +190,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: apk-${{ env.ABI }}-${{ steps.build-meta.outputs.build_stamp }}
+          compression-level: 0
           path: dist/${{ steps.build-meta.outputs.apk_name }}
           if-no-files-found: error
 
