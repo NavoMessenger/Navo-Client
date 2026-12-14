@@ -3,7 +3,63 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/app/macos_render_target_retirement.dart';
 import 'package:navo/app/transition_coordinator.dart';
 
+class _IdleRetirement extends MacosRenderTargetRetirement {
+  _IdleRetirement(super.visible) : super(watchIdle: true);
+
+  int attempts = 0;
+  bool Function()? stillIdle;
+
+  @override
+  Future<void> retireOffscreenWhile(bool Function() canContinue) async {
+    if (canContinue()) {
+      attempts++;
+      stillIdle = canContinue;
+    }
+  }
+}
+
 void main() {
+  testWidgets('one idle pass per quiet window, interrupted by new work', (
+    tester,
+  ) async {
+    var visible = true;
+    final retirement = _IdleRetirement(() => visible);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 3));
+    expect(retirement.attempts, 0);
+    await tester.pump(const Duration(seconds: 1));
+    expect(retirement.attempts, 1);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(retirement.stillIdle!(), isTrue);
+    await tester.pump(const Duration(seconds: 30));
+    expect(retirement.attempts, 1);
+
+    tester.binding.scheduleFrame();
+    expect(retirement.stillIdle!(), isFalse);
+    await tester.pump();
+    visible = false;
+    await tester.pump(const Duration(seconds: 4));
+    expect(retirement.attempts, 1);
+    visible = true;
+    tester.binding.scheduleFrame();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 4));
+    expect(retirement.attempts, 2);
+    retirement.dispose();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('dispose cancels the idle timer and pending observer', (
+    tester,
+  ) async {
+    final retirement = _IdleRetirement(() => true);
+    await tester.pumpWidget(const SizedBox.shrink());
+    retirement.dispose();
+    await tester.pump(const Duration(seconds: 5));
+    expect(retirement.attempts, 0);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
   testWidgets(
     'offscreen retirement runs once without scheduling window frames',
     (tester) async {

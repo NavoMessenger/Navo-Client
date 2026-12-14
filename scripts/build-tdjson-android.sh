@@ -131,6 +131,11 @@ if [[ -f "$TON_REVENUE_PATCH" ]]; then
   fi
 fi
 
+# Reuse TDLib's multi-client scheduler without merging account state.
+SCHEDULER_PATCH="$REPO_ROOT/third_party/tdlib-patches/navo-shared-client-scheduler.patch"
+git -C "$TD_SRC" apply --check "$SCHEDULER_PATCH"
+git -C "$TD_SRC" apply "$SCHEDULER_PATCH"
+
 # Resolve host OpenSSL for prepare_cross_compiling (Ubuntu CI + macOS Homebrew).
 HOST_OPENSSL="${HOST_OPENSSL_ROOT_DIR:-}"
 if [[ -z "$HOST_OPENSSL" ]]; then

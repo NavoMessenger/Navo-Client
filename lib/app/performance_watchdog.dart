@@ -381,6 +381,10 @@ class PerformanceWatchdog {
       now: now,
     );
 
+    final compositions = TgsCompositionRepository.shared.debugSnapshot;
+    final decodePool = TgsDecodePool.shared.debugSnapshot;
+    final resources = ResourceRuntime.shared.debugSnapshot;
+    final video = SharedVideoAnimationRepository.shared.debugSnapshot;
     final media = MediaSessionCoordinator.shared;
     final independentWindows = IndependentWindowCoordinator.instance;
     final desktopWindowMetrics = independentWindows.desktopMetrics;
@@ -470,20 +474,13 @@ class PerformanceWatchdog {
           TelegramEntityStore.shared.estimatedRetainedBytes,
       for (final entry in TdClient.shared.readCacheSnapshot.entries)
         'td_read_cache_${entry.key}': entry.value,
-      'dart_tgs_compositions':
-          TgsCompositionRepository.shared.debugSnapshot['entries'] ?? 0,
-      'dart_tgs_active_leases':
-          TgsCompositionRepository.shared.debugSnapshot['activeLeases'] ?? 0,
-      'dart_tgs_pending':
-          TgsCompositionRepository.shared.debugSnapshot['pending'] ?? 0,
-      'dart_tgs_loads':
-          TgsCompositionRepository.shared.debugSnapshot['loads'] ?? 0,
-      'dart_tgs_failures':
-          TgsCompositionRepository.shared.debugSnapshot['failures'] ?? 0,
-      'dart_tgs_decode_workers':
-          TgsDecodePool.shared.debugSnapshot['workers'] ?? 0,
-      'dart_tgs_decode_pending':
-          TgsDecodePool.shared.debugSnapshot['pending'] ?? 0,
+      'dart_tgs_compositions': compositions['entries'] ?? 0,
+      'dart_tgs_active_leases': compositions['activeLeases'] ?? 0,
+      'dart_tgs_pending': compositions['pending'] ?? 0,
+      'dart_tgs_loads': compositions['loads'] ?? 0,
+      'dart_tgs_failures': compositions['failures'] ?? 0,
+      'dart_tgs_decode_workers': decodePool['workers'] ?? 0,
+      'dart_tgs_decode_pending': decodePool['pending'] ?? 0,
       'media_sessions': media.activeSessionCount,
       'media_preview_sessions': media.activePreviewSessionCount,
       'media_inline_sticker_sessions': media.inlineStickerSessionCount,
@@ -492,24 +489,12 @@ class PerformanceWatchdog {
       'media_background_sessions': media.backgroundSessionCount,
       'media_controllers': media.managedControllerCount,
       'group_call_textures': GroupCallManager.shared.textures.length,
-      'resource_runtime_active': ResourceRuntime.shared.activeCount,
-      'resource_runtime_bytes':
-          ResourceRuntime.shared.debugSnapshot['estimatedBytes'] ?? 0,
-      'resource_runtime_releasing':
-          ResourceRuntime.shared.debugSnapshot['releasing'] ?? 0,
-      'animation_reserved_frame_bytes':
-          SharedVideoAnimationRepository
-              .shared
-              .debugSnapshot['reservedFrameBytes'] ??
-          0,
-      'animation_native_readback_bytes':
-          SharedVideoAnimationRepository
-              .shared
-              .debugSnapshot['nativeReadbackBytes'] ??
-          0,
-      'animation_frame_budget_waits':
-          SharedVideoAnimationRepository.shared.debugSnapshot['budgetWaits'] ??
-          0,
+      'resource_runtime_active': resources['active'] ?? 0,
+      'resource_runtime_bytes': resources['estimatedBytes'] ?? 0,
+      'resource_runtime_releasing': resources['releasing'] ?? 0,
+      'animation_reserved_frame_bytes': video['reservedFrameBytes'] ?? 0,
+      'animation_native_readback_bytes': video['nativeReadbackBytes'] ?? 0,
+      'animation_frame_budget_waits': video['budgetWaits'] ?? 0,
       'navigation_mounted_branches': BoundedBranchNavigator.mountedBranches,
       'navigation_protected_branches':
           BoundedBranchNavigator.protectedBranchCount,

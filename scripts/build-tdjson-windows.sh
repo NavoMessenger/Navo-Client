@@ -278,6 +278,11 @@ if [[ -f "$TON_REVENUE_PATCH" ]]; then
   fi
 fi
 
+# Reuse TDLib's multi-client scheduler without merging account state.
+SCHEDULER_PATCH="$REPO_ROOT/third_party/tdlib-patches/navo-shared-client-scheduler.patch"
+git -C "$TD_SRC" apply --check "$SCHEDULER_PATCH"
+git -C "$TD_SRC" apply "$SCHEDULER_PATCH"
+
 OUT="$BUILD_DIR/build-windows"
 rm_rf_retry "$OUT"
 if [[ -z "${CMAKE_GENERATOR:-}" ]]; then

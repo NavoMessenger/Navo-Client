@@ -90,6 +90,7 @@ class ResourceRecoveryCoordinator with WidgetsBindingObserver {
     if (defaultTargetPlatform == TargetPlatform.macOS) {
       _renderTargetRetirement = MacosRenderTargetRetirement(
         () => !_mainWindowHidden && _backgroundAt == null,
+        watchIdle: true,
       );
       _nativeSubscription = _nativeLifecycle.receiveBroadcastStream().listen((
         event,

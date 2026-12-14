@@ -49,10 +49,15 @@ class ResourceRuntime extends ChangeNotifier {
 
   final Map<String, _ResourceEntry> _entries = <String, _ResourceEntry>{};
   final Set<_ResourceEntry> _retiring = {};
-  Iterable<_ResourceEntry> get _allEntries => {
-    ..._entries.values,
-    ..._retiring,
-  };
+  // A releasing entry can still occupy its key, or a successor may have
+  // replaced it. Count each generation exactly once without copying the registry.
+  Iterable<_ResourceEntry> get _allEntries sync* {
+    for (final entry in _entries.values) {
+      if (entry.state != ResourceState.releasing) yield entry;
+    }
+    yield* _retiring;
+  }
+
   int _generation = 0;
 
   int get generation => _generation;
@@ -60,22 +65,30 @@ class ResourceRuntime extends ChangeNotifier {
       .where((entry) => entry.state != ResourceState.released)
       .length;
 
-  Map<String, int> get debugSnapshot => <String, int>{
-    'entries': _entries.length,
-    'active': activeCount,
-    'requested': _count(ResourceState.requested),
-    'suspended': _count(ResourceState.suspended),
-    'releasing': _count(ResourceState.releasing),
-    'generation': _generation,
-    'owners': _entries.values.map((entry) => entry.owner).toSet().length,
-    'estimatedBytes': _allEntries.fold(
-      0,
-      (sum, entry) => sum + entry.estimatedBytes,
-    ),
-  };
-
-  int _count(ResourceState state) =>
-      _allEntries.where((entry) => entry.state == state).length;
+  Map<String, int> get debugSnapshot {
+    var active = 0;
+    var requested = 0;
+    var suspended = 0;
+    var releasing = 0;
+    var bytes = 0;
+    for (final entry in _allEntries) {
+      bytes += entry.estimatedBytes;
+      if (entry.state != ResourceState.released) active++;
+      if (entry.state == ResourceState.requested) requested++;
+      if (entry.state == ResourceState.suspended) suspended++;
+      if (entry.state == ResourceState.releasing) releasing++;
+    }
+    return {
+      'entries': _entries.length,
+      'active': active,
+      'requested': requested,
+      'suspended': suspended,
+      'releasing': releasing,
+      'generation': _generation,
+      'owners': _entries.values.map((entry) => entry.owner).toSet().length,
+      'estimatedBytes': bytes,
+    };
+  }
 
   ResourceLease register({
     required ResourceOwner owner,

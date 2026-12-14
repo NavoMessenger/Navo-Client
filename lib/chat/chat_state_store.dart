@@ -74,6 +74,62 @@ class ChatStateChange {
   final Set<String> fields;
 }
 
+/// Kept even after the complete entity is evicted. Only the fixed projection
+/// is copied out, so updates cannot mutate an already published snapshot.
+final class _ChatSyncState {
+  // Complete payloads have one evictable owner: TelegramEntityStore. Keep only
+  // synchronization cursors and small identity fields outside that cache.
+  static const _syncFields = [
+    'id',
+    '@type',
+    'title',
+    'type',
+    'positions',
+    'last_read_inbox_message_id',
+    'last_read_outbox_message_id',
+    'unread_count',
+    'unread_mention_count',
+    'unread_reaction_count',
+    'is_marked_as_unread',
+  ];
+
+  static const _absent = Object();
+  final _values = List<dynamic>.filled(_syncFields.length, _absent);
+  int revision = 0;
+  int entityRevision = 0;
+  bool authoritative = false;
+  Set<String> lastChanged = const {};
+  Map<String, int>? optimistic;
+
+  void update(Map<String, dynamic> next) {
+    for (var i = 0; i < _syncFields.length; i++) {
+      final name = _syncFields[i];
+      final value = next[name];
+      _values[i] = value == null && !next.containsKey(name) ? _absent : value;
+    }
+  }
+
+  Map<String, dynamic> project(Map<String, dynamic>? cached) {
+    if (cached != null) {
+      var matches = true;
+      for (var i = 0; i < _syncFields.length; i++) {
+        final value = _values[i];
+        if (!identical(value, _absent) && cached[_syncFields[i]] != value) {
+          matches = false;
+          break;
+        }
+      }
+      if (matches) return cached;
+    }
+    return {
+      if (cached == null) 'navo_partial': true,
+      ...?cached,
+      for (var i = 0; i < _syncFields.length; i++)
+        if (!identical(_values[i], _absent)) _syncFields[i]: _values[i],
+    };
+  }
+}
+
 /// The single account-scoped projection of chat metadata shared by list rows,
 /// search results, chat chrome and profile surfaces.
 class ChatStateStore extends ChangeNotifier {
@@ -111,12 +167,10 @@ class ChatStateStore extends ChangeNotifier {
   };
 
   final TdClient _client;
-  final Map<ChatStateKey, Map<String, dynamic>> _states = {};
-  final Map<ChatStateKey, int> _revisions = {};
-  final Map<ChatStateKey, int> _entityRevisions = {};
-  final Map<ChatStateKey, Set<String>> _lastChangedFields = {};
-  final Map<ChatStateKey, Map<String, int>> _optimisticRevisions = {};
-  final Set<ChatStateKey> _authoritativeKeys = {};
+  final _states = <ChatStateKey, _ChatSyncState>{};
+  // Initial chat snapshots often publish the same set of field names. Share
+  // membership for optimistic bookkeeping only, preserving event iteration order.
+  Set<String> _lastShape = const {};
   final Map<ChatStateKey, Set<_ChatStateSignal>> _signals = {};
   final Map<ChatStateKey, List<Map<String, dynamic>>> _pendingUpdates = {};
   final _chatRefreshes =
@@ -129,22 +183,6 @@ class ChatStateStore extends ChangeNotifier {
   int _revisionCounter = 0;
   int _mutationCounter = 0;
 
-  // Complete payloads have one evictable owner: TelegramEntityStore. Keep only
-  // synchronization cursors and small identity fields outside that cache.
-  static const _syncFields = {
-    'id',
-    '@type',
-    'title',
-    'type',
-    'positions',
-    'last_read_inbox_message_id',
-    'last_read_outbox_message_id',
-    'unread_count',
-    'unread_mention_count',
-    'unread_reaction_count',
-    'is_marked_as_unread',
-  };
-
   Map<String, dynamic>? _raw(ChatStateKey key) {
     final sync = _states[key];
     if (sync == null) return null;
@@ -154,11 +192,7 @@ class ChatStateStore extends ChangeNotifier {
       key.chatId,
       includePartial: true,
     );
-    if (cached != null &&
-        sync.entries.every((entry) => cached[entry.key] == entry.value)) {
-      return cached;
-    }
-    return {if (cached == null) 'navo_partial': true, ...?cached, ...sync};
+    return sync.project(cached);
   }
 
   Map<String, int> get debugSnapshot => {
@@ -182,7 +216,11 @@ class ChatStateStore extends ChangeNotifier {
     );
     final raw = _raw(key);
     if (raw == null) return null;
-    return ChatSharedState(key: key, raw: raw, revision: _revisions[key] ?? 0);
+    return ChatSharedState(
+      key: key,
+      raw: raw,
+      revision: _states[key]?.revision ?? 0,
+    );
   }
 
   int revision(int chatId, {int? accountSlot}) {
@@ -190,7 +228,7 @@ class ChatStateStore extends ChangeNotifier {
       accountSlot: accountSlot ?? _client.activeSlot,
       chatId: chatId,
     );
-    return _revisions[key] ?? 0;
+    return _states[key]?.revision ?? 0;
   }
 
   ValueListenable<int> signal(int chatId, {int? accountSlot}) {
@@ -221,8 +259,7 @@ class ChatStateStore extends ChangeNotifier {
         }
       }
     }
-    _authoritativeKeys.add(key);
-    _commit(key, merged, _changedFields(current, merged));
+    _commit(key, merged, _changedFields(current, merged), authoritative: true);
     final pending = _pendingUpdates.remove(key);
     if (pending != null) {
       for (final update in pending) {
@@ -249,7 +286,7 @@ class ChatStateStore extends ChangeNotifier {
       id: ++_mutationCounter,
       key: key,
       generation: _slotGenerations[slot] ?? 0,
-      appliedRevision: _revisions[key] ?? 0,
+      appliedRevision: _states[key]?.revision ?? 0,
       before: current,
       fields: Set.unmodifiable(patch.values.keys),
     );
@@ -285,7 +322,7 @@ class ChatStateStore extends ChangeNotifier {
   ) {
     if (!owner.fields.contains(field) ||
         (_slotGenerations[owner.key.accountSlot] ?? 0) != owner.generation ||
-        _optimisticRevisions[owner.key]?[field] != owner.appliedRevision) {
+        _states[owner.key]?.optimistic?[field] != owner.appliedRevision) {
       return null;
     }
     final current = _raw(owner.key);
@@ -298,7 +335,7 @@ class ChatStateStore extends ChangeNotifier {
       id: owner.id,
       key: owner.key,
       generation: owner.generation,
-      appliedRevision: _revisions[owner.key]!,
+      appliedRevision: _states[owner.key]!.revision,
       before: current,
       fields: {field},
     );
@@ -314,7 +351,7 @@ class ChatStateStore extends ChangeNotifier {
     final next = Map<String, dynamic>.of(current);
     final rollbackFields = <String>{};
     for (final field in mutation.fields) {
-      if (_optimisticRevisions[mutation.key]?[field] !=
+      if (_states[mutation.key]?.optimistic?[field] !=
           mutation.appliedRevision) {
         continue;
       }
@@ -330,14 +367,13 @@ class ChatStateStore extends ChangeNotifier {
   }
 
   void _rememberOptimisticFields(ChatStateKey key, Iterable<String> fields) {
-    final changed = _lastChangedFields[key];
-    if (changed == null) return;
-    final revision = _revisions[key]!;
+    final state = _states[key];
+    if (state == null) return;
     // A no-op patch can still take over fields from the latest publication.
     // Keep the revisions needed by those optimistic tokens until superseded.
     for (final field in fields) {
-      if (changed.contains(field)) {
-        _optimisticRevisions.putIfAbsent(key, () => {})[field] = revision;
+      if (state.lastChanged.contains(field)) {
+        (state.optimistic ??= {})[field] = state.revision;
       }
     }
   }
@@ -395,15 +431,9 @@ class ChatStateStore extends ChangeNotifier {
       ..._states.keys.where((key) => key.accountSlot == slot),
       ..._signals.keys.where((key) => key.accountSlot == slot),
       ..._pendingUpdates.keys.where((key) => key.accountSlot == slot),
-      ..._authoritativeKeys.where((key) => key.accountSlot == slot),
     };
     for (final key in keys) {
       _states.remove(key);
-      _revisions.remove(key);
-      _entityRevisions.remove(key);
-      _lastChangedFields.remove(key);
-      _optimisticRevisions.remove(key);
-      _authoritativeKeys.remove(key);
       for (final signal in _signals.remove(key) ?? <_ChatStateSignal>{}) {
         signal.dispose();
       }
@@ -431,8 +461,7 @@ class ChatStateStore extends ChangeNotifier {
       final key = (accountSlot: slot, chatId: id);
       final current = _raw(key);
       final next = <String, dynamic>{...?current, ...chat};
-      _authoritativeKeys.add(key);
-      _commit(key, next, _changedFields(current, next));
+      _commit(key, next, _changedFields(current, next), authoritative: true);
       return;
     }
     final chatId =
@@ -440,7 +469,7 @@ class ChatStateStore extends ChangeNotifier {
     if (chatId == null || chatId == 0) return;
     final key = (accountSlot: slot, chatId: chatId);
     final current = _raw(key);
-    if (current == null || !_authoritativeKeys.contains(key)) {
+    if (current == null || _states[key]?.authoritative != true) {
       final pending = _pendingUpdates.putIfAbsent(key, () => []);
       if (pending.length >= 32) pending.removeAt(0);
       pending.add(update);
@@ -610,6 +639,7 @@ class ChatStateStore extends ChangeNotifier {
     Map<String, dynamic> next,
     Set<String> fields, {
     bool remoteDraftUpdate = false,
+    bool authoritative = false,
   }) {
     final clientId = _client.clientId(key.accountSlot);
     final remoteDraft = next.obj('draft_message');
@@ -639,13 +669,15 @@ class ChatStateStore extends ChangeNotifier {
     }
     final previous = _raw(key);
     final entities = TelegramEntityStore.shared;
+    final state = _states.putIfAbsent(key, _ChatSyncState.new);
+    if (authoritative) state.authoritative = true;
     final externalSnapshotChanged =
         entities.revisionForSlot(
           key.accountSlot,
           TelegramEntityType.chat,
           key.chatId,
         ) !=
-        (_entityRevisions[key] ?? 0);
+        state.entityRevision;
     // getChat can publish to the canonical entity cache before seedChat runs.
     // Remember its revision, not a second payload, so that publication still
     // reaches list/header subscribers even when _raw already sees new data.
@@ -657,32 +689,20 @@ class ChatStateStore extends ChangeNotifier {
             previous[field] != next[field])
           field,
     };
-    if (changedFields.isEmpty &&
-        !remoteDraftUpdate &&
-        _states.containsKey(key)) {
+    if (changedFields.isEmpty && !remoteDraftUpdate && previous != null) {
       return;
     }
     if (remoteDraftUpdate) changedFields.add('draft_message');
-    final sync = _states[key];
-    if (sync == null ||
-        _syncFields.any(
-          (field) =>
-              sync[field] != next[field] ||
-              sync.containsKey(field) != next.containsKey(field),
-        )) {
-      _states[key] = {
-        for (final field in _syncFields)
-          if (next.containsKey(field)) field: next[field],
-      };
-    }
+    state.update(next);
     final revision = ++_revisionCounter;
-    _revisions[key] = revision;
+    state.revision = revision;
     final publishedFields = UnmodifiableSetView(changedFields);
-    _lastChangedFields[key] = publishedFields;
-    final optimistic = _optimisticRevisions[key];
+    if (!setEquals(_lastShape, changedFields)) _lastShape = publishedFields;
+    state.lastChanged = _lastShape;
+    final optimistic = state.optimistic;
     if (optimistic != null) {
       optimistic.removeWhere((field, _) => changedFields.contains(field));
-      if (optimistic.isEmpty) _optimisticRevisions.remove(key);
+      if (optimistic.isEmpty) state.optimistic = null;
     }
     _chatRefreshes[key]?.changedFields.addAll(
       changedFields.where(chatSyncFields.contains),
@@ -691,7 +711,7 @@ class ChatStateStore extends ChangeNotifier {
     // example in a small unit of UI restored before getChat completes). Do not
     // turn that partial shape into an entity-cache snapshot: later views could
     // mistake the missing fields for authoritative chat data.
-    if (_authoritativeKeys.contains(key)) {
+    if (state.authoritative) {
       entities.putForSlot(
         key.accountSlot,
         TelegramEntityType.chat,
@@ -700,7 +720,7 @@ class ChatStateStore extends ChangeNotifier {
         // view instead of copying an already private chat snapshot again.
         UnmodifiableMapView(next),
       );
-      _entityRevisions[key] = entities.revisionForSlot(
+      state.entityRevision = entities.revisionForSlot(
         key.accountSlot,
         TelegramEntityType.chat,
         key.chatId,
@@ -734,11 +754,7 @@ class ChatStateStore extends ChangeNotifier {
       }
     }
     _states.clear();
-    _revisions.clear();
-    _entityRevisions.clear();
-    _lastChangedFields.clear();
-    _optimisticRevisions.clear();
-    _authoritativeKeys.clear();
+    _lastShape = const {};
     _signals.clear();
     _pendingUpdates.clear();
     _chatRefreshes.clear();
@@ -748,13 +764,14 @@ class ChatStateStore extends ChangeNotifier {
 
 /// A UI-held handle; the store retains it only while it has subscribers.
 class _ChatStateSignal extends ValueNotifier<int> {
-  _ChatStateSignal(this.store, this.key) : super(store._revisions[key] ?? 0);
+  _ChatStateSignal(this.store, this.key)
+    : super(store._states[key]?.revision ?? 0);
   final ChatStateStore store;
   final ChatStateKey key;
 
   @override
   void addListener(VoidCallback listener) {
-    value = store._revisions[key] ?? 0;
+    value = store._states[key]?.revision ?? 0;
     super.addListener(listener);
     store._signals.putIfAbsent(key, () => {}).add(this);
   }

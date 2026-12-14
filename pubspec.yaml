@@ -136,6 +136,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  vm_service: ^15.4.0
 
   # Generates Android/desktop launcher icons from assets/app_icon.png.
   # iOS uses AppIcon.appiconset plus the Navo* alternate icon sets.

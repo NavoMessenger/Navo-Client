@@ -1,0 +1,17 @@
+--- a/td/telegram/Client.cpp
++++ b/td/telegram/Client.cpp
+@@ -433,11 +433,9 @@
+     if (impls_.empty()) {
+       init_openssl_threads();
+ 
+-      auto max_client_threads = clamp(thread::hardware_concurrency(), 8u, 20u) * 5 / 4;
+-#if TD_OPENBSD
+-      max_client_threads = td::min(max_client_threads, 4u);
+-#endif
+-      impls_.resize(max_client_threads);
++      // Use TDLib's existing multi-client actor sharing from the second
++      // account onward. Keep all scheduler lanes inside MultiImpl intact.
++      impls_.resize(1);
+       CHECK(impls_.size() * (1 + MultiImpl::ADDITIONAL_THREAD_COUNT + 1 /* IOCP */) < 128);
+ 
+       net_query_stats_ = std::make_shared<NetQueryStats>();

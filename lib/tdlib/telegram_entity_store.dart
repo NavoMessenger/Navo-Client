@@ -34,6 +34,40 @@ class TelegramEntityChange {
   final int id;
 }
 
+/// One LRU entry owns the payload and all metadata with its lifetime. Chat
+/// versions follow the iteration order of the fixed chatSyncFields schema.
+/// Only in-flight requests need a separate copy of a checkpoint.
+final class _EntitySnapshot {
+  _EntitySnapshot(this.value, this.revision, this.chatVersions)
+    : weight = snapshotRetentionBytes(value);
+
+  final Map<String, dynamic> value;
+  final int revision;
+  final int weight;
+  final List<int?>? chatVersions;
+
+  Map<String, int> checkpoint() {
+    final result = <String, int>{};
+    final versions = chatVersions;
+    if (versions == null) return result;
+    var i = 0;
+    for (final field in chatSyncFields) {
+      final version = versions[i++];
+      if (version != null) result[field] = version;
+    }
+    return result;
+  }
+
+  Set<String> changedSince(Map<String, int> checkpoint) {
+    final changed = <String>{};
+    var i = 0;
+    for (final field in chatSyncFields) {
+      if (checkpoint[field] != chatVersions![i++]) changed.add(field);
+    }
+    return changed;
+  }
+}
+
 /// Small account-scoped entity cache used by detail screens.
 ///
 /// TDLib sends complete entity updates for users and groups. Keeping them here
@@ -73,17 +107,13 @@ class TelegramEntityStore extends ChangeNotifier {
   static final shared = TelegramEntityStore._();
 
   SnapshotRetentionMode _retentionMode = SnapshotRetentionMode.foreground;
-  final _weights = <(int, TelegramEntityType, int), int>{};
   int _retainedBytes = 0;
   int get estimatedRetainedBytes => _retainedBytes;
 
   final _client = TdClient.shared;
-  final Map<(int, TelegramEntityType, int), Map<String, dynamic>> _cache = {};
+  final _cache = <(int, TelegramEntityType, int), _EntitySnapshot>{};
   final _inFlight =
       <(int, TelegramEntityType, int), Future<Map<String, dynamic>>>{};
-  final _revisions = <(int, TelegramEntityType, int), int>{};
-  final _chatFieldRevisions =
-      <(int, TelegramEntityType, int), Map<String, int>>{};
   final _slotGenerations = <int, int>{};
   final _failures = <(int, TelegramEntityType, int), (Object, StackTrace)>{};
   var _revisionCounter = 0;
@@ -121,9 +151,14 @@ class TelegramEntityStore extends ChangeNotifier {
     bool includePartial = false,
   }) {
     final key = (slot, type, id);
-    final value = _cache.remove(key);
-    if (value != null) _cache[key] = value;
+    final value = _touch(key);
     return !includePartial && value?['navo_partial'] == true ? null : value;
+  }
+
+  Map<String, dynamic>? _touch((int, TelegramEntityType, int) key) {
+    final entry = _cache.remove(key);
+    if (entry != null) _cache[key] = entry;
+    return entry?.value;
   }
 
   /// Existing page reducers consume a single, normalized entity projection.
@@ -252,8 +287,6 @@ class TelegramEntityStore extends ChangeNotifier {
     final keys = _cache.keys.where((key) => key.$1 == slot).toList();
     for (final key in keys) {
       _removeSnapshot(key);
-      _revisions.remove(key);
-      _chatFieldRevisions.remove(key);
     }
     _inFlight.removeWhere((key, _) => key.$1 == slot);
     _failures.removeWhere((key, _) => key.$1 == slot);
@@ -265,10 +298,10 @@ class TelegramEntityStore extends ChangeNotifier {
   /// `context.select<TelegramEntityStore, int>` so unrelated TDLib updates do
   /// not rebuild the consumer.
   int revision(TelegramEntityType type, int id) =>
-      _revisions[(_activeSlot, type, id)] ?? 0;
+      _cache[(_activeSlot, type, id)]?.revision ?? 0;
 
   int revisionForSlot(int slot, TelegramEntityType type, int id) =>
-      _revisions[(slot, type, id)] ?? 0;
+      _cache[(slot, type, id)]?.revision ?? 0;
 
   Future<Map<String, dynamic>> getChat(int chatId, {bool force = false}) =>
       _queryCached(TelegramEntityType.chat, chatId, {
@@ -276,9 +309,9 @@ class TelegramEntityStore extends ChangeNotifier {
         'chat_id': chatId,
       }, force: force);
 
-  Map<String, int> chatCheckpoint(int chatId) => Map.of(
-    _chatFieldRevisions[(_activeSlot, TelegramEntityType.chat, chatId)] ?? {},
-  );
+  Map<String, int> chatCheckpoint(int chatId) =>
+      _cache[(_activeSlot, TelegramEntityType.chat, chatId)]?.checkpoint() ??
+      {};
 
   Map<String, dynamic> mergeChatResponse(
     int chatId,
@@ -289,11 +322,8 @@ class TelegramEntityStore extends ChangeNotifier {
     return mergeChatSnapshot(
       response,
       null,
-      _cache[key],
-      changedFields: {
-        for (final field in chatSyncFields)
-          if (checkpoint[field] != _chatFieldRevisions[key]?[field]) field,
-      },
+      _cache[key]?.value,
+      changedFields: _cache[key]?.changedSince(checkpoint),
     );
   }
 
@@ -349,8 +379,7 @@ class TelegramEntityStore extends ChangeNotifier {
     _ensureStarted();
     final slot = _activeSlot;
     final key = (slot, type, id);
-    final existing = _cache.remove(key);
-    if (existing != null) _cache[key] = existing;
+    final existing = _touch(key);
     if (!force && existing != null && existing['navo_partial'] != true)
       return existing;
     final failed = _failures[key];
@@ -360,8 +389,10 @@ class TelegramEntityStore extends ChangeNotifier {
     if (pending != null) return pending;
     final generation = _slotGenerations[slot] ?? 0;
     final checkpoint = _revisionCounter;
-    final entityRevision = _revisions[key];
-    final fieldRevisions = Map<String, int>.of(_chatFieldRevisions[key] ?? {});
+    final entityRevision = _cache[key]?.revision;
+    final fieldRevisions = type == TelegramEntityType.chat
+        ? _cache[key]?.checkpoint() ?? const <String, int>{}
+        : null;
     final response =
         _testQuery?.call(request) ??
         _client.queryTo(
@@ -378,16 +409,11 @@ class TelegramEntityStore extends ChangeNotifier {
             ? mergeChatSnapshot(
                 value,
                 existing,
-                _cache[key],
-                changedFields: {
-                  for (final field in chatSyncFields)
-                    if (fieldRevisions[field] !=
-                        _chatFieldRevisions[key]?[field])
-                      field,
-                },
+                _cache[key]?.value,
+                changedFields: _cache[key]?.changedSince(fieldRevisions!),
               )
-            : _revisions[key] != entityRevision
-            ? <String, dynamic>{...value, ...?_cache[key]}
+            : _cache[key]?.revision != entityRevision
+            ? <String, dynamic>{...value, ...?_cache[key]?.value}
             : Map<String, dynamic>.of(value);
         merged.remove('navo_partial');
         _put(slot, type, id, merged, countCheckpoint: checkpoint);
@@ -436,14 +462,30 @@ class TelegramEntityStore extends ChangeNotifier {
     int? countCheckpoint,
   }) {
     final key = (slot, type, id);
-    final previous = _cache.remove(key);
+    final old = _cache.remove(key);
+    final previous = old?.value;
     _failures.remove(key);
-    _cache[key] = value;
-    if (identical(previous, value)) return;
-    _retainedBytes -= _weights[key] ?? 0;
-    _weights[key] = snapshotRetentionBytes(value);
-    _retainedBytes += _weights[key]!;
-    _revisions[key] = ++_revisionCounter;
+    if (old != null && identical(previous, value)) {
+      _cache[key] = old;
+      return;
+    }
+    final revision = ++_revisionCounter;
+    List<int?>? versions;
+    if (type == TelegramEntityType.chat) {
+      versions =
+          old?.chatVersions ?? List<int?>.filled(chatSyncFields.length, null);
+      var i = 0;
+      for (final field in chatSyncFields) {
+        if (value.containsKey(field) &&
+            (previous == null || previous[field] != value[field])) {
+          versions[i] = revision;
+        }
+        i++;
+      }
+    }
+    final entry = _EntitySnapshot(value, revision, versions);
+    _cache[key] = entry;
+    _retainedBytes += entry.weight - (old?.weight ?? 0);
     final groupType = switch (type) {
       TelegramEntityType.basicGroup ||
       TelegramEntityType.basicGroupFullInfo => TelegramEntityType.basicGroup,
@@ -465,15 +507,6 @@ class TelegramEntityStore extends ChangeNotifier {
               (_memberCountRevisions[countKey] ?? 0) <= countCheckpoint)) {
         _memberCounts[countKey] = count;
         _memberCountRevisions[countKey] = _revisionCounter;
-      }
-    }
-    if (type == TelegramEntityType.chat) {
-      final fields = _chatFieldRevisions.putIfAbsent(key, () => {});
-      for (final field in chatSyncFields) {
-        if (value.containsKey(field) &&
-            (previous == null || previous[field] != value[field])) {
-          fields[field] = _revisionCounter;
-        }
       }
     }
     _trim();
@@ -508,7 +541,7 @@ class TelegramEntityStore extends ChangeNotifier {
       if (_inFlight.containsKey(key)) continue;
       evictions.add(key);
       count--;
-      weight -= _weights[key] ?? 0;
+      weight -= _cache[key]!.weight;
     }
     for (final key in evictions) {
       _removeSnapshot(key);
@@ -516,10 +549,7 @@ class TelegramEntityStore extends ChangeNotifier {
   }
 
   void _removeSnapshot((int, TelegramEntityType, int) key) {
-    _cache.remove(key);
-    _retainedBytes -= _weights.remove(key) ?? 0;
-    _revisions.remove(key);
-    _chatFieldRevisions.remove(key);
+    _retainedBytes -= _cache.remove(key)?.weight ?? 0;
     _memberCounts.remove(key);
     _memberCountRevisions.remove(key);
     if (_testSlot == null) {
@@ -550,7 +580,7 @@ class TelegramEntityStore extends ChangeNotifier {
       if (id == null) return;
       final key = (slot, TelegramEntityType.user, id);
       _put(slot, TelegramEntityType.user, id, {
-        ...?_cache[key],
+        ...?_cache[key]?.value,
         if (_cache[key] == null) 'navo_partial': true,
         'id': id,
         'status': update['status'],

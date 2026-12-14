@@ -10,11 +10,12 @@ import 'visual_activity.dart';
 /// Its render target cache expires unused targets by rendered frames, so a
 /// static scene can otherwise hold the previous scene's textures indefinitely.
 class MacosRenderTargetRetirement with WidgetsBindingObserver {
-  MacosRenderTargetRetirement(this._windowVisible) {
+  MacosRenderTargetRetirement(this._windowVisible, {bool watchIdle = false}) {
     _physicalSize = _binding.platformDispatcher.implicitView?.physicalSize;
     _wasAnimating = _motion.profile.isAnimating;
     _binding.addObserver(this);
     _motion.addListener(_motionChanged);
+    if (watchIdle) _observeIdle();
   }
 
   static const _settleDelay = Duration(milliseconds: 160);
@@ -32,6 +33,39 @@ class MacosRenderTargetRetirement with WidgetsBindingObserver {
   bool _disposed = false;
   int _remaining = 0;
   Timer? _fallback;
+  Timer? _idleTimer;
+
+  // A post-frame callback does not request a frame. While the window is
+  // rendering, use one timer per quiet interval, not one per vsync.
+  void _observeIdle() {
+    _binding.addPostFrameCallback((_) {
+      if (_disposed) return;
+      _armIdleCheck();
+    });
+  }
+
+  void _armIdleCheck() {
+    final dispatcher = _binding.platformDispatcher;
+    final frame = dispatcher.frameData.frameNumber;
+    _idleTimer = Timer(const Duration(seconds: 4), () {
+      _idleTimer = null;
+      if (_disposed) return;
+      if (_canRender && frame != dispatcher.frameData.frameNumber) {
+        _armIdleCheck();
+        return;
+      }
+      _observeIdle();
+      unawaited(
+        retireOffscreenWhile(
+          () =>
+              _canRender &&
+              !_wasAnimating &&
+              !_binding.hasScheduledFrame &&
+              frame == dispatcher.frameData.frameNumber,
+        ),
+      );
+    });
+  }
 
   bool get _canRender =>
       _windowVisible() &&
@@ -129,6 +163,7 @@ class MacosRenderTargetRetirement with WidgetsBindingObserver {
 
   void dispose() {
     _disposed = true;
+    _idleTimer?.cancel();
     _cancel();
     _binding.removeObserver(this);
     _motion.removeListener(_motionChanged);

@@ -26,6 +26,42 @@ void main() {
     'supergroup': {'id': 1, 'member_count': count},
   }, accountSlot: account);
 
+  test(
+    'chat checkpoints survive live changes, null fields and stale responses',
+    () async {
+      const chat = TelegramEntityType.chat;
+      store.put(chat, 44, {'id': 44, 'unread_count': 5, 'theme': 'day'});
+      final checkpoint = store.chatCheckpoint(44);
+      final read = store.getChat(44, force: true);
+      final patch = <String, dynamic>{
+        'id': 44,
+        'unread_count': 5,
+        'theme': null,
+        'last_message': {'id': 8},
+      };
+      store.put(chat, 44, patch);
+      final revision = store.revision(chat, 44);
+      final weight = store.estimatedRetainedBytes;
+      store.put(chat, 44, patch);
+      expect(store.revision(chat, 44), revision);
+      expect(store.estimatedRetainedBytes, weight);
+      final incoming = <String, dynamic>{
+        'id': 44,
+        'unread_count': 2,
+        'theme': 'old',
+        'last_message': {'id': 4},
+      };
+      final merged = store.mergeChatResponse(44, incoming, checkpoint);
+      expect(merged, {...patch, 'unread_count': 2});
+      responses.single.complete(incoming);
+      expect(await read, merged);
+      store.clearSlot(0);
+      expect(store.chatCheckpoint(44), isEmpty);
+      expect(store.revision(chat, 44), 0);
+      expect(store.estimatedRetainedBytes, 0);
+    },
+  );
+
   test('base/full info share latest known count and allow decreases', () async {
     group(100);
     final pending = store.getSupergroupFullInfo(1);

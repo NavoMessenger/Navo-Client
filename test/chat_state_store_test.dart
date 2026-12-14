@@ -49,6 +49,37 @@ void main() {
   final store = ChatStateStore.shared;
 
   test(
+    'evicted sync projections distinguish missing from null across updates',
+    () {
+      store.resetForTesting();
+      addTearDown(store.resetForTesting);
+      final entities = TelegramEntityStore.shared;
+      const slot = 38;
+      store.seedChat({
+        'id': 2,
+        'title': null,
+        'unread_count': 4,
+      }, accountSlot: slot);
+      entities.clearSlot(slot);
+      final before = store.state(2, accountSlot: slot)!.raw;
+      expect(before.containsKey('title'), isTrue);
+      expect(before['title'], isNull);
+      expect(before.containsKey('positions'), isFalse);
+      expect(before['navo_partial'], isTrue);
+      store.applyUpdateForTesting({
+        '@type': 'updateChatTitle',
+        'chat_id': 2,
+        'title': 'Changed',
+      }, accountSlot: slot);
+      expect(before['title'], isNull);
+      expect(store.state(2, accountSlot: slot)!.raw['title'], 'Changed');
+      store.clearSlot(slot);
+      entities.clearSlot(slot);
+      expect(store.revision(2, accountSlot: slot), 0);
+    },
+  );
+
+  test(
     'refresh preserves only sync fields changed while awaiting TDLib',
     () async {
       final reply = Completer<Map<String, dynamic>>();

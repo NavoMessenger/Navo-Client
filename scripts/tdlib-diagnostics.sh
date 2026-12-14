@@ -344,6 +344,8 @@ prepare_source() {
     if [[ "$patch_name" == "navo-session-backup.patch" ]]; then
       git -C "$source" apply --unidiff-zero --check "$patch_path"
       git -C "$source" apply --unidiff-zero "$patch_path"
+    elif git -C "$source" apply --reverse --check "$patch_path" 2>/dev/null; then
+      printf 'already_integrated=%s\n' "$patch_name"
     else
       git -C "$source" apply --check "$patch_path"
       git -C "$source" apply "$patch_path"

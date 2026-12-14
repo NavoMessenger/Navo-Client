@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'compact_chat_metadata.dart';
+
 /// Bounded batch assembled by the TDLib receive isolate.
 ///
 /// Message/chat/response ordering is retained exactly. Only repeated
@@ -30,7 +32,10 @@ class TdUpdateBatchBuilder {
     Object value = raw;
     try {
       final object = jsonDecode(raw);
-      if (object is Map<String, dynamic>) value = object;
+      if (object is Map<String, dynamic>) {
+        compactChatMetadata(object);
+        value = object;
+      }
     } catch (_) {
       // Preserve malformed input for the main isolate's existing safety path.
     }

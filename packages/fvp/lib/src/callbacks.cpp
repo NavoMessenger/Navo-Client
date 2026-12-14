@@ -3,6 +3,7 @@
 // found in the LICENSE file.
 
 #include "mdk/Player.h"
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <cmath>
@@ -112,12 +113,14 @@ static atomic<int64_t> frameCopyUnchanged{0};
 // from onFrame, preserving MDK's frame lifetime and prepare/readback ordering.
 class FrameConversionWorker {
 public:
-    FrameConversionWorker() { thread([this] { run(); }).detach(); }
-
     void convertFrame(fvp::FrameReadbackBuffer& readback, mdk::VideoFrame& frame,
                       fvp::FrameReadbackBuffer::Conversion conversion) {
         Job job{readback, frame, conversion};
         unique_lock lock(mutex_);
+        if (!running_) {
+            thread([this] { run(); }).detach();
+            running_ = true;
+        }
         pending_.push_back(&job);
         ready_.notify_one();
         job.finished.wait(lock, [&job] { return job.complete; });
@@ -135,7 +138,14 @@ private:
     void run() {
         unique_lock lock(mutex_);
         for (;;) {
-            ready_.wait(lock, [this] { return !pending_.empty(); });
+            // Exiting releases MDK's thread-local filter graphs and their
+            // FFmpeg pools. Serialize retirement with enqueue: a caller
+            // either wakes this worker or starts its successor, never both.
+            if (!ready_.wait_for(lock, chrono::seconds(3),
+                                 [this] { return !pending_.empty(); })) {
+                running_ = false;
+                return;
+            }
             auto* job = pending_.front();
             pending_.pop_front();
             lock.unlock();
@@ -169,12 +179,12 @@ private:
     }
 
     mutex mutex_;
+    bool running_ = false;
     condition_variable ready_;
     deque<Job*> pending_;
 };
 
-// The native library is loaded for the lifetime of the app. Keep the worker
-// alive across player disposal and avoid joining it under a DLL loader lock.
+// Only the dispatcher has process lifetime. No join under a DLL loader lock.
 static FrameConversionWorker& frameConversionWorker()
 {
     static auto* const worker = new FrameConversionWorker;

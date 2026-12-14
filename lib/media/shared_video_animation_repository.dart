@@ -93,7 +93,8 @@ class SharedVideoAnimationRepository with WidgetsBindingObserver {
     if (path.isEmpty || key.mode == SharedAnimationMode.static) return null;
     var entry = _entries[key];
     if (entry == null || entry.path != path || entry.disposed) {
-      entry?.dispose();
+      final replaced = entry;
+      replaced?.dispose();
       entry = _SharedVideoEntry(
         key: key,
         path: path,
@@ -101,6 +102,7 @@ class SharedVideoAnimationRepository with WidgetsBindingObserver {
       );
       _entries[key] = entry;
       _loads++;
+      if (replaced != null) _releaseOrphanedDecoders();
     }
     entry.releaseTimer?.cancel();
     entry.releaseTimer = null;
@@ -131,7 +133,7 @@ class SharedVideoAnimationRepository with WidgetsBindingObserver {
       _ensureWorkers();
     }
     final now = _now();
-    final hasIdleWorker = _workers.any((worker) => !worker.busy);
+    final hasIdleWorker = _workers.any((worker) => worker.available);
     final deadlines = <DateTime>[];
     if (hasIdleWorker) {
       for (final entry in _entries.values) {
@@ -225,7 +227,7 @@ class SharedVideoAnimationRepository with WidgetsBindingObserver {
         });
 
     final assignments = assignAnimationWorkers(
-      workers: _workers.where((worker) => !worker.busy).toList(),
+      workers: _workers.where((worker) => worker.available).toList(),
       dueSources: due,
       canReuse: (worker, entry) => entry.path == worker.loadedPath,
     );
@@ -421,6 +423,7 @@ class SharedVideoAnimationRepository with WidgetsBindingObserver {
       worker.stage = _DecodeWorkerStage.idle;
       _inFlight--;
       if (worker.retireRequested) await worker.reset();
+      if (entry.disposed) _releaseOrphanedDecoders();
       // Visibility can change while prepare/readback is awaited. A busy
       // worker cannot pause safely in _suspend(); reconcile when it is idle,
       // including when the demand timer has already stopped.
@@ -581,7 +584,28 @@ class SharedVideoAnimationRepository with WidgetsBindingObserver {
       entry.dispose();
       _reportTextureBytes();
       _stopSchedulerIfIdle();
+      _releaseOrphanedDecoders();
     });
+  }
+
+  // A single looping animation can keep the pool alive indefinitely. Once a
+  // source's grace has expired, release its decoder even if other paths are
+  // still playing. Another size or placement of the same file keeps it warm.
+  void _releaseOrphanedDecoders() {
+    for (final worker in _workers) {
+      final path = worker.loadedPath;
+      if (!worker.available || path == null) continue;
+      if (_entries.values.any((entry) => entry.path == path)) continue;
+      unawaited(_unload(worker));
+    }
+  }
+
+  Future<void> _unload(_SharedDecodeWorker worker) async {
+    try {
+      await worker.unload();
+    } finally {
+      if (_workers.contains(worker)) _ensureScheduler();
+    }
   }
 
   void _stopSchedulerIfIdle() {
@@ -682,6 +706,7 @@ class SharedVideoAnimationRepository with WidgetsBindingObserver {
     }
     _reportTextureBytes();
     _stopSchedulerIfIdle();
+    _releaseOrphanedDecoders();
   }
 
   void clearAll({bool releaseWorkers = true}) {
@@ -1028,6 +1053,8 @@ class _SharedDecodeWorker {
   mdk.Player? _player;
   String? _loadedPath;
   bool busy = false;
+  Future<void>? _unloading;
+  bool get available => !busy && _unloading == null;
   bool initialized = false;
   bool retireRequested = false;
   _DecodeWorkerStage stage = _DecodeWorkerStage.idle;
@@ -1290,7 +1317,19 @@ class _SharedDecodeWorker {
     _retired = null;
   }
 
+  Future<void> unload() {
+    assert(available);
+    final release = reset();
+    stage = _DecodeWorkerStage.unloading;
+    return _unloading = release.whenComplete(() {
+      stage = _DecodeWorkerStage.idle;
+      _unloading = null;
+    });
+  }
+
   Future<void> dispose() async {
+    final unloading = _unloading;
+    if (unloading != null) return unloading;
     if (busy) {
       retireRequested = true;
       return (_retired ??= Completer<void>()).future;
