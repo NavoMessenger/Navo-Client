@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 
+import '../theme/adaptive_glass.dart';
 import '../theme/glass_performance_controller.dart';
 import '../theme/glass_surface_style.dart';
 import '../theme/glass_visual_policy.dart';
@@ -48,6 +49,7 @@ class ScrollEdgeFrost extends StatefulWidget {
 
 class _ScrollEdgeFrostState extends State<ScrollEdgeFrost> {
   final _backdropKey = BackdropKey();
+  bool _overBudget = false;
 
   @override
   Widget build(BuildContext context) {
@@ -70,8 +72,17 @@ class _ScrollEdgeFrostState extends State<ScrollEdgeFrost> {
         TargetPlatform.android || TargetPlatform.iOS => 20,
         _ => 12,
       };
-      // A clipped filter can still need a window-sized backdrop texture.
-      if (size.width * size.height * dpr * dpr * 4 <= (budgetMiB << 20)) {
+      // The adaptive root checks the whole FlutterView even when a pane
+      // overrides MediaQuery. Keep a local guard for stand-alone surfaces.
+      final limited =
+          GlassPerformanceScope.maybeOf(context)?.avoidBackdrop ?? false;
+      _overBudget = GlassPerformanceController.exceedsWindowBudget(
+        physicalWidth: size.width * dpr,
+        physicalHeight: size.height * dpr,
+        wasOverBudget: _overBudget,
+        limitMiB: budgetMiB,
+      );
+      if (!_overBudget && !limited && !size.isEmpty) {
         // The two chat strips have their own readability requirement.
         // A glass-quality downgrade lowers their strength without removing them.
         sigma = switch (style.mode) {

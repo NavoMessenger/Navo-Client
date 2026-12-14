@@ -1,3 +1,6 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:navo/theme/glass_performance_controller.dart';
@@ -38,6 +41,123 @@ void main() {
     configure();
   });
   tearDown(() => controller.dispose());
+
+  test('window capability separates canvas programs and image filters', () {
+    for (final platform in TargetPlatform.values) {
+      GlassPerformanceTier ceiling({
+        bool web = false,
+        bool local = true,
+        bool filters = true,
+        bool lens = true,
+        bool large = false,
+      }) => GlassPerformanceController.windowCeiling(
+        platform: platform,
+        web: web,
+        lightweight: local,
+        shaderFilters: filters,
+        navigationLens: lens,
+        overBudget: large,
+      );
+      expect(ceiling(local: false), GlassPerformanceTier.minimal);
+      expect(ceiling(filters: false), GlassPerformanceTier.standard);
+      expect(ceiling(web: true), GlassPerformanceTier.standard);
+      expect(ceiling(large: true), GlassPerformanceTier.standard);
+      expect(ceiling(lens: false), GlassPerformanceTier.standard);
+      expect(ceiling(), switch (platform) {
+        TargetPlatform.android ||
+        TargetPlatform.iOS ||
+        TargetPlatform.macOS => GlassPerformanceTier.premium,
+        _ => GlassPerformanceTier.standard,
+      }, reason: platform.name);
+    }
+  });
+
+  test(
+    'mobile pixel budget handles phone, rotation, split screen and tablet',
+    () {
+      bool large(double w, double h, {bool previous = false}) =>
+          GlassPerformanceController.exceedsWindowBudget(
+            physicalWidth: w,
+            physicalHeight: h,
+            wasOverBudget: previous,
+            limitMiB: 20,
+          );
+      expect(large(1440, 3200), isFalse);
+      expect(large(3200, 1440), isFalse);
+      expect(large(2732, 2048), isTrue);
+      expect(large(1440, 3200, previous: true), isTrue);
+      expect(large(0, 0, previous: true), isTrue);
+      expect(large(double.nan, 3200, previous: true), isTrue);
+      expect(large(1366, 2048, previous: true), isFalse);
+    },
+  );
+
+  List<ui.FrameTiming> batch(int first, int count, {int raster = 2000}) =>
+      List.generate(count, (i) {
+        final at = (first + i) * 16667;
+        return ui.FrameTiming(
+          vsyncStart: at,
+          buildStart: at,
+          buildFinish: at + 1000,
+          rasterStart: at + 1000,
+          rasterFinish: at + 1000 + raster,
+          rasterFinishWallTime: at + 1000 + raster,
+        );
+      });
+
+  test(
+    'a delayed batch cannot validate its own trial or cross a frame boundary',
+    () {
+      final saved = <GlassPerformanceTier>[];
+      controller.onSettled = saved.add;
+      controller.sampleBatch(batch(1, 320), afterMicros: 0);
+      expect(controller.trial, isTrue);
+      expect(saved, isEmpty);
+      controller.sampleBatch(
+        batch(300, 50, raster: 30000),
+        afterMicros: 320 * 16667,
+      );
+      expect(controller.bufferedSamples, 29);
+      controller.sampleBatch(
+        batch(349, 2, raster: 30000),
+        afterMicros: 320 * 16667,
+      );
+      expect(controller.reason, 'trialRejected');
+      expect(saved, isEmpty);
+    },
+  );
+
+  test('frame timestamps separate idleness from delivery delay', () {
+    controller.sampleBatch(batch(1, 150), afterMicros: 0);
+    expect(controller.bufferedSamples, 60);
+    clock = clock.add(const Duration(seconds: 5));
+    controller.sampleBatch(batch(151, 40), afterMicros: 0);
+    expect(controller.bufferedSamples, 100);
+    controller.sampleBatch(batch(300, 40), afterMicros: 0);
+    expect(controller.bufferedSamples, 40);
+    controller.interruptWindow();
+    controller.sampleBatch(batch(340, 10), afterMicros: 345 * 16667);
+    expect(controller.bufferedSamples, 4);
+  });
+
+  test('system pressure stops auto sampling immediately and only once', () {
+    frames(270);
+    expect(controller.trial, isTrue);
+    var changes = 0;
+    controller.addListener(() => changes++);
+    controller.handleMemoryPressure();
+    controller.handleMemoryPressure();
+    expect(changes, 1);
+    expect(controller.sampling, isFalse);
+    expect(controller.trial, isFalse);
+    expect(controller.quality, glass.GlassQuality.minimal);
+    frames(800);
+    expect(controller.bufferedSamples, 0);
+    configure(mode: GlassPerformanceMode.effects);
+    expect(controller.quality, glass.GlassQuality.premium);
+    configure();
+    expect(controller.sampling, isFalse);
+  });
 
   test('macOS Retina window premium budget has resize hysteresis', () {
     bool over(double width, double height, {bool wasOver = false}) =>

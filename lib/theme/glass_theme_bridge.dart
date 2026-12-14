@@ -87,5 +87,6 @@ GlassThemeSettings _themeMaterial(
     bodyShade: s.bodyShade,
     lensModel: s.lensModel,
     specularSharpness: s.specularSharpness,
+    sizeAdaptive: s.sizeAdaptive,
   );
 }

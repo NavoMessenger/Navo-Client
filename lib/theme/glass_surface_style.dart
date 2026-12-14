@@ -64,8 +64,8 @@ glass.GlassQuality glassQualityForSemantic(
   return GlassVisualPolicy.quality(style, semantic);
 }
 
-bool glassMotionAllowed(BuildContext context) =>
-    GlassVisualPolicy.allowsMotion(glassStyleOf(context)) &&
+bool glassMotionAllowed(BuildContext context, {GlassStyleSnapshot? style}) =>
+    GlassVisualPolicy.allowsMotion(style ?? glassStyleOf(context)) &&
     !AppMotion.reduced(context) &&
     !MediaQuery.highContrastOf(context);
 
@@ -110,10 +110,11 @@ GlassStyleSnapshot glassStyleOf(BuildContext context, {bool listen = true}) {
   // The inherited dependency restores the selected optics before repainting
   // the page when it becomes visible again; preferences are never changed.
   final visible = listen
-      ? TickerMode.of(context)
-      : TickerMode.getNotifier(context).value;
-  if (!visible)
+      ? TickerMode.valuesOf(context).enabled
+      : TickerMode.getValuesNotifier(context).value.enabled;
+  if (!visible) {
     return GlassStyleSnapshot.reduced(glassPreferredTintOf(context));
+  }
   final controller = listen
       ? context.watch<ThemeController?>()
       : context.read<ThemeController?>();
@@ -138,6 +139,11 @@ glass.GlassQuality glassQualityFor(
     style,
     semantic,
     isolatedNavigation: isolatedNavigation,
+    lensAvailable:
+        isolatedNavigation &&
+        GlassPerformanceScope.maybeOf(context)?.quality ==
+            glass.GlassQuality.premium &&
+        !AppMotion.reduced(context),
     highContrast: MediaQuery.highContrastOf(context),
   );
 }
@@ -201,6 +207,7 @@ glass.LiquidGlassSettings glassSettingsFor(
     blur: sigma,
     glassColor: fillColor,
     lightIntensity: highlight,
+    rimLight: showHighlight && !reduce ? optics.rimLight : 0,
     glowIntensity: 0,
     fresnelStrength: highlight > 0 ? optics.fresnelStrength : 0,
     shadowElevation: showShadow ? snapshot.shadowElevation : 0.0,

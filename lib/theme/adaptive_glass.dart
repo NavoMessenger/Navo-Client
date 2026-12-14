@@ -25,10 +25,12 @@ class GlassPerformanceScope extends InheritedWidget {
     required this.quality,
     required this.frostEnabled,
     required this.mode,
+    this.avoidBackdrop = false,
     required super.child,
   });
   final glass.GlassQuality quality;
   final bool frostEnabled;
+  final bool avoidBackdrop;
   final GlassPerformanceMode mode;
   static GlassPerformanceScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<GlassPerformanceScope>();
@@ -57,6 +59,7 @@ class GlassPerformanceScope extends InheritedWidget {
   bool updateShouldNotify(GlassPerformanceScope oldWidget) =>
       oldWidget.quality != quality ||
       oldWidget.frostEnabled != frostEnabled ||
+      oldWidget.avoidBackdrop != avoidBackdrop ||
       oldWidget.mode != mode;
 }
 
@@ -80,6 +83,14 @@ class NavoAdaptiveGlass extends StatefulWidget {
   State<NavoAdaptiveGlass> createState() => _NavoAdaptiveGlassState();
 }
 
+typedef _GlassRendering = ({
+  glass.GlassQuality quality,
+  bool frost,
+  bool limited,
+  bool reduced,
+  bool motion,
+});
+
 class _NavoAdaptiveGlassState extends State<NavoAdaptiveGlass>
     with WidgetsBindingObserver {
   final _performance = GlassPerformanceController();
@@ -89,7 +100,29 @@ class _NavoAdaptiveGlassState extends State<NavoAdaptiveGlass>
   String _display = '';
   String? _saved;
   bool _subscribed = false, _rebuildScheduled = false;
-  Timer? _memoryTimer;
+  bool _overBudget = false, _backdropLimited = false;
+  bool _lightweight = ui.ImageFilter.isShaderFilterSupported;
+  bool _probeStarted = false;
+  int _afterMicros = 0, _nextMemoryRead = 0;
+  int _samplingGeneration = 0;
+  _GlassRendering? _rendered;
+  bool get _reduceMotion {
+    final features = ui.PlatformDispatcher.instance.accessibilityFeatures;
+    return widget.reduceMotion ||
+        features.disableAnimations ||
+        features.accessibleNavigation;
+  }
+
+  _GlassRendering get _material => (
+    quality: _performance.quality,
+    frost: _performance.frostEnabled,
+    limited:
+        _backdropLimited ||
+        (_performance.memoryLimited &&
+            widget.mode == GlassPerformanceMode.auto),
+    reduced: _reduced,
+    motion: !_reduceMotion,
+  );
   bool _memoryReadInFlight = false;
   bool _reportedConfiguration = false;
   Future<void> _writes = Future<void>.value();
@@ -98,8 +131,7 @@ class _NavoAdaptiveGlassState extends State<NavoAdaptiveGlass>
       ui.PlatformDispatcher.instance.accessibilityFeatures.highContrast;
   String get _cacheKey => 'glassAdaptive.baseline.v1.${widget.windowRole}';
   // Bump when the rendering recipe or Flutter/shader dependency changes.
-  String get _identity =>
-      'navo-glass-local-material-v2|$_buildIdentity|$_display';
+  String get _identity => 'navo-glass-navigation-v3|$_buildIdentity|$_display';
 
   @override
   void initState() {
@@ -182,7 +214,57 @@ class _NavoAdaptiveGlassState extends State<NavoAdaptiveGlass>
     }
   }
 
+  // Skia can paint a local fragment shader even without shader image
+  // filters. Verify the actual packaged program after the first frame. The
+  // engine caches it by asset key for the package's subsequent lazy load.
+  Future<void> _probeLightweight() async {
+    if (!mounted ||
+        !_performance.active ||
+        _reduced ||
+        widget.mode == GlassPerformanceMode.powerSave) {
+      _probeStarted = false;
+      return;
+    }
+    try {
+      final program = await ui.FragmentProgram.fromAsset(
+        'packages/liquid_glass_widgets/shaders/lightweight_glass.frag',
+      );
+      program.fragmentShader().dispose();
+    } catch (_) {
+      return; // Keep the native tint and rim when the program is unavailable.
+    }
+    if (!mounted) return;
+    _lightweight = true;
+    _configure();
+  }
+
   void _configure() {
+    final size = _view?.physicalSize ?? Size.zero;
+    final mobile =
+        defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
+    _overBudget = GlassPerformanceController.exceedsWindowBudget(
+      physicalWidth: size.width,
+      physicalHeight: size.height,
+      wasOverBudget: _overBudget,
+      limitMiB: mobile ? 20 : 10,
+    );
+    _backdropLimited = mobile
+        ? _overBudget
+        : GlassPerformanceController.exceedsWindowBudget(
+            physicalWidth: size.width,
+            physicalHeight: size.height,
+            wasOverBudget: _backdropLimited,
+            limitMiB: 12,
+          );
+    final ceiling = GlassPerformanceController.windowCeiling(
+      platform: defaultTargetPlatform,
+      web: kIsWeb,
+      lightweight: _lightweight,
+      shaderFilters: ui.ImageFilter.isShaderFilterSupported,
+      navigationLens: widget.windowRole == 'main' && !_reduceMotion,
+      overBudget: _overBudget || size.isEmpty,
+    );
     final display = _view?.display;
     final refresh =
         RefreshRateDisplay.nativeHz ??
@@ -190,12 +272,9 @@ class _NavoAdaptiveGlassState extends State<NavoAdaptiveGlass>
         display?.refreshRate ??
         60;
     final signature =
-        '${RefreshRateDisplay.current.value['displayToken'] ?? display?.id}|${refresh.toStringAsFixed(1)}|${_view?.devicePixelRatio}|${display?.size.width}x${display?.size.height}';
+        '${RefreshRateDisplay.current.value['displayToken'] ?? display?.id}|${refresh.toStringAsFixed(1)}|${_view?.devicePixelRatio}|${display?.size.width}x${display?.size.height}|${ceiling.name}|${widget.windowRole}';
     final displayChanged = _display.isNotEmpty && signature != _display;
     _display = signature;
-    final ceiling = !ui.ImageFilter.isShaderFilterSupported
-        ? GlassPerformanceTier.minimal
-        : GlassPerformanceTier.standard;
     _performance.configure(
       mode: widget.mode,
       ceiling: ceiling,
@@ -203,6 +282,8 @@ class _NavoAdaptiveGlassState extends State<NavoAdaptiveGlass>
       reduced: _reduced,
     );
     if (displayChanged) {
+      _afterMicros = developer.Timeline.now;
+      _samplingGeneration++;
       _performance.resetForDisplay();
       _saved = null;
       _restore();
@@ -215,88 +296,91 @@ class _NavoAdaptiveGlassState extends State<NavoAdaptiveGlass>
         'Navo glass policy: ${widget.mode.name}, ceiling ${ceiling.name}, visible ${_performance.active}',
       );
     }
-    final needsFrames =
-        widget.mode == GlassPerformanceMode.auto &&
-        !_reduced &&
-        ceiling != GlassPerformanceTier.minimal;
-    if (needsFrames && !_subscribed) {
-      SchedulerBinding.instance.addTimingsCallback(_frames);
-      _subscribed = true;
-    } else if (!needsFrames && _subscribed) {
-      SchedulerBinding.instance.removeTimingsCallback(_frames);
-      _subscribed = false;
-    }
-    _syncMemorySampling();
+    _syncSampling();
   }
 
-  void _syncMemorySampling() {
-    final shouldSample =
-        !kIsWeb &&
+  void _syncSampling() {
+    if (!_lightweight &&
+        !_probeStarted &&
+        !_reduced &&
         _performance.active &&
-        !_reduced &&
-        !_performance.memoryLimited &&
-        widget.mode == GlassPerformanceMode.auto &&
-        _performance.ceiling.index > GlassPerformanceTier.minimal.index;
-    if (!shouldSample) {
-      _memoryTimer?.cancel();
-      _memoryTimer = null;
-      return;
+        widget.mode != GlassPerformanceMode.powerSave) {
+      _probeStarted = true;
+      SchedulerBinding.instance.addPostFrameCallback(
+        (_) => unawaited(_probeLightweight()),
+      );
+      SchedulerBinding.instance.ensureVisualUpdate();
     }
-    if (_memoryTimer != null) return;
-    _memoryTimer = Timer.periodic(
-      const Duration(seconds: 4),
-      (_) => unawaited(_sampleMemory()),
-    );
-    unawaited(_sampleMemory());
+    if (_subscribed == _performance.sampling) return;
+    _samplingGeneration++;
+    _subscribed = _performance.sampling;
+    if (_subscribed) {
+      _afterMicros = developer.Timeline.now;
+      SchedulerBinding.instance.addTimingsCallback(_frames);
+      TransitionCoordinator.shared.addListener(_navigationChanged);
+    } else {
+      SchedulerBinding.instance.removeTimingsCallback(_frames);
+      TransitionCoordinator.shared.removeListener(_navigationChanged);
+    }
   }
 
-  Future<void> _sampleMemory() async {
-    if (_memoryReadInFlight || !mounted || !_performance.active) return;
+  void _navigationChanged() {
+    // Discard delayed transition frames even if the route has settled by
+    // the time the engine reports the batch.
+    _afterMicros = developer.Timeline.now;
+    _performance.interruptWindow();
+  }
+
+  Future<void> _sampleMemory(int generation) async {
     _memoryReadInFlight = true;
     try {
       final bytes = await ProcessMemoryUsage.readBytes();
-      if (!mounted) return;
-      final wasLimited = _performance.memoryLimited;
+      if (!mounted || generation != _samplingGeneration) return;
       final limit = ProcessMemoryUsage.limitFor(defaultTargetPlatform);
       _performance.sampleMemory(bytes: bytes, limitBytes: limit);
-      if (!wasLimited && _performance.memoryLimited) {
-        // One scalar-only local diagnostic per engine session.
-        debugPrint(
-          'Navo glass memory cap: $bytes bytes (budget $limit), minimal glass',
-        );
-        _memoryTimer?.cancel();
-        _memoryTimer = null;
-      }
+      _syncSampling();
     } finally {
       _memoryReadInFlight = false;
     }
   }
 
   @override
+  void didHaveMemoryPressure() {
+    _performance.handleMemoryPressure();
+    _syncSampling();
+  }
+
+  @override
   void didChangeAccessibilityFeatures() {
     _configure();
+    _changed();
   }
 
   @override
   void didChangeMetrics() {
     _configure();
+    if (_material != _rendered) _changed();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _performance.setActive(isVisualForegroundLifecycle(state));
-    _syncMemorySampling();
+    _syncSampling();
   }
 
   void _frames(List<ui.FrameTiming> frames) {
-    final meaningful = !TransitionCoordinator.shared.profile.isAnimating;
-    for (final frame in frames) {
-      _performance.sample(
-        buildMs: frame.buildDuration.inMicroseconds / 1000,
-        rasterMs: frame.rasterDuration.inMicroseconds / 1000,
-        meaningful: meaningful,
-      );
+    if (!_subscribed || frames.isEmpty) return;
+    // Piggyback on real frames. Idle windows need no periodic process probe.
+    final now = developer.Timeline.now;
+    if (!kIsWeb && !_memoryReadInFlight && now >= _nextMemoryRead) {
+      _nextMemoryRead = now + 4 * Duration.microsecondsPerSecond;
+      unawaited(_sampleMemory(_samplingGeneration));
     }
+    if (_rendered != _material ||
+        TransitionCoordinator.shared.profile.isAnimating) {
+      return;
+    }
+    _performance.sampleBatch(frames, afterMicros: _afterMicros);
   }
 
   void _changed() {
@@ -309,18 +393,23 @@ class _NavoAdaptiveGlassState extends State<NavoAdaptiveGlass>
         },
       );
     }
-    if (!mounted || _rebuildScheduled) return;
+    if (!mounted ||
+        _rebuildScheduled ||
+        _rendered == null ||
+        _rendered == _material) {
+      return;
+    }
     _rebuildScheduled = true;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _rebuildScheduled = false;
-      if (mounted) setState(() {});
+      if (mounted && _rendered != _material) setState(() {});
     });
     SchedulerBinding.instance.ensureVisualUpdate();
   }
 
   @override
   void dispose() {
-    _memoryTimer?.cancel();
+    TransitionCoordinator.shared.removeListener(_navigationChanged);
     if (_subscribed) SchedulerBinding.instance.removeTimingsCallback(_frames);
     WidgetsBinding.instance.removeObserver(this);
     RefreshRateDisplay.current.removeListener(_configure);
@@ -330,6 +419,10 @@ class _NavoAdaptiveGlassState extends State<NavoAdaptiveGlass>
 
   @override
   Widget build(BuildContext context) {
+    if (_rendered != _material) {
+      _rendered = _material;
+      _afterMicros = developer.Timeline.now;
+    }
     final scope = GlassPerformanceScope(
       quality: _performance.quality,
       frostEnabled: _performance.frostEnabled,
@@ -340,6 +433,7 @@ class _NavoAdaptiveGlassState extends State<NavoAdaptiveGlass>
       role: widget.windowRole,
       child: GlassPerformanceScope(
         quality: scope.quality,
+        avoidBackdrop: _material.limited,
         frostEnabled: scope.frostEnabled,
         mode: widget.mode,
         child: glass.LiquidGlassWidgets.wrap(
@@ -350,7 +444,7 @@ class _NavoAdaptiveGlassState extends State<NavoAdaptiveGlass>
                   ? GlassStyleSnapshot.reduced(widget.style.tint)
                   : widget.style,
             ),
-            reduceMotion: widget.reduceMotion,
+            reduceMotion: _reduceMotion,
           ),
           child: widget.child,
         ),

@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 
@@ -24,13 +26,14 @@ class GlassPerformanceController extends ChangeNotifier {
   GlassPerformanceMode mode = GlassPerformanceMode.auto;
   GlassPerformanceTier tier = GlassPerformanceTier.standard;
   GlassPerformanceTier ceiling = GlassPerformanceTier.premium;
-  // Premium backdrop passes can need several window-sized textures. Limit
-  // Auto mode before those passes run on larger Retina windows. Separate
-  // thresholds keep live resize from switching renderers around one size.
-  static bool macOSWindowExceedsPremiumBudget({
+  // Use physical pixels, not the monitor's logical size. A clipped filter
+  // can still allocate a window-sized RGBA target. Leave headroom for the
+  // other attachments and avoid switching back and forth during live resize.
+  static bool exceedsWindowBudget({
     required double physicalWidth,
     required double physicalHeight,
     required bool wasOverBudget,
+    required int limitMiB,
   }) {
     if (!physicalWidth.isFinite ||
         !physicalHeight.isFinite ||
@@ -38,10 +41,42 @@ class GlassPerformanceController extends ChangeNotifier {
         physicalHeight <= 0) {
       return wasOverBudget;
     }
-    const enterBytes = 10 << 20;
-    const leaveBytes = 8 << 20;
-    final rgbaBytes = physicalWidth * physicalHeight * 4;
-    return wasOverBudget ? rgbaBytes > leaveBytes : rgbaBytes >= enterBytes;
+    final bytes = physicalWidth * physicalHeight * 4;
+    final limit = limitMiB << 20;
+    return wasOverBudget ? bytes > limit * .8 : bytes >= limit;
+  }
+
+  static bool macOSWindowExceedsPremiumBudget({
+    required double physicalWidth,
+    required double physicalHeight,
+    required bool wasOverBudget,
+  }) => exceedsWindowBudget(
+    physicalWidth: physicalWidth,
+    physicalHeight: physicalHeight,
+    wasOverBudget: wasOverBudget,
+    limitMiB: 10,
+  );
+
+  /// A canvas fragment shader doesn't require shader *image filters*.
+  /// Only the moving main-window navigation lens needs the latter.
+  static GlassPerformanceTier windowCeiling({
+    required TargetPlatform platform,
+    required bool web,
+    required bool lightweight,
+    required bool shaderFilters,
+    required bool navigationLens,
+    required bool overBudget,
+  }) {
+    if (!lightweight) return GlassPerformanceTier.minimal;
+    if (web || !shaderFilters || !navigationLens || overBudget) {
+      return GlassPerformanceTier.standard;
+    }
+    return switch (platform) {
+      TargetPlatform.android ||
+      TargetPlatform.iOS ||
+      TargetPlatform.macOS => GlassPerformanceTier.premium,
+      _ => GlassPerformanceTier.standard,
+    };
   }
 
   double budgetMs = 1000 / 60;
@@ -55,15 +90,18 @@ class GlassPerformanceController extends ChangeNotifier {
   bool get memoryLimited => _memoryLimited;
   bool _warming = true;
   GlassPerformanceTier? _trialFrom;
-  DateTime? _lastChange, _lastFrame, _blockedUpUntil;
+  DateTime? _lastChange, _blockedUpUntil;
+  int? _lastVsync;
+  bool get sampling =>
+      active &&
+      !reduced &&
+      !_memoryLimited &&
+      mode == GlassPerformanceMode.auto &&
+      ceiling != GlassPerformanceTier.minimal;
   String reason = 'initial';
   double? rasterP95, buildP95;
   void Function(GlassPerformanceTier)? onSettled;
   glass.GlassQuality get quality {
-    // The package's standard shader still composes blur and saturation in a
-    // backdrop filter, which retains large full-window targets on Impeller.
-    // Its minimal renderer is native frosted glass (not transparency-off): it
-    // keeps the selected blur, tint and shape without the compound filter.
     if (_memoryLimited && mode == GlassPerformanceMode.auto) {
       return glass.GlassQuality.minimal;
     }
@@ -136,13 +174,18 @@ class GlassPerformanceController extends ChangeNotifier {
     }
     _highMemorySamples = bytes >= limitBytes ? _highMemorySamples + 1 : 0;
     if (_memoryLimited || _highMemorySamples < 2) return;
+    handleMemoryPressure();
+  }
+
+  void handleMemoryPressure() {
+    if (!sampling) return;
     _memoryLimited = true;
     _trialFrom = null;
     _set(_cap(tier), 'memoryPressure');
   }
 
   void restore(GlassPerformanceTier value) {
-    if (mode != GlassPerformanceMode.auto || reduced || _skip == 0 || trial) {
+    if (!sampling || _skip == 0 || trial) {
       return;
     }
     _set(_cap(value), 'cachedBaseline');
@@ -184,7 +227,32 @@ class GlassPerformanceController extends ChangeNotifier {
     _good = 0;
     _bad = 0;
     _stable = 0;
-    _lastFrame = null;
+    _lastVsync = null;
+    rasterP95 = buildP95 = null;
+  }
+
+  void interruptWindow() {
+    _raster.clear();
+    _build.clear();
+    _good = _bad = _stable = 0;
+    _lastVsync = null;
+  }
+
+  /// Timings can arrive a second late in a single batch. After a tier change
+  /// the remaining frames still belong to the old renderer.
+  void sampleBatch(List<ui.FrameTiming> frames, {required int afterMicros}) {
+    if (!sampling) return;
+    final renderedTier = tier;
+    for (final frame in frames) {
+      final start = frame.timestampInMicroseconds(ui.FramePhase.vsyncStart);
+      if (start <= afterMicros) continue;
+      sample(
+        buildMs: frame.buildDuration.inMicroseconds / 1000,
+        rasterMs: frame.rasterDuration.inMicroseconds / 1000,
+        vsyncMicros: start,
+      );
+      if (tier != renderedTier) break;
+    }
   }
 
   /// Feed only real, visible frames. No synthetic animation is started to score
@@ -193,30 +261,26 @@ class GlassPerformanceController extends ChangeNotifier {
     required double buildMs,
     required double rasterMs,
     bool meaningful = true,
+    int? vsyncMicros,
   }) {
-    if (!active ||
-        mode != GlassPerformanceMode.auto ||
-        reduced ||
-        ceiling == GlassPerformanceTier.minimal) {
-      return;
-    }
+    if (!sampling) return;
     if (!buildMs.isFinite ||
         !rasterMs.isFinite ||
         buildMs < 0 ||
         rasterMs < 0) {
       return;
     }
-    final time = now();
+    final at = vsyncMicros ?? now().microsecondsSinceEpoch;
     if (!meaningful ||
-        (_lastFrame != null &&
-            time.difference(_lastFrame!) > const Duration(seconds: 1))) {
-      _raster.clear();
-      _build.clear();
-      _good = 0;
-      _bad = 0;
+        (_lastVsync != null &&
+            at - _lastVsync! > Duration.microsecondsPerSecond)) {
+      interruptWindow();
     }
-    _lastFrame = time;
-    if (!meaningful) return;
+    if (!meaningful ||
+        (vsyncMicros != null && _lastVsync != null && at <= _lastVsync!)) {
+      return;
+    }
+    _lastVsync = at;
     if (_skip > 0) {
       _skip--;
       return;
@@ -229,6 +293,9 @@ class GlassPerformanceController extends ChangeNotifier {
         ? 180
         : 120;
     if (_raster.length < count) return;
+    // Both quantiles reuse these bounded buffers, with no list copies.
+    _raster.sort();
+    _build.sort();
     rasterP95 = _percentile(_raster, .95);
     buildP95 = _percentile(_build, .95);
     final rasterP75 = _percentile(_raster, .75);
@@ -240,7 +307,7 @@ class GlassPerformanceController extends ChangeNotifier {
       final previous = _trialFrom!;
       _trialFrom = null;
       if (rasterP95! > budgetMs * 1.1 || buildP95! > budgetMs * 1.1) {
-        _blockedUpUntil = time.add(const Duration(seconds: 60));
+        _blockedUpUntil = now().add(const Duration(seconds: 60));
         _set(previous, 'trialRejected');
       } else {
         reason = 'trialAccepted';
@@ -322,13 +389,14 @@ class GlassPerformanceController extends ChangeNotifier {
   }
 
   static double _percentile(List<double> values, double p) {
-    final sorted = List<double>.of(values)..sort();
-    return sorted[(sorted.length * p).ceil() - 1];
+    return values[(values.length * p).ceil() - 1];
   }
 
   Map<String, Object?> get diagnostic => {
     'mode': mode.name,
     'tier': tier.name,
+    'ceiling': ceiling.name,
+    'renderer': quality.name,
     'reason': reason,
     'budget_ms': budgetMs,
     'raster_p95_ms': rasterP95,

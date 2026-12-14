@@ -48,29 +48,44 @@ class _GlassControlFrameState extends State<_GlassControlFrame>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    if (_active == active) return;
+    _active = active;
+    // An idle control has nothing to reset or animate on focus changes.
+    if (!_pressed && !_hovered) return;
+    _feedback(pressed: false, hovered: false);
+  }
+
+  void _feedback({bool? pressed, bool? hovered}) {
+    final nextPress = pressed ?? _pressed;
+    final nextHover = hovered ?? _hovered;
+    if (_pressed == nextPress && _hovered == nextHover) return;
     setState(() {
-      _active = state == AppLifecycleState.resumed;
-      if (!_active) {
-        _pressed = false;
-        _hovered = false;
-      }
+      _pressed = nextPress;
+      _hovered = nextHover;
     });
   }
 
   @override
   Widget build(BuildContext context) {
     if (!widget.interactive) return widget.child;
-    final motion = _active && glassMotionAllowed(context);
+    final allowed = glassMotionAllowed(context);
+    final motion = allowed && _active;
     return MouseRegion(
-      onEnter: motion ? (_) => setState(() => _hovered = true) : null,
-      onExit: (_) => setState(() {
-        _hovered = false;
-        _pressed = false;
-      }),
+      onEnter: allowed
+          ? (_) {
+              if (_active) _feedback(hovered: true);
+            }
+          : null,
+      onExit: (_) => _feedback(hovered: false, pressed: false),
       child: Listener(
-        onPointerDown: motion ? (_) => setState(() => _pressed = true) : null,
-        onPointerUp: (_) => setState(() => _pressed = false),
-        onPointerCancel: (_) => setState(() => _pressed = false),
+        onPointerDown: allowed
+            ? (_) {
+                if (_active) _feedback(pressed: true);
+              }
+            : null,
+        onPointerUp: (_) => _feedback(pressed: false),
+        onPointerCancel: (_) => _feedback(pressed: false),
         child: AnimatedScale(
           scale: !motion ? 1 : (_pressed ? .98 : (_hovered ? 1.01 : 1)),
           duration: motion ? const Duration(milliseconds: 100) : Duration.zero,
@@ -106,12 +121,10 @@ class NavoGlassFlowSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = glassStyleOf(context);
-    if (!enabled || style.isReduced || !glassMotionAllowed(context)) {
-      return child;
-    }
+    // Keep the same parent when an automatic quality change disables
+    // motion. Reparenting here loses focus and live gesture recognizers.
     return GlassMotionFocus(
-      enabled: true,
+      enabled: enabled && glassMotionAllowed(context),
       borderRadius: borderRadius,
       flowRole: flowRole,
       insets: insets,
@@ -557,7 +570,12 @@ class NavoGlassButton extends StatelessWidget {
         (tint ?? NavoControlPalette.brandActionFill(AppTheme.brand)).withValues(
           alpha: 1,
         );
-    final neutralFill = opaqueSurfaceColor(context, elevated: true);
+    final style = glassStyleOf(context);
+    final neutralFill = opaqueSurfaceColor(
+      context,
+      elevated: true,
+      style: style,
+    );
     final enabledFill = prominent ? primaryColor : neutralFill;
     final stableFill = effectiveEnabled
         ? enabledFill
@@ -572,6 +590,7 @@ class NavoGlassButton extends StatelessWidget {
       factor: 1,
       enableBlur: true,
       material: prominent ? GlassMaterial.elevated : GlassMaterial.regular,
+      style: style,
       semantic: semantic,
       // Prominent actions need a stable high-contrast base. Merely tinting the
       // neutral glass produces an almost invisible strip on top of a glass
@@ -615,7 +634,7 @@ class NavoGlassButton extends StatelessWidget {
     );
     final effectiveRadius =
         borderRadius ?? (height * .30).clamp(10.0, AppRadius.button);
-    if (glassStyleOf(context).isReduced || MediaQuery.highContrastOf(context)) {
+    if (style.isReduced || MediaQuery.highContrastOf(context)) {
       return SizedBox(
         width: width,
         height: height < 44 ? 44 : height,
@@ -644,7 +663,7 @@ class NavoGlassButton extends StatelessWidget {
       useOwnLayer: true,
       onTap: onPressed ?? () {},
       interactionScale: 1,
-      stretch: AppMotion.reduced(context)
+      stretch: !glassMotionAllowed(context, style: style)
           ? 0
           : AppMotion.desktop(context)
           ? .08
@@ -671,11 +690,7 @@ class NavoGlassButton extends StatelessWidget {
         highContrast: MediaQuery.highContrastOf(context),
       ),
       settings: settings,
-      quality: glassQualityFor(
-        context,
-        glassStyleOf(context),
-        semantic: semantic,
-      ),
+      quality: glassQualityFor(context, style, semantic: semantic),
       // We already provide the elevated material, stable fill and shadow. The
       // package's prominent preset independently brightens the shader and can
       // wash out custom foregrounds, so use the deterministic filled renderer
@@ -855,6 +870,7 @@ class _NavoSharedIconGlassState extends State<NavoSharedIconGlass> {
       factor: 1,
       enableBlur: true,
       semantic: widget.semantic,
+      style: style,
       showShadow: false,
     );
     // A control bar may already own this exact material. Do not stack another
@@ -1015,11 +1031,12 @@ class NavoGlassIconButton extends StatelessWidget {
         style?.backgroundColor?.resolve({
           if (onPressed == null) WidgetState.disabled,
         });
+    final snapshot = glassStyleOf(context);
     final contrastBase =
         surfaceTint ??
         (media
             ? NavoControlPalette.mediaWorstCase
-            : opaqueSurfaceColor(context, elevated: true));
+            : opaqueSurfaceColor(context, elevated: true, style: snapshot));
     final foreground = readableForeground(
       contrastBase,
       preferred:
@@ -1076,9 +1093,8 @@ class NavoGlassIconButton extends StatelessWidget {
       return result;
     }
 
-    if (_GlassActionGroup.of(context) ||
-        glassStyleOf(context).isReduced ||
-        MediaQuery.highContrastOf(context)) {
+    final grouped = _GlassActionGroup.of(context);
+    if (grouped || snapshot.isReduced || MediaQuery.highContrastOf(context)) {
       return fitted(
         IconButton(
           onPressed: onPressed,
@@ -1088,12 +1104,16 @@ class NavoGlassIconButton extends StatelessWidget {
           iconSize: glyph,
           style: IconButton.styleFrom(
             foregroundColor: foreground,
-            backgroundColor: _GlassActionGroup.of(context)
+            backgroundColor: grouped
                 ? Colors.transparent
                 : surfaceTint ??
                       (media
                           ? Colors.black
-                          : opaqueSurfaceColor(context, elevated: true)),
+                          : opaqueSurfaceColor(
+                              context,
+                              elevated: true,
+                              style: snapshot,
+                            )),
           ),
           icon: renderedIcon,
         ),
@@ -1105,14 +1125,11 @@ class NavoGlassIconButton extends StatelessWidget {
       factor: 1,
       enableBlur: false,
       semantic: role,
+      style: snapshot,
       fill: surfaceTint,
       showShadow: role == GlassSemantic.navigation,
     );
-    final quality = glassQualityFor(
-      context,
-      glassStyleOf(context),
-      semantic: role,
-    );
+    final quality = glassQualityFor(context, snapshot, semantic: role);
     final shared =
         surfaceTint == null &&
         SharedGlassMaterialScope.canShare(context, role, optics, quality);
@@ -1567,7 +1584,32 @@ class NavoGlassBottomBar extends StatelessWidget {
       enableBlur: enableBlur,
       semantic: GlassSemantic.navigation,
       showShadow: !embedded,
+      style: style,
     );
+    final motion = glassMotionAllowed(context, style: style);
+    final track = glassQualityForSurface(
+      style,
+      semantic: GlassSemantic.navigation,
+      enableBlur: enableBlur,
+    );
+    final indicator = motion && enableBlur
+        ? glassQualityFor(
+            context,
+            style,
+            semantic: GlassSemantic.navigation,
+            isolatedNavigation: true,
+          )
+        : track;
+    final lens =
+        GlassVisualPolicy.usesRefraction(indicator) && style.frostEnabled
+        ? const glass.IndicatorLensOptics(aberration: 0)
+        : glass.IndicatorLensOptics.disabled;
+    final magnification = !motion
+        ? 1.0
+        : lens.enabled
+        ? 1.16
+        : 1.22;
+    final indicatorSettings = GlassVisualPolicy.indicator(style, settings);
     if (embedded) {
       return Padding(
         padding: const EdgeInsets.symmetric(
@@ -1584,7 +1626,15 @@ class NavoGlassBottomBar extends StatelessWidget {
             verticalPadding: 0,
             barHeight: AppChromeLayout.dockHeight,
             settings: settings,
-            indicatorSettings: settings,
+            indicatorSettings: indicatorSettings,
+            backgroundQuality: track,
+            pressScale: motion ? 1.04 : 1,
+            indicatorExpansion: GlassVisualPolicy.indicatorExpansion(motion),
+            indicatorLens: lens,
+            indicatorPinchStrength: motion ? .4 : 0,
+            indicatorJelly: motion
+                ? null
+                : glass.IndicatorJellyPhysics.disabled,
             indicatorColor: Theme.of(context).brightness == Brightness.dark
                 ? Colors.white.withValues(alpha: 0.10)
                 : Colors.black.withValues(alpha: 0.06),
@@ -1597,12 +1647,8 @@ class NavoGlassBottomBar extends StatelessWidget {
             iconSize: 28,
             labelFontSize: 11,
             iconLabelSpacing: 1,
-            magnification: glassMotionAllowed(context) ? 1.22 : 1.0,
-            quality: glassQualityFor(
-              context,
-              style,
-              semantic: GlassSemantic.navigation,
-            ),
+            magnification: magnification,
+            quality: indicator,
             adaptiveBrightness: false,
           ),
         ),
@@ -1619,7 +1665,12 @@ class NavoGlassBottomBar extends StatelessWidget {
       barHeight: AppMetric.tabBarHeight,
       minimizedBarHeight: 50,
       settings: settings,
-      indicatorSettings: settings,
+      indicatorSettings: indicatorSettings,
+      backgroundQuality: track,
+      indicatorExpansion: GlassVisualPolicy.indicatorExpansion(motion),
+      indicatorLens: lens,
+      indicatorPinchStrength: motion ? .4 : 0,
+      indicatorJelly: motion ? null : glass.IndicatorJellyPhysics.disabled,
       indicatorColor: Theme.of(context).brightness == Brightness.dark
           ? Colors.white.withValues(alpha: 0.10)
           : Colors.black.withValues(alpha: 0.06),
@@ -1632,14 +1683,10 @@ class NavoGlassBottomBar extends StatelessWidget {
       iconSize: 28,
       labelFontSize: 11,
       iconLabelSpacing: 1,
-      magnification: glassMotionAllowed(context) ? 1.22 : 1.0,
-      quality: glassQualityFor(
-        context,
-        style,
-        semantic: GlassSemantic.navigation,
-      ),
+      magnification: magnification,
+      quality: indicator,
       whitenAtBottom: false,
-      pressScale: null,
+      pressScale: motion ? null : 1,
       adaptiveBrightness: false,
     );
   }
@@ -1710,8 +1757,11 @@ class _NavoGlassTabBarState extends State<NavoGlassTabBar> {
     }
     widget.controller.animateTo(
       index,
-      duration: GlassVisualPolicy.selectionDuration(
-        glassStyleOf(context, listen: false),
+      duration: AppMotion.duration(
+        context,
+        GlassVisualPolicy.selectionDuration(
+          glassStyleOf(context, listen: false),
+        ),
       ),
       curve: AppMotion.enter,
     );
@@ -1737,8 +1787,15 @@ class _NavoGlassTabBarState extends State<NavoGlassTabBar> {
       enableBlur: true,
       material: GlassMaterial.regular,
       semantic: GlassSemantic.navigation,
+      style: style,
     );
-    final indicatorSettings = glassSettingsFor(
+    final motion = glassMotionAllowed(context, style: style);
+    final quality = glassQualityFor(
+      context,
+      style,
+      semantic: GlassSemantic.navigation,
+    );
+    final tinted = glassSettingsFor(
       context,
       blur: GlassBlur.thin,
       factor: 1,
@@ -1746,8 +1803,9 @@ class _NavoGlassTabBarState extends State<NavoGlassTabBar> {
       material: GlassMaterial.elevated,
       semantic: GlassSemantic.control,
       tint: AppTheme.brand,
-      showHighlight: true,
+      style: style,
     );
+    final indicatorSettings = GlassVisualPolicy.indicator(style, tinted);
     final selectedStyle = TextStyle(
       color: context.colors.textPrimary,
       fontSize: AppTextSize.callout,
@@ -1768,15 +1826,16 @@ class _NavoGlassTabBarState extends State<NavoGlassTabBar> {
             indicatorSettings: indicatorSettings,
             useOwnLayer: false,
             backgroundColor: Colors.transparent,
-            quality: glassQualityFor(
-              context,
-              style,
-              semantic: GlassSemantic.navigation,
-            ),
+            quality: quality,
+            indicatorPinchStrength: motion ? .4 : 0,
+            indicatorExpansion: GlassVisualPolicy.indicatorExpansion(motion),
             selectedTextStyle: selectedStyle,
             unselectedTextStyle: unselectedStyle,
           )
         : glass.GlassSegmentedControl(
+            indicatorJelly: motion
+                ? null
+                : glass.IndicatorJellyPhysics.disabled,
             segments: segments,
             selectedIndex: _selectedIndex,
             onSegmentSelected: _select,
@@ -1785,11 +1844,9 @@ class _NavoGlassTabBarState extends State<NavoGlassTabBar> {
             indicatorSettings: indicatorSettings,
             useOwnLayer: false,
             backgroundColor: Colors.transparent,
-            quality: glassQualityFor(
-              context,
-              style,
-              semantic: GlassSemantic.navigation,
-            ),
+            quality: quality,
+            indicatorPinchStrength: motion ? .4 : 0,
+            indicatorExpansion: GlassVisualPolicy.indicatorExpansion(motion),
             selectedTextStyle: selectedStyle,
             unselectedTextStyle: unselectedStyle,
           );

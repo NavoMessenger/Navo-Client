@@ -63,11 +63,13 @@ class _GlassAppearanceControlState extends State<GlassAppearanceControl>
       final tint = _previewTint ?? widget.theme.glassTint;
       final style = GlassPerformanceScope.apply(
         context,
-        SystemAppearance.shared.resolve(
-          GlassStyleSnapshot.forTint(
-            tint,
-          ).copyWith(mode: widget.theme.glassPerformanceMode),
-        ),
+        MediaQuery.highContrastOf(context)
+            ? GlassStyleSnapshot.reduced(tint)
+            : SystemAppearance.shared.resolve(
+                GlassStyleSnapshot.forTint(
+                  tint,
+                ).copyWith(mode: widget.theme.glassPerformanceMode),
+              ),
       );
       return GlassStylePreview(
         style: style,
@@ -75,7 +77,7 @@ class _GlassAppearanceControlState extends State<GlassAppearanceControl>
           brightnessResolver: Theme.maybeBrightnessOf,
           theme: buildGlassThemeData(
             style,
-            reduceMotion: SystemAppearance.shared.reduceMotion,
+            reduceMotion: AppMotion.reduced(context),
           ),
           child: Builder(
             builder: (context) => Padding(

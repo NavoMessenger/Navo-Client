@@ -63,17 +63,17 @@ class GlassMotionFocus extends StatelessWidget {
   final GlassFlowRole flowRole;
   @override
   Widget build(BuildContext context) => RepaintBoundary(
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: borderRadius,
-        boxShadow: showShadow
-            ? GlassVisualPolicy.shadows(
-                GlassStyleSnapshot.forTint(50),
+    child: showShadow
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: borderRadius,
+              boxShadow: GlassVisualPolicy.shadows(
+                preset,
                 Theme.of(context).brightness,
-              )
-            : const [],
-      ),
-      child: child,
-    ),
+              ),
+            ),
+            child: child,
+          )
+        : child,
   );
 }

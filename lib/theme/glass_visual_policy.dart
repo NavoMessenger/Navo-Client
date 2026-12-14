@@ -31,6 +31,7 @@ abstract final class GlassVisualPolicy {
     GlassSurfaceRole role, {
     bool highContrast = false,
     bool isolatedNavigation = false,
+    bool lensAvailable = false,
   }) {
     if (style.isReduced ||
         highContrast ||
@@ -43,9 +44,54 @@ abstract final class GlassVisualPolicy {
         style.quality == glass.GlassQuality.minimal) {
       return glass.GlassQuality.minimal;
     }
+    // Only a moving indicator with a verified per-window budget can
+    // request refraction. The track and all other surfaces remain local.
+    if (isolatedNavigation &&
+        role == GlassSurfaceRole.navigation &&
+        style.quality == glass.GlassQuality.premium &&
+        lensAvailable) {
+      return glass.GlassQuality.premium;
+    }
     // Standard with zero blur paints the local material without reading the
     // compositor backdrop. Premium refraction needs a separate scene pass.
     return glass.GlassQuality.standard;
+  }
+
+  // Preserve the library's selected/unselected masks at every tier.
+  // MaskingQuality.off can draw two copies of the selected glyph on press.
+  // Suppress the overhang itself when motion is reduced.
+  static EdgeInsets indicatorExpansion(bool motion) => motion
+      ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
+      : EdgeInsets.zero;
+
+  /// A raised selection lens sits above an already tinted track. Reusing
+  /// the track fill here paints two near-opaque bodies over the selected icon.
+  static glass.LiquidGlassSettings indicator(
+    GlassStyleSnapshot style,
+    glass.LiquidGlassSettings track,
+  ) {
+    // Minimal draws this pass *over* the selected glyphs. Its backing
+    // track already handles readability and reduced transparency.
+    if (!allowsMotion(style)) {
+      return track.copyWith(
+        glassColor: track.glassColor.withValues(
+          alpha: style.isReduced ? 0 : .05,
+        ),
+        shadow: const [],
+        shadowElevation: 0,
+      );
+    }
+    final density = tintDensity(style);
+    return glass.LiquidGlassSettings.ios27Indicator.copyWith(
+      bodyMode: glass.GlassBodyMode.clear,
+      glassColor: track.glassColor.withValues(alpha: .04 + .12 * density),
+      lightAngle: track.lightAngle,
+      rimLight: track.rimLight,
+      saturation: style.saturation,
+      shadow: const [],
+      shadowElevation: 0,
+      frost: 0,
+    );
   }
 
   // The eased density matches the search preview across the slider range.
@@ -143,6 +189,15 @@ abstract final class GlassVisualPolicy {
     final flat =
         opaque(style, role) || style.mode == GlassPerformanceMode.powerSave;
     final enhanced = !flat && style.mode == GlassPerformanceMode.effects;
+    // The shader's native rim and the vector fallback have different
+    // transfer curves. The latter clamps rimLight at 1 before applying a
+    // white stroke. Keep that stroke quiet, especially on dark surfaces.
+    final vector = style.quality == glass.GlassQuality.minimal;
+    final dark = brightness == Brightness.dark;
+    final rim = vector
+        ? (dark ? .38 : .58) * (enhanced ? 1.25 : 1)
+        : base.rimLight * (enhanced ? (dark ? 1.22 : 1.40) : 1);
+    final edge = 1.12 - .22 * q;
     return base.copyWith(
       glassColor: surfaceColor(
         style,
@@ -163,12 +218,14 @@ abstract final class GlassVisualPolicy {
       frost: 0,
       frostOpacity: brightness == Brightness.dark ? .4 + .6 * q : .25 + .7 * q,
       thickness: flat ? 0 : thickness(style),
-      lightIntensity: flat ? 0 : light(style, brightness),
+      lightIntensity: flat ? 0 : light(style, brightness) * (vector ? .35 : 1),
       fresnelStrength: flat ? 0 : fresnel(style, brightness),
       ambientStrength: 0,
       chromaticAberration: 0,
-      rimLight: flat ? 0 : base.rimLight * (enhanced ? 1.45 : 1),
+      rimLight: flat ? 0 : rim * edge,
       rimShade: flat ? 0 : base.rimShade,
+      rimShadeEnds: flat ? 0 : base.rimShadeEnds,
+      edgeAbsorption: flat ? 0 : base.edgeAbsorption * (dark ? .6 : 1) * edge,
       glowIntensity: 0,
     );
   }
