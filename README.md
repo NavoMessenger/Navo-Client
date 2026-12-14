@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md) · [Русский](README.ru.md) · [Español](README.es.md) · [Português](README.pt-BR.md) · [العربية](README.ar.md) · [فارسی](README.fa.md) · [Türkçe](README.tr.md) · [Bahasa Indonesia](README.id.md) · [日本語](README.ja.md)
 
-Sign in with your existing Telegram account. Keep work and personal chats in separate folders and translate a message right where you read it.
+Catch up on a busy group with an AI summary, translate just the chats you choose and switch between work and personal Telegram accounts.
 
 ## Download Navo Messenger
 
@@ -11,17 +11,41 @@ Sign in with your existing Telegram account. Keep work and personal chats in sep
 | Android | [Google Play](https://play.google.com/store/apps/details?id=im.navo.app) · [APK 4.3.3 · ARM64](https://github.com/NavoMessenger/Navo/releases/download/4.3.3/navo-4.3.3%2B26102507-arm64-v8a-release.apk) |
 | iPhone / iPad | [App Store](https://apps.apple.com/app/id6809187469) |
 | macOS · Apple Silicon | [DMG 4.3.3](https://github.com/NavoMessenger/Navo/releases/download/4.3.3/navo-4.3.3%2B26102605-macos-arm64.dmg) |
-| Windows · x64 | [EXE 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows-setup.exe) · [ZIP 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows.zip) |
+| Windows · x64 | [Windows installer · EXE 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows-setup.exe) · [ZIP 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows.zip) |
 
 [All releases](https://github.com/NavoMessenger/Navo/releases) · [Website](https://www.navo.im/) · [Telegram](https://t.me/NavoMessenger)
 
-![Navo Messenger](docs/images/banner.png)
+## 286 unread messages. Where are we meeting tomorrow?
 
-## What you can do
+Sign in with your Telegram account. Navo’s AI briefing sorts the messages you missed by what needs a reply, what’s worth knowing and what you can skip.
 
-- Switch between accounts and organize groups, channels and direct messages with chat folders.
-- Translate conversations, reply with voice notes and react with animated stickers.
-- Start voice and video calls, open Telegram Mini Apps and customize the glass effects or switch to a simpler view.
+> **🚲 Saturday cycling club · Example briefing**
+>
+> **For you**　Maya needs a headcount for lunch. Are you bringing a guest?
+>
+> **FYI**　Meet at the east gate at 8:30. The bridge is closed, so we’re taking the riverside route.
+>
+> **Skip**　The great pineapple-on-pizza debate continues.
+
+## AI summaries for Telegram groups
+
+In Settings, enable the AI assistant and choose a provider. Open an unread briefing to catch up, or summarize the last 24 hours or 7 days in a group. Share the summary as an image with someone who missed the plans.
+
+## 🌐 One ride, three languages
+
+Turn on automatic translation for the cycling group. In a private chat, use suggestion mode to draft a reply, edit it and send it yourself.
+
+## 🏅 A souvenir from the first ride
+
+Create a numbered community badge for the ride. Share the claim link with the group so eligible members can add it to their collection.
+
+## 💻 Back at your desk? Switch to your work account
+
+Switch accounts, put group chats in folders and start voice or video calls. On desktop, open a Telegram Mini App in its own window alongside the conversation.
+
+![Navo Messenger · Telegram client for Android, iOS, macOS and Windows](docs/images/banner.png)
+
+---
 
 ## Build from source
 

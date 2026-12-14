@@ -2,7 +2,7 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Русский](README.ru.md) · [Español](README.es.md) · [Português](README.pt-BR.md) · [العربية](README.ar.md) · [فارسی](README.fa.md) · [Türkçe](README.tr.md) · **Bahasa Indonesia** · [日本語](README.ja.md)
 
-Masuk dengan akun Telegram Anda. Pisahkan obrolan kerja dan pribadi dalam folder, lalu terjemahkan pesan langsung di percakapan.
+Lihat hasil diskusi grup lewat ringkasan AI. Aktifkan terjemahan otomatis hanya di obrolan pilihan Anda dan beralih antara akun Telegram pribadi dan kantor.
 
 ## Unduh Navo Messenger
 
@@ -11,17 +11,41 @@ Masuk dengan akun Telegram Anda. Pisahkan obrolan kerja dan pribadi dalam folder
 | Android | [Google Play](https://play.google.com/store/apps/details?id=im.navo.app) · [APK 4.3.3 · ARM64](https://github.com/NavoMessenger/Navo/releases/download/4.3.3/navo-4.3.3%2B26102507-arm64-v8a-release.apk) |
 | iPhone / iPad | [App Store](https://apps.apple.com/app/id6809187469) |
 | macOS · Apple Silicon | [DMG 4.3.3](https://github.com/NavoMessenger/Navo/releases/download/4.3.3/navo-4.3.3%2B26102605-macos-arm64.dmg) |
-| Windows · x64 | [EXE 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows-setup.exe) · [ZIP 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows.zip) |
+| Windows · x64 | [Penginstal · EXE 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows-setup.exe) · [ZIP 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows.zip) |
 
 [Semua versi](https://github.com/NavoMessenger/Navo/releases) · [Situs web](https://www.navo.im/) · [Telegram](https://t.me/NavoMessenger)
 
-![Navo Messenger](docs/images/banner.png)
+## 286 pesan belum dibaca. Jadi, besok kita ketemu di mana?
 
-## Fitur
+Masuk ke Navo dengan akun Telegram Anda. Ringkasan AI menunjukkan siapa yang menunggu jawaban, apa yang sudah disepakati, dan obrolan mana yang bisa dilewati.
 
-- Beralih akun dan atur grup, saluran, serta obrolan pribadi dalam folder.
-- Terjemahkan obrolan, kirim pesan suara, dan balas dengan stiker animasi.
-- Lakukan panggilan suara dan video, buka aplikasi mini Telegram, dan sesuaikan efek kaca atau gunakan tampilan sederhana.
+> **🚲 Grup gowes Sabtu · Contoh ringkasan**
+>
+> **Menunggu jawaban**　Rani mau memesan meja untuk makan siang. Kamu bawa teman?
+>
+> **Info penting**　Besok pukul 08.30 di gerbang timur. Jembatan ditutup, jadi kita lewat tepi sungai.
+>
+> **Bisa dilewati**　Perdebatan soal nanas di atas piza masih berlanjut.
+
+## Cara membagikan ringkasan AI dari grup Telegram sebagai gambar
+
+Aktifkan asisten AI di Pengaturan dan pilih penyedia layanan. Baca ringkasan pesan yang belum dibaca atau rangkum obrolan 24 jam atau 7 hari terakhir. Bagikan hasilnya sebagai gambar.
+
+## 🌐 Satu grup, tiga bahasa
+
+Aktifkan terjemahan otomatis untuk grup gowes. Di obrolan pribadi, pilih saran balasan, sesuaikan dengan gaya Anda, lalu kirim.
+
+## 🏅 Kenang-kenangan dari gowes pertama
+
+Buat lencana komunitas bernomor untuk perjalanan ini dan bagikan tautan klaim di grup. Anggota yang memenuhi syarat bisa menambahkan lencana ke koleksi mereka.
+
+## 💻 Sepulang gowes
+
+Beralih akun, atur obrolan dalam folder, dan lakukan panggilan suara atau video. Di komputer, buka aplikasi mini Telegram di jendela terpisah di samping obrolan.
+
+![Navo Messenger · Klien Telegram untuk Android, iOS, macOS, dan Windows](docs/images/banner.png)
+
+---
 
 ## Kompilasi dari kode sumber
 

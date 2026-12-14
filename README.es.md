@@ -2,7 +2,7 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Русский](README.ru.md) · **Español** · [Português](README.pt-BR.md) · [العربية](README.ar.md) · [فارسی](README.fa.md) · [Türkçe](README.tr.md) · [Bahasa Indonesia](README.id.md) · [日本語](README.ja.md)
 
-Entra con tu cuenta de Telegram. Separa los chats personales y de trabajo en carpetas y traduce mensajes sin salir de la conversación.
+Ponte al día con un resumen de IA, activa la traducción automática solo en los chats que elijas y cambia entre tus cuentas de Telegram personal y de trabajo.
 
 ## Descargar Navo Messenger
 
@@ -11,17 +11,41 @@ Entra con tu cuenta de Telegram. Separa los chats personales y de trabajo en car
 | Android | [Google Play](https://play.google.com/store/apps/details?id=im.navo.app) · [APK 4.3.3 · ARM64](https://github.com/NavoMessenger/Navo/releases/download/4.3.3/navo-4.3.3%2B26102507-arm64-v8a-release.apk) |
 | iPhone / iPad | [App Store](https://apps.apple.com/app/id6809187469) |
 | macOS · Apple Silicon | [DMG 4.3.3](https://github.com/NavoMessenger/Navo/releases/download/4.3.3/navo-4.3.3%2B26102605-macos-arm64.dmg) |
-| Windows · x64 | [EXE 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows-setup.exe) · [ZIP 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows.zip) |
+| Windows · x64 | [Instalador · EXE 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows-setup.exe) · [ZIP 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows.zip) |
 
 [Todas las versiones](https://github.com/NavoMessenger/Navo/releases) · [Sitio web](https://www.navo.im/) · [Telegram](https://t.me/NavoMessenger)
 
-![Navo Messenger](docs/images/banner.png)
+## 286 mensajes sin leer. ¿Dónde quedamos mañana al final?
 
-## Funciones
+Entra en Navo con tu cuenta de Telegram. El resumen de mensajes sin leer te muestra quién espera respuesta, qué se decidió y qué puedes saltarte.
 
-- Cambia de cuenta y organiza grupos, canales y chats privados en carpetas.
-- Traduce conversaciones, envía notas de voz y responde con stickers animados.
-- Haz llamadas de voz y vídeo, abre miniaplicaciones de Telegram y ajusta el efecto de cristal o elige una vista sencilla.
+> **🚲 Club ciclista del sábado · Ejemplo de resumen con IA**
+>
+> **Para ti**　Ana va a reservar mesa para comer. ¿Vienes con alguien?
+>
+> **Para saber**　Quedamos a las 8:30 en la puerta este. El puente está cerrado, así que iremos junto al río.
+>
+> **Omitir**　Sigue el debate sobre la piña en la pizza.
+
+## Cómo compartir un resumen de tu grupo de Telegram con IA
+
+Activa el asistente de IA en Ajustes y elige un proveedor. Consulta los mensajes pendientes o resume las últimas 24 horas o los últimos 7 días. Puedes compartir el resumen como imagen.
+
+## 🌐 Un club, tres idiomas
+
+Activa la traducción automática para el grupo ciclista. En un chat privado, elige una respuesta sugerida, dale tu toque y envíala.
+
+## 🏅 Un recuerdo de la primera ruta
+
+Crea una insignia numerada para la salida y comparte el enlace en el grupo. Quienes cumplan los requisitos podrán añadir su insignia a la colección.
+
+## 💻 Al volver a casa
+
+Cambia de cuenta, organiza los chats en carpetas y haz llamadas de voz o vídeo. En el ordenador puedes abrir una miniaplicación de Telegram junto al chat en su propia ventana.
+
+![Navo Messenger · Cliente de Telegram para Android, iOS, macOS y Windows](docs/images/banner.png)
+
+---
 
 ## Compilar desde el código fuente
 
