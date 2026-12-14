@@ -6,8 +6,12 @@ on:
       platform:
         description: Platform to package
         type: choice
-        options: [all, android, ios, macos, windows]
+        options: [all, android, ios, macos, windows, apple-store, macos-store]
         default: all
+      upload_to_app_store_connect:
+        description: Upload selected Apple store builds to App Store Connect
+        type: boolean
+        default: false
       require_windows_signing:
         description: Require Authenticode signing for the Windows installer
         type: boolean
@@ -232,15 +236,15 @@ jobs:
   apple:
     name: Package ${{ matrix.platform }}
     needs: prepare
-    if: inputs.platform == 'all' || inputs.platform == 'ios' || inputs.platform == 'macos'
+    if: contains(fromJSON('["all","ios","macos","apple-store","macos-store"]'), inputs.platform)
     # iOS cross-compiles for arm64; the arm64 macOS DMG needs an arm64 host.
     runs-on: ${{ matrix.platform == 'ios' && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 180
-    environment: release-${{ matrix.platform }}
+    environment: release-${{ matrix.platform == 'ios' && 'ios' || 'macos' }}
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(inputs.platform == 'all' && '["ios","macos"]' || format('["{0}"]', inputs.platform)) }}
+        platform: ${{ fromJSON(inputs.platform == 'apple-store' && '["ios","macos-store"]' || (inputs.platform == 'all' && inputs.upload_to_app_store_connect) && '["ios","macos","macos-store"]' || inputs.platform == 'all' && '["ios","macos"]' || format('["{0}"]', inputs.platform)) }}
     env:
       BUILD_NUMBER: ${{ needs.prepare.outputs.build_stamp }}
       TD_ENABLE_LTO: 'OFF'
@@ -254,7 +258,7 @@ jobs:
 
       - name: Materialize client configuration
         env:
-          PLATFORM: ${{ matrix.platform }}
+          PLATFORM: ${{ matrix.platform == 'ios' && 'ios' || 'macos' }}
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
           FIREBASE_CONFIG_B64: ${{ secrets.FIREBASE_CONFIG_B64 }}
@@ -280,6 +284,37 @@ jobs:
             echo "Missing release-macos Secrets: ${missing[*]}" >&2
             exit 1
           fi
+
+      - name: Check App Store Connect upload credentials
+        if: inputs.upload_to_app_store_connect && matrix.platform != 'macos'
+        env:
+          APP_STORE_CONNECT_KEY_B64: ${{ secrets.APP_STORE_CONNECT_KEY_B64 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          : "${APP_STORE_CONNECT_KEY_B64:?Missing App Store Connect API private key}"
+          : "${APP_STORE_CONNECT_KEY_ID:?Missing App Store Connect API key ID}"
+          : "${APP_STORE_CONNECT_ISSUER_ID:?Missing App Store Connect API issuer ID}"
+
+      - name: Install Mac App Store signing identities
+        if: matrix.platform == 'macos-store'
+        env:
+          APPLE_CERTIFICATE_B64: ${{ secrets.MACOS_STORE_APP_CERTIFICATE_B64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_STORE_APP_CERTIFICATE_PASSWORD }}
+          MACOS_STORE_INSTALLER_CERTIFICATE_B64: ${{ secrets.MACOS_STORE_INSTALLER_CERTIFICATE_B64 }}
+          MACOS_STORE_INSTALLER_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_STORE_INSTALLER_CERTIFICATE_PASSWORD }}
+        run: bash scripts/release/apple-keychain.sh 'Apple Distribution:' with-installer
+
+      - name: Prepare Mac App Store provisioning
+        if: matrix.platform == 'macos-store'
+        env:
+          MACOS_STORE_PROFILE_B64: ${{ secrets.MACOS_STORE_PROFILE_B64 }}
+        run: |
+          : "${MACOS_STORE_PROFILE_B64:?Missing Mac App Store provisioning profile}"
+          umask 077
+          profile="$RUNNER_TEMP/navo-macos-store.provisionprofile"
+          printf '%s' "$MACOS_STORE_PROFILE_B64" | base64 -D > "$profile"
+          echo "MACOS_STORE_PROFILE=$profile" >> "$GITHUB_ENV"
 
       - uses: subosito/flutter-action@v2
         with:
@@ -311,13 +346,13 @@ jobs:
           key: ${{ steps.native-key.outputs.key }}
 
       - name: Install native build tools
-        if: matrix.platform == 'macos' || steps.ios-native.outputs.cache-hit != 'true'
+        if: matrix.platform != 'ios' || steps.ios-native.outputs.cache-hit != 'true'
         run: |
           brew install gperf ninja openssl@3
           echo "OPENSSL_ROOT_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
 
       - name: Identify macOS native build inputs
-        if: matrix.platform == 'macos'
+        if: matrix.platform != 'ios'
         id: macos-native-key
         env:
           SOURCES: ${{ hashFiles('scripts/build-tdjson-macos.sh', 'scripts/fetch-ntgcalls-desktop.sh', 'scripts/build-ntgcalls-macos.sh', 'scripts/build-webrtc-apm-macos.sh', 'scripts/check-tdjson-session-symbols.sh', 'scripts/write-tdlib-provenance.sh', 'scripts/prepare-tdlib.sh', 'third_party/tdlib-patches/**', 'third_party/ntgcalls-patches/**') }}
@@ -330,7 +365,7 @@ jobs:
           echo "key=release-macos-native-v1-$RUNNER_ARCH-$xcode_build-$openssl_version-$SOURCES" >> "$GITHUB_OUTPUT"
 
       - name: Restore macOS native libraries
-        if: matrix.platform == 'macos'
+        if: matrix.platform != 'ios'
         id: macos-native
         uses: actions/cache/restore@v4
         with:
@@ -341,21 +376,21 @@ jobs:
           key: ${{ steps.macos-native-key.outputs.key }}
 
       - name: Build macOS native libraries
-        if: matrix.platform == 'macos' && steps.macos-native.outputs.cache-hit != 'true'
+        if: matrix.platform != 'ios' && steps.macos-native.outputs.cache-hit != 'true'
         run: |
           brew install meson
           dart buildscripts/setup.dart macos --arch=arm64 --out=native
           bash scripts/build-webrtc-apm-macos.sh
 
       - name: Verify macOS native inputs
-        if: matrix.platform == 'macos'
+        if: matrix.platform != 'ios'
         run: |
           bash scripts/check-tdjson-session-symbols.sh macos/tdjson/tdjson.framework
           xcrun lipo macos/Runner/ntgcalls/lib/libntgcalls.dylib -verify_arch arm64
           xcrun lipo macos/Runner/webrtc-apm/lib/libwebrtc-audio-processing-2.a -verify_arch arm64
 
       - name: Save macOS native libraries
-        if: matrix.platform == 'macos' && steps.macos-native.outputs.cache-hit != 'true'
+        if: matrix.platform != 'ios' && steps.macos-native.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -391,6 +426,7 @@ jobs:
           key: ${{ steps.native-key.outputs.key }}
 
       - name: Install Apple signing identity
+        if: matrix.platform != 'macos-store'
         env:
           APPLE_CERTIFICATE_B64: ${{ secrets.APPLE_CERTIFICATE_B64 }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -496,13 +532,43 @@ jobs:
             dist/*-macos-arm64.dmg.sha256
           if-no-files-found: error
 
+      - name: Build and verify Mac App Store package
+        if: matrix.platform == 'macos-store'
+        working-directory: buildscripts
+        run: |
+          flutter config --no-enable-swift-package-manager
+          dart run setup.dart macos --arch=arm64 --skip-native --reuse-ntgcalls \
+            --app-store-profile "$MACOS_STORE_PROFILE" --build-number="$BUILD_NUMBER"
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'macos-store'
+        with:
+          name: navo-macos-store-${{ needs.prepare.outputs.build_stamp }}-${{ github.run_attempt }}
+          compression-level: 0
+          path: dist/*-macos-store.pkg
+          if-no-files-found: error
+
+      - name: Upload to App Store Connect
+        if: inputs.upload_to_app_store_connect && matrix.platform != 'macos'
+        env:
+          PLATFORM: ${{ matrix.platform == 'ios' && 'ios' || 'macos' }}
+          APP_STORE_CONNECT_KEY_B64: ${{ secrets.APP_STORE_CONNECT_KEY_B64 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          if [[ "$PLATFORM" == ios ]]; then
+            bash scripts/release/upload-app-store.sh ios dist/*-ios.ipa
+          else
+            bash scripts/release/upload-app-store.sh macos dist/*-macos-store.pkg
+          fi
+
       - name: Upload native debug symbols to Sentry
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
           SENTRY_URL: ${{ secrets.SENTRY_URL }}
-        run: python3 scripts/release/sentry-symbols.py ${{ matrix.platform }}
+        run: python3 scripts/release/sentry-symbols.py ${{ matrix.platform == 'ios' && 'ios' || 'macos' }}
 
   windows:
     name: Package Windows x64

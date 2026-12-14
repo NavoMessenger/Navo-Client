@@ -28,6 +28,11 @@ class MacosCommand extends PlatformBuildCommand {
     );
     argParser.addFlag('zip', help: 'Also write a .zip next to the DMG');
     argParser.addOption(
+      'app-store-profile',
+      valueHelp: 'path to .provisionprofile',
+      help: 'Build a signed Mac App Store installer package.',
+    );
+    argParser.addOption(
       'apns-profile',
       valueHelp: 'path to .provisionprofile',
       help: 'Enable production APNs in the DMG using a Developer ID profile.',
@@ -84,6 +89,18 @@ class MacosCommand extends PlatformBuildCommand {
     final pushProfilePath = argResults!['apns-profile'] as String?;
     final pushProfile = pushProfilePath == null ? null : File(pushProfilePath);
     final notarize = argResults!['notarize'] as bool;
+    final storeProfile = argResults!['app-store-profile'] as String?;
+    if (storeProfile != null &&
+        (outMode != 'app' ||
+            adHoc ||
+            notarize ||
+            pushProfile != null ||
+            (argResults!['zip'] as bool))) {
+      throw UsageException(
+        '--app-store-profile requires an app build without DMG options.',
+        usage,
+      );
+    }
     final notaryProfile = (argResults!['notary-profile'] as String).trim();
     if (adHoc && notarize) {
       throw UsageException(
@@ -115,7 +132,7 @@ class MacosCommand extends PlatformBuildCommand {
     final team = Build.readMacosDevelopmentTeam();
     final bundleId = Build.macosAppInfoSetting('PRODUCT_BUNDLE_IDENTIFIER');
     ({String identity, bool developerId})? signing;
-    if (outMode == 'app') {
+    if (outMode == 'app' && storeProfile == null) {
       signing = await Build.resolveMacosSigning(
         adHoc: adHoc,
         requireDeveloperId: notarize || pushProfile != null,
@@ -167,7 +184,6 @@ class MacosCommand extends PlatformBuildCommand {
 
     assertCanBuildApp();
     final alsoZip = argResults!['zip'] as bool;
-    signing ??= await Build.resolveMacosSigning(adHoc: adHoc);
 
     // pbxproj target settings override xcconfig; Flutter forwards FLUTTER_XCODE_*
     // as xcodebuild KEY=VALUE (highest precedence).
@@ -193,7 +209,6 @@ class MacosCommand extends PlatformBuildCommand {
         'FLUTTER_XCODE_PROVISIONING_PROFILE_SPECIFIER': '',
       });
     } else {
-      print('macOS DMG signing: ${signing.identity} (team $team)');
       xcodeEnv.addAll({
         // FLUTTER_XCODE_* settings are global xcodebuild arguments and also
         // reach every CocoaPods target. In particular, CODE_SIGN_ENTITLEMENTS
@@ -242,6 +257,25 @@ class MacosCommand extends PlatformBuildCommand {
       throw StateError('Expected $appPath after flutter build macos');
     }
     await Build.validateMacosAppArm64(appPath);
+
+    if (storeProfile != null) {
+      await Build.ensureDistDir();
+      await Build.execScript(
+        'scripts/release/package-macos-store.sh',
+        args: [
+          appPath,
+          storeProfile,
+          p.join(Build.distDir, 'navo-$version+$stamp-macos-store.pkg'),
+          team,
+          bundleId ?? (throw StateError('Missing macOS bundle identifier.')),
+        ],
+        name: 'sign and package Mac App Store installer',
+      );
+      return;
+    }
+
+    signing ??= await Build.resolveMacosSigning(adHoc: adHoc);
+    if (!adHoc) print('macOS DMG signing: ${signing.identity} (team $team)');
 
     // mdk ships versioned @rpath names + Homebrew LC_RPATH; without this other
     // Macs crash (missing abseil historically) or silently load brew libs.

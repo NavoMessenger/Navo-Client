@@ -411,6 +411,31 @@ secrets to the matching environment.
 | `release-macos` | `APPLE_CERTIFICATE_B64` and `APPLE_CERTIFICATE_PASSWORD` for a Developer ID Application P12 containing its private key, `APPLE_NOTARY_KEY_B64`, `APPLE_NOTARY_KEY_ID`, and `APPLE_NOTARY_ISSUER` for an App Store Connect team API key, and `FIREBASE_CONFIG_B64` for the macOS `GoogleService-Info.plist`. Set `MACOS_APNS_PROFILE_B64` to enable production APNs for the DMG. |
 | `release-windows` | `WINDOWS_CERTIFICATE_B64` and `WINDOWS_CERTIFICATE_PASSWORD` for an exportable Authenticode PFX containing its private key and certificate chain. SignTool verifies the timestamped signatures on both the app executable and installer. Hardware-backed or cloud-only identities require their signing provider. |
 
+### Apple store builds and optional upload
+
+Run **Release packages** from `release`. Choose `apple-store` for the iOS IPA
+and Mac App Store PKG together, `ios` for iOS alone, or `macos-store` for the
+Mac App Store package alone. Choose `macos` for the notarized website DMG.
+`all` also includes the Mac App Store package when upload is enabled.
+
+`upload_to_app_store_connect` defaults to `false`. Artifacts are available for
+manual upload in Transporter. Turning it on also uploads the selected store
+builds to App Store Connect after the artifacts are saved. In App Store Connect,
+select the processed builds, submit them for review and choose when to release.
+
+The Mac App Store lane uses `release-macos` and needs these additional secrets:
+
+| Secret | Input |
+| --- | --- |
+| `MACOS_STORE_APP_CERTIFICATE_B64` and `MACOS_STORE_APP_CERTIFICATE_PASSWORD` | Apple Distribution P12 containing its private key. |
+| `MACOS_STORE_INSTALLER_CERTIFICATE_B64` and `MACOS_STORE_INSTALLER_CERTIFICATE_PASSWORD` | Mac Installer Distribution P12 containing its private key. |
+| `MACOS_STORE_PROFILE_B64` | Mac App Store provisioning profile for `im.navo.app`, with production Push Notifications and the matching Apple Distribution certificate. |
+
+For optional upload, set `APP_STORE_CONNECT_KEY_B64` (the Base64-encoded team API
+key `.p8`), `APP_STORE_CONNECT_KEY_ID` and `APP_STORE_CONNECT_ISSUER_ID` in
+`release-ios` and `release-macos`, or as repository secrets for both jobs. The
+API key needs permission to upload builds to the app in App Store Connect.
+
 For a file-valued secret, Base64-encode the file on one line. For example, on
 macOS with GitHub CLI authenticated to the release repository:
 
