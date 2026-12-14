@@ -149,6 +149,19 @@ jobs:
             android/app/libs/ntgcalls-navo-build.json
           key: ${{ steps.android-native.outputs.cache-primary-key }}
 
+      # Share downloaded dependencies across both APKs and the bundle.
+      # Keep signing inputs, project outputs and Gradle init scripts out of cache.
+      - name: Cache Gradle downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/wrapper/dists
+            ~/.gradle/caches/modules-2
+            !~/.gradle/caches/modules-2/*.lock
+          key: android-gradle-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties', 'packages/**/android/**/*.gradle*', 'pubspec.lock', '.github/workflows/release-packages.yml') }}
+          restore-keys: |
+            android-gradle-v1-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Build and verify signed APK
         if: '!matrix.bundle'
         env:
@@ -156,7 +169,7 @@ jobs:
           EXPECTED_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
         run: |
           dart pub get --directory buildscripts
-          dart buildscripts/setup.dart android --arch="${{ matrix.arch }}" --skip-native --build-number="$BUILD_NUMBER"
+          bash scripts/release/build-android.sh --arch="${{ matrix.arch }}" --skip-native --build-number="$BUILD_NUMBER"
           apk=(dist/*-${{ matrix.abi }}-release.apk)
           test "${#apk[@]}" -eq 1 && test -f "${apk[0]}"
           python3 tool/verify_widget_jni.py "${apk[0]}"
@@ -176,7 +189,7 @@ jobs:
         run: |
           bash scripts/check-tdjson-session-symbols.sh android/app/src/main/jniLibs/armeabi-v7a/libtdjson.so
           dart pub get --directory buildscripts
-          dart buildscripts/setup.dart android --aab-only --skip-native --build-number="$BUILD_NUMBER"
+          bash scripts/release/build-android.sh --aab-only --skip-native --build-number="$BUILD_NUMBER"
           bundles=(dist/*-release.aab)
           test "${#bundles[@]}" -eq 1 && test -f "${bundles[0]}"
           bash scripts/release/verify-android-signature.sh "${bundles[0]}" "$RUNNER_TEMP/aab-signature.txt"
