@@ -27,6 +27,6 @@ Entra con tu cuenta de Telegram. Separa los chats personales y de trabajo en car
 
 Navo es un cliente independiente y no oficial de Telegram creado con Flutter y TDLib. Las funciones varían según la plataforma y la versión.
 
-[Guía de compilación](docs/BUILD.md) · [GitHub Actions](https://github.com/NavoMessenger/Navo-Client/actions/workflows/release-packages.yml) · [Flutter](https://flutter.dev/) · [TDLib](https://core.telegram.org/tdlib)
+[Guía de compilación](docs/BUILD.es.md) · [GitHub Actions](https://github.com/NavoMessenger/Navo-Client/actions/workflows/release-packages.yml) · [Flutter](https://flutter.dev/) · [TDLib](https://core.telegram.org/tdlib)
 
 [Privacidad](https://www.navo.im/privacy.html) · [Condiciones](https://www.navo.im/terms.html) · [Telegram API](https://core.telegram.org/api/terms)

@@ -23,6 +23,9 @@ ROOT_FILES = frozenset({
     "analysis_options.yaml", "pubspec.lock", "pubspec.yaml", "setup.dart",
 })
 PUBLIC_DOCS = frozenset({
+    "docs/BUILD.zh-CN.md", "docs/BUILD.ru.md", "docs/BUILD.es.md",
+    "docs/BUILD.pt-BR.md", "docs/BUILD.ar.md", "docs/BUILD.fa.md",
+    "docs/BUILD.tr.md", "docs/BUILD.id.md", "docs/BUILD.ja.md",
     "docs/BUILD.md", "docs/PUBLIC_BUILD.md", "docs/TDLIB_DIAGNOSTICS.md",
     "docs/client-report-audit.json", "docs/images/banner.png",
     "docs/tdlib-read-audit.json",

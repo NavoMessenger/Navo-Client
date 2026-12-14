@@ -27,6 +27,6 @@
 
 Navo は Flutter と TDLib で開発された独立系の非公式 Telegram クライアントです。機能は OS やバージョンによって異なります。
 
-[ビルドガイド](docs/BUILD.md) · [GitHub Actions](https://github.com/NavoMessenger/Navo-Client/actions/workflows/release-packages.yml) · [Flutter](https://flutter.dev/) · [TDLib](https://core.telegram.org/tdlib)
+[ビルドガイド](docs/BUILD.ja.md) · [GitHub Actions](https://github.com/NavoMessenger/Navo-Client/actions/workflows/release-packages.yml) · [Flutter](https://flutter.dev/) · [TDLib](https://core.telegram.org/tdlib)
 
 [プライバシー](https://www.navo.im/privacy.html) · [利用規約](https://www.navo.im/terms.html) · [Telegram API](https://core.telegram.org/api/terms)

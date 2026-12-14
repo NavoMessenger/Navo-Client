@@ -27,6 +27,6 @@ Masuk dengan akun Telegram Anda. Pisahkan obrolan kerja dan pribadi dalam folder
 
 Navo adalah klien Telegram independen dan tidak resmi yang dibuat dengan Flutter dan TDLib. Fitur dapat berbeda menurut platform dan versi.
 
-[Panduan kompilasi](docs/BUILD.md) · [GitHub Actions](https://github.com/NavoMessenger/Navo-Client/actions/workflows/release-packages.yml) · [Flutter](https://flutter.dev/) · [TDLib](https://core.telegram.org/tdlib)
+[Panduan kompilasi](docs/BUILD.id.md) · [GitHub Actions](https://github.com/NavoMessenger/Navo-Client/actions/workflows/release-packages.yml) · [Flutter](https://flutter.dev/) · [TDLib](https://core.telegram.org/tdlib)
 
 [Privasi](https://www.navo.im/privacy.html) · [Ketentuan](https://www.navo.im/terms.html) · [Telegram API](https://core.telegram.org/api/terms)

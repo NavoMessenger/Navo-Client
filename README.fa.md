@@ -27,6 +27,6 @@
 
 ناوو یک کلاینت مستقل و غیررسمی تلگرام است که با Flutter و TDLib ساخته شده است. امکانات بسته به نسخه و پلتفرم متفاوت است.
 
-[راهنمای ساخت](docs/BUILD.md) · [GitHub Actions](https://github.com/NavoMessenger/Navo-Client/actions/workflows/release-packages.yml) · [Flutter](https://flutter.dev/) · [TDLib](https://core.telegram.org/tdlib)
+[راهنمای ساخت](docs/BUILD.fa.md) · [GitHub Actions](https://github.com/NavoMessenger/Navo-Client/actions/workflows/release-packages.yml) · [Flutter](https://flutter.dev/) · [TDLib](https://core.telegram.org/tdlib)
 
 [حریم خصوصی](https://www.navo.im/privacy.html) · [شرایط استفاده](https://www.navo.im/terms.html) · [Telegram API](https://core.telegram.org/api/terms)

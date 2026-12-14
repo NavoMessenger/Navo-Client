@@ -27,6 +27,6 @@ Mevcut Telegram hesabınızla giriş yapın. İş ve özel sohbetlerinizi ayrı 
 
 Navo, Flutter ve TDLib ile geliştirilmiş bağımsız ve gayriresmî bir Telegram istemcisidir. Özellikler platforma ve sürüme göre değişebilir.
 
-[Derleme kılavuzu](docs/BUILD.md) · [GitHub Actions](https://github.com/NavoMessenger/Navo-Client/actions/workflows/release-packages.yml) · [Flutter](https://flutter.dev/) · [TDLib](https://core.telegram.org/tdlib)
+[Derleme kılavuzu](docs/BUILD.tr.md) · [GitHub Actions](https://github.com/NavoMessenger/Navo-Client/actions/workflows/release-packages.yml) · [Flutter](https://flutter.dev/) · [TDLib](https://core.telegram.org/tdlib)
 
 [Gizlilik](https://www.navo.im/privacy.html) · [Koşullar](https://www.navo.im/terms.html) · [Telegram API](https://core.telegram.org/api/terms)

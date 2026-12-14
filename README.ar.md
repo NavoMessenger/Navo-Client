@@ -27,6 +27,6 @@
 
 Navo عميل مستقل وغير رسمي لتيليجرام مبني باستخدام Flutter وTDLib. تختلف الميزات حسب المنصة والإصدار.
 
-[دليل البناء](docs/BUILD.md) · [GitHub Actions](https://github.com/NavoMessenger/Navo-Client/actions/workflows/release-packages.yml) · [Flutter](https://flutter.dev/) · [TDLib](https://core.telegram.org/tdlib)
+[دليل البناء](docs/BUILD.ar.md) · [GitHub Actions](https://github.com/NavoMessenger/Navo-Client/actions/workflows/release-packages.yml) · [Flutter](https://flutter.dev/) · [TDLib](https://core.telegram.org/tdlib)
 
 [الخصوصية](https://www.navo.im/privacy.html) · [الشروط](https://www.navo.im/terms.html) · [Telegram API](https://core.telegram.org/api/terms)
