@@ -17,7 +17,9 @@ CLIENT_DIRECTORIES = frozenset({
     "third_party", "tool", "windows",
 })
 ROOT_FILES = frozenset({
-    ".env.example", ".gitignore", ".metadata", "README.md", "README.zh-CN.md",
+    ".env.example", ".gitignore", ".metadata", "README.md",
+    "README.zh-CN.md", "README.ru.md", "README.es.md", "README.pt-BR.md",
+    "README.ar.md", "README.fa.md", "README.tr.md", "README.id.md", "README.ja.md",
     "analysis_options.yaml", "pubspec.lock", "pubspec.yaml", "setup.dart",
 })
 PUBLIC_DOCS = frozenset({

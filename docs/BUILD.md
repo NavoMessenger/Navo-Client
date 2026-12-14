@@ -31,7 +31,7 @@ Navo is a cross-platform Telegram client built with **Flutter** on top of
 ## Prerequisites
 
 1. [Flutter](https://docs.flutter.dev/get-started/install) (see CI for the pinned
-   version, currently `3.44.2`)
+   version, currently `3.44.5`)
 2. Telegram API credentials (`api_id` / `api_hash`) from
    <https://my.telegram.org>
 3. Platform toolchains:
@@ -377,7 +377,7 @@ corresponding settings.
 | macOS | Developer ID-signed, notarized arm64 DMG and SHA-256 | Distribute the DMG. Configure the local notarization credentials for the same release verification. |
 | Windows | x64 Inno Setup EXE and portable ZIP | Distribute the EXE for installation or the ZIP for portable use. With an Authenticode certificate, the build signs both the application and installer. |
 
-- **Android APKs** use [Release APK](../.github/workflows/release.yml). Push to
+- **Optional Android publishing** requires enabling [Release APK](../.github/workflows/release.yml). Push to
   `master` for pre-release or `release` for production. The workflow retains ABI
   packages, certificate SHA-256 verification, GitHub Release and Telegram
   announcements. It builds patched TDLib and call media from source.

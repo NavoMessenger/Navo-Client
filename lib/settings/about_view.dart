@@ -5,9 +5,9 @@
 //  that resolve through the shared link handler.
 //
 
-import 'package:navo/components/page_layout.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:navo/components/page_layout.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -113,7 +113,7 @@ class _AboutViewState extends State<AboutView> {
                         _AboutLinkRow(
                           icon: HeroAppIcons.code.data,
                           title: 'GitHub',
-                          value: 'github.com/NavoMessenger/Navo',
+                          value: LegalUrls.github.replaceFirst('https://', ''),
                           onTap: () => openLink(context, LegalUrls.github),
                           showDivider: false,
                         ),

@@ -16,8 +16,9 @@ website, store submission material, screenshots, build caches, and machine-local
 files. The badge cross-service test and website check run in the full project,
 where their backend and site inputs are present.
 
-## Reuse the existing private build repository
+## Sync the public client repository
 
+The local remote `navo-test` points to [Navo-Client](https://github.com/NavoMessenger/Navo-Client).
 Commit the development changes locally, then use the same filter to preview
 and publish build-only trees to the existing build remote.
 
