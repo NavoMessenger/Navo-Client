@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+
 import 'wallpaper_render_policy.dart';
 
 /// Photo backdrops are decoded for the displayed area, never at camera size.
@@ -44,6 +45,7 @@ class WallpaperPhoto extends StatelessWidget {
           MediaQuery.devicePixelRatioOf(context),
         );
         return Image(
+          key: ValueKey(path),
           image: ResizeImage(
             FileImage(File(path)),
             width: edge,

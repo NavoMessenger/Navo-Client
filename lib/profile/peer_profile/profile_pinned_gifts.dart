@@ -7,6 +7,7 @@
 import 'package:flutter/material.dart';
 
 import '../../chat/custom_emoji.dart';
+import '../../components/desktop.dart';
 import '../../gift/gift_models.dart';
 import '../../gift/gift_sticker_view.dart';
 
@@ -152,8 +153,8 @@ class _ProfilePinnedGift extends StatelessWidget {
     return Semantics(
       button: onTap != null,
       label: gift.upgradedGiftTitle,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: DesktopClickable(
+        borderRadius: BorderRadius.circular(22),
         onTap: onTap,
         child: DecoratedBox(
           decoration: BoxDecoration(

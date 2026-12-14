@@ -1,8 +1,10 @@
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+
 import '../media/local_upload_preview.dart';
-import '../tdlib/td_models.dart';
 import '../tdlib/td_client.dart';
+import '../tdlib/td_models.dart';
 import 'local_video_metadata.dart';
 
 /// A static local cover does not wait for upload, download or a decoder lease.
@@ -33,7 +35,12 @@ class _LocalVideoPosterState extends State<LocalVideoPoster> {
   @override
   void didUpdateWidget(LocalVideoPoster old) {
     super.didUpdateWidget(old);
-    if (old.video.localPath != widget.video.localPath || ownerSlot != TdClient.shared.activeSlot) {
+    if (old.video.id != widget.video.id ||
+        old.video.localPath != widget.video.localPath ||
+        old.video.localIsUploadSource != widget.video.localIsUploadSource ||
+        old.video.localIsCompleted != widget.video.localIsCompleted ||
+        old.outgoing != widget.outgoing ||
+        ownerSlot != TdClient.shared.activeSlot) {
       ownerSlot = TdClient.shared.activeSlot;
       bytes = null;
       _load();
@@ -58,15 +65,19 @@ class _LocalVideoPosterState extends State<LocalVideoPoster> {
             owner == generation &&
             TdClient.shared.activeSlot == slot,
       );
-      if (mounted && owner == generation && TdClient.shared.activeSlot == slot)
+      if (mounted &&
+          owner == generation &&
+          TdClient.shared.activeSlot == slot) {
         setState(() => bytes = result?.thumbnail);
+      }
     } catch (_) {
       /* Preserve the native thumbnail if the local source is gone. */
     }
   }
 
   @override
-  Widget build(BuildContext context) => bytes == null || ownerSlot != TdClient.shared.activeSlot
+  Widget build(BuildContext context) =>
+      bytes == null || ownerSlot != TdClient.shared.activeSlot
       ? widget.fallback
       : Image.memory(
           bytes!,

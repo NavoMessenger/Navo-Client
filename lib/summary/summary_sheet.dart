@@ -15,6 +15,7 @@ import 'package:provider/provider.dart';
 import '../ai/ai_gateway.dart';
 import '../chat/chat_picker_view.dart';
 import '../components/confirm_dialog.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import 'package:navo/theme/glass_surface_style.dart';
 import '../components/toast.dart';
@@ -637,19 +638,28 @@ class _SummarySheetState extends State<_SummarySheet> {
         padding: const EdgeInsets.symmetric(vertical: 28),
         child: Column(
           children: [
-            const SizedBox(
-              width: 28,
-              height: 28,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: c.background,
+                gradient: c.atmosphere(context, vivid: true),
+              ),
+              child: const Padding(
+                padding: EdgeInsets.all(14),
+                child: NavoBusyIndicator(size: 28),
+              ),
             ),
             const SizedBox(height: 14),
-            Text(
-              AppStrings.t(
-                _streaming
-                    ? AppStringKeys.summaryGenerating
-                    : AppStringKeys.summaryReadingHistory,
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                AppStrings.t(
+                  _streaming
+                      ? AppStringKeys.summaryGenerating
+                      : AppStringKeys.summaryReadingHistory,
+                ),
+                style: AppTextStyle.callout(c.textSecondary),
               ),
-              style: AppTextStyle.callout(c.textSecondary),
             ),
           ],
         ),

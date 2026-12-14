@@ -13,6 +13,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../chat/custom_emoji.dart';
+import '../theme/app_theme.dart';
 
 Color giftTdRgb(int? raw, {Color fallback = const Color(0xFF3A7BD5)}) {
   if (raw == null) return fallback;
@@ -202,6 +203,7 @@ class _ProfileSymbolPattern extends StatelessWidget {
                   // threshold — force the TGS playback (official animates
                   // the backdrop symbols as well).
                   forceAnimate: true,
+                  static: AppMotion.reduced(context),
                   gift: true,
                 ),
               ),

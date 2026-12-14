@@ -61,20 +61,32 @@ class _NotificationAccountBannerState extends State<NotificationAccountBanner> {
       try {
         messenger.showSnackBar(
           SnackBar(
-            content: Text(switch (feedback.result) {
-              NotificationOpenResult.permanentlyUnavailable =>
-                chinese
-                    ? '目标消息已删除或无法访问。'
-                    : 'The target message was deleted or is unavailable.',
-              NotificationOpenResult.invalidTarget =>
-                chinese
-                    ? '通知目标无效，未执行跳转。'
-                    : 'The notification target is invalid. Nothing was opened.',
-              _ =>
-                chinese
-                    ? '通知暂时无法打开，将在后台继续恢复。'
-                    : 'The notification could not be opened yet. Recovery will continue in the background.',
-            }),
+            content: Row(
+              children: [
+                Icon(
+                  terminal ? Icons.link_off_rounded : Icons.sync_rounded,
+                  size: 20,
+                  color: Theme.of(context).colorScheme.onInverseSurface,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(switch (feedback.result) {
+                    NotificationOpenResult.permanentlyUnavailable =>
+                      chinese
+                          ? '目标消息已删除或无法访问。'
+                          : 'The target message was deleted or is unavailable.',
+                    NotificationOpenResult.invalidTarget =>
+                      chinese
+                          ? '通知目标无效，未执行跳转。'
+                          : 'The notification target is invalid. Nothing was opened.',
+                    _ =>
+                      chinese
+                          ? '通知暂时无法打开，将在后台继续恢复。'
+                          : 'The notification could not be opened yet. Recovery will continue in the background.',
+                  }),
+                ),
+              ],
+            ),
             persist: false,
             action: terminal
                 ? null

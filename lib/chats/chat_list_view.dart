@@ -11,27 +11,29 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
-import 'package:navo/components/fixed_page_chrome.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
+import 'package:navo/components/fixed_page_chrome.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:navo/theme/glass_surface_style.dart';
 import 'package:provider/provider.dart';
 
+import '../app/branch_motion.dart';
 import '../app/navo_router.dart';
 import '../app/split_layout.dart';
 import '../broadcast/broadcast_view.dart';
 import '../channels/dms_chat_detection.dart';
 import '../channels/forum_topic_browser_view.dart';
 import '../chat/message_delete_options_sheet.dart';
-import '../components/page_layout.dart';
 import '../components/account_menu_avatar.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
 import '../components/download_indicator_button.dart';
 import '../components/modern_ui.dart';
+import '../components/page_layout.dart';
 import '../components/proxy_connection_button.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -1302,9 +1304,12 @@ class _ChatListViewState extends State<ChatListView> {
     // RepaintBoundary 把单行隔离成独立绘制层：行内容未变化时不触发整表重绘。
     return RepaintBoundary(
       key: ValueKey<int>(chats[chatIndex].id),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [_swipeRow(chats[chatIndex]), if (!isLast) divider],
+      child: BranchRow(
+        index: index,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [_swipeRow(chats[chatIndex]), if (!isLast) divider],
+        ),
       ),
     );
   }
@@ -1811,6 +1816,7 @@ class _ChatSwipeRowState extends State<ChatSwipeRow>
   VoidCallback? _animationListener;
   double _offset = 0;
   bool _longPressHighlighted = false;
+  bool _dragging = false;
 
   double get _totalWidth {
     final n = widget.actions.length;
@@ -1831,7 +1837,7 @@ class _ChatSwipeRowState extends State<ChatSwipeRow>
   void didUpdateWidget(ChatSwipeRow old) {
     super.didUpdateWidget(old);
     // Another row opened — snap this one shut.
-    if (widget.openRowId != widget.rowId && _offset != 0) {
+    if (!_dragging && widget.openRowId != widget.rowId && _offset != 0) {
       _animateTo(0);
     }
   }
@@ -1860,6 +1866,10 @@ class _ChatSwipeRowState extends State<ChatSwipeRow>
 
   void _animateTo(double target) {
     _stopAnimation();
+    if (AppMotion.reduced(context)) {
+      setState(() => _offset = target);
+      return;
+    }
     final anim = Tween<double>(
       begin: _offset,
       end: target,
@@ -1873,6 +1883,12 @@ class _ChatSwipeRowState extends State<ChatSwipeRow>
       _clearAnimation();
       _offset = target;
     });
+  }
+
+  void _cancelDrag() {
+    if (!_dragging) return;
+    _dragging = false;
+    _animateTo(widget.openRowId == widget.rowId ? -_totalWidth : 0);
   }
 
   double _rubberBandOffset(double value) {
@@ -1974,58 +1990,73 @@ class _ChatSwipeRowState extends State<ChatSwipeRow>
               color: showActions
                   ? context.colors.background
                   : Colors.transparent,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _offset != 0 ? _close() : widget.onTap(),
-                onSecondaryTapDown: widget.onSecondaryTapDown,
-                onLongPressStart: (details) {
-                  setState(() => _longPressHighlighted = true);
-                  widget.onLongPress?.call(details);
+              child: Listener(
+                onPointerCancel: (event) {
+                  if (event.kind == PointerDeviceKind.touch) _cancelDrag();
                 },
-                onLongPressEnd: (_) =>
-                    setState(() => _longPressHighlighted = false),
-                onLongPressCancel: () =>
-                    setState(() => _longPressHighlighted = false),
-                onHorizontalDragStart: isDesktopPlatform
-                    ? null
-                    : (_) => _stopAnimation(),
-                onHorizontalDragUpdate: isDesktopPlatform
-                    ? null
-                    : (d) {
-                        setState(
-                          () =>
-                              _offset = _rubberBandOffset(_offset + d.delta.dx),
-                        );
-                      },
-                onHorizontalDragEnd: isDesktopPlatform
-                    ? null
-                    : (d) {
-                        final vx = d.primaryVelocity ?? 0;
-                        if (vx < -520 ||
-                            (vx <= 360 && _offset < -_totalWidth * 0.38)) {
-                          _animateTo(-_totalWidth);
-                          widget.onOpenChanged(widget.rowId);
-                        } else {
-                          _animateTo(0);
-                          if (widget.openRowId == widget.rowId) {
-                            widget.onOpenChanged(null);
+                child: GestureDetector(
+                  supportedDevices: const {PointerDeviceKind.touch},
+                  onHorizontalDragCancel: _cancelDrag,
+                  onHorizontalDragStart: widget.actions.isEmpty
+                      ? null
+                      : (_) {
+                          _dragging = true;
+                          _stopAnimation();
+                        },
+                  onHorizontalDragUpdate: widget.actions.isEmpty
+                      ? null
+                      : (d) {
+                          setState(
+                            () => _offset = _rubberBandOffset(
+                              _offset + d.delta.dx,
+                            ),
+                          );
+                        },
+                  onHorizontalDragEnd: widget.actions.isEmpty
+                      ? null
+                      : (d) {
+                          if (!_dragging) return;
+                          _dragging = false;
+                          final vx = d.primaryVelocity ?? 0;
+                          if (vx < -520 ||
+                              (vx <= 360 && _offset < -_totalWidth * 0.38)) {
+                            _animateTo(-_totalWidth);
+                            widget.onOpenChanged(widget.rowId);
+                          } else {
+                            _animateTo(0);
+                            if (widget.openRowId == widget.rowId) {
+                              widget.onOpenChanged(null);
+                            }
                           }
-                        }
-                      },
-                child: Stack(
-                  children: [
-                    widget.child,
-                    if (_longPressHighlighted)
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.08),
+                        },
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _offset != 0 ? _close() : widget.onTap(),
+                    onSecondaryTapDown: widget.onSecondaryTapDown,
+                    onLongPressStart: (details) {
+                      setState(() => _longPressHighlighted = true);
+                      widget.onLongPress?.call(details);
+                    },
+                    onLongPressEnd: (_) =>
+                        setState(() => _longPressHighlighted = false),
+                    onLongPressCancel: () =>
+                        setState(() => _longPressHighlighted = false),
+                    child: Stack(
+                      children: [
+                        widget.child,
+                        if (_longPressHighlighted)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.08),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                  ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),

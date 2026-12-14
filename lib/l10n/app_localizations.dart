@@ -344,6 +344,7 @@ abstract final class AppStringKeys {
   static const wallpaperAurora = 'wallpaperAurora';
   static const wallpaperDusk = 'wallpaperDusk';
   static const wallpaperMist = 'wallpaperMist';
+  static const wallpaperFusion = 'wallpaperFusion';
   static const wallpaperDefault = 'wallpaperDefault';
   static const wallpaperInUse = 'wallpaperInUse';
   static const wallpaperPickFromPhotos = 'wallpaperPickFromPhotos';
@@ -2022,6 +2023,12 @@ abstract final class AppStringKeys {
       'keywordBlockerFilteringEnabled';
   static const featureBottomTabs = 'featureBottomTabs';
   static const botMonthlyActiveUsers = 'botMonthlyActiveUsers';
+  static const deliverySending = 'deliverySending';
+  static const deliverySent = 'deliverySent';
+  static const deliveryRead = 'deliveryRead';
+  static const deliveryFailed = 'deliveryFailed';
+  static const wideShortcutsTitle = 'wideShortcutsTitle';
+  static const wideShortcutsHint = 'wideShortcutsHint';
   static const bottomShortcutsTitle = 'bottomShortcutsTitle';
   static const bottomShortcutsSubtitle = 'bottomShortcutsSubtitle';
   static const bottomShortcutsHint = 'bottomShortcutsHint';

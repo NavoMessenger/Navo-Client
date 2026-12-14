@@ -20,6 +20,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/modern_ui.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../components/pill_input_field.dart';
 import '../components/toast.dart';
@@ -185,37 +186,48 @@ class _LoginViewState extends State<LoginView> {
         body: ChatWallpaperLayer(
           child: Stack(
             children: [
-              Column(
-                children: [
-                  _header(),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _stepFor(auth, accounts),
-                          // Network failures use a toast + auto-open proxy list
-                          // instead of inline error / rescue button.
-                          if (auth.errorMessage != null &&
-                              !auth.isLikelyNetworkFailure) ...[
-                            const SizedBox(height: 18),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                auth.errorMessage!,
-                                style: AppTextStyle.footnote(
-                                  AppTheme.unreadBadge,
+              Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.fromLTRB(
+                      24,
+                      MediaQuery.paddingOf(context).top + 56,
+                      24,
+                      16,
+                    ),
+                    child: Column(
+                      children: [
+                        _header(),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _stepFor(auth, accounts),
+                            // Network failures use a toast + auto-open proxy list
+                            // instead of inline error / rescue button.
+                            if (auth.errorMessage != null &&
+                                !auth.isLikelyNetworkFailure) ...[
+                              const SizedBox(height: 18),
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  auth.errorMessage!,
+                                  style: AppTextStyle.footnote(
+                                    AppTheme.unreadBadge,
+                                  ),
                                 ),
                               ),
-                            ),
+                            ],
                           ],
-                        ],
-                      ),
+                        ),
+                        _termsFooter(),
+                      ],
                     ),
                   ),
-                  _termsFooter(),
-                ],
+                ),
               ),
               if (canGoBack)
                 Positioned(
@@ -445,10 +457,13 @@ class _LoginViewState extends State<LoginView> {
   Widget _header() {
     final c = context.colors;
     return Padding(
-      padding: const EdgeInsets.only(top: 96, bottom: 28),
+      padding: EdgeInsets.only(
+        top: MediaQuery.sizeOf(context).height < 620 ? 4 : 32,
+        bottom: 28,
+      ),
       child: Column(
         children: [
-          const NavoLogo(),
+          const NavoReveal(child: NavoLogo()),
           const SizedBox(height: AppSpacing.xl),
           NavoWordmark(
             color: c.textPrimary,

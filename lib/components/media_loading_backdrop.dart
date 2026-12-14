@@ -97,6 +97,7 @@ class MediaLoadingBackdrop extends StatelessWidget {
                   child: Transform.scale(
                     scale: 1.08,
                     child: Image(
+                      key: ValueKey(seed),
                       image: provider,
                       fit: BoxFit.cover,
                       gaplessPlayback: true,

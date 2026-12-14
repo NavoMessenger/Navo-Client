@@ -242,11 +242,26 @@ class _AdaptiveAnchoredSurfaceState extends State<AdaptiveAnchoredSurface> {
           return const SizedBox.shrink();
         }
 
+        final rtl = Directionality.of(context) == TextDirection.rtl;
         final horizontal = switch (widget.horizontalAlignment) {
-          AnchoredHorizontalAlignment.start => -1.0,
+          AnchoredHorizontalAlignment.start => rtl ? 1.0 : -1.0,
           AnchoredHorizontalAlignment.center => 0.0,
-          AnchoredHorizontalAlignment.end => 1.0,
+          AnchoredHorizontalAlignment.end => rtl ? -1.0 : 1.0,
         };
+        // Resolve against this pane, in physical left-to-right coordinates.
+        // The follower's offset is in the target's local coordinate space.
+        final left =
+            localOrigin.dx +
+            (anchorBox.size.width - width) * scaleX * (horizontal + 1) / 2;
+        final minLeft = safeInsets.left + widget.edgePadding.left;
+        final maxLeft = math.max(
+          minLeft,
+          constraints.maxWidth -
+              safeInsets.right -
+              widget.edgePadding.right -
+              width * scaleX,
+        );
+        final shiftX = (left.clamp(minLeft, maxLeft) - left) / scaleX;
         final targetAnchor = Alignment(
           horizontal,
           direction == AnchoredVerticalDirection.above ? -1 : 1,
@@ -267,7 +282,7 @@ class _AdaptiveAnchoredSurfaceState extends State<AdaptiveAnchoredSurface> {
             targetAnchor: targetAnchor,
             followerAnchor: followerAnchor,
             offset: Offset(
-              0,
+              shiftX,
               direction == AnchoredVerticalDirection.above
                   ? -widget.gap
                   : widget.gap,

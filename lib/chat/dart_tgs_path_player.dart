@@ -30,7 +30,7 @@ class DartTgsPathPlayer extends StatefulWidget {
 }
 
 class _DartTgsPathPlayerState extends State<DartTgsPathPlayer>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   TgsCompositionLease? _lease;
   LottieDrawable? _drawable;
   AnimationController? _controller;
@@ -111,7 +111,10 @@ class _DartTgsPathPlayerState extends State<DartTgsPathPlayer>
   }
 
   void _paintFailed() {
-    if (mounted && !_failed) setState(() => _failed = true);
+    if (mounted && !_failed) {
+      _controller?.stop();
+      setState(() => _failed = true);
+    }
   }
 
   @override

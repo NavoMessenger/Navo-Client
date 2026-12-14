@@ -11,7 +11,9 @@ import 'package:flutter/material.dart';
 
 import '../chat/custom_emoji.dart';
 import '../components/app_icons.dart';
+import '../components/desktop.dart';
 import '../tdlib/json_helpers.dart';
+import '../theme/app_theme.dart';
 import 'gift_backdrop.dart';
 import 'gift_models.dart';
 import 'gift_sticker_view.dart';
@@ -173,8 +175,7 @@ class CollectibleGiftCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final reduceMotion = AppMotion.reduced(context);
     final mode =
         playbackMode ??
         (static
@@ -194,7 +195,8 @@ class CollectibleGiftCard extends StatelessWidget {
       fallback: Colors.white,
     ).withValues(alpha: 0.28);
 
-    return GestureDetector(
+    return DesktopClickable(
+      borderRadius: BorderRadius.circular(16),
       onTap: onTap,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),

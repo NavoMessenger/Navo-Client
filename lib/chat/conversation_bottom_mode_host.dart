@@ -22,7 +22,10 @@ class ConversationBottomModeHost extends StatelessWidget {
       alignment: Alignment.bottomCenter,
       children: [
         for (var i = 0; i < children.length; i++)
-          TickerMode(enabled: i == index, child: children[i]),
+          TickerMode(
+            enabled: i == index,
+            child: ExcludeFocus(excluding: i != index, child: children[i]),
+          ),
       ],
     );
   }

@@ -10,6 +10,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/components/statistics_chart.dart';
 
@@ -32,16 +33,64 @@ Widget _harness(StatsGraphData data) {
   return MaterialApp(
     home: Scaffold(
       body: Center(
-        child: SizedBox(
-          width: 500,
-          child: StatisticsChart(data: data),
-        ),
+        child: SizedBox(width: 500, child: StatisticsChart(data: data)),
       ),
     ),
   );
 }
 
 void main() {
+  testWidgets(
+    'middle range uses its own values and timestamps for click and keyboard zoom',
+    (tester) async {
+      final data = _graph()..zoomToken = 'zoom';
+      final requests = <int>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 500,
+                child: StatisticsChart(
+                  data: data,
+                  zoomLoader: (token, x) async {
+                    requests.add(x);
+                    return null;
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final rect = tester.getRect(find.byKey(_trackKey));
+      await tester.dragFrom(
+        Offset(rect.left + 5, rect.center.dy),
+        Offset(rect.width * .35, 0),
+      );
+      await tester.pump();
+      await tester.dragFrom(
+        Offset(rect.right - 5, rect.center.dy),
+        Offset(-rect.width * .4, 0),
+      );
+      await tester.pump();
+      expect(find.text('Jan 3 — Jan 4'), findsOneWidget);
+      final plot = find.byKey(const ValueKey('statsPlot'));
+      await tester.tapAt(tester.getRect(plot).centerLeft + const Offset(5, 0));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('views: 2'), findsOneWidget);
+      expect(requests, [172800000]);
+      Focus.of(tester.element(plot)).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(find.textContaining('views: 5'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(requests, [172800000, 259200000]);
+    },
+  );
+
   testWidgets('default selection covers the full loaded range', (tester) async {
     await tester.pumpWidget(_harness(_graph()));
     await tester.pump();
@@ -49,8 +98,9 @@ void main() {
     expect(find.text('Jan 1 — Jan 6'), findsOneWidget);
   });
 
-  testWidgets('start handle drags with the pointer and snaps to a column',
-      (tester) async {
+  testWidgets('start handle drags with the pointer and snaps to a column', (
+    tester,
+  ) async {
     await tester.pumpWidget(_harness(_graph()));
     await tester.pump();
     final rect = tester.getRect(find.byKey(_trackKey));
@@ -66,8 +116,9 @@ void main() {
     expect(find.text('Jan 3 — Jan 6'), findsOneWidget);
   });
 
-  testWidgets('end handle clamps at the start handle (no crossing)',
-      (tester) async {
+  testWidgets('end handle clamps at the start handle (no crossing)', (
+    tester,
+  ) async {
     await tester.pumpWidget(_harness(_graph()));
     await tester.pump();
     final rect = tester.getRect(find.byKey(_trackKey));
@@ -93,8 +144,9 @@ void main() {
     expect(find.text('Jan 3 — Jan 4'), findsOneWidget);
   });
 
-  testWidgets('dragging the selected region moves the whole window',
-      (tester) async {
+  testWidgets('dragging the selected region moves the whole window', (
+    tester,
+  ) async {
     await tester.pumpWidget(_harness(_graph()));
     await tester.pump();
     final rect = tester.getRect(find.byKey(_trackKey));

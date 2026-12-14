@@ -47,7 +47,14 @@ class MessageTextContent extends StatelessWidget {
   final ValueChanged<int>? onOpenCustomEmoji;
   @override
   Widget build(BuildContext context) {
-    final style = MessagePresentationStyle.body(color, fontSize: fontSize);
+    // Respect the chosen typeface without importing Material tracking into
+    // measured text runs. Captions and message metadata share these widths.
+    final typeface = Theme.of(context).textTheme.bodyMedium;
+    final style = MessagePresentationStyle.body(color, fontSize: fontSize)
+        .copyWith(
+          fontFamily: typeface?.fontFamily,
+          fontFamilyFallback: typeface?.fontFamilyFallback,
+        );
     final body = DefaultTextStyle(
       style: style,
       child: TelegramRichText(

@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../theme/glass_surface_style.dart';
 import 'app_icons.dart';
 import 'desktop.dart';
+import 'navo_feedback.dart';
 
 /// A single quiet search surface, also usable with a native/custom editor.
 /// No backdrop filter or extra shadow is needed for a text-entry control.
@@ -25,7 +26,6 @@ class NavoSearchSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     final hintColor = glassFieldHintColor(context);
     final minimum = math.max(
       height,
@@ -37,42 +37,45 @@ class NavoSearchSurface extends StatelessWidget {
         decoration: BoxDecoration(
           color: glassFieldFill(context),
           borderRadius: BorderRadius.circular(AppRadius.control),
-          border: MediaQuery.highContrastOf(context)
-              ? Border.all(color: c.textSecondary, width: 1)
-              : null,
         ),
-        child: Padding(
-          padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
-          child: Row(
-            children: [
-              AppIcon(HeroAppIcons.magnifyingGlass, size: 18, color: hintColor),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(child: editor),
-              if (onClear != null)
-                DesktopClickable(
-                  onTap: onClear,
-                  tooltip: MaterialLocalizations.of(
-                    context,
-                  ).deleteButtonTooltip,
-                  borderRadius: BorderRadius.circular(AppRadius.control),
-                  child: SizedBox(
-                    width: 40,
-                    height: math.max(44, minimum),
-                    child: Center(
-                      child: AppIcon(
-                        HeroAppIcons.circleXmark,
-                        size: 18,
-                        color: hintColor,
+        child: NavoFieldOutline(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
+            child: Row(
+              children: [
+                AppIcon(
+                  HeroAppIcons.magnifyingGlass,
+                  size: 18,
+                  color: hintColor,
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(child: editor),
+                if (onClear != null)
+                  DesktopClickable(
+                    onTap: onClear,
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).deleteButtonTooltip,
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                    child: SizedBox(
+                      width: 44,
+                      height: math.max(44, minimum),
+                      child: Center(
+                        child: AppIcon(
+                          HeroAppIcons.circleXmark,
+                          size: 18,
+                          color: hintColor,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              if (trailing != null) ...[
-                const SizedBox(width: AppSpacing.md),
-                trailing!,
-                const SizedBox(width: AppSpacing.md),
+                if (trailing != null) ...[
+                  const SizedBox(width: AppSpacing.md),
+                  trailing!,
+                  const SizedBox(width: AppSpacing.md),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

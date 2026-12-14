@@ -80,6 +80,7 @@ import '../components/viewport_visibility.dart';
 import '../l10n/telegram_language_controller.dart';
 import '../miniapp/mini_app_launcher.dart';
 import '../games/game_page.dart';
+import '../profile/profile_detail_view.dart';
 import '../read_later/read_later_store.dart';
 import '../platform/permission_settings_guide.dart';
 import '../platform/export_local_file.dart';
@@ -108,6 +109,7 @@ import 'chat_account_info_card.dart';
 import 'chat_action_bar_strip.dart';
 import 'chat_auto_delete_settings.dart';
 import 'chat_folder_membership_view.dart';
+import 'chat_gif_playback_coordinator.dart';
 import 'chat_history_export.dart';
 import 'chat_history_export_sheet.dart';
 import 'conversation_appearance_picker.dart';
@@ -115,17 +117,18 @@ import 'chat_header_history_actions.dart';
 import 'channel_management_view.dart';
 import 'group_management_view.dart';
 import 'chat_back_swipe_policy.dart';
+import 'chat_info_view.dart';
 import 'chat_input_bar.dart';
 import 'chat_join_requests_view.dart';
 import 'chat_message_navigation_scope.dart';
 import 'chat_picker_view.dart';
-import 'chat_gif_playback_coordinator.dart';
 import 'inline_emoji_playback_coordinator.dart';
 import 'chat_scroll_overlays.dart';
 import 'chat_search_view.dart';
 import 'chat_selection_controller.dart';
 import 'chat_view_ui_controller.dart';
 import 'chat_view_model.dart';
+import 'chat_workspace.dart';
 import 'channel_direct_messages.dart';
 import 'composer_local_media.dart';
 import 'desktop_chat_paste.dart';
@@ -162,6 +165,7 @@ import 'stars_reaction_sheet.dart';
 import 'sticker_set_detail_view.dart';
 import 'sticker_item.dart';
 import 'sticker_viewer.dart';
+import 'swipe_reply.dart';
 import 'transcript_extent_cache.dart';
 import 'conversation_bottom_mode_host.dart';
 import 'conversation_session_controller.dart';
@@ -260,7 +264,14 @@ class _ChatScopeHostState extends State<ChatView> {
         TdClient.shared.requestClientId,
       ),
     );
-    return _ScopedChatView(widget, ValueKey((owner, widget.chatId)));
+    final protected = context.select<AppLockController, bool>(
+      (lock) => lock.locked || lock.decoyMode,
+    );
+    return ChatWorkspace(
+      protected: protected,
+      key: ValueKey((owner, widget.chatId, widget.messageThreadId)),
+      child: _ScopedChatView(widget, ValueKey((owner, widget.chatId))),
+    );
   }
 }
 
@@ -3170,7 +3181,7 @@ class _ChatViewState extends State<ChatView>
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
+        if (didPop || ChatWorkspace.dismiss(context)) return;
         final onBack = widget.onBack;
         if (onBack != null) {
           onBack();
@@ -3218,23 +3229,18 @@ class _ChatViewState extends State<ChatView>
         backgroundColor: Colors.transparent,
         resizeToAvoidBottomInset: true,
         body: Shortcuts(
-          shortcuts: isDesktopPlatform
-              ? <ShortcutActivator, Intent>{
-                  const SingleActivator(LogicalKeyboardKey.escape):
-                      const ClearReplyIntent(),
-                  const SingleActivator(LogicalKeyboardKey.pageUp):
-                      const ScrollTranscriptIntent(ScrollTranscriptKind.pageUp),
-                  const SingleActivator(
-                    LogicalKeyboardKey.pageDown,
-                  ): const ScrollTranscriptIntent(
-                    ScrollTranscriptKind.pageDown,
-                  ),
-                  const SingleActivator(LogicalKeyboardKey.home):
-                      const ScrollTranscriptIntent(ScrollTranscriptKind.home),
-                  const SingleActivator(LogicalKeyboardKey.end):
-                      const ScrollTranscriptIntent(ScrollTranscriptKind.end),
-                }
-              : const <ShortcutActivator, Intent>{},
+          shortcuts: <ShortcutActivator, Intent>{
+            const SingleActivator(LogicalKeyboardKey.escape):
+                const ClearReplyIntent(),
+            const SingleActivator(LogicalKeyboardKey.pageUp):
+                const ScrollTranscriptIntent(ScrollTranscriptKind.pageUp),
+            const SingleActivator(LogicalKeyboardKey.pageDown):
+                const ScrollTranscriptIntent(ScrollTranscriptKind.pageDown),
+            const SingleActivator(LogicalKeyboardKey.home):
+                const ScrollTranscriptIntent(ScrollTranscriptKind.home),
+            const SingleActivator(LogicalKeyboardKey.end):
+                const ScrollTranscriptIntent(ScrollTranscriptKind.end),
+          },
           child: Actions(
             actions: <Type, Action<Intent>>{
               ClearReplyIntent: _ClearReplyAction(
@@ -4948,6 +4954,17 @@ class _ChatViewState extends State<ChatView>
   void _openHeaderDetails() {
     final userId = _vm.peerUserId;
     if (!_vm.isGroup && userId != null && userId > 0) {
+      final panel = ChatWorkspace.show(
+        context,
+        ChatPanel.profile,
+        (close) => ProfileDetailView(
+          userId: userId,
+          name: _vm.peerTitle,
+          folderChatId: widget.chatId,
+          onInspectorClose: close,
+        ),
+      );
+      if (panel != null) return;
       unawaited(
         NavoRouter.openUserProfile(
           context,
@@ -4962,20 +4979,40 @@ class _ChatViewState extends State<ChatView>
   }
 
   Future<void> _openChatInfo() async {
-    final messageId = await NavoRouter.openChatInfo<int>(
-      context,
-      chatId: widget.chatId,
-      title: _vm.peerTitle,
-    );
+    final messageId =
+        await (ChatWorkspace.show(
+              context,
+              ChatPanel.info,
+              (close) => ChatInfoView(
+                chatId: widget.chatId,
+                title: _vm.peerTitle,
+                onInspectorClose: close,
+              ),
+            ) ??
+            NavoRouter.openChatInfo<int>(
+              context,
+              chatId: widget.chatId,
+              title: _vm.peerTitle,
+            ));
     if (!mounted || messageId == null || messageId == 0) return;
     await _scrollToMessage(messageId);
   }
 
   Future<void> _openChatSearch() async {
-    final messageId = await NavoRouter.pushPage<int>(
-      context,
-      ChatSearchView(chatId: widget.chatId, title: _vm.peerTitle),
-    );
+    final messageId =
+        await (ChatWorkspace.show(
+              context,
+              ChatPanel.search,
+              (close) => ChatSearchView(
+                chatId: widget.chatId,
+                title: _vm.peerTitle,
+                onInspectorClose: close,
+              ),
+            ) ??
+            NavoRouter.pushPage<int>(
+              context,
+              ChatSearchView(chatId: widget.chatId, title: _vm.peerTitle),
+            ));
     if (!mounted || messageId == null || messageId == 0) return;
     await _scrollToMessage(messageId);
   }
@@ -5413,7 +5450,7 @@ class _ChatViewState extends State<ChatView>
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       onLongPress: onMenu == null ? null : () => onMenu(null),
-      onSecondaryTapDown: isDesktopPlatform && onMenu != null
+      onSecondaryTapDown: onMenu != null
           ? (details) => onMenu(
               Rect.fromLTWH(
                 details.globalPosition.dx,
@@ -6509,7 +6546,7 @@ class _ChatViewState extends State<ChatView>
                         },
                         onRequestTextSelection: () =>
                             _beginTextSelection(message),
-                        onReply: (m) => _vm.setReply(m),
+                        onReply: _isSelecting ? null : (m) => _vm.setReply(m),
                         replyQuoteUpdates: _vm.replyQuoteUpdates,
                         replyQuoteRoots: _replyQuoteRoots,
                         onAvatarTap: _openSenderProfile,
@@ -7052,8 +7089,9 @@ class _ChatViewState extends State<ChatView>
           outgoing: outgoing,
           maxWidth: galleryMax,
         );
-        if (!isDesktopPlatform && !_isSelecting) {
-          content = _AlbumSwipeToReply(
+        if (!_isSelecting && _selection.textSelectingMessageId == null) {
+          content = SwipeReply(
+            key: ValueKey(menuMessage.id),
             onReply: () => _vm.setReply(menuMessage),
             child: content,
           );
@@ -7166,7 +7204,7 @@ class _ChatViewState extends State<ChatView>
           onLongPress: _isSelecting || captionSelectionSurface
               ? null
               : showMenu,
-          onSecondaryTapDown: !_isSelecting && isDesktopPlatform
+          onSecondaryTapDown: !_isSelecting
               ? (details) => showMenu(details.globalPosition)
               : null,
           child: Container(
@@ -7406,7 +7444,7 @@ class _ChatViewState extends State<ChatView>
         key: rowKey,
         behavior: HitTestBehavior.opaque,
         onLongPress: _isSelecting ? null : showMenu,
-        onSecondaryTapDown: !_isSelecting && isDesktopPlatform
+        onSecondaryTapDown: !_isSelecting
             ? (details) => showMenu(details.globalPosition)
             : null,
         child: Row(
@@ -7457,7 +7495,7 @@ class _ChatViewState extends State<ChatView>
         if (music != null) MusicPlayerController.shared.play(message);
       },
       onLongPress: _isSelecting ? null : showMenu,
-      onSecondaryTapDown: !_isSelecting && isDesktopPlatform
+      onSecondaryTapDown: !_isSelecting
           ? (details) => showMenu(details.globalPosition)
           : null,
       child: Row(
@@ -7674,7 +7712,7 @@ class _ChatViewState extends State<ChatView>
           onLongPress: _isSelecting || captionSelectionSurface
               ? null
               : showMenu,
-          onSecondaryTapDown: !_isSelecting && isDesktopPlatform
+          onSecondaryTapDown: !_isSelecting
               ? (details) => showMenu(details.globalPosition)
               : null,
           child: Container(
@@ -8121,7 +8159,7 @@ class _ChatViewState extends State<ChatView>
             }
           },
           onLongPress: _isSelecting ? null : showMenu,
-          onSecondaryTapDown: !_isSelecting && isDesktopPlatform
+          onSecondaryTapDown: !_isSelecting
               ? (details) => showMenu(details.globalPosition)
               : null,
           child: SizedBox(
@@ -8981,93 +9019,6 @@ class _PinnedMessagesGlyphPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _PinnedMessagesGlyphPainter oldDelegate) =>
       oldDelegate.color != color;
-}
-
-/// Mobile-only swipe-to-reply shell for media albums (mirrors MessageBubble).
-class _AlbumSwipeToReply extends StatefulWidget {
-  const _AlbumSwipeToReply({required this.onReply, required this.child});
-
-  final VoidCallback onReply;
-  final Widget child;
-
-  @override
-  State<_AlbumSwipeToReply> createState() => _AlbumSwipeToReplyState();
-}
-
-class _AlbumSwipeToReplyState extends State<_AlbumSwipeToReply>
-    with SingleTickerProviderStateMixin {
-  static const double _replyTrigger = 48;
-  static const double _replyRestingLimit = 72;
-  static const double _replyHardLimit = 104;
-
-  late final AnimationController _controller;
-  double _swipeX = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController.unbounded(vsync: this)
-      ..addListener(() {
-        if (mounted) setState(() => _swipeX = _controller.value);
-      });
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  double _rubberBand(double value) {
-    if (value >= -_replyRestingLimit) {
-      return value.clamp(-_replyHardLimit, 0).toDouble();
-    }
-    final extra = -value - _replyRestingLimit;
-    final damped = _replyRestingLimit + extra * 0.34;
-    return -damped.clamp(0, _replyHardLimit).toDouble();
-  }
-
-  void _onDragUpdate(DragUpdateDetails d) {
-    _controller.stop();
-    _controller.value = _rubberBand(_swipeX + d.delta.dx);
-  }
-
-  void _onDragEnd(DragEndDetails d) {
-    if (_swipeX < -_replyTrigger ||
-        (d.primaryVelocity != null && d.primaryVelocity! < -650)) {
-      widget.onReply();
-    }
-    _controller.animateTo(
-      0,
-      duration: const Duration(milliseconds: 190),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      alignment: Alignment.centerRight,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(right: 16),
-          child: Opacity(
-            opacity: (math.min(1, math.max(0, -_swipeX) / 50)).toDouble(),
-            child: AppIcon(HeroAppIcons.reply, size: 18, color: AppTheme.brand),
-          ),
-        ),
-        GestureDetector(
-          onHorizontalDragStart: (_) => _controller.stop(),
-          onHorizontalDragUpdate: _onDragUpdate,
-          onHorizontalDragEnd: _onDragEnd,
-          child: Transform.translate(
-            offset: Offset(_swipeX, 0),
-            child: widget.child,
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 class _ClearReplyAction extends Action<ClearReplyIntent> {

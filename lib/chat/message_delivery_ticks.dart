@@ -8,6 +8,7 @@
 import 'package:flutter/material.dart';
 
 import '../components/app_icons.dart';
+import '../l10n/app_localizations.dart';
 
 /// Outgoing message delivery indicator: clock / ✓ / ✓✓ / failed.
 class MessageDeliveryTicks extends StatelessWidget {
@@ -31,34 +32,48 @@ class MessageDeliveryTicks extends StatelessWidget {
     if (isFailed) {
       return AppIcon(
         HeroAppIcons.circleXmark,
+        semanticLabel: AppStringKeys.deliveryFailed.l10n(context),
         size: size,
         color: const Color(0xFFFF5A5A),
       );
     }
     if (isSending) {
-      return AppIcon(HeroAppIcons.clock, size: size - 1, color: color);
+      return AppIcon(
+        HeroAppIcons.clock,
+        semanticLabel: AppStringKeys.deliverySending.l10n(context),
+        size: size - 1,
+        color: color,
+      );
     }
     if (isRead) {
-      return SizedBox(
-        width: size + 3,
-        height: size - 1,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned(
-              left: 0,
-              top: -1,
-              child: Icon(HeroAppIcons.check.data, size: size, color: color),
-            ),
-            Positioned(
-              left: 4,
-              top: -1,
-              child: Icon(HeroAppIcons.check.data, size: size, color: color),
-            ),
-          ],
+      return Semantics(
+        label: AppStringKeys.deliveryRead.l10n(context),
+        child: SizedBox(
+          width: size + 3,
+          height: size - 1,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: 0,
+                top: -1,
+                child: Icon(HeroAppIcons.check.data, size: size, color: color),
+              ),
+              Positioned(
+                left: 4,
+                top: -1,
+                child: Icon(HeroAppIcons.check.data, size: size, color: color),
+              ),
+            ],
+          ),
         ),
       );
     }
-    return Icon(HeroAppIcons.check.data, size: size, color: color);
+    return Icon(
+      HeroAppIcons.check.data,
+      semanticLabel: AppStringKeys.deliverySent.l10n(context),
+      size: size,
+      color: color,
+    );
   }
 }

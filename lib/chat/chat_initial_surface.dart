@@ -20,9 +20,13 @@ class ChatInitialSurface extends StatelessWidget {
     children: [
       IgnorePointer(
         ignoring: !revealed,
-        child: Opacity(opacity: revealed ? 1 : 0, child: child),
+        child: ExcludeFocus(
+          excluding: !revealed,
+          child: Opacity(opacity: revealed ? 1 : 0, child: child),
+        ),
       ),
-      if (status != null) Center(child: status),
+      if (status != null)
+        Center(child: Semantics(liveRegion: true, child: status)),
     ],
   );
 }

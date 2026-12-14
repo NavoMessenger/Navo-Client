@@ -11,7 +11,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
@@ -19,6 +18,7 @@ import 'package:navo/l10n/app_localizations.dart';
 import '../media/local_upload_preview.dart';
 import 'local_video_metadata.dart';
 import 'local_video_poster.dart';
+import 'swipe_reply.dart';
 
 import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
@@ -233,21 +233,15 @@ class MessageBubble extends StatefulWidget {
   State<MessageBubble> createState() => _MessageBubbleState();
 }
 
-class _MessageBubbleState extends State<MessageBubble>
-    with SingleTickerProviderStateMixin {
-  static const double _replyTrigger = 48;
-  static const double _replyRestingLimit = 72;
-  static const double _replyHardLimit = 104;
+class _MessageBubbleState extends State<MessageBubble> {
   VoicePlayer? _voicePlayer;
   late final int _accountSlot = TdClient.shared.activeSlot;
   final GlobalKey _bubbleKey = GlobalKey();
-  late final AnimationController _swipeController;
   bool _stickerReady = false;
   int? _emojiReplayCycle;
   bool _videoStickerReady = false;
   bool _inlineVideoReady = false;
   bool _musicPressed = false;
-  double _swipeX = 0;
   double? _layoutWidth;
   String _selectedText = '';
 
@@ -381,17 +375,7 @@ class _MessageBubbleState extends State<MessageBubble>
   }
 
   @override
-  void initState() {
-    super.initState();
-    _swipeController = AnimationController.unbounded(vsync: this)
-      ..addListener(() {
-        if (mounted) setState(() => _swipeX = _swipeController.value);
-      });
-  }
-
-  @override
   void dispose() {
-    _swipeController.dispose();
     _voicePlayer?.dispose();
     super.dispose();
   }
@@ -413,85 +397,29 @@ class _MessageBubbleState extends State<MessageBubble>
       _layoutWidth = constraints.maxWidth.isFinite
           ? constraints.maxWidth
           : MediaQuery.sizeOf(context).width;
-      return Stack(
-        alignment: Alignment.centerRight,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Opacity(
-              opacity: (math.min(1, math.max(0, -_swipeX) / 50)).toDouble(),
-              child: AppIcon(
-                HeroAppIcons.reply,
-                size: 18,
-                color: context.chatThemeAccent,
-              ),
-            ),
-          ),
-          Transform.translate(
-            offset: Offset(_swipeX, 0),
-            // Channel posts always left-align / incoming style (official).
-            child: _row(message.isOutgoing && !widget.isChannel),
-          ),
-        ],
-      );
+      return _row(message.isOutgoing && !widget.isChannel);
     },
   );
-  double _rubberBandSwipe(double value) {
-    if (value >= -_replyRestingLimit) {
-      return value.clamp(-_replyHardLimit, 0).toDouble();
-    }
-    final extra = -value - _replyRestingLimit;
-    final damped = _replyRestingLimit + extra * 0.34;
-    return -damped.clamp(0, _replyHardLimit).toDouble();
-  }
-
-  void _onDragUpdate(DragUpdateDetails d) {
-    _swipeController.stop();
-    final next = _rubberBandSwipe(_swipeX + d.delta.dx);
-    _swipeController.value = next;
-  }
-
-  void _onDragEnd(DragEndDetails d) {
-    if (_swipeX < -_replyTrigger ||
-        d.primaryVelocity != null && d.primaryVelocity! < -650) {
-      widget.onReply?.call(message);
-    }
-    _swipeController.animateTo(
-      0,
-      duration: const Duration(milliseconds: 190),
-      curve: Curves.easeOutCubic,
-    );
-  }
 
   Widget _row(bool outgoing) {
-    final desktop = isDesktopPlatform;
-    final bodyChild = _contentBody(outgoing);
-    // A pure text bubble lets SelectableText receive the long-press directly.
-    // Media/file cards keep the outer gesture so their non-text surfaces still
-    // open the normal message menu.
-    final body = desktop
-        ? Listener(
-            key: _bubbleKey,
-            behavior: HitTestBehavior.deferToChild,
-            onPointerDown: (event) {
-              if (event.buttons != kSecondaryButton) return;
-              _handleLongPress(MessageActionSource.normal, event.position);
-            },
-            child: bodyChild,
-          )
-        : GestureDetector(
-            key: _bubbleKey,
-            behavior: HitTestBehavior.deferToChild,
-            // In text-select mode with no selection yet, leave long-press to
-            // SelectableText so the user can start a selection.
-            onLongPress: (widget.textSelectMode && _selectedText.trim().isEmpty)
-                ? null
-                : _handleLongPress,
-            onHorizontalDragStart: (_) => _swipeController.stop(),
-            onHorizontalDragUpdate: _onDragUpdate,
-            onHorizontalDragEnd: _onDragEnd,
-            child: bodyChild,
-          );
+    final body = SwipeReply(
+      key: ValueKey(message.id),
+      preferChildDrag: message.voice != null,
+      onReply: widget.onReply == null || widget.textSelectMode
+          ? null
+          : () => widget.onReply!(message),
+      color: context.chatThemeAccent,
+      child: GestureDetector(
+        key: _bubbleKey,
+        behavior: HitTestBehavior.deferToChild,
+        onSecondaryTapDown: (event) =>
+            _handleLongPress(MessageActionSource.normal, event.globalPosition),
+        onLongPress: widget.textSelectMode && _selectedText.trim().isEmpty
+            ? null
+            : _handleLongPress,
+        child: _contentBody(outgoing),
+      ),
+    );
     final content = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: _bubbleMaxWidth()),
       child: body,
@@ -533,9 +461,8 @@ class _MessageBubbleState extends State<MessageBubble>
                     behavior: HitTestBehavior.opaque,
                     onTap: () => widget.onAvatarTap?.call(message),
                     onLongPress: () => widget.onAvatarLongPress?.call(message),
-                    onSecondaryTap: isDesktopPlatform
-                        ? () => widget.onAvatarLongPress?.call(message)
-                        : null,
+                    onSecondaryTap: () =>
+                        widget.onAvatarLongPress?.call(message),
                     child: PhotoAvatar(
                       title: widget.isGroup
                           ? (message.senderName ?? widget.peerTitle)
@@ -631,9 +558,7 @@ class _MessageBubbleState extends State<MessageBubble>
             active: widget.animationsActive,
             onTap: () => widget.onToggleReaction?.call(r),
             onLongPress: () => widget.onShowReactionUsers?.call(message, r),
-            onSecondaryTap: isDesktopPlatform
-                ? () => widget.onShowReactionUsers?.call(message, r)
-                : null,
+            onSecondaryTap: () => widget.onShowReactionUsers?.call(message, r),
           ),
       ],
     );
@@ -2709,12 +2634,8 @@ class _MessageBubbleState extends State<MessageBubble>
     final media = GestureDetector(
       onTap: () => widget.onPlayVideo?.call(message),
       onLongPress: () => _handleLongPress(MessageActionSource.video),
-      onSecondaryTapDown: isDesktopPlatform
-          ? (details) => _handleLongPress(
-              MessageActionSource.video,
-              details.globalPosition,
-            )
-          : null,
+      onSecondaryTapDown: (details) =>
+          _handleLongPress(MessageActionSource.video, details.globalPosition),
       child: SizedBox(
         width: size.width,
         height: size.height,
@@ -2786,12 +2707,8 @@ class _MessageBubbleState extends State<MessageBubble>
     final media = GestureDetector(
       onTap: () => widget.onPlayVideo?.call(message),
       onLongPress: () => _handleLongPress(MessageActionSource.video),
-      onSecondaryTapDown: isDesktopPlatform
-          ? (details) => _handleLongPress(
-              MessageActionSource.video,
-              details.globalPosition,
-            )
-          : null,
+      onSecondaryTapDown: (details) =>
+          _handleLongPress(MessageActionSource.video, details.globalPosition),
       child: SizedBox(
         width: size.width,
         height: size.height,

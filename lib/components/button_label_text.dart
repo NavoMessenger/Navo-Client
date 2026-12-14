@@ -2,14 +2,14 @@
 //  button_label_text.dart
 //
 //  Official Telegram inline / reply-keyboard button label: single-line,
-//  centered, and when the text overflows the button it fades out at the right
+//  centered, and when the text overflows the button it fades out at the trailing
 //  edge — no ellipsis characters and no middle truncation (matches Android
-//  BotButton: Text maxLines=1 + right-edge DST_OUT gradient).
+//  BotButton: Text maxLines=1 + trailing-edge DST_OUT gradient).
 //
 
 import 'package:flutter/material.dart';
 
-/// One-line centered button label with an official right-edge fade-out when
+/// One-line centered button label with an official trailing-edge fade-out when
 /// [text] does not fit [maxWidth].
 class ButtonLabelText extends StatelessWidget {
   const ButtonLabelText(
@@ -39,6 +39,8 @@ class ButtonLabelText extends StatelessWidget {
           textScaler: scaler,
         )..layout();
         final overflow = maxWidth.isFinite && painter.width > maxWidth;
+        painter.dispose();
+        final rtl = Directionality.of(context) == TextDirection.rtl;
 
         final child = Text(
           text,
@@ -61,6 +63,8 @@ class ButtonLabelText extends StatelessWidget {
               }
               final fadeStart = ((width - fadeWidth) / width).clamp(0.0, 1.0);
               return LinearGradient(
+                begin: rtl ? Alignment.centerRight : Alignment.centerLeft,
+                end: rtl ? Alignment.centerLeft : Alignment.centerRight,
                 colors: const [Colors.black, Colors.black, Colors.transparent],
                 stops: [0.0, fadeStart, 1.0],
               ).createShader(bounds);

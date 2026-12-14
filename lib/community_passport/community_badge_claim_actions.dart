@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../components/confirm_dialog.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../components/share_text.dart';
 import '../components/toast.dart';
@@ -574,7 +575,10 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
             Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
-                child: CommunityBadgeClaimCompactCard(claim: claim),
+                child: NavoReveal(
+                  celebrate: true,
+                  child: CommunityBadgeClaimCompactCard(claim: claim),
+                ),
               ),
             ),
             const SizedBox(height: 12),

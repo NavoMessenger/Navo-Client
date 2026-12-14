@@ -67,6 +67,7 @@ class ChatWallpaper {
 
 abstract final class ChatWallpapers {
   static const officialDefault = 'officialDefault';
+  static const fusion = 'navoFusion';
   static const gradient = 'gradient';
   static const aurora = 'aurora';
   static const dusk = 'dusk';
@@ -76,6 +77,7 @@ abstract final class ChatWallpapers {
 
   static List<ChatWallpaper> get all => const [
     _officialDefault,
+    _fusion,
     _gradient,
     _aurora,
     _dusk,
@@ -107,6 +109,24 @@ abstract final class ChatWallpapers {
       Color(0xFF151A36),
       Color(0xFF1C4352),
       Color(0xFF2A4541),
+    ],
+  );
+
+  // An opt-in palette. Existing wallpaper ids and per-chat overrides remain valid.
+  static const _fusion = ChatWallpaper(
+    id: fusion,
+    labelKey: AppStringKeys.wallpaperFusion,
+    lightColors: [
+      Color(0xFFB9DDED),
+      Color(0xFFDCEBFF),
+      Color(0xFFE4DAFF),
+      Color(0xFFBBCFF6),
+    ],
+    darkColors: [
+      Color(0xFF123444),
+      Color(0xFF10243C),
+      Color(0xFF302856),
+      Color(0xFF17253E),
     ],
   );
 

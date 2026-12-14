@@ -572,7 +572,22 @@ class _NavoAppState extends State<NavoApp> {
       ),
       extensions: [colors],
       splashFactory: NoSplash.splashFactory,
-      highlightColor: Colors.transparent,
+      highlightColor: colors.pressed,
+      hoverColor: colors.hover,
+      focusColor: colors.selectedRow,
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: colors.linkBlue,
+        selectionColor: colors.linkBlue.withValues(alpha: .24),
+        selectionHandleColor: colors.linkBlue,
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: colors.textPrimary,
+        contentTextStyle: AppTextStyle.callout(colors.background),
+        actionTextColor: colors.background,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.control),
+        ),
+      ),
       popupMenuTheme: PopupMenuThemeData(
         color: colors.panelBackground,
         elevation: 8,

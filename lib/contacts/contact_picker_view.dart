@@ -8,20 +8,21 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-
-import '../theme/glass_surface_style.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
 import '../components/app_icons.dart';
+import '../components/desktop.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
-import '../components/search_field.dart';
 import '../components/photo_avatar.dart';
+import '../components/search_field.dart';
 import '../components/ui_components.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
+import '../theme/glass_surface_style.dart';
 
 typedef ContactPickerDone = FutureOr<void> Function(List<Contact> selected);
 
@@ -249,8 +250,7 @@ class _ContactPickerViewState extends State<ContactPickerView> {
       title: widget.title,
       automaticallyImplyBack: widget.showBackButton,
       leading: widget.allowSkip
-          ? GestureDetector(
-              behavior: HitTestBehavior.opaque,
+          ? DesktopClickable(
               onTap: _busy ? null : widget.onSkip,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
@@ -264,18 +264,21 @@ class _ContactPickerViewState extends State<ContactPickerView> {
               ),
             )
           : null,
-      trailing: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      trailing: DesktopClickable(
         onTap: canSubmit ? _submit : null,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-          child: Text(
-            rightLabel,
-            style: AppTextStyle.body(
-              canSubmit ? AppTheme.brand : c.textTertiary,
-              weight: AppTextWeight.semibold,
-            ),
-          ),
+          child: _busy
+              ? const NavoBusyIndicator(size: 20)
+              : Text(
+                  rightLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.body(
+                    canSubmit ? AppTheme.brand : c.textTertiary,
+                    weight: AppTextWeight.semibold,
+                  ),
+                ),
         ),
       ),
     );
@@ -304,8 +307,7 @@ class _ContactPickerViewState extends State<ContactPickerView> {
         separatorBuilder: (_, _) => const SizedBox(width: 10),
         itemBuilder: (context, i) {
           final m = selected[i];
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          return DesktopClickable(
             onTap: _busy ? null : () => _toggle(m.id),
             child: SizedBox(
               width: 52,
@@ -358,11 +360,7 @@ class _ContactPickerViewState extends State<ContactPickerView> {
   Widget _list() {
     if (_loading) {
       return const Center(
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-        ),
+        child: SizedBox(width: 24, height: 24, child: NavoBusyIndicator()),
       );
     }
     if (_visible.isEmpty) {
@@ -384,8 +382,7 @@ class _ContactPickerViewState extends State<ContactPickerView> {
     final c = context.colors;
     final selected = _selected.contains(u.id);
     final username = (u.username ?? '').trim();
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return DesktopClickable(
       onTap: _busy ? null : () => _toggle(u.id),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),

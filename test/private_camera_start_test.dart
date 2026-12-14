@@ -153,6 +153,10 @@ void main() {
           isA<PlatformException>().having((e) => e.code, 'code', 'cancelled'),
         ),
       );
+      // Let the queued camera start reach the mock transport. A stop in
+      // the same microtask instead cancels it before the native call.
+      await Future<void>.delayed(Duration.zero);
+      expect(calls.last.method, 'setVideoEnabled');
       await engine.stop();
       await check;
       expect(calls.where((c) => c.method == 'setVideoEnabled').length, 1);

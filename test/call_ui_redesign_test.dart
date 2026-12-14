@@ -49,33 +49,21 @@ void main() {
       'NavoReview',
       File('/System/Library/Fonts/Supplemental/Arial.ttf'),
     );
-    var sdk = File(Platform.resolvedExecutable).parent;
-    for (var i = 0; i < 3; i++) {
-      sdk = sdk.parent;
-    }
-    await load(
-      'MaterialIcons',
-      File(
-        '${sdk.path}/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-      ),
-    );
-    final config = File('.dart_tool/package_config.json');
-    if (await config.exists()) {
-      final packages =
-          (jsonDecode(await config.readAsString())['packages'] as List);
-      final hero = packages.cast<Map<String, dynamic>>().firstWhere(
-        (p) => p['name'] == 'heroicons_flutter',
-      );
-      final root = config.uri.resolve(hero['rootUri'] as String);
-      final fonts = Directory.fromUri(root.resolve('assets/fonts/'));
-      await load(
-        'packages/heroicons_flutter/Heroicons Outline',
-        File('${fonts.path}/heroicons-outline.ttf'),
-      );
-      await load(
-        'packages/heroicons_flutter/Heroicons Solid',
-        File('${fonts.path}/heroicons-solid.ttf'),
-      );
+    // Resolve the same bundled glyphs on every Flutter host. The test
+    // runner executable is not necessarily inside the Flutter SDK.
+    final manifest =
+        jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
+    for (final entry in manifest) {
+      final family = entry['family'] as String;
+      if (family != 'MaterialIcons' &&
+          !family.startsWith('packages/heroicons_flutter/')) {
+        continue;
+      }
+      final loader = FontLoader(family);
+      for (final asset in entry['fonts'] as List) {
+        loader.addFont(rootBundle.load(asset['asset'] as String));
+      }
+      await loader.load();
     }
   });
 

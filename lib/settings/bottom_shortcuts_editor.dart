@@ -54,57 +54,18 @@ class BottomShortcutsEditor extends StatelessWidget {
                       context,
                       AppStrings.t(AppStringKeys.bottomShortcutsCurrent),
                     ),
-                    SettingsCard(
-                      children: [
-                        for (var i = 0; i < shortcuts.length; i++) ...[
-                          if (i > 0) const InsetDivider(leadingInset: 16),
-                          _ShortcutTile(
-                            id: shortcuts[i],
-                            index: i,
-                            total: shortcuts.length,
-                            onMove: (from, to) {
-                              final next = List<String>.from(shortcuts);
-                              final item = next.removeAt(from);
-                              next.insert(to, item);
-                              theme.bottomShortcuts = next;
-                            },
-                            onRemove: () {
-                              theme.bottomShortcuts = [
-                                for (final id in shortcuts)
-                                  if (id != shortcuts[i]) id,
-                              ];
-                            },
-                            onReplace: () =>
-                                BottomShortcutsEditor.pickDestination(
-                                  context,
-                                  replacing: shortcuts[i],
-                                ),
-                          ),
-                        ],
-                        if (shortcuts.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Text(
-                              AppStrings.t(AppStringKeys.bottomShortcutsEmpty),
-                              style: AppTextStyle.body(c.textSecondary),
-                            ),
-                          ),
-                      ],
+                    _list(context, theme, shortcuts, wide: false),
+                    const SizedBox(height: 20),
+                    _sectionHeader(
+                      context,
+                      AppStrings.t(AppStringKeys.wideShortcutsTitle),
                     ),
-                    if (shortcuts.length < BottomTabIds.maxShortcuts) ...[
-                      const SizedBox(height: 12),
-                      SettingsCard.rows(
-                        children: [
-                          SettingsRow(
-                            title: AppStrings.t(
-                              AppStringKeys.bottomShortcutAdd,
-                            ),
-                            onTap: () =>
-                                BottomShortcutsEditor.pickDestination(context),
-                          ),
-                        ],
-                      ),
-                    ],
+                    Text(
+                      AppStrings.t(AppStringKeys.wideShortcutsHint),
+                      style: AppTextStyle.caption(c.textSecondary),
+                    ),
+                    const SizedBox(height: 10),
+                    _list(context, theme, theme.wideShortcuts, wide: true),
                     const SizedBox(height: 20),
                     SettingsCard.rows(
                       children: [
@@ -126,6 +87,53 @@ class BottomShortcutsEditor extends StatelessWidget {
     );
   }
 
+  Widget _list(
+    BuildContext context,
+    ThemeController theme,
+    List<String> ids, {
+    required bool wide,
+  }) {
+    void save(List<String> next) {
+      if (wide) {
+        theme.wideShortcuts = next;
+      } else {
+        theme.bottomShortcuts = next;
+      }
+    }
+
+    final canAdd = wide
+        ? ids.length + theme.bottomShortcuts.length <
+              BottomTabIds.allShortcutIds.length
+        : ids.length < BottomTabIds.maxShortcuts;
+    return SettingsCard(
+      children: [
+        for (var i = 0; i < ids.length; i++) ...[
+          if (i != 0) const InsetDivider(leadingInset: 16),
+          _ShortcutTile(
+            id: ids[i],
+            index: i,
+            total: ids.length,
+            onMove: (from, to) {
+              final next = List.of(ids);
+              next.insert(to, next.removeAt(from));
+              save(next);
+            },
+            onRemove: () => save(List.of(ids)..removeAt(i)),
+            onReplace: () =>
+                pickDestination(context, replacing: ids[i], wide: wide),
+          ),
+        ],
+        if (canAdd) ...[
+          if (ids.isNotEmpty) const InsetDivider(leadingInset: 16),
+          SettingsRow(
+            title: AppStrings.t(AppStringKeys.bottomShortcutAdd),
+            onTap: () => pickDestination(context, wide: wide),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _sectionHeader(BuildContext context, String title) => NavoSectionLabel(
     title: Text(title),
     padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
@@ -135,9 +143,10 @@ class BottomShortcutsEditor extends StatelessWidget {
   static Future<void> pickDestination(
     BuildContext context, {
     String? replacing,
+    bool wide = false,
   }) async {
     final theme = context.read<ThemeController>();
-    final taken = theme.bottomShortcuts.toSet();
+    final taken = {...theme.bottomShortcuts, if (wide) ...theme.wideShortcuts};
     if (replacing != null) taken.remove(replacing);
     final selected = await showGlassSheet<String>(
       context: context,
@@ -192,19 +201,25 @@ class BottomShortcutsEditor extends StatelessWidget {
       },
     );
     if (selected == null || !context.mounted) return;
-    final next = List<String>.from(theme.bottomShortcuts);
+    final next = List.of(wide ? theme.wideShortcuts : theme.bottomShortcuts);
+    final limit = wide
+        ? BottomTabIds.allShortcutIds.length
+        : BottomTabIds.maxShortcuts;
     if (replacing != null) {
       final idx = next.indexOf(replacing);
       if (idx >= 0) {
         next[idx] = selected;
-      } else if (next.length < BottomTabIds.maxShortcuts) {
+      } else if (next.length < limit) {
         next.add(selected);
       }
-    } else if (next.length < BottomTabIds.maxShortcuts &&
-        !next.contains(selected)) {
+    } else if (next.length < limit && !next.contains(selected)) {
       next.add(selected);
     }
-    theme.bottomShortcuts = next;
+    if (wide) {
+      theme.wideShortcuts = next;
+    } else {
+      theme.bottomShortcuts = next;
+    }
   }
 }
 

@@ -62,10 +62,12 @@ class ChatSearchView extends StatefulWidget {
     required this.chatId,
     required this.title,
     this.initialQuery,
+    this.onInspectorClose,
   });
   final int chatId;
   final String title;
   final String? initialQuery;
+  final void Function([int?])? onInspectorClose;
 
   @override
   State<ChatSearchView> createState() => _ChatSearchViewState();
@@ -99,7 +101,9 @@ class _ChatSearchViewState extends State<ChatSearchView> {
         if (mounted) _onChanged(initial);
       });
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
   }
 
   @override
@@ -235,7 +239,7 @@ class _ChatSearchViewState extends State<ChatSearchView> {
   Widget _header() {
     final c = context.colors;
     return SearchToolbar(
-      onBack: () => Navigator.of(context).pop(),
+      onBack: widget.onInspectorClose ?? () => Navigator.of(context).pop(),
       bottom: _tabBar(),
       field: NavoSearchSurface(
         onClear: _query.isEmpty
@@ -251,7 +255,9 @@ class _ChatSearchViewState extends State<ChatSearchView> {
           textInputAction: TextInputAction.search,
           style: AppTextStyle.body(c.textPrimary),
           placeholder: AppStrings.t(AppStringKeys.chatSearchHistoryTitle),
-          placeholderStyle: AppTextStyle.body(glassFieldHintColor(context)),
+          placeholderStyle: Theme.of(context).textTheme.bodyMedium?.merge(
+            AppTextStyle.body(glassFieldHintColor(context)),
+          ),
           padding: EdgeInsets.zero,
           decoration: null,
           onChanged: _onChanged,
@@ -293,9 +299,13 @@ class _ChatSearchViewState extends State<ChatSearchView> {
                   context,
                   const Duration(milliseconds: 160),
                 ),
-                style: AppTextStyle.body(
-                  selected ? AppTheme.brand : c.textSecondary,
-                  weight: selected ? AppTextWeight.bold : AppTextWeight.medium,
+                style: DefaultTextStyle.of(context).style.merge(
+                  AppTextStyle.body(
+                    selected ? c.linkBlue : c.textSecondary,
+                    weight: selected
+                        ? AppTextWeight.bold
+                        : AppTextWeight.medium,
+                  ),
                 ),
                 child: Text(tab.label, maxLines: 1),
               ),
@@ -393,7 +403,14 @@ class _ChatSearchViewState extends State<ChatSearchView> {
     final c = context.colors;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => Navigator.of(context).pop(m.id),
+      onTap: () {
+        final close = widget.onInspectorClose;
+        if (close != null) {
+          close(m.id);
+        } else {
+          Navigator.of(context).pop(m.id);
+        }
+      },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(

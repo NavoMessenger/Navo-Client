@@ -956,6 +956,7 @@ class ThemeController extends ChangeNotifier {
   static const _openChatsAtLatestKey = 'openChatsAtLatest';
   static const _enterToSendKey = 'enterToSend';
   static const _groupImageMessagesKey = 'groupImageMessages';
+  static const _wideShortcutsKey = 'navo.wideShortcuts.v1';
   static const _bottomShortcutsKey = 'bottomShortcuts';
   static const _showChannelsTabKey = 'showChannelsTab';
   static const _showContactsTabKey = 'showContactsTab';
@@ -1819,7 +1820,28 @@ class ThemeController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Keep the two lists independent. Hiding a duplicate while a destination is
+  // pinned on the phone must not discard the user's preferred rail order.
+  late List<String> _wideShortcuts = BottomTabCatalog.sanitize(
+    _prefs.getStringList(_wideShortcutsKey) ?? BottomTabIds.defaultWide,
+    limit: BottomTabIds.allShortcutIds.length,
+  );
+  List<String> get wideShortcuts => List.unmodifiable(
+    _wideShortcuts.where((id) => !_bottomShortcuts.contains(id)),
+  );
+
+  set wideShortcuts(List<String> value) {
+    _wideShortcuts = BottomTabCatalog.sanitize([
+      ...value,
+      ..._wideShortcuts.where(_bottomShortcuts.contains),
+    ], limit: BottomTabIds.allShortcutIds.length);
+    _prefs.setStringList(_wideShortcutsKey, _wideShortcuts);
+    notifyListeners();
+  }
+
   void resetBottomShortcuts() {
+    _wideShortcuts = List.of(BottomTabIds.defaultWide);
+    _prefs.remove(_wideShortcutsKey);
     bottomShortcuts = BottomTabIds.defaultShortcuts;
   }
 

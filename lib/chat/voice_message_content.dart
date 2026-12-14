@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../components/desktop.dart';
 import '../l10n/app_localizations.dart';
 import '../tdlib/td_models.dart';
 import 'voice_recognition_controller.dart';
@@ -174,8 +176,8 @@ class _VoiceMessageContentState extends State<VoiceMessageContent> {
             Semantics(
               button: true,
               label: AppStrings.t(widget.playing ? 'voicePause' : 'voicePlay'),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              child: DesktopClickable(
+                borderRadius: BorderRadius.circular(24),
                 onTap: widget.onPlay,
                 child: Container(
                   width: 48,
@@ -361,16 +363,50 @@ class VoiceWaveform extends StatelessWidget {
         decreasedValue: '${((fraction - .05).clamp(0.0, 1.0) * 100).round()}%',
         onIncrease: () => onSeek((fraction + .05).clamp(0.0, 1.0)),
         onDecrease: () => onSeek((fraction - .05).clamp(0.0, 1.0)),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (event) => seek(event.localPosition.dx),
-          onHorizontalDragStart: (event) => seek(event.localPosition.dx),
-          onHorizontalDragUpdate: (event) => seek(event.localPosition.dx),
-          child: SizedBox(
-            height: 36,
-            width: double.infinity,
-            child: CustomPaint(
-              painter: _WaveformPainter(samples, fraction, active, inactive),
+        child: Focus(
+          onKeyEvent: (node, event) {
+            if (event is KeyUpEvent ||
+                HardwareKeyboard.instance.isMetaPressed ||
+                HardwareKeyboard.instance.isControlPressed ||
+                HardwareKeyboard.instance.isAltPressed) {
+              return KeyEventResult.ignored;
+            }
+            final delta = switch (event.logicalKey) {
+              LogicalKeyboardKey.arrowLeft => -.05,
+              LogicalKeyboardKey.arrowRight => .05,
+              _ => null,
+            };
+            if (delta == null) return KeyEventResult.ignored;
+            onSeek((fraction + delta).clamp(0.0, 1.0));
+            return KeyEventResult.handled;
+          },
+          child: Builder(
+            builder: (context) => DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                border: Focus.of(context).hasPrimaryFocus
+                    ? Border.all(color: active, width: 2)
+                    : null,
+              ),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapUp: (event) => seek(event.localPosition.dx),
+                onHorizontalDragStart: (event) => seek(event.localPosition.dx),
+                onHorizontalDragUpdate: (event) => seek(event.localPosition.dx),
+                child: SizedBox(
+                  height: 36,
+                  width: double.infinity,
+                  child: CustomPaint(
+                    painter: _WaveformPainter(
+                      samples,
+                      fraction,
+                      active,
+                      inactive,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),

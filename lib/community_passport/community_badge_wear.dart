@@ -2,9 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../app/bounded_lru_map.dart';
+import '../components/desktop.dart';
 import '../components/display_image.dart';
 import '../tdlib/td_client.dart';
-import '../app/bounded_lru_map.dart';
 import '../theme/app_theme.dart';
 import 'community_badge_models.dart';
 import 'community_passport_api.dart';
@@ -253,7 +254,7 @@ class _CommunityBadgeWearChipState extends State<CommunityBadgeWearChip> {
                 ),
               );
         final content = Container(
-          height: 18,
+          constraints: const BoxConstraints(minHeight: 18),
           padding: EdgeInsets.symmetric(horizontal: widget.compact ? 2 : 5),
           decoration: BoxDecoration(
             color: AppTheme.brand.withValues(alpha: .12),
@@ -283,8 +284,8 @@ class _CommunityBadgeWearChipState extends State<CommunityBadgeWearChip> {
           message:
               '${wear.badgeTitle} · ${wear.chatTitle} '
               '#${wear.serialNumber.toString().padLeft(4, '0')}',
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          child: DesktopClickable(
+            borderRadius: BorderRadius.circular(9),
             onTap: widget.onTap == null ? null : () => widget.onTap!(wear),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),

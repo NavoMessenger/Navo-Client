@@ -176,10 +176,13 @@ class _AnimatedEmojiInteractionState extends State<AnimatedEmojiInteraction> {
   Widget build(BuildContext context) => CompositedTransformTarget(
     key: _anchor,
     link: _link,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => unawaited(_controller.click()),
-      child: widget.child,
+    child: MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => unawaited(_controller.click()),
+        child: widget.child,
+      ),
     ),
   );
 }

@@ -1,3 +1,4 @@
+import 'client_controls_fallback.dart';
 import 'community_passport_v3_fallback.dart';
 import 'group_call_fallback.dart';
 
@@ -469,6 +470,7 @@ const deMessages = <String, String>{
   "badgeTargetedNotice":
       "Nur zugewiesene Konten können diese Auszeichnung erhalten",
   ...groupCallFallbackMessages,
+  ...clientControlsFallbackMessages,
   'telegramIdentityBindingTitle': 'Telegram-Identität bestätigen',
   'telegramIdentityBindingSubtitle':
       'Bestätige dich einmal über den Navo-Bot, damit niemand deine Nummer tragen kann.',
@@ -2975,6 +2977,7 @@ const deMessages = <String, String>{
   'wallpaperDusk': "Dämmerung",
   'wallpaperGradient': "Verlauf",
   'wallpaperMist': "Nebel",
+  'wallpaperFusion': "Navo · Morgendämmerung",
   'wallpaperDefault': "Standard",
   'wallpaperInUse': "In Verwendung",
   'localPeerStyleApplied': "Local style saved",
@@ -3236,7 +3239,13 @@ const deMessages = <String, String>{
   'connectionConnectingToProxy': "Connecting to proxy...",
   'connectionUpdating': "Updating...",
   'connectionWaitingForNetwork': "Waiting for network...",
-  'bottomShortcutsTitle': "Bottom shortcuts",
+  'deliverySending': "Wird gesendet",
+  'deliverySent': "Gesendet",
+  'deliveryRead': "Gelesen",
+  'deliveryFailed': "Senden fehlgeschlagen",
+  'wideShortcutsTitle': "Zusätze für breite Fenster",
+  'wideShortcutsHint': "Nur in der breiten Seitenleiste. Die Ziffernkürzel bleiben gleich.",
+  'bottomShortcutsTitle': "Navigationskürzel",
   'bottomShortcutsSubtitle': "Customize tabs besides Messages",
   'bottomShortcutsHint':
       "Messages stays first. Add up to 3 shortcuts you can reorder or replace.",

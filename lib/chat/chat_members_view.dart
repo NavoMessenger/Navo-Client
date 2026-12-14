@@ -1,3 +1,5 @@
+import '../components/desktop.dart';
+import '../components/navo_feedback.dart';
 import '../tdlib/user_read_refresh.dart';
 //
 //  chat_members_view.dart
@@ -441,7 +443,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   Widget _buildBody() {
     final c = context.colors;
     if (_loading && _members.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(child: NavoBusyIndicator());
     }
     if (_loadFailed && _members.isEmpty) {
       return Center(
@@ -483,8 +485,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            DesktopClickable.row(
               onTap: () => _openProfile(m),
               onLongPress: canRemove ? () => _confirmRemove(m) : null,
               onSecondaryTap: canRemove ? () => _confirmRemove(m) : null,

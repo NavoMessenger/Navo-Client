@@ -38,7 +38,7 @@ class _CallDurationTextState extends State<CallDurationText>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _tickerEnabled = TickerMode.of(context);
+    _tickerEnabled = TickerMode.valuesOf(context).enabled;
     _sync();
   }
 
@@ -81,7 +81,14 @@ class _CallDurationTextState extends State<CallDurationText>
     return Text(
       '${(seconds ~/ 60).toString().padLeft(2, '0')}:'
       '${(seconds % 60).toString().padLeft(2, '0')}',
-      style: widget.style,
+      maxLines: 1,
+      textDirection: TextDirection.ltr,
+      style: (widget.style ?? const TextStyle()).copyWith(
+        fontFeatures: [
+          ...?widget.style?.fontFeatures,
+          const FontFeature.tabularFigures(),
+        ],
+      ),
     );
   }
 }

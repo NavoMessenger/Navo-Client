@@ -3,12 +3,15 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_player_android/video_player_android.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart'
     as platform;
 
 import '../call/call_session_coordinator.dart';
+import '../components/desktop.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../l10n/app_localizations.dart';
 import '../media/media_session_coordinator.dart';
@@ -16,8 +19,10 @@ import '../media/media_session_coordinator.dart';
 Future<void> openSelectedVideoPreview(
   BuildContext context,
   Future<File?> Function() load,
-) => Navigator.of(context).push<void>(
-  MaterialPageRoute(builder: (_) => _SelectedVideoPreview(load: load)),
+) => showFullscreenMediaPage<void>(
+  context: context,
+  rootNavigator: false,
+  builder: (_) => _SelectedVideoPreview(load: load),
 );
 
 class _SelectedVideoPreview extends StatefulWidget {
@@ -225,54 +230,72 @@ class _SelectedVideoPreviewState extends State<_SelectedVideoPreview>
   @override
   Widget build(BuildContext context) {
     final size = _size;
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: NavoGlassAppBar(
-        title: const SizedBox.shrink(),
-        leading: NavoGlassIconButton.media(
-          icon: const BackButtonIcon(),
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: () => Navigator.maybePop(context),
+    return CallbackShortcuts(
+      bindings: {
+        if (size != null)
+          const SingleActivator(
+            LogicalKeyboardKey.space,
+            includeRepeats: false,
+          ): () =>
+              unawaited(_setPlaying(!_playing)),
+        const SingleActivator(
+          LogicalKeyboardKey.escape,
+          includeRepeats: false,
+        ): () =>
+            Navigator.maybePop(context),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          backgroundColor: Colors.black,
+          appBar: NavoGlassAppBar(
+            title: const SizedBox.shrink(),
+            leading: NavoGlassIconButton.media(
+              icon: const BackButtonIcon(),
+              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              onPressed: () => Navigator.maybePop(context),
+            ),
+          ),
+          body: Center(
+            child: _failed
+                ? TextButton(
+                    onPressed: () {
+                      setState(() => _failed = false);
+                      unawaited(_open());
+                    },
+                    child: Text(
+                      '${AppStrings.t(AppStringKeys.videoPlayerLoadFailed)} · '
+                      '${AppStrings.t(AppStringKeys.videoPlayerRetry)}',
+                    ),
+                  )
+                : size == null
+                ? const NavoBusyIndicator(foreground: Colors.white)
+                : AspectRatio(
+                    aspectRatio: size.aspectRatio,
+                    child: _player != null
+                        ? _android!.buildViewWithOptions(
+                            platform.VideoViewOptions(playerId: _player!),
+                          )
+                        : VideoPlayer(_controller!),
+                  ),
+          ),
+          bottomNavigationBar: size == null
+              ? null
+              : SafeArea(
+                  child: NavoGlassIconButton.media(
+                    size: 48,
+                    iconSize: 32,
+                    tooltip: AppStrings.t(
+                      _playing ? 'musicPlayerPause' : 'musicPlayerPlay',
+                    ),
+                    onPressed: () => unawaited(_setPlaying(!_playing)),
+                    icon: Icon(
+                      _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    ),
+                  ),
+                ),
         ),
       ),
-      body: Center(
-        child: _failed
-            ? TextButton(
-                onPressed: () {
-                  setState(() => _failed = false);
-                  unawaited(_open());
-                },
-                child: Text(
-                  '${AppStrings.t(AppStringKeys.videoPlayerLoadFailed)} · '
-                  '${AppStrings.t(AppStringKeys.videoPlayerRetry)}',
-                ),
-              )
-            : size == null
-            ? const CircularProgressIndicator.adaptive()
-            : AspectRatio(
-                aspectRatio: size.aspectRatio,
-                child: _player != null
-                    ? _android!.buildViewWithOptions(
-                        platform.VideoViewOptions(playerId: _player!),
-                      )
-                    : VideoPlayer(_controller!),
-              ),
-      ),
-      bottomNavigationBar: size == null
-          ? null
-          : SafeArea(
-              child: NavoGlassIconButton.media(
-                size: 48,
-                iconSize: 32,
-                tooltip: AppStrings.t(
-                  _playing ? 'musicPlayerPause' : 'musicPlayerPlay',
-                ),
-                onPressed: () => unawaited(_setPlaying(!_playing)),
-                icon: Icon(
-                  _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                ),
-              ),
-            ),
     );
   }
 }

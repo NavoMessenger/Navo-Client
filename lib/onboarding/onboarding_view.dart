@@ -11,10 +11,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:navo/l10n/app_localizations.dart';
+import 'package:navo/theme/glass_surface_style.dart';
 
 import '../app/split_layout.dart';
 import '../components/desktop.dart';
-import 'package:navo/theme/glass_surface_style.dart';
 import '../components/modern_ui.dart';
 import '../components/navo_glass_components.dart';
 import '../theme/app_theme.dart';
@@ -198,8 +198,7 @@ class _OnboardingViewState extends State<OnboardingView> {
   }
 }
 
-bool reduceMotion(BuildContext context) =>
-    MediaQuery.disableAnimationsOf(context);
+bool reduceMotion(BuildContext context) => AppMotion.reduced(context);
 
 class _OnboardingBackdrop extends StatelessWidget {
   const _OnboardingBackdrop({required this.accent});

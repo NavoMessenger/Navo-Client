@@ -146,12 +146,17 @@ class CommunityBadgeCard extends StatelessWidget {
                     ),
                   ),
                   if (serialNumber != null)
-                    Text(
-                      '#${serialNumber.toString().padLeft(4, '0')}',
-                      style: TextStyle(
-                        color: foreground,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 20 * scale,
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '#${serialNumber.toString().padLeft(4, '0')}',
+                          style: TextStyle(
+                            color: foreground,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 20 * scale,
+                          ),
+                        ),
                       ),
                     ),
                 ],
@@ -392,89 +397,80 @@ class CommunityBadgeClaimCompactCard extends StatelessWidget {
     final theme = campaign.theme;
     final palette = theme.colors.map(_hexColor).toList(growable: false);
     final foreground = _hexColor(theme.foreground);
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: palette,
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 82,
-            height: 82,
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: foreground.withValues(alpha: .16),
-              border: Border.all(
-                color: foreground.withValues(alpha: .62),
-                width: 2,
-              ),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final narrow =
+            box.maxWidth < 330 ||
+            MediaQuery.textScalerOf(context).scale(14) > 18;
+        final icon = Container(
+          width: narrow ? 54 : 82,
+          height: narrow ? 54 : 82,
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: foreground.withValues(alpha: .16),
+            border: Border.all(
+              color: foreground.withValues(alpha: .62),
+              width: 2,
             ),
-            child: ClipOval(
-              child: campaign.artworkUrl.isEmpty
-                  ? ColoredBox(
+          ),
+          child: ClipOval(
+            child: campaign.artworkUrl.isEmpty
+                ? ColoredBox(
+                    color: foreground.withValues(alpha: .1),
+                    child: Icon(
+                      Icons.auto_awesome_rounded,
+                      size: 34,
+                      color: foreground,
+                    ),
+                  )
+                : DisplayImage.network(
+                    campaign.artworkUrl,
+                    width: 74,
+                    height: 74,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => ColoredBox(
                       color: foreground.withValues(alpha: .1),
                       child: Icon(
                         Icons.auto_awesome_rounded,
                         size: 34,
                         color: foreground,
                       ),
-                    )
-                  : DisplayImage.network(
-                      campaign.artworkUrl,
-                      width: 74,
-                      height: 74,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => ColoredBox(
-                        color: foreground.withValues(alpha: .1),
-                        child: Icon(
-                          Icons.auto_awesome_rounded,
-                          size: 34,
-                          color: foreground,
-                        ),
-                      ),
                     ),
-            ),
-          ),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  campaign.badgeTitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: foreground,
-                    fontSize: 20,
-                    height: 1.08,
-                    fontWeight: FontWeight.w900,
                   ),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  campaign.chatTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: foreground.withValues(alpha: .78),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
           ),
-          const SizedBox(width: 10),
-          Container(
+        );
+        final title = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              campaign.badgeTitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: foreground,
+                fontSize: 20,
+                height: 1.08,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              campaign.chatTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: foreground.withValues(alpha: .78),
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        );
+        final serial = FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
             decoration: BoxDecoration(
               color: foreground.withValues(alpha: .14),
@@ -504,8 +500,49 @@ class CommunityBadgeClaimCompactCard extends StatelessWidget {
               ],
             ),
           ),
-        ],
-      ),
+        );
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: palette,
+            ),
+          ),
+          child: narrow
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        icon,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: serial,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    title,
+                  ],
+                )
+              : Row(
+                  children: [
+                    icon,
+                    const SizedBox(width: 13),
+                    Expanded(flex: 2, child: title),
+                    const SizedBox(width: 10),
+                    Flexible(child: serial),
+                  ],
+                ),
+        );
+      },
     );
   }
 }

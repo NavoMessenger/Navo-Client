@@ -542,8 +542,20 @@ class _TDImageState extends State<TDImage> {
     _load();
   }
 
+  final _retryDelays = <Timer, Completer<void>>{};
+
+  void _invalidateRequests() {
+    _loadGeneration++;
+    for (final entry in _retryDelays.entries) {
+      entry.key.cancel();
+      if (!entry.value.isCompleted) entry.value.complete();
+    }
+    _retryDelays.clear();
+  }
+
   @override
   void dispose() {
+    _invalidateRequests();
     _progressSub?.cancel();
     super.dispose();
   }
@@ -557,7 +569,7 @@ class _TDImageState extends State<TDImage> {
     final slot = TdClient.shared.activeSlot;
     final thumbnailId = ref?.thumbnail?.id;
     if (ref == null) {
-      _loadGeneration++;
+      _invalidateRequests();
       _pendingThumbId = null;
       _pendingMainId = null;
       _loadedId = null;
@@ -588,7 +600,7 @@ class _TDImageState extends State<TDImage> {
       return;
     }
     if (refChanged) {
-      _loadGeneration++;
+      _invalidateRequests();
       _pendingThumbId = null;
       _pendingMainId = null;
       _rejectedLocalSeeds.clear();
@@ -696,10 +708,11 @@ class _TDImageState extends State<TDImage> {
       }
     }
 
-    if (nextFile == null && !_rejectedLocalSeeds.contains(ref.localPath) &&
-        hasLocalUploadPreview(ref,outgoing:widget.allowUploadingLocalPath)) {
+    if (nextFile == null &&
+        !_rejectedLocalSeeds.contains(ref.localPath) &&
+        hasLocalUploadPreview(ref, outgoing: widget.allowUploadingLocalPath)) {
       needMainDownload = false;
-      unawaited(_seedUploadPreview(ref,slot));
+      unawaited(_seedUploadPreview(ref, slot));
     }
 
     if (_file?.path != nextFile?.path ||
@@ -742,18 +755,28 @@ class _TDImageState extends State<TDImage> {
     }
   }
 
-  Future<void> _seedUploadPreview(TdFileRef ref,int slot) async {
-    final path=await verifiedLocalUploadPreview(ref,outgoing:widget.allowUploadingLocalPath);
-    if(!mounted || _loadedId!=ref.id || _loadedSlot!=slot) return;
-    if(path==null) {
+  Future<void> _seedUploadPreview(TdFileRef ref, int slot) async {
+    final path = await verifiedLocalUploadPreview(
+      ref,
+      outgoing: widget.allowUploadingLocalPath,
+    );
+    if (!mounted || _loadedId != ref.id || _loadedSlot != slot) return;
+    if (path == null) {
       _rejectedLocalSeeds.add(ref.localPath ?? '');
       _load();
       return;
     }
-    await TdFileCenter.shared.rememberCompletedPathAsync(ref.id,path,accountSlot:slot,
-      canCommit:()=>mounted && _loadedId==ref.id && _loadedSlot==slot);
-    if(!mounted || _loadedId!=ref.id || _loadedSlot!=slot) return;
-    setState(() { _file=File(path); _imageState=ProgressiveImageState.preview; });
+    await TdFileCenter.shared.rememberCompletedPathAsync(
+      ref.id,
+      path,
+      accountSlot: slot,
+      canCommit: () => mounted && _loadedId == ref.id && _loadedSlot == slot,
+    );
+    if (!mounted || _loadedId != ref.id || _loadedSlot != slot) return;
+    setState(() {
+      _file = File(path);
+      _imageState = ProgressiveImageState.preview;
+    });
   }
 
   void _requestThumbnailPath(TdFileRef ref, TdFileRef thumbnail, int slot) {
@@ -844,12 +867,20 @@ class _TDImageState extends State<TDImage> {
           fileId == _pendingMainId || fileId == _pendingThumbId;
       if (attempt + 1 >= attempts ||
           !mounted ||
+          generation != _loadGeneration ||
           _loadedSlot != slot ||
           !stillRequested) {
         break;
       }
       if (kDebugMode) TDImageDiagnostics.retries++;
-      await Future<void>.delayed(Duration(milliseconds: 300 * (attempt + 1)));
+      final ready = Completer<void>();
+      final timer = Timer(
+        Duration(milliseconds: 300 * (attempt + 1)),
+        ready.complete,
+      );
+      _retryDelays[timer] = ready;
+      await ready.future;
+      _retryDelays.remove(timer);
     }
     return null;
   }
@@ -893,7 +924,7 @@ class _TDImageState extends State<TDImage> {
   void _retry() {
     if (_loadedId == null) return;
     setState(() => _failed = false);
-    _loadGeneration++;
+    _invalidateRequests();
     _pendingThumbId = null;
     _pendingMainId = null;
     _load();
@@ -948,7 +979,11 @@ class _TDImageState extends State<TDImage> {
               height: cacheHeight,
               policy: ResizeImagePolicy.fit,
             )
-          : ResizeImage.resizeIfNeeded(cacheWidth, cacheHeight, FileImage(file)),
+          : ResizeImage.resizeIfNeeded(
+              cacheWidth,
+              cacheHeight,
+              FileImage(file),
+            ),
       // Reuse pixels only within this account and media item. An index-
       // reused cell must never show the preceding item's decoded image.
       key: ValueKey((_loadedSlot, _loadedId, thumbnail)),
@@ -975,9 +1010,8 @@ class _TDImageState extends State<TDImage> {
     final preview = thumbnail == null
         ? fallback
         : decoded(thumbnail, thumbnail: true, preview: fallback);
-    final useThumbnail = widget.fitDecodeBounds &&
-        !widget.upgradeToPreview &&
-        thumbnail != null;
+    final useThumbnail =
+        widget.fitDecodeBounds && !widget.upgradeToPreview && thumbnail != null;
     Widget child = _file == null || useThumbnail
         ? preview
         : decoded(_file!, thumbnail: false, preview: preview);

@@ -206,6 +206,7 @@ class DesktopClickable extends StatefulWidget {
     this.onTap,
     this.onSecondaryTap,
     this.onLongPress,
+    this.onLongPressStart,
     this.onSecondaryTapDown,
     this.borderRadius,
     this.hoverColor,
@@ -222,6 +223,7 @@ class DesktopClickable extends StatefulWidget {
     this.onTap,
     this.onSecondaryTap,
     this.onLongPress,
+    this.onLongPressStart,
     this.onSecondaryTapDown,
     this.hoverColor,
     this.enabled = true,
@@ -233,6 +235,7 @@ class DesktopClickable extends StatefulWidget {
   final VoidCallback? onTap;
   final VoidCallback? onSecondaryTap;
   final VoidCallback? onLongPress;
+  final GestureLongPressStartCallback? onLongPressStart;
   final GestureTapDownCallback? onSecondaryTapDown;
   final BorderRadius? borderRadius;
   final Color? hoverColor;
@@ -263,6 +266,7 @@ class _DesktopClickableState extends State<DesktopClickable> {
         (widget.onTap != null ||
             widget.onSecondaryTap != null ||
             widget.onLongPress != null ||
+            widget.onLongPressStart != null ||
             widget.onSecondaryTapDown != null);
 
     Widget child = MouseRegion(
@@ -276,7 +280,10 @@ class _DesktopClickableState extends State<DesktopClickable> {
         behavior: widget.behavior,
         onTap: widget.enabled ? widget.onTap : null,
         onTapDown: interactive && widget.onTap != null
-            ? (_) => setState(() => _pressed = true)
+            ? (event) => setState(() {
+                if (event.kind == PointerDeviceKind.touch) _hovered = false;
+                _pressed = true;
+              })
             : null,
         onTapUp: interactive && widget.onTap != null
             ? (_) => setState(() => _pressed = false)
@@ -287,6 +294,7 @@ class _DesktopClickableState extends State<DesktopClickable> {
         onSecondaryTap: widget.enabled ? widget.onSecondaryTap : null,
         onSecondaryTapDown: widget.enabled ? widget.onSecondaryTapDown : null,
         onLongPress: widget.enabled ? widget.onLongPress : null,
+        onLongPressStart: widget.enabled ? widget.onLongPressStart : null,
         child: AnimatedContainer(
           duration: AppMotion.duration(context, AppDuration.instant),
           decoration: BoxDecoration(
@@ -303,12 +311,19 @@ class _DesktopClickableState extends State<DesktopClickable> {
               ? BoxDecoration(
                   borderRadius: widget.borderRadius,
                   border: Border.all(
-                    color: AppTheme.brand,
+                    color: context.colors.linkBlue,
                     width: AppMetric.focusRingWidth,
                   ),
                 )
               : null,
-          child: widget.child,
+          child: AnimatedScale(
+            duration: AppMotion.duration(context, AppDuration.instant),
+            curve: AppMotion.enter,
+            scale: interactive && _pressed && !AppMotion.reduced(context)
+                ? .985
+                : 1,
+            child: widget.child,
+          ),
         ),
       ),
     );

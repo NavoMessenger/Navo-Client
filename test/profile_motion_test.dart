@@ -4,6 +4,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:navo/components/navo_glass_components.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:navo/theme/glass_surface_style.dart';
+import 'package:navo/theme/glass_visual_policy.dart';
 import 'package:navo/theme/app_theme.dart';
 import 'package:navo/profile/peer_profile/peer_profile_mode.dart';
 import 'package:navo/profile/peer_profile/peer_profile_shell.dart';
@@ -135,10 +136,12 @@ void main() {
       find.byType(glass.GlassSegmentedControl),
     );
     final context = tester.element(find.byType(NavoGlassTabBar));
+    final style = glassStyleOf(context, listen: false);
     final expected = glassSettingsFor(
       context,
       blur: GlassBlur.regular,
       factor: 1,
+      style: style,
       enableBlur: true,
       material: GlassMaterial.regular,
       semantic: GlassSemantic.navigation,
@@ -152,12 +155,16 @@ void main() {
       context,
       blur: GlassBlur.thin,
       factor: 1,
+      style: style,
       enableBlur: true,
       material: GlassMaterial.elevated,
       semantic: GlassSemantic.control,
       tint: AppTheme.brand,
       showHighlight: true,
     );
-    expect(control.indicatorSettings!.glassColor, expectedIndicator.glassColor);
+    expect(
+      control.indicatorSettings!.glassColor,
+      GlassVisualPolicy.indicator(style, expectedIndicator).glassColor,
+    );
   });
 }

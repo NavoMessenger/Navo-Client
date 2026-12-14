@@ -8,15 +8,27 @@ class AppIconData {
 }
 
 class AppIcon extends StatelessWidget {
-  const AppIcon(this.icon, {super.key, this.size, this.color});
+  const AppIcon(
+    this.icon, {
+    super.key,
+    this.size,
+    this.color,
+    this.semanticLabel,
+  });
 
   final AppIconData icon;
   final double? size;
   final Color? color;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
-    return Icon(icon.data, size: size, color: color);
+    return Icon(
+      icon.data,
+      size: size,
+      color: color,
+      semanticLabel: semanticLabel,
+    );
   }
 }
 

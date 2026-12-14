@@ -410,7 +410,7 @@ void main() {
           .settings!;
       expect(settings.blur, 0);
       expect(settings.frost, 0);
-      expect(settings.glassColor.a, closeTo(.86, .001));
+      expect(settings.glassColor.a, closeTo(.95, .001));
       theme.glassTint = 100;
       await tester.pumpAndSettle();
       settings = tester

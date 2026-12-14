@@ -32,6 +32,7 @@ import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/navo_glass_components.dart';
 import '../components/photo_avatar.dart';
+import '../components/presentation_change_set.dart';
 import '../components/share_text.dart';
 import '../components/toast.dart';
 import '../gift/gift_picker_view.dart';
@@ -89,7 +90,13 @@ bool canStartVideoChatForStatus(Map<String, dynamic>? status) =>
         status?.obj('rights')?.boolean('can_manage_video_chats') == true);
 
 class ChatInfoView extends StatefulWidget {
-  const ChatInfoView({super.key, required this.chatId, required this.title});
+  const ChatInfoView({
+    super.key,
+    required this.chatId,
+    required this.title,
+    this.onInspectorClose,
+  });
+  final void Function([int?])? onInspectorClose;
   final int chatId;
   final String title;
 
@@ -131,9 +138,27 @@ class _ChatInfoViewState extends State<ChatInfoView>
     if (_badgesStarted) unawaited(_badgeCatalog.refresh());
   }
 
+  PresentationChangeTracker<int>? _managementChanges;
+
   void _onBadgeEvent() {
-    if (CommunityBadgeCatalog.changes.value.$1 == widget.chatId)
+    if (CommunityBadgeCatalog.changes.value.$1 != widget.chatId) return;
+    final changes = _managementChanges;
+    if (changes == null) {
       _refreshBadges();
+    } else {
+      changes.markAffected(widget.chatId);
+    }
+  }
+
+  Future<void> _manage(Widget page) async {
+    if (_managementChanges != null) return;
+    final changes = _managementChanges = PresentationChangeTracker<int>();
+    try {
+      await NavoRouter.pushPage<void>(context, page);
+    } finally {
+      _managementChanges = null;
+      if (mounted && changes.changed) _refreshBadges();
+    }
   }
 
   void _maybeLoadBadges() {
@@ -271,7 +296,16 @@ class _ChatInfoViewState extends State<ChatInfoView>
   Future<void> _openJumpTarget(Widget page) async {
     final messageId = await NavoRouter.pushPage<int>(context, page);
     if (!mounted || messageId == null || messageId == 0) return;
-    Navigator.of(context).pop(messageId);
+    _closeInfo(messageId);
+  }
+
+  void _closeInfo([int? messageId]) {
+    final close = widget.onInspectorClose;
+    if (close != null) {
+      close(messageId);
+    } else {
+      Navigator.of(context).pop(messageId);
+    }
   }
 
   void _openChatFolders() {
@@ -357,7 +391,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
             if (_tabsReady) ..._visibleTabs,
           ],
           tabBuilder: _buildProfileTab,
-          onBack: () => Navigator.of(context).pop(),
+          onBack: _closeInfo,
           onAppBarAction: canOpenSettings ? _openSettings : null,
           appBarActionIcon: canOpenSettings ? HeroAppIcons.gear : null,
           isPremium: _vm.isPremium,
@@ -752,29 +786,27 @@ class _ChatInfoViewState extends State<ChatInfoView>
         ? OwnerAdEntry(chatId: widget.chatId, ownerTg: _vm.meId!)
         : null;
     if (_vm.isChannel) {
-      NavoRouter.pushPage<void>(
-        context,
-        ChannelManagementView(
-          chatId: widget.chatId,
-          title: _vm.title,
-          ownerAdEntry: ownerAdEntry,
+      unawaited(
+        _manage(
+          ChannelManagementView(
+            chatId: widget.chatId,
+            title: _vm.title,
+            ownerAdEntry: ownerAdEntry,
+          ),
         ),
-      ).then((_) {
-        if (mounted) _refreshBadges();
-      });
+      );
       return;
     }
     if (_vm.isGroup) {
-      NavoRouter.pushPage<void>(
-        context,
-        GroupManagementView(
-          chatId: widget.chatId,
-          title: _vm.title,
-          ownerAdEntry: ownerAdEntry,
+      unawaited(
+        _manage(
+          GroupManagementView(
+            chatId: widget.chatId,
+            title: _vm.title,
+            ownerAdEntry: ownerAdEntry,
+          ),
         ),
-      ).then((_) {
-        if (mounted) _refreshBadges();
-      });
+      );
       return;
     }
     if (_vm.isBot) {
@@ -800,7 +832,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
   ) {
     switch (kind) {
       case ProfileActionKind.message:
-        Navigator.of(context).pop();
+        _closeInfo();
       case ProfileActionKind.dmMessage:
         unawaited(_openDirectMessages());
       case ProfileActionKind.mute:
@@ -1027,7 +1059,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
     if (!confirmed || !mounted) return;
     try {
       await _vm.deleteSecretChat();
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) _closeInfo();
     } catch (error) {
       if (mounted) showToast(context, _vm.actionErrorNotice(error));
     }
@@ -1091,7 +1123,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
     if (!mounted || revoke == null) return;
     try {
       await _vm.clearHistory(revoke: revoke);
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) _closeInfo();
     } catch (error) {
       if (mounted) showToast(context, _vm.actionErrorNotice(error));
     }
@@ -1115,7 +1147,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
     if (!confirmed || !mounted) return;
     try {
       await _vm.leaveChat();
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) _closeInfo();
     } catch (error) {
       if (mounted) showToast(context, _vm.actionErrorNotice(error));
     }

@@ -8,16 +8,17 @@
 //  Port of the Swift `SettingsView`.
 //
 
-import 'package:navo/components/page_layout.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:navo/components/fixed_page_chrome.dart';
 import 'package:navo/app/navo_router.dart';
+import 'package:navo/components/fixed_page_chrome.dart';
+import 'package:navo/components/page_layout.dart';
 import 'package:navo/theme/glass_surface_style.dart';
 import 'package:provider/provider.dart';
 
 import '../app/app_version.dart';
+import '../app/branch_motion.dart';
 import '../auth/account_store.dart';
 import '../auth/auth_manager.dart';
 import '../community_passport/community_passport_views.dart';
@@ -117,47 +118,56 @@ class _SettingsViewState extends State<SettingsView> {
                 AppSpacing.section + MediaQuery.paddingOf(context).bottom,
               ),
               children: [
-                _card([
-                  _navRow(
-                    context,
-                    'edit_profile',
-                    HeroAppIcons.solidCircleUser.data,
-                    AppStrings.t(AppStringKeys.editProfileTitle),
-                    AppTheme.brand,
-                    () => EditProfileView(showBackButton: !_split),
-                  ),
-                ]),
+                BranchRow(
+                  index: 0,
+                  child: _card([
+                    _navRow(
+                      context,
+                      'edit_profile',
+                      HeroAppIcons.solidCircleUser.data,
+                      AppStrings.t(AppStringKeys.editProfileTitle),
+                      AppTheme.brand,
+                      () => EditProfileView(showBackButton: !_split),
+                    ),
+                  ]),
+                ),
                 const SizedBox(height: 14),
-                _card([
-                  _navRow(
-                    context,
-                    'community_passport',
-                    Icons.workspace_premium_rounded,
-                    AppStrings.t(AppStringKeys.communityPassportMine),
-                    AppTheme.brand,
-                    () => const CommunityPassportView(),
-                  ),
-                ]),
+                BranchRow(
+                  index: 1,
+                  child: _card([
+                    _navRow(
+                      context,
+                      'community_passport',
+                      Icons.workspace_premium_rounded,
+                      AppStrings.t(AppStringKeys.communityPassportMine),
+                      AppTheme.brand,
+                      () => const CommunityPassportView(),
+                    ),
+                  ]),
+                ),
                 const SizedBox(height: 14),
-                _card([
-                  _navRow(
-                    context,
-                    'notifications',
-                    HeroAppIcons.solidBell.data,
-                    AppStrings.t(AppStringKeys.notificationTitle),
-                    AppTheme.brand,
-                    () => const NotificationSettingsView(),
-                  ),
-                  _divider(context),
-                  _navRow(
-                    context,
-                    'privacy',
-                    HeroAppIcons.shieldHalved.data,
-                    AppStrings.t(AppStringKeys.privacySecurityTitle),
-                    AppTheme.brand,
-                    () => const PrivacySecurityView(),
-                  ),
-                ]),
+                BranchRow(
+                  index: 2,
+                  child: _card([
+                    _navRow(
+                      context,
+                      'notifications',
+                      HeroAppIcons.solidBell.data,
+                      AppStrings.t(AppStringKeys.notificationTitle),
+                      AppTheme.brand,
+                      () => const NotificationSettingsView(),
+                    ),
+                    _divider(context),
+                    _navRow(
+                      context,
+                      'privacy',
+                      HeroAppIcons.shieldHalved.data,
+                      AppStrings.t(AppStringKeys.privacySecurityTitle),
+                      AppTheme.brand,
+                      () => const PrivacySecurityView(),
+                    ),
+                  ]),
+                ),
                 const SizedBox(height: 14),
                 _card([
                   _navRow(
@@ -271,9 +281,7 @@ class _SettingsViewState extends State<SettingsView> {
     );
 
     if (_split) return page;
-    return ChatWallpaperLayer(
-      child: page,
-    );
+    return ChatWallpaperLayer(child: page);
   }
 
   Widget _card(List<Widget> children) =>

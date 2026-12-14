@@ -12,9 +12,11 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
 import '../l10n/app_localizations.dart';
+import 'navo_feedback.dart';
 
 /// Parsed TDLib statistical graph JSON.
 class StatsGraphData {
@@ -85,9 +87,7 @@ class StatsGraphData {
     out.max = max;
     out.x = List.of(x);
     for (final entry in columns.entries) {
-      out.columns[entry.key] = [
-        for (final v in entry.value) v * factor,
-      ];
+      out.columns[entry.key] = [for (final v in entry.value) v * factor];
     }
     return out.isEmpty ? null : out;
   }
@@ -152,11 +152,13 @@ class StatsGraphData {
         var offset = 0;
         while (offset < 100 &&
             usedColors.contains(
-              _defaultSeriesPalette[(i + offset) % _defaultSeriesPalette.length],
+              _defaultSeriesPalette[(i + offset) %
+                  _defaultSeriesPalette.length],
             )) {
           offset++;
         }
-        color = _defaultSeriesPalette[(i + offset) % _defaultSeriesPalette.length];
+        color =
+            _defaultSeriesPalette[(i + offset) % _defaultSeriesPalette.length];
       }
       usedColors.add(color);
       data.colors[name] = color;
@@ -278,6 +280,19 @@ class StatisticsChart extends StatefulWidget {
 
 class _StatisticsChartState extends State<StatisticsChart> {
   int? _selectedIndex;
+  bool _focused = false;
+
+  void _step(int delta) {
+    final last = _effectiveEnd - _effectiveStart;
+    if (last < 0) return;
+    final index = _selectedIndex;
+    setState(
+      () => _selectedIndex = index == null
+          ? (delta > 0 ? 0 : last)
+          : (index + delta).clamp(0, last),
+    );
+  }
+
   StatsGraphData? _displayed;
   final List<StatsGraphData> _zoomHistory = [];
   final List<(int?, int?)> _selectionHistory = [];
@@ -321,16 +336,12 @@ class _StatisticsChartState extends State<StatisticsChart> {
         if (legend != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
-            child: Wrap(
-              spacing: 14,
-              runSpacing: 4,
-              children: legend,
-            ),
+            child: Wrap(spacing: 14, runSpacing: 4, children: legend),
           ),
         if (tooltip != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
-            child: tooltip,
+            child: Semantics(liveRegion: true, child: tooltip),
           ),
         SizedBox(
           height: widget.height,
@@ -338,44 +349,74 @@ class _StatisticsChartState extends State<StatisticsChart> {
           child: Stack(
             children: [
               Positioned.fill(
-                child: MouseRegion(
-                  onHover: (event) => _selectAt(event.localPosition),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapDown: (details) => _selectAt(details.localPosition),
-                    onTapUp: (_) => _requestZoom(),
-                    child: RepaintBoundary(
-                      child: CustomPaint(
-                        painter: _ChartPainter(
-                          data: visible,
-                          axisMax: axisMax,
-                          valueFormatter: widget.valueFormatter,
-                          seriesColors: {
-                            for (final name in _data.seriesOrder)
-                              name: _effectiveColor(name),
-                          },
-                          selectedIndex: _selectedIndex,
-                          gridColor: Theme.of(
-                            context,
-                          ).colorScheme.onSurface.withValues(alpha: 0.08),
-                          labelColor: Theme.of(context)
-                              .colorScheme
-                              .onSurfaceVariant
-                              .withValues(alpha: 0.75),
+                child: CallbackShortcuts(
+                  bindings: {
+                    const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+                        _step(-1),
+                    const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+                        _step(1),
+                    const SingleActivator(
+                      LogicalKeyboardKey.enter,
+                      includeRepeats: false,
+                    ): _requestZoom,
+                  },
+                  child: Focus(
+                    onFocusChange: (value) => setState(() => _focused = value),
+                    child: Semantics(
+                      onIncrease: () => _step(1),
+                      onDecrease: () => _step(-1),
+                      child: DecoratedBox(
+                        position: DecorationPosition.foreground,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: _focused
+                              ? Border.all(
+                                  color: Theme.of(context).colorScheme.primary,
+                                  width: 2,
+                                )
+                              : null,
+                        ),
+                        child: MouseRegion(
+                          key: const ValueKey('statsPlot'),
+                          cursor: SystemMouseCursors.precise,
+                          onHover: (event) => _selectAt(event.localPosition),
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTapDown: (details) =>
+                                _selectAt(details.localPosition),
+                            onTapUp: (_) => _requestZoom(),
+                            child: RepaintBoundary(
+                              child: CustomPaint(
+                                painter: _ChartPainter(
+                                  data: visible,
+                                  axisMax: axisMax,
+                                  valueFormatter: widget.valueFormatter,
+                                  seriesColors: {
+                                    for (final name in _data.seriesOrder)
+                                      name: _effectiveColor(name),
+                                  },
+                                  selectedIndex: _selectedIndex,
+                                  gridColor: Theme.of(context)
+                                      .colorScheme
+                                      .onSurface
+                                      .withValues(alpha: 0.08),
+                                  labelFont: DefaultTextStyle.of(
+                                    context,
+                                  ).style.fontFamily,
+                                  labelColor: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-              if (_zooming)
-                const Center(
-                  child: SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2.5),
-                  ),
-                ),
+              if (_zooming) const Center(child: NavoBusyIndicator(size: 22)),
             ],
           ),
         ),
@@ -408,6 +449,7 @@ class _StatisticsChartState extends State<StatisticsChart> {
     if (e <= s) e = s + 1;
     if (s != _startIndex || e != _endIndex) {
       setState(() {
+        _selectedIndex = null;
         _startIndex = s;
         _endIndex = e;
       });
@@ -431,7 +473,12 @@ class _StatisticsChartState extends State<StatisticsChart> {
     if (n < 2) return;
     final max = _effectiveEnd - 1;
     final index = value.clamp(0, max);
-    if (index != _startIndex) setState(() => _startIndex = index);
+    if (index != _startIndex) {
+      setState(() {
+        _selectedIndex = null;
+        _startIndex = index;
+      });
+    }
   }
 
   void _setEnd(int value) {
@@ -439,7 +486,12 @@ class _StatisticsChartState extends State<StatisticsChart> {
     if (n < 2) return;
     final min = _effectiveStart + 1;
     final index = value.clamp(min, n - 1);
-    if (index != _endIndex) setState(() => _endIndex = index);
+    if (index != _endIndex) {
+      setState(() {
+        _selectedIndex = null;
+        _endIndex = index;
+      });
+    }
   }
 
   /// Default selection: [start of current month, now], intersected with the
@@ -476,8 +528,8 @@ class _StatisticsChartState extends State<StatisticsChart> {
   void _selectAt(Offset position) {
     final size = context.size;
     if (size == null) return;
-    final n = _visibleSlices().x.length;
-    if (n <= 1) return;
+    final n = _effectiveEnd - _effectiveStart + 1;
+    if (n < 1) return;
     final innerWidth = math.max(
       1.0,
       size.width - _ChartPainter.leftPad - _ChartPainter.rightPad,
@@ -493,14 +545,24 @@ class _StatisticsChartState extends State<StatisticsChart> {
     final data = _data;
     if (data.zoomToken.isEmpty) return;
     final index = _selectedIndex;
-    if (index == null || index < 0 || index >= data.x.length) return;
-    final x = data.x[index].toInt();
+    final range = (_effectiveStart, _effectiveEnd);
+    if (index == null || index < 0 || range.$1 + index > range.$2) return;
+    final x = data.x[range.$1 + index].toInt();
     setState(() => _zooming = true);
-    final zoomed = await loader(data.zoomToken, x);
-    if (!mounted) return;
+    StatsGraphData? zoomed;
+    try {
+      zoomed = await loader(data.zoomToken, x);
+    } finally {
+      if (mounted) setState(() => _zooming = false);
+    }
+    if (!mounted ||
+        data != _data ||
+        zoomed == null ||
+        zoomed.isEmpty ||
+        range != (_effectiveStart, _effectiveEnd)) {
+      return;
+    }
     setState(() {
-      _zooming = false;
-      if (zoomed == null || zoomed.isEmpty) return;
       _selectionHistory.add((_startIndex, _endIndex));
       _zoomHistory.add(data);
       _displayed = zoomed;
@@ -513,7 +575,8 @@ class _StatisticsChartState extends State<StatisticsChart> {
   void _zoomOut() {
     if (_zoomHistory.isEmpty) return;
     setState(() {
-      _displayed = _zoomHistory.removeLast();
+      final previous = _zoomHistory.removeLast();
+      _displayed = _zoomHistory.isEmpty ? null : previous;
       final selection = _selectionHistory.removeLast();
       _startIndex = selection.$1;
       _endIndex = selection.$2;
@@ -526,8 +589,8 @@ class _StatisticsChartState extends State<StatisticsChart> {
       alignment: Alignment.centerRight,
       child: Padding(
         padding: const EdgeInsets.only(bottom: 6),
-        child: GestureDetector(
-          onTap: _zoomOut,
+        child: TextButton(
+          onPressed: _zoomOut,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
             decoration: BoxDecoration(
@@ -562,6 +625,7 @@ class _StatisticsChartState extends State<StatisticsChart> {
       data,
       all.sublist(start, end + 1),
       data.seriesOrder,
+      start,
     );
   }
 
@@ -596,9 +660,7 @@ class _StatisticsChartState extends State<StatisticsChart> {
     final data = _data;
     final index = _selectedIndex!;
     if (index < 0 || index >= slices.x.length) return const SizedBox.shrink();
-    final date = DateTime.fromMillisecondsSinceEpoch(
-      slices.x[index].toInt(),
-    );
+    final date = DateTime.fromMillisecondsSinceEpoch(slices.x[index].toInt());
     final format = _isZoomed
         ? DateFormat('MMM d, HH:mm')
         : DateFormat('MMM d, yyyy');
@@ -658,7 +720,8 @@ class _StatisticsChartState extends State<StatisticsChart> {
 }
 
 class _VisibleSlices {
-  _VisibleSlices._(this._data, this.x, this.order);
+  _VisibleSlices._(this._data, this.x, this.order, [this.offset = 0]);
+  final int offset;
 
   final StatsGraphData _data;
   final List<num> x;
@@ -669,15 +732,20 @@ class _VisibleSlices {
   List<num> series(String name) {
     final all = _data.columns[name];
     if (all == null) return const [];
-    final offset = _data.x.length - x.length;
-    if (offset <= 0) return all;
-    return all.sublist(offset);
+    if (offset == 0 && length == all.length) return all;
+    if (offset >= all.length) return const [];
+    return all.sublist(offset, math.min(offset + length, all.length));
   }
 
   double valueAt(String name, int index) {
-    final s = series(name);
-    if (index < 0 || index >= s.length) return 0;
-    return s[index].toDouble();
+    final values = _data.columns[name];
+    if (values == null ||
+        index < 0 ||
+        index >= length ||
+        offset + index >= values.length) {
+      return 0;
+    }
+    return values[offset + index].toDouble();
   }
 }
 
@@ -689,6 +757,7 @@ class _ChartPainter extends CustomPainter {
     required this.seriesColors,
     required this.gridColor,
     required this.labelColor,
+    required this.labelFont,
     this.selectedIndex,
   });
 
@@ -703,6 +772,7 @@ class _ChartPainter extends CustomPainter {
   final Map<String, Color> seriesColors;
   final Color gridColor;
   final Color labelColor;
+  final String? labelFont;
   final int? selectedIndex;
 
   @override
@@ -819,10 +889,7 @@ class _ChartPainter extends CustomPainter {
             ..lineTo(points.last.dx, yFor(0))
             ..lineTo(points.first.dx, yFor(0))
             ..close();
-          canvas.drawPath(
-            area,
-            Paint()..color = color.withValues(alpha: 0.28),
-          );
+          canvas.drawPath(area, Paint()..color = color.withValues(alpha: 0.28));
         }
         canvas.drawPath(
           line,
@@ -853,11 +920,7 @@ class _ChartPainter extends CustomPainter {
           final v = data.valueAt(name, sel);
           if (data._data.stacked) yBottom += v;
           final y = yFor(data._data.stacked ? yBottom : v);
-          canvas.drawCircle(
-            Offset(x, y),
-            3,
-            Paint()..color = _colorFor(name),
-          );
+          canvas.drawCircle(Offset(x, y), 3, Paint()..color = _colorFor(name));
         }
       }
     }
@@ -877,7 +940,7 @@ class _ChartPainter extends CustomPainter {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
-        style: TextStyle(fontSize: 10, color: color),
+        style: TextStyle(fontFamily: labelFont, fontSize: 10, color: color),
       ),
       textDirection: TextDirection.ltr,
       maxLines: 1,
@@ -886,6 +949,7 @@ class _ChartPainter extends CustomPainter {
       canvas,
       alignRight ? anchor - Offset(painter.width, 0) : anchor,
     );
+    painter.dispose();
   }
 
   @override
@@ -895,6 +959,7 @@ class _ChartPainter extends CustomPainter {
       oldDelegate.seriesColors != seriesColors ||
       oldDelegate.selectedIndex != selectedIndex ||
       oldDelegate.gridColor != gridColor ||
+      oldDelegate.labelFont != labelFont ||
       oldDelegate.labelColor != labelColor;
 }
 

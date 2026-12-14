@@ -7,7 +7,6 @@
 //  split pane, …) only hand over a `VideoSplitSession`.
 //
 
-import '../components/navo_drag_feedback.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -16,6 +15,7 @@ import 'package:flutter/material.dart';
 
 import '../chat/video_player_view.dart';
 import '../components/desktop.dart';
+import '../components/navo_drag_feedback.dart';
 import '../desktop_aux/desktop_aux_window_protocol.dart';
 import '../tdlib/td_client.dart';
 import 'app_navigator.dart';
@@ -496,10 +496,15 @@ class _PiPCornerHandle extends StatelessWidget {
       right: alignment.x > 0 ? -8 : null,
       top: alignment.y < 0 ? -8 : null,
       bottom: alignment.y > 0 ? -8 : null,
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onPanUpdate: onDrag,
-        child: const SizedBox(width: 44, height: 44),
+      child: MouseRegion(
+        cursor: alignment.x == alignment.y
+            ? SystemMouseCursors.resizeUpLeftDownRight
+            : SystemMouseCursors.resizeUpRightDownLeft,
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onPanUpdate: onDrag,
+          child: const SizedBox(width: 44, height: 44),
+        ),
       ),
     );
   }

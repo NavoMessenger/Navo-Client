@@ -90,8 +90,13 @@ void main() {
         expect(navigation.glassColor, control.glassColor);
         expect(navigation.blur, control.blur);
         expect(control.glassColor, searchFill);
-        expect(overlay.glassColor, searchFill);
-        expect(overlay.backerColor, isNull);
+        expect(
+          overlay.glassColor.withValues(alpha: 1),
+          searchFill.withValues(alpha: 1),
+        );
+        expect(overlay.glassColor.a, greaterThanOrEqualTo(.95));
+        expect(overlay.backerColor!.a, closeTo(.96, .001));
+        expect(control.backerColor, isNull);
         expect(control.bodyMode, glass.GlassBodyMode.clear);
         expect(overlay.glowIntensity, 0);
         expect(control.glassColor.a, greaterThan(lastAlpha));

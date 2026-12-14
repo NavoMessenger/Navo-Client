@@ -769,7 +769,17 @@ class _HeaderExpandedState extends State<_HeaderExpanded> {
     }
     // Official always paints a profile header; default to the themed header
     // surface instead of showing the chat wallpaper through a transparent bar.
-    return ColoredBox(color: widget.fallbackColor, child: content);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: widget.fallbackColor,
+        gradient: context.colors.atmosphere(
+          context,
+          base: widget.fallbackColor,
+          vivid: true,
+        ),
+      ),
+      child: content,
+    );
   }
 }
 

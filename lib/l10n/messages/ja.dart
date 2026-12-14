@@ -1,3 +1,4 @@
+import 'client_controls_fallback.dart';
 import 'community_passport_v3_fallback.dart';
 import 'group_call_fallback.dart';
 
@@ -398,6 +399,7 @@ const jaMessages = <String, String>{
   "communityBadgeMetric_pending_total": "受け取り待ち",
   "badgeTargetedNotice": "指定ユーザーのみ受け取れます",
   ...groupCallFallbackMessages,
+  ...clientControlsFallbackMessages,
   'telegramIdentityBindingTitle': 'Telegram本人確認',
   'telegramIdentityBindingSubtitle': '番号入りバッジのなりすましを防ぐため、Navo Botで一度だけ確認します。',
   'permissionSettingsGuideTitle': 'アクセス許可が必要です',
@@ -2708,6 +2710,7 @@ const jaMessages = <String, String>{
   'wallpaperDusk': "夕暮れ",
   'wallpaperGradient': "グラデーション",
   'wallpaperMist': "霧",
+  'wallpaperFusion': "Navo · 夜明け",
   'wallpaperDefault': "デフォルト",
   'wallpaperInUse': "使用中",
   'localPeerStyleApplied': "Local style saved",
@@ -2965,7 +2968,13 @@ const jaMessages = <String, String>{
   'connectionConnectingToProxy': "Connecting to proxy...",
   'connectionUpdating': "Updating...",
   'connectionWaitingForNetwork': "Waiting for network...",
-  'bottomShortcutsTitle': "Bottom shortcuts",
+  'deliverySending': "送信中",
+  'deliverySent': "送信済み",
+  'deliveryRead': "既読",
+  'deliveryFailed': "送信失敗",
+  'wideShortcutsTitle': "ワイド画面の追加項目",
+  'wideShortcutsHint': "幅の広いサイドバーに表示します。数字キーの順序は変わりません。",
+  'bottomShortcutsTitle': "ナビゲーションのショートカット",
   'bottomShortcutsSubtitle': "Customize tabs besides Messages",
   'bottomShortcutsHint':
       "Messages stays first. Add up to 3 shortcuts you can reorder or replace.",

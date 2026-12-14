@@ -86,11 +86,13 @@ class ProfileDetailView extends StatefulWidget {
     required this.userId,
     this.name = '',
     this.showBackButton = true,
+    this.onInspectorClose,
     this.folderChatId,
   });
   final int userId;
   final String name;
   final bool showBackButton;
+  final VoidCallback? onInspectorClose;
 
   /// The source conversation, which can be a secret chat with this user.
   final int? folderChatId;
@@ -1293,7 +1295,8 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
             tabs: _tabsReady ? _visibleTabs : const [],
             tabBuilder: _buildProfileTab,
             onBack: widget.showBackButton
-                ? () => Navigator.of(context).maybePop()
+                ? widget.onInspectorClose ??
+                      () => Navigator.of(context).maybePop()
                 : null,
             onAvatarTap: _photos.isEmpty ? null : _openAvatarAlbum,
             onAppBarAction: _isMe

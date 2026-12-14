@@ -5,6 +5,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import '../app/app_chrome_layout.dart';
 import 'app_icons.dart';
 import 'navo_control_style.dart';
+import 'navo_feedback.dart';
 import 'section_label.dart';
 import 'search_field.dart';
 import '../theme/app_theme.dart';
@@ -1150,7 +1151,10 @@ class NavoGlassIconButton extends StatelessWidget {
             size: visual,
             iconSize: glyph,
             focusNode: focusNode,
-            settings: optics,
+            // A shared media layer already supplies its own dark reading base.
+            settings: media && !shared && surfaceTint == null
+                ? optics.copyWith(backerColor: NavoControlPalette.mediaBacker)
+                : optics,
             quality: quality,
           ),
         ),
@@ -1315,25 +1319,23 @@ class NavoGlassSwitch extends StatelessWidget {
         semantic: GlassSemantic.control,
       ),
     );
-    return _withImmersiveFlow(
+    final flow = _withImmersiveFlow(
       context,
       borderRadius: const BorderRadius.all(Radius.circular(999)),
       role: GlassFlowRole.indicator,
       enabled: onChanged != null,
-      child: onChanged != null
-          ? control
-          : Semantics(
-              toggled: value,
-              enabled: false,
-              label: semanticLabel,
-              child: ExcludeSemantics(
-                child: ExcludeFocus(
-                  child: IgnorePointer(
-                    child: Opacity(opacity: .5, child: control),
-                  ),
-                ),
-              ),
-            ),
+      child: control,
+    );
+    if (onChanged != null) return flow;
+    return Semantics(
+      container: true,
+      toggled: value,
+      enabled: false,
+      label: semanticLabel,
+      excludeSemantics: true,
+      child: ExcludeFocus(
+        child: IgnorePointer(child: Opacity(opacity: .5, child: flow)),
+      ),
     );
   }
 }
@@ -1920,50 +1922,52 @@ class NavoGlassTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _GlassControlFrame(
-      child: glass.GlassTextField(
-        useOwnLayer: true,
-        shape: const glass.LiquidRoundedRectangle(
-          borderRadius: AppRadius.control,
-        ),
-        controller: controller,
-        focusNode: focusNode,
-        placeholder: placeholder,
-        prefixIcon: prefixIcon,
-        suffixIcon: suffixIcon,
-        onSuffixTap: onSuffixTap,
-        onChanged: onChanged,
-        onSubmitted: onSubmitted,
-        keyboardType: keyboardType,
-        textInputAction: textInputAction,
-        inputFormatters: inputFormatters,
-        maxLines: maxLines,
-        minLines: minLines,
-        maxLength: maxLength,
-        obscureText: obscureText,
-        enabled: enabled,
-        readOnly: readOnly,
-        autofocus: autofocus,
-        textStyle:
-            textStyle ??
-            Theme.of(
-              context,
-            ).textTheme.bodyLarge?.copyWith(color: context.colors.textPrimary),
-        placeholderStyle:
-            placeholderStyle ??
-            Theme.of(context).textTheme.bodyLarge?.copyWith(
-              color: glassFieldHintColor(context),
-            ),
-        settings: glassSettingsFor(
-          context,
-          blur: GlassBlur.regular,
-          factor: 1,
-          enableBlur: true,
-          semantic: semantic,
-        ),
-        quality: glassQualityFor(
-          context,
-          glassStyleOf(context),
-          semantic: semantic,
+      child: NavoFieldOutline(
+        child: glass.GlassTextField(
+          useOwnLayer: true,
+          shape: const glass.LiquidRoundedRectangle(
+            borderRadius: AppRadius.control,
+          ),
+          controller: controller,
+          focusNode: focusNode,
+          placeholder: placeholder,
+          prefixIcon: prefixIcon,
+          suffixIcon: suffixIcon,
+          onSuffixTap: onSuffixTap,
+          onChanged: onChanged,
+          onSubmitted: onSubmitted,
+          keyboardType: keyboardType,
+          textInputAction: textInputAction,
+          inputFormatters: inputFormatters,
+          maxLines: maxLines,
+          minLines: minLines,
+          maxLength: maxLength,
+          obscureText: obscureText,
+          enabled: enabled,
+          readOnly: readOnly,
+          autofocus: autofocus,
+          textStyle:
+              textStyle ??
+              Theme.of(context).textTheme.bodyLarge?.copyWith(
+                color: context.colors.textPrimary,
+              ),
+          placeholderStyle:
+              placeholderStyle ??
+              Theme.of(context).textTheme.bodyLarge?.copyWith(
+                color: glassFieldHintColor(context),
+              ),
+          settings: glassSettingsFor(
+            context,
+            blur: GlassBlur.regular,
+            factor: 1,
+            enableBlur: true,
+            semantic: semantic,
+          ),
+          quality: glassQualityFor(
+            context,
+            glassStyleOf(context),
+            semantic: semantic,
+          ),
         ),
       ),
     );

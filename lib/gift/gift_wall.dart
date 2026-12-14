@@ -432,6 +432,7 @@ class _GiftWallSectionState extends State<GiftWallSection> {
                   itemCount: localOnlyCards.length,
                   gridDelegate: profileCollectibleGrid(
                     constraints.maxWidth - 8,
+                    labelScale: MediaQuery.textScalerOf(context).scale(14) / 14,
                   ),
                   itemBuilder: (context, index) {
                     final card = localOnlyCards[index];
@@ -455,6 +456,7 @@ class _GiftWallSectionState extends State<GiftWallSection> {
                   // gifts tab looks the same when previewing others and self.
                   gridDelegate: profileCollectibleGrid(
                     constraints.maxWidth - 8,
+                    labelScale: MediaQuery.textScalerOf(context).scale(14) / 14,
                   ),
                   itemBuilder: (context, index) {
                     final gift = serverGifts[index];

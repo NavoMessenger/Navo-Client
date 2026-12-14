@@ -2,13 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../components/navo_glass_components.dart' show NavoGlassButton;
+import '../components/navo_feedback.dart';
 import '../components/toast.dart';
 import '../l10n/app_localizations.dart';
-import 'community_badge_collection_grid.dart';
 import '../resource/owner_binding_sheet.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import 'community_badge_claim_actions.dart';
+import 'community_badge_collection_grid.dart';
 import 'community_badge_collection_tile.dart';
 import 'community_badge_models.dart';
 import 'community_badge_wear.dart';
@@ -139,6 +141,7 @@ class _ProfileBadgesTabState extends State<ProfileBadgesTab> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.userId != widget.userId || oldWidget.isMe != widget.isMe) {
       _claims = const [];
+      _worn = const {};
       _load();
     }
   }
@@ -237,21 +240,50 @@ class _ProfileBadgesTabState extends State<ProfileBadgesTab> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator.adaptive());
+      return const Center(child: NavoBusyIndicator());
     }
-    if (_failed) {
+    if (_failed || _claims.isEmpty) {
+      final scheme = Theme.of(context).colorScheme;
       return Center(
-        child: TextButton(
-          onPressed: _load,
-          child: Text(
-            AppStrings.t(AppStringKeys.communityPassportActionFailed),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircleAvatar(
+                radius: 28,
+                backgroundColor: scheme.primaryContainer,
+                child: Icon(
+                  _failed
+                      ? Icons.cloud_off_rounded
+                      : Icons.workspace_premium_outlined,
+                  color: scheme.onPrimaryContainer,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  AppStrings.t(
+                    _failed
+                        ? AppStringKeys.communityPassportActionFailed
+                        : AppStringKeys.communityPassportEmpty,
+                  ),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+              ),
+              if (_failed) ...[
+                const SizedBox(height: 12),
+                NavoGlassButton(
+                  onPressed: _load,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: AppStrings.t(AppStringKeys.resourceCatalogRetry),
+                ),
+              ],
+            ],
           ),
         ),
-      );
-    }
-    if (_claims.isEmpty) {
-      return Center(
-        child: Text(AppStrings.t(AppStringKeys.communityPassportEmpty)),
       );
     }
     return RefreshIndicator(

@@ -230,8 +230,7 @@ class _ChatRowViewState extends State<ChatRowView> {
       onExit: (_) => _exitHover(),
       child: AnimatedContainer(
         // No outgoing fade: only the currently hovered row retains feedback.
-        duration:
-            MediaQuery.disableAnimationsOf(context) || (pinned && !_hovered)
+        duration: AppMotion.reduced(context) || (pinned && !_hovered)
             ? Duration.zero
             : pinned
             ? const Duration(milliseconds: 100)
@@ -246,8 +245,13 @@ class _ChatRowViewState extends State<ChatRowView> {
           borderRadius: DesktopRowStyle.borderRadius,
           border: (widget.selected || widget.menuSelected)
               ? Border.all(
-                  color: surfaceBorder(context),
-                  width: AppMetric.divider,
+                  color: widget.selected
+                      ? c.linkBlue.withValues(
+                          alpha: MediaQuery.highContrastOf(context) ? 1 : .48,
+                        )
+                      : surfaceBorder(context),
+                  width: widget.selected ? 1.5 : AppMetric.divider,
+                  strokeAlign: BorderSide.strokeAlignOutside,
                 )
               : null,
         ),

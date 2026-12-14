@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../components/navo_feedback.dart';
 import 'mini_app_webview_factory.dart';
 import 'mini_app_webview_host.dart';
 
@@ -194,7 +195,7 @@ class _MiniAppWebViewState extends State<MiniAppWebView> {
       return const SizedBox.shrink();
     }
     if (!_ready || _session == null) {
-      return const Center(child: CircularProgressIndicator.adaptive());
+      return const Center(child: NavoBusyIndicator());
     }
     return _session!.build(context);
   }

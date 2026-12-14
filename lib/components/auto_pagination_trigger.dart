@@ -1,9 +1,10 @@
-import '../tdlib/user_read_refresh.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../tdlib/user_read_refresh.dart';
+import 'navo_feedback.dart';
 
 /// A footer that requests the next page when it approaches the visible area.
 ///
@@ -181,10 +182,7 @@ class _AutoPaginationTriggerState extends State<AutoPaginationTrigger>
                 child: Text(AppStrings.t(AppStringKeys.resourceCatalogRetry)),
               )
             : widget.loading
-            ? const SizedBox.square(
-                dimension: 20,
-                child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-              )
+            ? const NavoBusyIndicator(size: 20)
             : const SizedBox.shrink(),
       ),
     );

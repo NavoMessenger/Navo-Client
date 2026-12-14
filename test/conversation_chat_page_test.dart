@@ -43,6 +43,7 @@ class PageModel extends ChatViewModel {
     super.chatId = 1,
     this.sendReceipts = false,
     super.receiptQuery,
+    super.conversationQuery,
   }) : super(title: 'conversation', markReadOnOpen: false);
   @override
   void setDraft(

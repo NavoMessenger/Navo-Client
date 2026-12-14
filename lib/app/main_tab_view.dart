@@ -14,13 +14,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
+import 'package:navo/theme/glass_surface_style.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:upgrader/upgrader.dart';
 
 import '../call/call_manager.dart';
-import '../call/tgcalls_media_engine.dart';
 import '../call/call_screen.dart';
+import '../call/call_session_coordinator.dart';
+import '../call/group/group_call_manager.dart';
+import '../call/group/group_call_store.dart';
+import '../call/group/group_call_ui.dart';
+import '../call/tgcalls_media_engine.dart';
 import '../channels/dms_chat_detection.dart';
 import '../channels/forum_topic_controller.dart';
 import '../channels/topic_chat_view.dart';
@@ -35,38 +40,34 @@ import '../components/desktop.dart';
 import '../components/drawer_controller.dart' as dc;
 import '../components/navo_glass_components.dart';
 import '../components/scroll_edge_frost.dart';
-import '../desktop_aux/desktop_aux_window_protocol.dart';
-import 'package:navo/theme/glass_surface_style.dart';
 import '../components/ui_components.dart';
+import '../desktop_aux/desktop_aux_window_protocol.dart';
 import '../l10n/app_localizations.dart';
 import '../profile/profile_view.dart';
 import '../settings/bottom_shortcuts_editor.dart';
 import '../settings/topic_group_display_mode.dart';
-import '../tdlib/td_models.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
+import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
 import '../theme/theme_controller.dart';
-import 'app_chrome_layout.dart';
 import '../update/app_upgrader.dart';
+import 'app_chrome_layout.dart';
 import 'app_navigator.dart';
-import 'memory_budget_controller.dart';
 import 'app_review_prompt.dart';
 import 'app_shutdown.dart';
 import 'bottom_tab_destinations.dart';
-import 'main_tab_navigation_controller.dart';
+import 'branch_motion.dart';
 import 'independent_window_coordinator.dart';
+import 'main_tab_navigation_controller.dart';
+import 'memory_budget_controller.dart';
 import 'navo_router.dart';
-import 'transition_coordinator.dart';
 import 'split_layout.dart';
+import 'transition_coordinator.dart';
 import 'unread_badge_model.dart';
 import 'video_player_host.dart';
 import 'video_split_controller.dart';
-import '../call/group/group_call_manager.dart';
-import '../call/group/group_call_store.dart';
-import '../call/group/group_call_ui.dart';
-import '../call/call_session_coordinator.dart';
 
 export 'unread_badge_model.dart' show UnreadBadgeModel;
 
@@ -103,6 +104,15 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
       BottomTabIds.branchIdAt(_routerShell.currentIndex) ??
       BottomTabIds.messages;
   double? get _sidebarWidth => _nav.sidebarWidth;
+  double? _sidebarBeforeDrag;
+  double? _sidebarDragWidth;
+
+  void _cancelSidebarDrag() {
+    if (_sidebarDragWidth == null) return;
+    _sidebarDragWidth = null;
+    _nav.setSidebarWidth(_sidebarBeforeDrag);
+  }
+
   double get _videoSplitFraction => _nav.videoSplitFraction;
 
   StatefulNavigationShell get _routerShell =>
@@ -655,23 +665,6 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
     super.dispose();
   }
 
-  static const _messagesTab = _MainTabItem(
-    BottomTabIds.messages,
-    AppStringKeys.tabMessages,
-    HeroAppIcons.solidMessage,
-  );
-
-  List<_MainTabItem> _visibleTabs(ThemeController theme) {
-    final shortcuts = theme.visibleBottomShortcuts();
-    return [
-      _messagesTab,
-      for (final id in shortcuts)
-        if (BottomTabCatalog.resolve(id) case final dest?)
-          if (!(theme.hideArchivedChats && id == BottomTabIds.archived))
-            _MainTabItem(id, dest.labelKey, dest.icon),
-    ];
-  }
-
   Widget _root(String id, {ValueChanged<Widget>? onOpenDetail}) {
     if (id == BottomTabIds.messages) {
       return ChatListView(controller: _chatListController);
@@ -728,7 +721,10 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
   /// archive entry can never select the wrong navigator.
   void _selectTabId(String tabId, {ThemeController? theme}) {
     final currentTheme = theme ?? context.read<ThemeController>();
-    if (!_visibleTabs(currentTheme).any((tab) => tab.id == tabId)) return;
+    if (!_visibleTabs(currentTheme).any((tab) => tab.id == tabId) &&
+        !_extras(currentTheme).any((tab) => tab.id == tabId)) {
+      return;
+    }
     final shouldToggleMessages = tabId == BottomTabIds.messages;
     if (tabId == _selection) {
       final shell = _routerShell;
@@ -865,8 +861,6 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
           )
         : content;
 
-    if (!isDesktopPlatform) return child;
-
     return Shortcuts(
       shortcuts: <ShortcutActivator, Intent>{
         const SingleActivator(LogicalKeyboardKey.escape): const EscapeIntent(),
@@ -945,7 +939,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
               return null;
             },
           ),
-          OpenSearchIntent: CallbackAction<OpenSearchIntent>(
+          OpenSearchIntent: TextInputGuardedAction<OpenSearchIntent>(
             onInvoke: (_) {
               final theme = context.read<ThemeController>();
               final tabs = _visibleTabs(theme);
@@ -960,7 +954,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
               return null;
             },
           ),
-          SwitchTabIntent: CallbackAction<SwitchTabIntent>(
+          SwitchTabIntent: TextInputGuardedAction<SwitchTabIntent>(
             onInvoke: (intent) {
               _select(intent.visibleIndex);
               return null;
@@ -1311,11 +1305,17 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
   Widget _classicTabs(BuildContext layoutContext) {
     final theme = context.watch<ThemeController>();
     final tabs = _visibleTabs(theme);
-    final selection = _visibleSelection(tabs);
+    final extras = _extras(theme);
     final routerShell = _routerShell;
     final routedTab =
         BottomTabIds.branchIdAt(routerShell.currentIndex) ??
         BottomTabIds.messages;
+    // Width changes never invalidate a live branch. Retain just the active
+    // extra in the compact dock until the user leaves it.
+    if (extras.any((tab) => tab.id == routedTab)) {
+      tabs.add(extras.firstWhere((tab) => tab.id == routedTab));
+    }
+    final selection = _visibleSelection(tabs);
     if (!tabs.any((tab) => tab.id == routedTab)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _selection != routedTab) return;
@@ -1358,6 +1358,9 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
     if (usesSplitLayout(layoutContext)) {
       return AppChromeLayoutScope(
         split: true,
+        inspector: AppChromeLayout.fromMediaQuery(
+          MediaQuery.of(layoutContext),
+        ).supportsInspector,
         child: _tabletSplitTabs(layoutContext, tabs, selection, routedTab),
       );
     }
@@ -1378,6 +1381,17 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
             context.watch<ThemeController>().unreadBadgeMode,
           ),
           embedded: true,
+        ),
+      );
+
+  Widget _wideRail(ThemeController theme, String active) =>
+      Consumer<UnreadBadgeModel>(
+        builder: (context, model, _) => NavoWideRail(
+          active: active,
+          unread: model.countFor(theme.unreadBadgeMode),
+          onEdit: _openShortcutsEditor,
+          onSelect: _selectTabId,
+          onClearUnread: _chatListController.markAllRead,
         ),
       );
 
@@ -1403,9 +1417,19 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
         ) +
         inset;
     final bottomInset = media.padding.bottom + inset;
+    final rail = layout.showWideRail;
+    final railWidth = rail ? AppChromeLayout.railSpace : 0.0;
+    final available = size.width - railWidth;
+    final dock = !rail && tabs.length > 1 && selection >= 0;
     final sidebarWidth = hinge == null
         ? layout.sidebarWidth(
-            _sidebarWidth ?? size.width * AppMetric.desktopSidebarFraction,
+            _sidebarWidth ??
+                (layout.supportsInspector
+                    ? math.min(
+                        available * AppMetric.desktopSidebarFraction,
+                        layout.inspectorSidebarBudget,
+                      )
+                    : available * AppMetric.desktopSidebarFraction),
             min: _sidebarMinFor(theme, layoutContext),
           )
         : math.max(0.0, hinge.left - leftInset);
@@ -1416,6 +1440,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
             0.0,
             size.width -
                 leftInset -
+                railWidth -
                 sidebarWidth -
                 AppMetric.floatingSidebarHandleWidth -
                 gap -
@@ -1425,8 +1450,27 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
     return ChatWallpaperLayer(
       child: Row(
         children: [
+          SizedBox(
+            width: rail ? railWidth + media.padding.left : 0,
+            child: rail
+                ? Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      leftInset,
+                      topInset,
+                      0,
+                      bottomInset,
+                    ),
+                    child: _wideRail(theme, activeTabId),
+                  )
+                : null,
+          ),
           Padding(
-            padding: EdgeInsets.fromLTRB(leftInset, topInset, 0, bottomInset),
+            padding: EdgeInsets.fromLTRB(
+              rail ? inset : leftInset,
+              topInset,
+              0,
+              bottomInset,
+            ),
             child: SizedBox(
               width: sidebarWidth,
               child: Stack(
@@ -1444,14 +1488,10 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
                           top: 0,
                           left: 0,
                           right: 0,
-                          bottom: tabs.length > 1 && selection >= 0
-                              ? AppChromeLayout.dockHeight + 20
-                              : 0,
+                          bottom: dock ? AppChromeLayout.dockHeight + 20 : 0,
                         ),
                         viewPadding: EdgeInsets.only(
-                          bottom: tabs.length > 1 && selection >= 0
-                              ? AppChromeLayout.dockHeight + 20
-                              : 0,
+                          bottom: dock ? AppChromeLayout.dockHeight + 20 : 0,
                         ),
                       ),
                       child: _LazyTabStack(
@@ -1468,7 +1508,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
                       ),
                     ),
                   ),
-                  if (tabs.length > 1 && selection >= 0)
+                  if (dock)
                     Positioned(
                       left: 4,
                       right: 4,
@@ -1480,7 +1520,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
             ),
           ),
           if (hinge == null) ...[
-            _sidebarResizeHandle(size.width, layoutContext),
+            _sidebarResizeHandle(available, layoutContext, sidebarWidth),
             const SizedBox(width: gap),
           ] else
             SizedBox(width: hinge.width),
@@ -1530,6 +1570,11 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
   /// 防止把右侧拉成移动端式窄列/塌陷。
   double _sidebarMinFor(ThemeController theme, BuildContext layoutContext) {
     if (MediaQuery.sizeOf(layoutContext).width < 1000) return 280;
+    if (AppChromeLayout.fromMediaQuery(
+      MediaQuery.of(layoutContext),
+    ).showWideRail) {
+      return AppMetric.desktopSidebarPreferredMin;
+    }
     final topFolders =
         theme.showChatFolderFilter &&
         theme.chatFolderTabsPlacement == ChatFolderTabsPlacement.top;
@@ -1550,7 +1595,11 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
     );
   }
 
-  Widget _sidebarResizeHandle(double windowWidth, BuildContext layoutContext) {
+  Widget _sidebarResizeHandle(
+    double windowWidth,
+    BuildContext layoutContext,
+    double renderedWidth,
+  ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     // Fill the hit area so the native window doesn't show through as a
     // black strip; keep only a soft hairline for the pane edge.
@@ -1558,35 +1607,45 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
         ? Colors.white.withValues(alpha: 0.08)
         : Colors.black.withValues(alpha: 0.06);
     final min = _sidebarMinFor(context.read<ThemeController>(), layoutContext);
-    return MouseRegion(
-      cursor: SystemMouseCursors.resizeColumn,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onHorizontalDragUpdate: (details) {
-          final current =
-              _sidebarWidth ??
-              (windowWidth * AppMetric.desktopSidebarFraction).clamp(
-                AppMetric.desktopSidebarPreferredMin,
-                AppMetric.desktopSidebarPreferredMax,
-              );
-          final next = (current + details.delta.dx)
-              .clamp(min, _sidebarUpperBound(windowWidth, min: min))
-              .toDouble();
-          _nav.setSidebarWidth(next);
-        },
-        onHorizontalDragEnd: (_) {
-          final w = _sidebarWidth;
-          if (w != null) unawaited(_persistSidebarWidth(w));
-        },
-        child: SizedBox(
-          width: AppMetric.floatingSidebarHandleWidth,
-          child: Center(
-            child: Container(
-              width: AppMetric.floatingSidebarHairlineWidth,
-              height: AppMetric.floatingSidebarHairlineHeight,
-              decoration: BoxDecoration(
-                color: hairline,
-                borderRadius: BorderRadius.circular(AppRadius.pill),
+    return Listener(
+      onPointerCancel: (_) => _cancelSidebarDrag(),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.resizeColumn,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragStart: (_) {
+            _sidebarBeforeDrag = _sidebarWidth;
+            _sidebarDragWidth = renderedWidth;
+          },
+          onHorizontalDragCancel: _cancelSidebarDrag,
+          onHorizontalDragUpdate: (details) {
+            final current = _sidebarDragWidth ?? renderedWidth;
+            final next =
+                (current +
+                        details.delta.dx *
+                            (Directionality.of(context) == TextDirection.rtl
+                                ? -1
+                                : 1))
+                    .clamp(min, _sidebarUpperBound(windowWidth, min: min))
+                    .toDouble();
+            _sidebarDragWidth = next;
+            _nav.setSidebarWidth(next);
+          },
+          onHorizontalDragEnd: (_) {
+            final w = _sidebarDragWidth;
+            _sidebarDragWidth = null;
+            if (w != null) unawaited(_persistSidebarWidth(w));
+          },
+          child: SizedBox(
+            width: AppMetric.floatingSidebarHandleWidth,
+            child: Center(
+              child: Container(
+                width: AppMetric.floatingSidebarHairlineWidth,
+                height: AppMetric.floatingSidebarHairlineHeight,
+                decoration: BoxDecoration(
+                  color: hairline,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
               ),
             ),
           ),
@@ -2222,24 +2281,28 @@ class _LazyTabStackState extends State<_LazyTabStack> {
     final selectedIndex = widget.selection
         .clamp(0, widget.items.length - 1)
         .toInt();
-    return IndexedStack(
-      index: selectedIndex,
-      children: [
-        for (var index = 0; index < widget.items.length; index++)
-          if (widget.items[index] case final tab)
-            _recentTabIds.contains(tab.id)
-                // Stable per-tab identity, not positional identity: reordering
-                // or inserting bottom shortcuts must reuse the existing tab
-                // State instead of rebuilding an already-warmed page.
-                ? TickerMode(
-                    enabled: index == selectedIndex,
-                    child: KeyedSubtree(
+    return BranchMotion(
+      active: widget.items[selectedIndex].id,
+      child: IndexedStack(
+        index: selectedIndex,
+        children: [
+          for (var index = 0; index < widget.items.length; index++)
+            if (widget.items[index] case final tab)
+              _recentTabIds.contains(tab.id)
+                  // Stable per-tab identity, not positional identity: reordering
+                  // or inserting bottom shortcuts must reuse the existing tab
+                  // State instead of rebuilding an already-warmed page.
+                  ? TickerMode(
                       key: ValueKey('lazy-tab-${tab.id}'),
-                      child: widget.builder(tab),
-                    ),
-                  )
-                : const SizedBox.expand(),
-      ],
+                      enabled: index == selectedIndex,
+                      child: ExcludeFocus(
+                        excluding: index != selectedIndex,
+                        child: widget.builder(tab),
+                      ),
+                    )
+                  : const SizedBox.expand(),
+        ],
+      ),
     );
   }
 }
@@ -2308,7 +2371,10 @@ class _PhoneRootTabShellState extends State<_PhoneRootTabShell> {
 
   List<_MainTabItem> _visibleTabs(BuildContext context) {
     final theme = context.watch<ThemeController>();
-    final shortcuts = theme.visibleBottomShortcuts();
+    final shortcuts = [
+      ...theme.visibleBottomShortcuts(),
+      if (theme.wideShortcuts.contains(widget.tabId)) widget.tabId,
+    ];
     return [
       const _MainTabItem(
         BottomTabIds.messages,
@@ -2323,7 +2389,8 @@ class _PhoneRootTabShellState extends State<_PhoneRootTabShell> {
   }
 
   Future<void> _showTabActions(_MainTabItem item) async {
-    if (item.isMessages) {
+    if (item.isMessages ||
+        context.read<ThemeController>().wideShortcuts.contains(item.id)) {
       widget.onEditShortcuts();
       return;
     }
@@ -2639,10 +2706,11 @@ class _OpaqueDockIndicator extends StatelessWidget {
             children: [
               AnimatedPositionedDirectional(
                 key: const ValueKey('dock-opaque-indicator'),
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : AppDuration.fast,
-                curve: Curves.easeOutCubic,
+                duration: AppMotion.duration(
+                  context,
+                  const Duration(milliseconds: 260),
+                ),
+                curve: const Cubic(.2, .78, .25, 1.1),
                 start: tabWidth * selection + 4,
                 top: 4,
                 bottom: 4,
@@ -2676,6 +2744,7 @@ class _DockTabContent extends StatelessWidget {
     required this.selected,
     required this.onLongPress,
     required this.onClearUnread,
+    this.rail = false,
     this.minimizeController,
   });
 
@@ -2684,6 +2753,7 @@ class _DockTabContent extends StatelessWidget {
   final bool selected;
   final VoidCallback onLongPress;
   final VoidCallback onClearUnread;
+  final bool rail;
   final glass.GlassTabBarMinimizeController? minimizeController;
 
   @override
@@ -2738,7 +2808,8 @@ class _DockTabContent extends StatelessWidget {
           const SizedBox(height: 1),
           Text(
             item.label.l10n(context),
-            maxLines: 1,
+            maxLines: rail ? 2 : 1,
+            textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
             style: DefaultTextStyle.of(context).style.copyWith(
               color: foreground,
@@ -2746,6 +2817,115 @@ class _DockTabContent extends StatelessWidget {
               height: 1.1,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+const _messagesTab = _MainTabItem(
+  BottomTabIds.messages,
+  AppStringKeys.tabMessages,
+  HeroAppIcons.solidMessage,
+);
+
+List<_MainTabItem> _visibleTabs(ThemeController theme) {
+  final shortcuts = theme.visibleBottomShortcuts();
+  return [
+    _messagesTab,
+    for (final id in shortcuts)
+      if (BottomTabCatalog.resolve(id) case final dest?)
+        if (!(theme.hideArchivedChats && id == BottomTabIds.archived))
+          _MainTabItem(id, dest.labelKey, dest.icon),
+  ];
+}
+
+List<_MainTabItem> _extras(ThemeController theme) => [
+  for (final id in theme.wideShortcuts)
+    if (!(theme.hideArchivedChats && id == BottomTabIds.archived))
+      if (BottomTabCatalog.resolve(id) case final d?)
+        _MainTabItem(id, d.labelKey, d.icon),
+];
+
+/// Same destination ids and unread actions as the dock. The scrollable rail
+/// can grow independently of the fixed keyboard shortcuts and phone layout.
+class NavoWideRail extends StatelessWidget {
+  const NavoWideRail({
+    super.key,
+    required this.active,
+    required this.unread,
+    required this.onSelect,
+    required this.onEdit,
+    required this.onClearUnread,
+  });
+  final String active;
+  final int unread;
+  final ValueChanged<String> onSelect;
+  final VoidCallback onEdit;
+  final VoidCallback onClearUnread;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.watch<ThemeController>();
+    final extras = _extras(theme);
+    Widget item(_MainTabItem tab) {
+      final selected = active == tab.id;
+      final color = selected
+          ? readableAccent(AppTheme.brand, context.colors.background)
+          : context.colors.textSecondary;
+      return Semantics(
+        key: ValueKey('rail-${tab.id}'),
+        selected: selected,
+        child: DesktopClickable(
+          onTap: () => onSelect(tab.id),
+          borderRadius: BorderRadius.circular(18),
+          tooltip: tab.label.l10n(context),
+          child: AnimatedContainer(
+            duration: AppMotion.duration(context, AppDuration.fast),
+            curve: Curves.easeOutCubic,
+            constraints: const BoxConstraints(minHeight: 58),
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: BoxDecoration(
+              color: selected
+                  ? color.withValues(alpha: .13)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: IconTheme(
+              data: IconThemeData(size: 22, color: color),
+              child: _DockTabContent(
+                item: tab,
+                selected: selected,
+                unread: unread,
+                rail: true,
+                onLongPress: onEdit,
+                onClearUnread: onClearUnread,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return glassPanel(
+      context,
+      semantic: GlassSemantic.navigation,
+      borderRadius: BorderRadius.circular(26),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
+      child: ListView(
+        primary: false,
+        padding: EdgeInsets.zero,
+        children: [
+          for (final tab in _visibleTabs(theme)) item(tab),
+          if (extras.isNotEmpty) ...[
+            const Divider(indent: 10, endIndent: 10, height: 22),
+            for (final tab in extras) item(tab),
+          ],
+          IconButton(
+            tooltip: AppStrings.t(AppStringKeys.bottomShortcutsTitle),
+            icon: const Icon(Icons.tune_rounded),
+            onPressed: onEdit,
           ),
         ],
       ),

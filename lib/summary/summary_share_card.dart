@@ -17,8 +17,8 @@ import 'package:navo/l10n/app_localizations.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../components/modern_ui.dart';
 import '../chat/media_save.dart';
+import '../components/modern_ui.dart';
 import 'summary_result.dart';
 
 /// Visual card used on-screen (preview). Export PNG uses
@@ -112,28 +112,44 @@ class SummaryShareCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    runSpacing: 8,
+                    spacing: 10,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(compact ? 8 : 14),
-                        child: Image.asset(
-                          NavoLogo.asset,
-                          width: compact ? 28 : 56,
-                          height: compact ? 28 : 56,
-                          fit: BoxFit.cover,
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(
+                              compact ? 8 : 14,
+                            ),
+                            child: Image.asset(
+                              NavoLogo.asset,
+                              cacheWidth:
+                                  ((compact ? 28 : 56) *
+                                          MediaQuery.devicePixelRatioOf(
+                                            context,
+                                          ))
+                                      .ceil(),
+                              width: compact ? 28 : 56,
+                              height: compact ? 28 : 56,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          SizedBox(width: compact ? 10 : 16),
+                          Text(
+                            'Navo',
+                            style: TextStyle(
+                              fontSize: compact ? 18 : 32,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.6,
+                              color: primary,
+                            ),
+                          ),
+                        ],
                       ),
-                      SizedBox(width: compact ? 10 : 16),
-                      Text(
-                        'Navo',
-                        style: TextStyle(
-                          fontSize: compact ? 18 : 32,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: -0.6,
-                          color: primary,
-                        ),
-                      ),
-                      const Spacer(),
                       if (rangeLabel.isNotEmpty)
                         _GlassChip(
                           compact: compact,
@@ -141,9 +157,13 @@ class SummaryShareCard extends StatelessWidget {
                           isDark: isDark,
                           child: Text(
                             rangeLabel,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: compact ? 11 : 18,
-                              color: brandColor,
+                              color: isDark
+                                  ? Color.lerp(brandColor, Colors.white, .52)
+                                  : Color.lerp(brandColor, Colors.black, .22),
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -201,12 +221,15 @@ class SummaryShareCard extends StatelessWidget {
                                     ),
                                   ],
                                 ),
-                                child: Text(
-                                  '${i + 1}',
-                                  style: TextStyle(
-                                    fontSize: compact ? 12 : 18,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    '${i + 1}',
+                                    style: TextStyle(
+                                      fontSize: compact ? 12 : 18,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
                                   ),
                                 ),
                               ),

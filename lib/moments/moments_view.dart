@@ -6,29 +6,29 @@
 //  Port of the Swift `MomentsView` / `MomentsViewModel`.
 //
 
-import '../components/display_image.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:navo/components/fixed_page_chrome.dart';
-import 'package:navo/components/scroll_under_chrome.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:navo/components/fixed_page_chrome.dart';
+import 'package:navo/components/scroll_under_chrome.dart';
+import 'package:navo/theme/glass_surface_style.dart';
 
-import '../app/navo_router.dart';
+import '../app/branch_motion.dart';
 import '../app/independent_window_coordinator.dart';
-
+import '../app/navo_router.dart';
 import '../chat/chat_picker_view.dart';
 import '../chat/comment_message_body.dart';
+import '../chat/composer_local_media.dart';
 import '../chat/forward_options.dart';
 import '../chat/full_image_viewer.dart';
 import '../chat/media_album_layout.dart';
-import '../chat/composer_local_media.dart';
 import '../chat/media_send_prepare.dart';
-import '../chat/outgoing_media_files.dart';
 import '../chat/message_optimistic.dart';
+import '../chat/outgoing_media_files.dart';
 import '../chat/reply_quote_resolver.dart';
 import '../chat/rich_text_composer_view.dart';
 import '../chat/rich_text_format.dart';
@@ -38,15 +38,15 @@ import '../chat/sticker_viewer.dart';
 import '../chat/telegram_rich_text.dart';
 import '../chat/video_player_view.dart';
 import '../chats/chat_list_view_model.dart';
-import '../components/search_field.dart';
 import '../components/app_icons.dart';
 import '../components/auto_pagination_trigger.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
+import '../components/display_image.dart';
 import '../components/glass_popup_menu.dart';
-import 'package:navo/theme/glass_surface_style.dart';
 import '../components/modern_ui.dart';
 import '../components/photo_avatar.dart';
+import '../components/search_field.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
@@ -1524,12 +1524,15 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
               if (i == 0) {
                 return KeyedSubtree(
                   key: _composerHeaderKey,
-                  child: _MomentsComposerHeader(
-                    meName: _meName,
-                    mePhoto: _mePhoto,
-                    backgroundColor: _profileHeaderColor(context),
-                    canCompose: _postableChannels.isNotEmpty,
-                    onCompose: _openNewPostComposer,
+                  child: BranchRow(
+                    index: 0,
+                    child: _MomentsComposerHeader(
+                      meName: _meName,
+                      mePhoto: _mePhoto,
+                      backgroundColor: _profileHeaderColor(context),
+                      canCompose: _postableChannels.isNotEmpty,
+                      onCompose: _openNewPostComposer,
+                    ),
                   ),
                 );
               }
@@ -1557,18 +1560,22 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
               final post = posts[i - 1];
               return KeyedSubtree(
                 key: _postKey(post),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ChannelPostRow(
-                      post: post,
-                      meName: _meName,
-                      mePhoto: _mePhoto,
-                      onOpenPost: _openPostDetail,
-                      onComment: _beginReplyFromInline,
-                    ),
-                    if (i != posts.length) const InsetDivider(leadingInset: 0),
-                  ],
+                child: BranchRow(
+                  index: i,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ChannelPostRow(
+                        post: post,
+                        meName: _meName,
+                        mePhoto: _mePhoto,
+                        onOpenPost: _openPostDetail,
+                        onComment: _beginReplyFromInline,
+                      ),
+                      if (i != posts.length)
+                        const InsetDivider(leadingInset: 0),
+                    ],
+                  ),
                 ),
               );
             },
@@ -1716,8 +1723,13 @@ class _MomentsComposerHeader extends StatelessWidget {
     return Column(
       children: [
         Container(
-          height: 166,
-          color: backgroundColor,
+          height:
+              166 +
+              (MediaQuery.textScalerOf(context).scale(25) - 25).clamp(0, 100),
+          decoration: BoxDecoration(
+            color: backgroundColor,
+            gradient: c.atmosphere(context, base: backgroundColor, vivid: true),
+          ),
           child: Stack(
             children: [
               Positioned(
@@ -1759,25 +1771,33 @@ class _MomentsComposerHeader extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
             child: Container(
-              height: 40,
+              constraints: const BoxConstraints(minHeight: 48),
               decoration: BoxDecoration(
                 color: surfaceFill(context),
                 border: Border.all(color: c.divider),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.control),
               ),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              child: DesktopClickable(
+                borderRadius: BorderRadius.circular(AppRadius.control),
                 onTap: onCompose,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      AppStringKeys.momentsShareSomethingPlaceholder.l10n(
-                        context,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.edit_outlined, size: 19, color: c.linkBlue),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          AppStringKeys.momentsShareSomethingPlaceholder.l10n(
+                            context,
+                          ),
+                          style: AppTextStyle.callout(c.textSecondary),
+                        ),
                       ),
-                      style: AppTextStyle.callout(c.textTertiary),
-                    ),
+                    ],
                   ),
                 ),
               ),

@@ -10,7 +10,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../components/desktop.dart';
 import 'emoji_text_controller.dart';
 
 class InsertComposerNewlineIntent extends Intent {
@@ -54,18 +53,30 @@ Map<ShortcutActivator, Intent> composerEnterShortcuts(bool enterToSend) {
       const SingleActivator(LogicalKeyboardKey.numpadEnter, shift: true):
           const InsertComposerNewlineIntent(),
     },
-    if (!enterToSend && isDesktopPlatform) ...{
-      if (Platform.isMacOS) ...{
-        const SingleActivator(LogicalKeyboardKey.enter, meta: true):
-            const SendComposerIntent(),
-        const SingleActivator(LogicalKeyboardKey.numpadEnter, meta: true):
-            const SendComposerIntent(),
+    if (!enterToSend) ...{
+      if (Platform.isMacOS || Platform.isIOS) ...{
+        const SingleActivator(
+          LogicalKeyboardKey.enter,
+          meta: true,
+          includeRepeats: false,
+        ): const SendComposerIntent(),
+        const SingleActivator(
+          LogicalKeyboardKey.numpadEnter,
+          meta: true,
+          includeRepeats: false,
+        ): const SendComposerIntent(),
       },
-      if (Platform.isWindows || Platform.isLinux) ...{
-        const SingleActivator(LogicalKeyboardKey.enter, control: true):
-            const SendComposerIntent(),
-        const SingleActivator(LogicalKeyboardKey.numpadEnter, control: true):
-            const SendComposerIntent(),
+      if (Platform.isWindows || Platform.isLinux || Platform.isAndroid) ...{
+        const SingleActivator(
+          LogicalKeyboardKey.enter,
+          control: true,
+          includeRepeats: false,
+        ): const SendComposerIntent(),
+        const SingleActivator(
+          LogicalKeyboardKey.numpadEnter,
+          control: true,
+          includeRepeats: false,
+        ): const SendComposerIntent(),
       },
     },
   };
@@ -76,13 +87,12 @@ Map<Type, Action<Intent>> composerEnterActions({
   required VoidCallback onSend,
 }) {
   return {
-    InsertComposerNewlineIntent:
-        CallbackAction<InsertComposerNewlineIntent>(
-          onInvoke: (_) {
-            insertNewlineAtSelection(controller);
-            return null;
-          },
-        ),
+    InsertComposerNewlineIntent: CallbackAction<InsertComposerNewlineIntent>(
+      onInvoke: (_) {
+        insertNewlineAtSelection(controller);
+        return null;
+      },
+    ),
     SendComposerIntent: CallbackAction<SendComposerIntent>(
       onInvoke: (_) {
         if (hasActiveComposition(controller)) return null;

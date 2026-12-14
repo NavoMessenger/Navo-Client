@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../chat/service_message_style.dart';
 import '../components/confirm_dialog.dart';
+import '../components/desktop.dart';
 import '../components/toast.dart';
 import '../l10n/app_localizations.dart';
 import '../tdlib/service_message_event.dart';
@@ -272,7 +273,7 @@ class _GiftPurchaseOfferCardState extends State<GiftPurchaseOfferCard> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    GestureDetector(
+                    DesktopClickable(
                       onTap: offer.name.isEmpty
                           ? null
                           : () => unawaited(

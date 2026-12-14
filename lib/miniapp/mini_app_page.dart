@@ -19,6 +19,7 @@ import '../components/adaptive_anchored_surface.dart';
 import '../components/app_icons.dart';
 import '../components/desktop.dart';
 import '../components/glass_popup_menu.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../tdlib/td_client.dart';
 import '../theme/app_theme.dart';
@@ -434,10 +435,19 @@ class _MiniAppPageState extends State<MiniAppPage> {
                             ),
                     ),
                     if (_loading)
-                      const Positioned.fill(
+                      Positioned.fill(
                         child: IgnorePointer(
                           child: Center(
-                            child: CircularProgressIndicator.adaptive(),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: context.colors.background,
+                              ),
+                              child: const Padding(
+                                padding: EdgeInsets.all(14),
+                                child: NavoBusyIndicator(),
+                              ),
+                            ),
                           ),
                         ),
                       ),

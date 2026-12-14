@@ -10,34 +10,36 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:navo/components/fixed_page_chrome.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
+import 'package:navo/app/navo_router.dart';
+import 'package:navo/components/fixed_page_chrome.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 
-import '../chats/chat_row_view.dart';
+import '../app/branch_motion.dart';
 import '../chat/chat_state_store.dart';
-import '../components/navo_glass_components.dart';
-import '../components/page_layout.dart';
-import '../components/search_field.dart';
+import '../chats/chat_row_view.dart';
 import '../components/account_menu_avatar.dart';
 import '../components/app_icons.dart';
 import '../components/desktop.dart';
 import '../components/glass_popup_menu.dart';
 import '../components/modern_ui.dart';
+import '../components/navo_feedback.dart';
+import '../components/navo_glass_components.dart';
+import '../components/page_layout.dart';
 import '../components/photo_avatar.dart';
+import '../components/search_field.dart';
 import '../components/ui_components.dart';
 import '../settings/app_lock_controller.dart';
 import '../tdlib/chat_membership.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
-import '../tdlib/telegram_entity_store.dart';
 import '../tdlib/td_models.dart';
+import '../tdlib/telegram_entity_store.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
 import '../theme/theme_controller.dart';
 import 'add_people_view.dart';
-import 'package:navo/app/navo_router.dart';
 
 class ContactsView extends StatefulWidget {
   const ContactsView({super.key, this.onOpenDetail});
@@ -257,50 +259,53 @@ class _ContactsViewState extends State<ContactsView> {
       );
     }
     return _card([
-      for (final contact in visible) ...[
-        DesktopClickable.row(
-          onTap: () => NavoRouter.openUserProfile(
-            context,
-            userId: contact.id,
-            name: contact.name,
-          ),
-          child: SizedBox(
-            height: rowHeight,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-              child: Row(
-                children: [
-                  PhotoAvatar(
-                    title: contact.name,
-                    photo: contact.photo,
-                    size: avatarSize,
-                    showOnlineDot: contact.isOnline,
-                  ),
-                  const SizedBox(width: AppSpacing.lg),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          contact.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyle.bodyLarge(c.textPrimary),
-                        ),
-                        if (contact.statusText.isNotEmpty) ...[
-                          const SizedBox(height: 3),
+      for (final (index, contact) in visible.indexed) ...[
+        BranchRow.positional(
+          index: index,
+          child: DesktopClickable.row(
+            onTap: () => NavoRouter.openUserProfile(
+              context,
+              userId: contact.id,
+              name: contact.name,
+            ),
+            child: SizedBox(
+              height: rowHeight,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                child: Row(
+                  children: [
+                    PhotoAvatar(
+                      title: contact.name,
+                      photo: contact.photo,
+                      size: avatarSize,
+                      showOnlineDot: contact.isOnline,
+                    ),
+                    const SizedBox(width: AppSpacing.lg),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            contact.statusText.l10n(context),
+                            contact.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: AppTextStyle.footnote(c.textSecondary),
+                            style: AppTextStyle.bodyLarge(c.textPrimary),
                           ),
+                          if (contact.statusText.isNotEmpty) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              contact.statusText.l10n(context),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyle.footnote(c.textSecondary),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -334,36 +339,39 @@ class _ContactsViewState extends State<ContactsView> {
       );
     }
     return _card([
-      for (final group in visible) ...[
-        DesktopClickable.row(
-          onTap: () => NavoRouter.openChatById(
-            context,
-            chatId: group.id,
-            title: group.title,
-            chat: group,
-          ),
-          child: SizedBox(
-            height: rowHeight,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-              child: Row(
-                children: [
-                  PhotoAvatar(
-                    title: group.title,
-                    photo: group.photo,
-                    size: avatarSize,
-                    square: !circleGroups,
-                  ),
-                  const SizedBox(width: AppSpacing.lg),
-                  Expanded(
-                    child: Text(
-                      group.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.bodyLarge(c.textPrimary),
+      for (final (index, group) in visible.indexed) ...[
+        BranchRow.positional(
+          index: index,
+          child: DesktopClickable.row(
+            onTap: () => NavoRouter.openChatById(
+              context,
+              chatId: group.id,
+              title: group.title,
+              chat: group,
+            ),
+            child: SizedBox(
+              height: rowHeight,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                child: Row(
+                  children: [
+                    PhotoAvatar(
+                      title: group.title,
+                      photo: group.photo,
+                      size: avatarSize,
+                      square: !circleGroups,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: AppSpacing.lg),
+                    Expanded(
+                      child: Text(
+                        group.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyle.bodyLarge(c.textPrimary),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -387,7 +395,7 @@ class _ContactsViewState extends State<ContactsView> {
                 child: SizedBox(
                   width: AppMetric.splashSpinnerSize,
                   height: AppMetric.splashSpinnerSize,
-                  child: CircularProgressIndicator(strokeWidth: 2.2),
+                  child: NavoBusyIndicator(size: AppMetric.splashSpinnerSize),
                 ),
               )
             : EmptyState(

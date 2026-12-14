@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../chat/link_handler.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
@@ -588,7 +589,13 @@ class _PlusActiveHero extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 44),
     child: Column(
       children: [
-        Icon(Icons.verified_rounded, size: 72, color: context.colors.linkBlue),
+        NavoReveal(
+          child: Icon(
+            Icons.verified_rounded,
+            size: 72,
+            color: context.colors.linkBlue,
+          ),
+        ),
         const SizedBox(height: 24),
         Text(
           plusText(lifetime ? 'plusLifetime' : 'plusActive'),

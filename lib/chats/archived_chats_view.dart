@@ -10,21 +10,22 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:navo/components/fixed_page_chrome.dart';
-
-import '../theme/glass_surface_style.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 
+import '../app/branch_motion.dart';
 import '../app/navo_router.dart';
 import '../chat/message_delete_options_sheet.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
+import '../components/desktop.dart';
 import '../components/navo_glass_components.dart';
 import '../components/ui_components.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
 import '../theme/date_text.dart';
+import '../theme/glass_surface_style.dart';
 import '../theme/theme_controller.dart';
 import 'chat_list_context_menu.dart';
 import 'chat_list_view_model.dart';
@@ -193,46 +194,48 @@ class _ArchivedChatsViewState extends State<ArchivedChatsView> {
                   final inset = chatListDividerLeadingInset(
                     context.watch<ThemeController>().avatarSize,
                   );
-                  final row = GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      final open = widget.onOpenChat;
-                      if (open != null) {
-                        open(chat);
-                        return;
-                      }
-                      NavoRouter.openChatById(
-                        context,
-                        chatId: chat.id,
-                        title: chat.isSavedMessages
-                            ? AppStrings.t(AppStringKeys.savedMessagesTitle)
-                            : chat.title,
-                      );
-                    },
-                    onSecondaryTapDown: (details) =>
-                        _showMenu(chat, details.globalPosition),
-                    onLongPressStart: (details) =>
-                        _showMenu(chat, details.globalPosition),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: ChatRowView(
-                            chat: chat,
-                            archived: true,
-                            onClearUnread: () =>
-                                widget.onClearUnread?.call(chat),
-                          ),
-                        ),
-                        if (widget.model case final model?)
-                          NavoGlassIconButton.compact(
-                            tooltip: AppStrings.t(
-                              AppStringKeys.chatListUnarchive,
+                  final row = BranchRow(
+                    index: i,
+                    child: DesktopClickable.row(
+                      onTap: () {
+                        final open = widget.onOpenChat;
+                        if (open != null) {
+                          open(chat);
+                          return;
+                        }
+                        NavoRouter.openChatById(
+                          context,
+                          chatId: chat.id,
+                          title: chat.isSavedMessages
+                              ? AppStrings.t(AppStringKeys.savedMessagesTitle)
+                              : chat.title,
+                        );
+                      },
+                      onSecondaryTapDown: (details) =>
+                          _showMenu(chat, details.globalPosition),
+                      onLongPressStart: (details) =>
+                          _showMenu(chat, details.globalPosition),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: ChatRowView(
+                              chat: chat,
+                              archived: true,
+                              onClearUnread: () =>
+                                  widget.onClearUnread?.call(chat),
                             ),
-                            icon: const AppIcon(HeroAppIcons.inbox, size: 18),
-                            onPressed: () =>
-                                unawaited(model.setArchived(chat, false)),
                           ),
-                      ],
+                          if (widget.model case final model?)
+                            NavoGlassIconButton.compact(
+                              tooltip: AppStrings.t(
+                                AppStringKeys.chatListUnarchive,
+                              ),
+                              icon: const AppIcon(HeroAppIcons.inbox, size: 18),
+                              onPressed: () =>
+                                  unawaited(model.setArchived(chat, false)),
+                            ),
+                        ],
+                      ),
                     ),
                   );
                   if (isLast) return row;

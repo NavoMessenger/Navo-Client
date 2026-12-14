@@ -1,8 +1,8 @@
 //
 //  app_theme.dart
 //
-//  Navo design tokens — iMessage / system-native: neutral grays, large radii,
-//  restrained system-blue accent. Surface/text tokens are adaptive (light/dark)
+//  Navo design tokens — cool reading surfaces, compact controls and a
+//  user-selected accent. Surface/text tokens are adaptive (light/dark)
 //  and live in [AppColors] — a [ThemeExtension] so flipping the scheme
 //  re-resolves every surface automatically.
 //
@@ -704,12 +704,12 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color glassHighlight;
 
   static final AppColors light = AppColors(
-    background: _hex(0xF5F6F8),
+    background: _hex(0xF1F6FE),
     pinnedRow: _hex(0xFFFFFF, 0.55),
     listHeaderTint: _hex(0xFFFFFF, 0.72),
     card: _hex(0xFFFFFF, 0.72),
     navBar: _hex(0xFFFFFF, 0.55),
-    groupedBackground: _hex(0xEEF0F4),
+    groupedBackground: _hex(0xE9F0FB),
     chatBackground: _hex(0x000000, 0.0),
     searchFill: _hex(0x767680, 0.10),
     inputBarBackground: _hex(0xFFFFFF, 0.55),
@@ -720,13 +720,13 @@ class AppColors extends ThemeExtension<AppColors> {
       _hex(AppTheme.defaultBrand),
       Brightness.light,
     ),
-    textPrimary: _hex(0x17191E),
-    textSecondary: _hex(0x5E636E),
-    textTertiary: _hex(0x707580),
+    textPrimary: _hex(0x10213B),
+    textSecondary: _hex(0x4A5C76),
+    textTertiary: _hex(0x586880),
     divider: _hex(0x3C4350, 0.12),
     linkBlue: _hex(0x007AFF),
-    hover: _hex(0x000000, AppMetric.hoverOpacity),
-    pressed: _hex(0x000000, AppMetric.pressedOpacity),
+    hover: _hex(0x2561B0, AppMetric.hoverOpacity),
+    pressed: _hex(0x23549C, AppMetric.pressedOpacity),
     selectedRow: _hex(0x007AFF, 0.14),
     overlayScrim: _hex(0x000000, 0.28),
     elevationShadow: _hex(0x000000, 0.12),
@@ -737,25 +737,25 @@ class AppColors extends ThemeExtension<AppColors> {
   );
 
   static final AppColors dark = AppColors(
-    background: _hex(0x101114),
-    pinnedRow: _hex(0x2C2C2E, 0.72),
-    listHeaderTint: _hex(0x1C1C1E, 0.72),
-    card: _hex(0x23252B, 0.94),
-    navBar: _hex(0x1C1C1E, 0.55),
-    groupedBackground: _hex(0x101114),
+    background: _hex(0x0B1425),
+    pinnedRow: _hex(0x22334B, 0.72),
+    listHeaderTint: _hex(0x132239, 0.72),
+    card: _hex(0x18283E, 0.94),
+    navBar: _hex(0x132239, 0.55),
+    groupedBackground: _hex(0x0B1425),
     chatBackground: _hex(0x000000, 0.0),
     searchFill: _hex(0x8A8D98, 0.16),
-    inputBarBackground: _hex(0x1C1C1E, 0.55),
-    panelBackground: _hex(0x2C2C2E, 0.78),
-    bubbleIncoming: _hex(0x3A3A3C, 0.78),
+    inputBarBackground: _hex(0x132239, 0.55),
+    panelBackground: _hex(0x22334B, 0.78),
+    bubbleIncoming: _hex(0x2A3B54, 0.78),
     bubbleIncomingText: _hex(0xFFFFFF),
     outgoingBubble: OutgoingBubblePalette.derive(
       _hex(AppTheme.defaultBrand),
       Brightness.dark,
     ),
     textPrimary: _hex(0xF4F5F7),
-    textSecondary: _hex(0xB4B7C0),
-    textTertiary: _hex(0x999DA8),
+    textSecondary: _hex(0xBCCAE0),
+    textTertiary: _hex(0x9CADC6),
     divider: _hex(0xD8DCE8, 0.12),
     linkBlue: _hex(0x0A84FF),
     hover: _hex(0xFFFFFF, AppMetric.hoverOpacity),
@@ -763,11 +763,38 @@ class AppColors extends ThemeExtension<AppColors> {
     selectedRow: _hex(0x0A84FF, 0.22),
     overlayScrim: _hex(0x000000, 0.45),
     elevationShadow: _hex(0x000000, 0.45),
-    glassFill: _hex(0x1C1C1E, 0.50),
-    glassFillThick: _hex(0x2C2C2E, 0.68),
+    glassFill: _hex(0x132239, 0.50),
+    glassFillThick: _hex(0x22334B, 0.68),
     glassBorder: _hex(0xFFFFFF, 0.24),
     glassHighlight: _hex(0xFFFFFF, 0.16),
   );
+
+  /// Quiet, static surface lighting. Custom photos and video retain their
+  /// original pixels. Foreground contrast is independent of the accent hue.
+  LinearGradient? atmosphere(
+    BuildContext context, {
+    Color? base,
+    bool vivid = false,
+  }) {
+    if (MediaQuery.highContrastOf(context) ||
+        SystemAppearance.shared.reduceTransparency) {
+      return null;
+    }
+    final canvas = base ?? background;
+    final intensity = vivid ? .16 : .065;
+    Color tint(Color value) =>
+        Color.alphaBlend(value.withValues(alpha: intensity), canvas);
+    return LinearGradient(
+      begin: AlignmentDirectional.topStart,
+      end: AlignmentDirectional.bottomEnd,
+      stops: const [0, .48, 1],
+      colors: [
+        tint(Color.lerp(AppTheme.brand, const Color(0xFF32CBE7), .6)!),
+        canvas,
+        tint(const Color(0xFF8974ED)),
+      ],
+    );
+  }
 
   AppColors withAccent(Color accent) {
     var link = readableAccent(accent, background);

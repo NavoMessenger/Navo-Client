@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import 'branch_motion.dart';
+
 /// Keeps navigation configuration in go_router while bounding mounted root
 /// trees. Nested stacks are protected because they can own unsaved forms or
 /// user-controlled media. Their normal pop/dispose path remains authoritative.
@@ -47,21 +49,27 @@ class _BoundedBranchNavigatorState extends State<BoundedBranchNavigator> {
     BoundedBranchNavigator.protectedBranchCount +=
         widget.protectedBranches.length - _reportedProtected;
     _reportedProtected = widget.protectedBranches.length;
-    return IndexedStack(
-      index: widget.index,
-      children: [
-        for (var i = 0; i < widget.children.length; i++)
-          _recent.contains(i)
-              ? Offstage(
-                  key: ValueKey(i),
-                  offstage: i != widget.index,
-                  child: TickerMode(
-                    enabled: i == widget.index,
-                    child: widget.children[i],
-                  ),
-                )
-              : SizedBox.shrink(key: ValueKey(i)),
-      ],
+    return BranchMotion(
+      active: widget.index,
+      child: IndexedStack(
+        index: widget.index,
+        children: [
+          for (var i = 0; i < widget.children.length; i++)
+            _recent.contains(i)
+                ? Offstage(
+                    key: ValueKey(i),
+                    offstage: i != widget.index,
+                    child: TickerMode(
+                      enabled: i == widget.index,
+                      child: ExcludeFocus(
+                        excluding: i != widget.index,
+                        child: widget.children[i],
+                      ),
+                    ),
+                  )
+                : SizedBox.shrink(key: ValueKey(i)),
+        ],
+      ),
     );
   }
 

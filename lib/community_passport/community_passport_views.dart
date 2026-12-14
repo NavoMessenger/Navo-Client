@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:math';
-import 'package:file_picker/file_picker.dart';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import '../app/navo_router.dart';
 
+import '../app/navo_router.dart';
 import '../chat/link_handler.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
@@ -4036,6 +4036,8 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
                       sliver: SliverGrid(
                         gridDelegate: profileCollectibleGrid(
                           constraints.maxWidth - 8,
+                          labelScale:
+                              MediaQuery.textScalerOf(context).scale(14) / 14,
                         ),
                         delegate: SliverChildBuilderDelegate((context, index) {
                           final claim = _claims[index];

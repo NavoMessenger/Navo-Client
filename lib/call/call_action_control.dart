@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 
 import '../theme/glass_surface_style.dart';
@@ -60,13 +61,7 @@ class CallActionControl extends StatelessWidget {
                 semanticLabel: label,
                 onPressed: busy ? null : onPressed,
                 icon: busy
-                    ? SizedBox.square(
-                        dimension: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: color,
-                        ),
-                      )
+                    ? NavoBusyIndicator(size: 22, foreground: color)
                     : Icon(icon, color: color, size: size * .43),
               ),
               const SizedBox(height: 6),

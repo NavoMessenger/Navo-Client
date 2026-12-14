@@ -32,6 +32,7 @@ abstract final class BottomTabIds {
   static const archived = 'archived';
   static const saved = 'saved';
   static const maxShortcuts = 3;
+  static const defaultWide = [channels, readLater, settings];
 
   /// The canonical order of the static StatefulShellRoute branches.
   ///
@@ -206,7 +207,10 @@ abstract final class BottomTabCatalog {
 
   static bool hidesBottomBar(String id) => resolve(id)?.hidesBottomBar == true;
 
-  static List<String> sanitize(Iterable<String> ids) {
+  static List<String> sanitize(
+    Iterable<String> ids, {
+    int limit = BottomTabIds.maxShortcuts,
+  }) {
     final seen = <String>{};
     final out = <String>[];
     for (final raw in ids) {
@@ -214,7 +218,7 @@ abstract final class BottomTabCatalog {
       if (!byId.containsKey(id)) continue;
       if (!seen.add(id)) continue;
       out.add(id);
-      if (out.length >= BottomTabIds.maxShortcuts) break;
+      if (out.length >= limit) break;
     }
     return out;
   }

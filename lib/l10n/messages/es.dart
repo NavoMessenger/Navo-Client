@@ -1,3 +1,4 @@
+import 'client_controls_fallback.dart';
 import 'community_passport_v3_fallback.dart';
 import 'group_call_fallback.dart';
 
@@ -461,6 +462,7 @@ const esMessages = <String, String>{
   "communityBadgeMetric_pending_total": "Pendientes de aceptación",
   "badgeTargetedNotice": "Solo las cuentas designadas pueden obtenerla",
   ...groupCallFallbackMessages,
+  ...clientControlsFallbackMessages,
   'telegramIdentityBindingTitle': 'Verifica tu identidad de Telegram',
   'telegramIdentityBindingSubtitle':
       'Confirma una vez mediante el bot de Navo para evitar que otra persona use tu número.',
@@ -2953,6 +2955,7 @@ const esMessages = <String, String>{
   'wallpaperDusk': "Crepúsculo",
   'wallpaperGradient': "Degradado",
   'wallpaperMist': "Niebla",
+  'wallpaperFusion': "Navo · Amanecer",
   'wallpaperDefault': "Predeterminado",
   'wallpaperInUse': "En uso",
   'localPeerStyleApplied': "Local style saved",
@@ -3213,7 +3216,13 @@ const esMessages = <String, String>{
   'connectionConnectingToProxy': "Connecting to proxy...",
   'connectionUpdating': "Updating...",
   'connectionWaitingForNetwork': "Waiting for network...",
-  'bottomShortcutsTitle': "Bottom shortcuts",
+  'deliverySending': "Enviando",
+  'deliverySent': "Enviado",
+  'deliveryRead': "Leído",
+  'deliveryFailed': "Error al enviar",
+  'wideShortcutsTitle': "Accesos para pantalla ancha",
+  'wideShortcutsHint': "Se muestran en la barra lateral amplia sin cambiar los atajos numéricos.",
+  'bottomShortcutsTitle': "Atajos de navegación",
   'bottomShortcutsSubtitle': "Customize tabs besides Messages",
   'bottomShortcutsHint':
       "Messages stays first. Add up to 3 shortcuts you can reorder or replace.",

@@ -201,6 +201,17 @@ glass.LiquidGlassSettings glassSettingsFor(
       fillColor.withValues(alpha: 1),
     ).withValues(alpha: fillColor.a);
   }
+  // Menus, suggestions and sheets must remain legible above photos even
+  // before focus. Keep the chosen tint and reserve extra opacity for text.
+  final reading = semantic == GlassSemantic.overlay;
+  if (reading) {
+    fillColor = fillColor.withValues(
+      alpha: .95 + .05 * GlassVisualPolicy.tintDensity(snapshot),
+    );
+    if (snapshot.isReduced || MediaQuery.highContrastOf(context)) {
+      fillColor = fillColor.withValues(alpha: 1);
+    }
+  }
   final highlight = showHighlight && !reduce ? optics.lightIntensity : 0.0;
 
   return optics.copyWith(
@@ -211,7 +222,9 @@ glass.LiquidGlassSettings glassSettingsFor(
     glowIntensity: 0,
     fresnelStrength: highlight > 0 ? optics.fresnelStrength : 0,
     shadowElevation: showShadow ? snapshot.shadowElevation : 0.0,
-    backerColor: backerColor,
+    backerColor:
+        backerColor ??
+        (reading ? context.colors.background.withValues(alpha: .96) : null),
     platformViewFallbackColor:
         platformViewFallbackColor ?? fillColor.withValues(alpha: 1),
     platformViewMode: glass.PlatformViewGlassMode.fallbackColor,

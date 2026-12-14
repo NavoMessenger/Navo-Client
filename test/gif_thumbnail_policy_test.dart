@@ -25,8 +25,21 @@ void main() {
     expect(source, contains('mediaPreviewTextureBudget('));
     expect(source, contains('textureBudget: textureBudget'));
     expect(source, contains('playbackMode: AnimationPlaybackMode.loop'));
-    expect(source, contains('message.image != null && !_gifReady'));
-    expect(source, contains('setState(() => _gifReady = true)'));
+    expect(source, contains('fallbackWidget: message.image != null'));
+    final shared = File(
+      'lib/chat/shared_video_animation_view.dart',
+    ).readAsStringSync();
+    expect(
+      shared,
+      contains('widget.fallbackWidget ?? const SizedBox.expand()'),
+    );
+    expect(
+      shared,
+      contains(
+        'if (_failed || lease == null || image == null) {\n      return _fallback();',
+      ),
+    );
+    expect(shared, contains('child: SharedAnimationFrameImage('));
   });
 
   test('copied video frames preserve and propagate their actual shape', () {

@@ -1,4 +1,3 @@
-import '../config/telemetry_config.dart';
 import 'dart:async';
 
 import 'package:firebase_analytics/firebase_analytics.dart';
@@ -17,6 +16,8 @@ import '../chat/chat_info_view.dart';
 import '../chat/chat_view.dart';
 import '../chats/chat_list_view.dart';
 import '../chats/saved_messages_tab_root.dart';
+import '../components/navo_glass_components.dart' show NavoGlassButton;
+import '../config/telemetry_config.dart';
 import '../notifications/notification_message_target.dart';
 import '../notifications/notification_open_intent.dart';
 import '../notifications/notification_viewport.dart';
@@ -33,12 +34,12 @@ import '../tdlib/td_models.dart';
 import 'app_navigator.dart';
 import 'app_review_prompt.dart';
 import 'bottom_tab_destinations.dart';
-import 'build_phase_safe_value_notifier.dart';
 import 'bounded_branch_navigator.dart';
-import 'memory_budget_controller.dart';
+import 'build_phase_safe_value_notifier.dart';
 import 'chat_open_request.dart';
 import 'content_view.dart';
 import 'main_tab_view.dart';
+import 'memory_budget_controller.dart';
 import 'split_layout.dart';
 import 'startup_trace.dart';
 import 'transition_coordinator.dart';
@@ -1250,23 +1251,36 @@ class _NavoRouteErrorView extends StatelessWidget {
   Widget build(BuildContext context) {
     final isChinese = Localizations.localeOf(context).languageCode == 'zh';
     return Scaffold(
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                isChinese ? '无法打开此页面' : 'Unable to open this page',
-                style: Theme.of(context).textTheme.titleLarge,
-                textAlign: TextAlign.center,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.link_off_rounded,
+                      size: 44,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      isChinese ? '无法打开此页面' : 'Unable to open this page',
+                      style: Theme.of(context).textTheme.titleLarge,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    NavoGlassButton(
+                      prominent: true,
+                      onPressed: () => const MessagesRouteData().go(context),
+                      child: Text(isChinese ? '返回消息' : 'Back to Messages'),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 16),
-              TextButton(
-                onPressed: () => const MessagesRouteData().go(context),
-                child: Text(isChinese ? '返回消息' : 'Back to Messages'),
-              ),
-            ],
+            ),
           ),
         ),
       ),

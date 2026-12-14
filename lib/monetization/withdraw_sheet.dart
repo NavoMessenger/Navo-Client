@@ -60,7 +60,25 @@ class _WithdrawForm extends StatefulWidget {
 class _WithdrawFormState extends State<_WithdrawForm> {
   late final TextEditingController _amount;
   final TextEditingController _password = TextEditingController();
-  String? _error;
+  String? _amountError, _passwordError;
+  final _amountFocus = FocusNode();
+  final _passwordFocus = FocusNode();
+
+  InputDecoration _decoration(
+    String label,
+    IconData icon,
+    String? error, {
+    String? hint,
+  }) => InputDecoration(
+    labelText: label,
+    hintText: hint,
+    errorText: error,
+    errorMaxLines: 4,
+    prefixIcon: Icon(icon),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadius.control),
+    ),
+  );
 
   @override
   void initState() {
@@ -70,6 +88,8 @@ class _WithdrawFormState extends State<_WithdrawForm> {
 
   @override
   void dispose() {
+    _amountFocus.dispose();
+    _passwordFocus.dispose();
     _amount.dispose();
     _password.dispose();
     super.dispose();
@@ -81,14 +101,18 @@ class _WithdrawFormState extends State<_WithdrawForm> {
     final amount = widget.allowAmount ? _amountValue : widget.available;
     if (widget.allowAmount && (amount <= 0 || amount > widget.available)) {
       setState(() {
-        _error = AppStrings.t(AppStringKeys.monetizationWithdrawExceeds);
+        _amountError = AppStrings.t(AppStringKeys.monetizationWithdrawExceeds);
       });
+      _amountFocus.requestFocus();
       return null;
     }
     if (_password.text.isEmpty) {
       setState(() {
-        _error = AppStrings.t(AppStringKeys.monetizationWithdrawPasswordRequired);
+        _passwordError = AppStrings.t(
+          AppStringKeys.monetizationWithdrawPasswordRequired,
+        );
       });
+      _passwordFocus.requestFocus();
       return null;
     }
     return (amount: amount, password: _password.text);
@@ -99,40 +123,41 @@ class _WithdrawFormState extends State<_WithdrawForm> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (widget.allowAmount)
+        if (widget.allowAmount) ...[
           TextField(
+            focusNode: _amountFocus,
+            textInputAction: TextInputAction.next,
+            onChanged: (_) {
+              if (_amountError != null) setState(() => _amountError = null);
+            },
             controller: _amount,
             keyboardType: TextInputType.number,
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-            ],
-            decoration: InputDecoration(
-              labelText: AppStrings.t(
-                AppStringKeys.monetizationWithdrawAmountHint,
-              ),
-              hintText: '${widget.available}',
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: _decoration(
+              AppStrings.t(AppStringKeys.monetizationWithdrawAmountHint),
+              Icons.payments_outlined,
+              _amountError,
+              hint: '${widget.available}',
             ),
           ),
-        const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.md),
+        ],
         TextField(
           controller: _password,
+          focusNode: _passwordFocus,
+          textInputAction: TextInputAction.done,
+          onChanged: (_) {
+            if (_passwordError != null) setState(() => _passwordError = null);
+          },
           obscureText: true,
           autocorrect: false,
           enableSuggestions: false,
-          decoration: InputDecoration(
-            labelText: AppStrings.t(
-              AppStringKeys.monetizationWithdrawPasswordHint,
-            ),
+          decoration: _decoration(
+            AppStrings.t(AppStringKeys.monetizationWithdrawPasswordHint),
+            Icons.lock_outline_rounded,
+            _passwordError,
           ),
         ),
-        if (_error != null) ...[
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            _error!,
-            textAlign: TextAlign.center,
-            style: AppTextStyle.footnote(const Color(0xFFFF3B30)),
-          ),
-        ],
       ],
     );
   }

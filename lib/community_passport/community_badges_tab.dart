@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../app/navo_router.dart';
+import '../components/navo_feedback.dart';
+import '../components/toast.dart';
 import '../l10n/app_localizations.dart';
 import '../resource/owner_binding_sheet.dart';
-import '../tdlib/td_client.dart';
 import '../tdlib/json_helpers.dart';
-import 'community_passport_api.dart';
-import '../components/toast.dart';
+import '../tdlib/td_client.dart';
 import 'community_badge_catalog.dart';
-import 'community_badge_collection_tile.dart';
 import 'community_badge_collection_grid.dart';
+import 'community_badge_collection_tile.dart';
 import 'community_badge_models.dart';
+import 'community_passport_api.dart';
 import 'community_passport_views.dart';
 
 Future<void> bindCommunityBadgeIdentity(
@@ -106,7 +107,7 @@ class CommunityBadgesTab extends StatelessWidget {
             ? const Center(
                 child: Padding(
                   padding: EdgeInsets.all(16),
-                  child: CircularProgressIndicator.adaptive(),
+                  child: NavoBusyIndicator(),
                 ),
               )
             : catalog.failed || catalog.nextCursor != null

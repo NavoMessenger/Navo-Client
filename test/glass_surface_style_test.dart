@@ -146,7 +146,7 @@ void main() {
     },
   );
 
-  testWidgets('overlay uses the search density over caller alpha', (
+  testWidgets('reading overlay enforces a readable floor over caller alpha', (
     tester,
   ) async {
     final theme = await themeController();
@@ -169,7 +169,7 @@ void main() {
         ),
       ),
     );
-    expect(settings.glassColor.a, closeTo(.86, .001));
+    expect(settings.glassColor.a, closeTo(.95, .001));
     expect(settings.specularSharpness, glass.GlassSpecularSharpness.medium);
   });
 
@@ -329,7 +329,7 @@ void main() {
     );
   });
 
-  testWidgets('overlayGlassSettings matches the inline glass body', (
+  testWidgets('overlay keeps inline hue with a denser reading surface', (
     tester,
   ) async {
     final theme = await themeController();
@@ -356,7 +356,11 @@ void main() {
       ),
     );
 
-    expect(overlay.glassColor, inline.glassColor);
+    expect(
+      overlay.glassColor.withValues(alpha: 1),
+      inline.glassColor.withValues(alpha: 1),
+    );
+    expect(overlay.glassColor.a, greaterThan(inline.glassColor.a));
   });
 
   testWidgets('light opaque page surface is grounded without transparency', (

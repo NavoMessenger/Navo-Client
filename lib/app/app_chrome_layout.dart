@@ -10,17 +10,25 @@ class AppChromeLayoutScope extends InheritedWidget {
   const AppChromeLayoutScope({
     super.key,
     required this.split,
+    this.inspector = false,
     required super.child,
   });
 
   final bool split;
+  final bool inspector;
+
+  static bool canInspect(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<AppChromeLayoutScope>()
+          ?.inspector ??
+      false;
 
   static bool? maybeSplitOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AppChromeLayoutScope>()?.split;
 
   @override
   bool updateShouldNotify(AppChromeLayoutScope oldWidget) =>
-      split != oldWidget.split;
+      split != oldWidget.split || inspector != oldWidget.inspector;
 }
 
 /// Keeps routed foreground UI inside the window's horizontal safe area.
@@ -96,6 +104,11 @@ class AppChromeLayout {
   static const dockInset = 8.0;
   static const dockVerticalInset = 6.0;
   static const inspectorWidth = 320.0;
+  static const railSpace = 80.0;
+  bool get showWideRail =>
+      split &&
+      verticalHinge == null &&
+      safeWidth >= railSpace + 320 + _scaledDetailMin + splitChromeWidth;
 
   double get safeWidth => math.max(0, width - safeInsets.horizontal);
 
@@ -161,11 +174,28 @@ class AppChromeLayout {
   bool get supportsInspector =>
       split && verticalHinge == null && safeWidth >= 1280;
 
+  static const inspectorHandle = 14.0;
+
+  double get inspectorSidebarBudget =>
+      safeWidth -
+      railSpace -
+      splitChromeWidth -
+      _scaledDetailMin -
+      inspectorHandle -
+      inspectorWidth -
+      64 * math.max(0, textScale - 1);
+
   double sidebarWidth(double requested, {double min = sidebarMinWidth}) {
     if (verticalHinge != null) return leftPaneWidth;
     final upper = math.max(
       min,
-      math.min(440, safeWidth - _scaledDetailMin - splitChromeWidth),
+      math.min(
+        440,
+        safeWidth -
+            (showWideRail ? railSpace : 0) -
+            _scaledDetailMin -
+            splitChromeWidth,
+      ),
     );
     return requested.clamp(min, upper).toDouble();
   }

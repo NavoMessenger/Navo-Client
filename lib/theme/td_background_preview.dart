@@ -18,6 +18,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../tdlib/td_client.dart';
 import '../tdlib/td_image_loader.dart';
+import 'app_theme.dart';
 import 'background_store.dart';
 import 'pattern_tile_repository.dart';
 import 'wallpaper_compositor.dart';
@@ -439,7 +440,7 @@ class _TelegramPatternWallpaperState extends State<TelegramPatternWallpaper>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    _reduceMotion = AppMotion.reduced(context);
     final wasActive = _routeActive;
     _routeActive = TickerMode.valuesOf(context).enabled;
     final dpr = MediaQuery.devicePixelRatioOf(context);
@@ -862,7 +863,7 @@ class _FreeformGradientFillState extends State<FreeformGradientFill>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final reduceMotion = AppMotion.reduced(context);
     final motionChanged = _reduceMotion != reduceMotion;
     final wasActive = _routeActive;
     _reduceMotion = reduceMotion;

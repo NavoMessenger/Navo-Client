@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_windows/webview_windows.dart' as win;
 
+import '../components/navo_feedback.dart';
 import '../platform/widget_storage.dart';
 
 typedef WidgetHostCommand = Future<void> Function(String method, Object? args);
@@ -179,8 +180,20 @@ class _TelegramWidgetWindowsState extends State<TelegramWidgetWindows> {
 
   @override
   Widget build(BuildContext context) {
-    if (_error != null) return Text(_error!);
-    if (!_controller.value.isInitialized) return const SizedBox.shrink();
+    if (_error != null) {
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(_error!, textAlign: TextAlign.center),
+          ),
+        ),
+      );
+    }
+    if (!_controller.value.isInitialized) {
+      return const Center(child: NavoBusyIndicator());
+    }
     return win.Webview(
       _controller,
       permissionRequested: (_, _, _) => win.WebviewPermissionDecision.deny,

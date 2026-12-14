@@ -1,3 +1,4 @@
+import 'client_controls_fallback.dart';
 import 'community_passport_v3_fallback.dart';
 import 'group_call_fallback.dart';
 
@@ -406,6 +407,7 @@ const koMessages = <String, String>{
   "communityBadgeMetric_pending_total": "수령 대기",
   "badgeTargetedNotice": "지정 계정만 수령할 수 있습니다",
   ...groupCallFallbackMessages,
+  ...clientControlsFallbackMessages,
   'telegramIdentityBindingTitle': 'Telegram 신원 확인',
   'telegramIdentityBindingSubtitle':
       '다른 사람이 번호 배지를 도용하지 못하도록 Navo Bot에서 한 번 확인합니다.',
@@ -2712,6 +2714,7 @@ const koMessages = <String, String>{
   'wallpaperDusk': "황혼",
   'wallpaperGradient': "그라데이션",
   'wallpaperMist': "안개",
+  'wallpaperFusion': "Navo · 새벽",
   'wallpaperDefault': "기본",
   'wallpaperInUse': "사용 중",
   'localPeerStyleApplied': "Local style saved",
@@ -2969,7 +2972,13 @@ const koMessages = <String, String>{
   'connectionConnectingToProxy': "Connecting to proxy...",
   'connectionUpdating': "Updating...",
   'connectionWaitingForNetwork': "Waiting for network...",
-  'bottomShortcutsTitle': "Bottom shortcuts",
+  'deliverySending': "전송 중",
+  'deliverySent': "전송됨",
+  'deliveryRead': "읽음",
+  'deliveryFailed': "전송 실패",
+  'wideShortcutsTitle': "넓은 화면 추가 메뉴",
+  'wideShortcutsHint': "넓은 사이드바에 표시됩니다. 숫자 단축키 순서는 유지됩니다.",
+  'bottomShortcutsTitle': "탐색 바로가기",
   'bottomShortcutsSubtitle': "Customize tabs besides Messages",
   'bottomShortcutsHint':
       "Messages stays first. Add up to 3 shortcuts you can reorder or replace.",

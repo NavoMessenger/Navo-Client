@@ -1,5 +1,7 @@
 import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+
 import 'local_video_metadata.dart';
 
 class LocalVideoThumbnail extends StatefulWidget {
@@ -53,5 +55,10 @@ class _LocalVideoThumbnailState extends State<LocalVideoThumbnail> {
   @override
   Widget build(BuildContext context) => _bytes == null
       ? widget.fallback
-      : Image.memory(_bytes!, fit: widget.fit, gaplessPlayback: true);
+      : Image.memory(
+          _bytes!,
+          fit: widget.fit,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => widget.fallback,
+        );
 }

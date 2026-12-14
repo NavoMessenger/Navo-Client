@@ -438,12 +438,20 @@ void main() {
           ),
         ),
       );
-      final total = find.text('58 votes');
+      final total = find.text(
+        AppStrings.t(AppStringKeys.pollVoteCount, {'value1': 58}),
+      );
       final track = find.byType(LinearProgressIndicator);
       final meta = find.byKey(const ValueKey('message-meta-58'));
-      expect(tester.getCenter(total).dx, closeTo(tester.getCenter(track).dx, 1));
+      expect(
+        tester.getCenter(total).dx,
+        closeTo(tester.getCenter(track).dx, 1),
+      );
       expect(tester.getRect(total).bottom, lessThan(tester.getRect(meta).top));
-      expect(tester.getCenter(meta).dx, greaterThan(tester.getCenter(total).dx));
+      expect(
+        tester.getCenter(meta).dx,
+        greaterThan(tester.getCenter(total).dx),
+      );
     });
 
     testWidgets('keeps short-message metadata on the content line', (

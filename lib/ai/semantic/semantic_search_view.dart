@@ -14,6 +14,7 @@ import '../../theme/glass_surface_style.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 
+import '../../components/navo_feedback.dart';
 import '../../components/ui_components.dart';
 import '../../components/search_field.dart';
 import '../../components/desktop.dart';
@@ -177,11 +178,7 @@ class _SemanticSearchViewState extends State<SemanticSearchView> {
                     NavoGlassIconButton(
                       onPressed: semantic.isRunning ? null : _run,
                       icon: semantic.isRunning
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
+                          ? const NavoBusyIndicator(size: 20)
                           : Icon(Icons.search, color: AppTheme.brand),
                     ),
                   ],

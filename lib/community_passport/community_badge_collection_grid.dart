@@ -29,7 +29,10 @@ class CommunityBadgeCollectionGrid extends StatelessWidget {
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           sliver: SliverGrid(
-            gridDelegate: profileCollectibleGrid(constraints.maxWidth - 8),
+            gridDelegate: profileCollectibleGrid(
+              constraints.maxWidth - 8,
+              labelScale: MediaQuery.textScalerOf(context).scale(14) / 14,
+            ),
             delegate: SliverChildBuilderDelegate(
               itemBuilder,
               childCount: itemCount,

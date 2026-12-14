@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../app/resource_recovery_coordinator.dart';
+import '../../components/navo_feedback.dart';
 import '../../l10n/app_localizations.dart';
 import '../../media/media_session_coordinator.dart';
 import '../media_preview_policy.dart';
@@ -179,15 +180,20 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer>
         widget.placeholder,
         Center(
           child: _failed
-              ? TextButton(
+              ? TextButton.icon(
+                  style: TextButton.styleFrom(
+                    backgroundColor: Colors.black87,
+                    foregroundColor: Colors.white,
+                  ),
+                  icon: const Icon(Icons.refresh_rounded),
                   onPressed: () {
                     setState(() => _failed = false);
                     unawaited(_load());
                   },
-                  child: Text(AppStrings.t('galleryLiveFailed')),
+                  label: Text(AppStrings.t('galleryLiveFailed')),
                 )
               : _foreground
-              ? const CircularProgressIndicator()
+              ? const NavoBusyIndicator(foreground: Colors.white)
               : const SizedBox.shrink(),
         ),
       ],
