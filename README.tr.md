@@ -15,6 +15,23 @@ Yapay zekâ özetiyle grupta alınan kararları öğrenin. Yalnızca seçtiğini
 
 [Tüm sürümler](https://github.com/NavoMessenger/Navo/releases) · [Web sitesi](https://www.navo.im/) · [Telegram](https://t.me/NavoMessenger)
 
+## Telefon ve macOS
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chats.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chats.webp" width="23%" alt="Navo · Telefon · Sohbetler" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chat.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chat.webp" width="23%" alt="Navo · Telefon · Sohbet" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/drawer.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/drawer.webp" width="23%" alt="Navo · Telefon · Hesaplar" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/moments.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/moments.webp" width="23%" alt="Navo · Telefon · Anlar" /></a>
+</p>
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/chat.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/chat.webp" width="31%" alt="Navo · macOS · Sohbet" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/drawer.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/drawer.webp" width="31%" alt="Navo · macOS · Sohbet klasörleri" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/moments.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/moments.webp" width="31%" alt="Navo · macOS · Anlar" /></a>
+</p>
+
+<p align="center"><em>Örnek arayüzler. Uygulamanın görünümü değişebilir.</em></p>
+
 ## 286 okunmamış mesaj. Yarın nerede buluşuyoruz?
 
 Telegram hesabınızla Navo’ya giriş yapın. Yapay zekâ özeti kimin yanıt beklediğini, grubun neye karar verdiğini ve hangi mesajları atlayabileceğinizi gösterir.
@@ -42,8 +59,6 @@ Tur için numaralı bir topluluk rozeti oluşturup bağlantıyı grupta paylaş�
 ## 💻 Turdan sonra
 
 Hesap değiştirin, sohbetleri klasörlere ayırın ve sesli veya görüntülü arama yapın. Bilgisayarda Telegram mini uygulamasını sohbetin yanında ayrı bir pencerede açabilirsiniz.
-
-![Navo Messenger · Android, iOS, macOS ve Windows için Telegram istemcisi](docs/images/banner.png)
 
 ---
 

@@ -15,6 +15,23 @@
 
 [همه نسخه‌ها](https://github.com/NavoMessenger/Navo/releases) · [وب‌سایت](https://www.navo.im/) · [Telegram](https://t.me/NavoMessenger)
 
+## گوشی و macOS
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chats.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chats.webp" width="23%" alt="Navo · گوشی · گفت‌وگوها" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chat.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chat.webp" width="23%" alt="Navo · گوشی · گفت‌وگو" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/drawer.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/drawer.webp" width="23%" alt="Navo · گوشی · حساب‌ها" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/moments.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/moments.webp" width="23%" alt="Navo · گوشی · لحظه‌ها" /></a>
+</p>
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/chat.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/chat.webp" width="31%" alt="Navo · macOS · گفت‌وگو" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/drawer.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/drawer.webp" width="31%" alt="Navo · macOS · پوشه‌های گفتگو" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/moments.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/moments.webp" width="31%" alt="Navo · macOS · لحظه‌ها" /></a>
+</p>
+
+<p align="center"><em>تصاویر نمونه‌اند و ممکن است با برنامه تفاوت داشته باشند.</em></p>
+
 ## ۲۸۶ پیام خوانده‌نشده. بالاخره فردا کجا قرار داریم؟
 
 با حساب تلگرام خود وارد Navo شوید. گزارش هوش مصنوعی نشان می‌دهد چه کسی منتظر پاسخ شماست، چه تصمیمی گرفته شده و از کدام بحث‌ها می‌توانید بگذرید.
@@ -42,8 +59,6 @@
 ## 💻 بعد از رکاب‌زنی
 
 بین حساب‌ها جابه‌جا شوید، چت‌ها را در پوشه‌ها مرتب کنید و تماس صوتی یا تصویری بگیرید. در رایانه می‌توانید مینی‌اپ تلگرام را در پنجره‌ای جداگانه کنار چت باز کنید.
-
-![Navo Messenger · کلاینت تلگرام برای اندروید، iOS، macOS و ویندوز](docs/images/banner.png)
 
 ---
 

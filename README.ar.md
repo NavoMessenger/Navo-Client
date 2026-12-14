@@ -15,6 +15,23 @@
 
 [جميع الإصدارات](https://github.com/NavoMessenger/Navo/releases) · [الموقع](https://www.navo.im/) · [Telegram](https://t.me/NavoMessenger)
 
+## الهاتف وmacOS
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chats.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chats.webp" width="23%" alt="Navo · الهاتف · المحادثات" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chat.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chat.webp" width="23%" alt="Navo · الهاتف · محادثة" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/drawer.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/drawer.webp" width="23%" alt="Navo · الهاتف · الحسابات" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/moments.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/moments.webp" width="23%" alt="Navo · الهاتف · اللحظات" /></a>
+</p>
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/chat.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/chat.webp" width="31%" alt="Navo · macOS · محادثة" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/drawer.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/drawer.webp" width="31%" alt="Navo · macOS · مجلدات المحادثات" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/moments.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/moments.webp" width="31%" alt="Navo · macOS · اللحظات" /></a>
+</p>
+
+<p align="center"><em>صور توضيحية للواجهة. قد يختلف التطبيق.</em></p>
+
 ## ٢٨٦ رسالة غير مقروءة. أين سنلتقي غدًا إذن؟
 
 سجّل الدخول إلى Navo بحسابك على تيليجرام. يوضّح لك موجز الذكاء الاصطناعي من ينتظر ردّك وما اتفقت عليه المجموعة وما يمكنك تخطّيه.
@@ -42,8 +59,6 @@
 ## 💻 بعد الرحلة
 
 تنقّل بين الحسابات ونظّم محادثاتك في مجلدات وأجرِ مكالمات صوتية أو مرئية. على الكمبيوتر يمكنك فتح تطبيق تيليجرام مصغّر في نافذة مستقلة بجانب المحادثة.
-
-![Navo Messenger · عميل تيليجرام لأنظمة Android وiOS وmacOS وWindows](docs/images/banner.png)
 
 ---
 

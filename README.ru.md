@@ -15,6 +15,23 @@
 
 [Все версии](https://github.com/NavoMessenger/Navo/releases) · [Сайт](https://www.navo.im/) · [Telegram](https://t.me/NavoMessenger)
 
+## На телефоне и macOS
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chats.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chats.webp" width="23%" alt="Navo · Телефон · Чаты" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chat.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chat.webp" width="23%" alt="Navo · Телефон · Переписка" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/drawer.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/drawer.webp" width="23%" alt="Navo · Телефон · Аккаунты" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/moments.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/moments.webp" width="23%" alt="Navo · Телефон · Моменты" /></a>
+</p>
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/chat.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/chat.webp" width="31%" alt="Navo · macOS · Переписка" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/drawer.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/drawer.webp" width="31%" alt="Navo · macOS · Папки чатов" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/moments.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/moments.webp" width="31%" alt="Navo · macOS · Моменты" /></a>
+</p>
+
+<p align="center"><em>Иллюстрации интерфейса. Вид приложения может отличаться.</em></p>
+
 ## 286 непрочитанных сообщений. Так где мы завтра встречаемся?
 
 Войдите в Navo со своим аккаунтом Telegram. ИИ-сводка покажет, кто ждёт ответа, о чём договорились и что можно пропустить.
@@ -42,8 +59,6 @@
 ## 💻 После поездки — к другим делам
 
 Переключайтесь между аккаунтами, раскладывайте чаты по папкам и звоните с видео или без него. На компьютере мини-приложение Telegram можно открыть в отдельном окне рядом с чатом.
-
-![Navo Messenger · Клиент Telegram для Android, iOS, macOS и Windows](docs/images/banner.png)
 
 ---
 

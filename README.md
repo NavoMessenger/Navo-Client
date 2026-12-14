@@ -15,6 +15,23 @@ Catch up on a busy group with an AI summary, translate just the chats you choose
 
 [All releases](https://github.com/NavoMessenger/Navo/releases) · [Website](https://www.navo.im/) · [Telegram](https://t.me/NavoMessenger)
 
+## Phone and macOS
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chats.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chats.webp" width="23%" alt="Navo · Phone · Chats" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chat.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chat.webp" width="23%" alt="Navo · Phone · Conversation" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/drawer.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/drawer.webp" width="23%" alt="Navo · Phone · Accounts" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/moments.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/moments.webp" width="23%" alt="Navo · Phone · Moments" /></a>
+</p>
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/chat.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/chat.webp" width="31%" alt="Navo · macOS · Conversation" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/drawer.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/drawer.webp" width="31%" alt="Navo · macOS · Chat folders" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/moments.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/moments.webp" width="31%" alt="Navo · macOS · Moments" /></a>
+</p>
+
+<p align="center"><em>Interface illustrations · The app may look different.</em></p>
+
 ## 286 unread messages. Where are we meeting tomorrow?
 
 Sign in with your Telegram account. Navo’s AI briefing sorts the messages you missed by what needs a reply, what’s worth knowing and what you can skip.
@@ -42,8 +59,6 @@ Create a numbered community badge for the ride. Share the claim link with the gr
 ## 💻 Back at your desk? Switch to your work account
 
 Switch accounts, put group chats in folders and start voice or video calls. On desktop, open a Telegram Mini App in its own window alongside the conversation.
-
-![Navo Messenger · Telegram client for Android, iOS, macOS and Windows](docs/images/banner.png)
 
 ---
 

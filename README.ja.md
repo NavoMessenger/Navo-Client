@@ -15,6 +15,23 @@
 
 [全リリース](https://github.com/NavoMessenger/Navo/releases) · [公式サイト](https://www.navo.im/) · [Telegram](https://t.me/NavoMessenger)
 
+## スマートフォンと macOS
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chats.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chats.webp" width="23%" alt="Navo · スマートフォン · 一覧" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chat.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chat.webp" width="23%" alt="Navo · スマートフォン · チャット" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/drawer.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/drawer.webp" width="23%" alt="Navo · スマートフォン · アカウント" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/moments.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/moments.webp" width="23%" alt="Navo · スマートフォン · モーメント" /></a>
+</p>
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/chat.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/chat.webp" width="31%" alt="Navo · macOS · チャット" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/drawer.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/drawer.webp" width="31%" alt="Navo · macOS · チャットフォルダ" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/moments.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/moments.webp" width="31%" alt="Navo · macOS · モーメント" /></a>
+</p>
+
+<p align="center"><em>画像はイメージです。実際の画面とは異なる場合があります。</em></p>
+
 ## 未読が286件。結局、明日はどこに集合？
 
 いつもの Telegram アカウントで Navo にログイン。AI が未読メッセージを整理して、返事を待っている人や決まったことを教えてくれます。
@@ -42,8 +59,6 @@
 ## 💻 帰ってきたら仕事用のアカウントへ
 
 アカウントを切り替え、フォルダで会話を整理。音声通話やビデオ通話もできます。パソコンでは Telegram ミニアプリを別ウィンドウで開いて、チャットと並べて使えます。
-
-![Navo Messenger · Android・iOS・macOS・Windows 向け Telegram クライアント](docs/images/banner.png)
 
 ---
 

@@ -15,6 +15,23 @@
 
 [所有版本](https://github.com/NavoMessenger/Navo/releases) · [官网](https://www.navo.im/) · [Telegram](https://t.me/NavoMessenger)
 
+## 手机与 macOS
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chats.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chats.webp" width="23%" alt="Navo · 手机 · 聊天列表" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chat.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chat.webp" width="23%" alt="Navo · 手机 · 对话" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/drawer.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/drawer.webp" width="23%" alt="Navo · 手机 · 账号" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/moments.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/moments.webp" width="23%" alt="Navo · 手机 · 动态" /></a>
+</p>
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/chat.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/chat.webp" width="31%" alt="Navo · macOS · 对话" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/drawer.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/drawer.webp" width="31%" alt="Navo · macOS · 聊天文件夹" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/moments.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/moments.webp" width="31%" alt="Navo · macOS · 动态" /></a>
+</p>
+
+<p align="center"><em>界面示意图，实际显示以应用为准。</em></p>
+
 ## 群里刷了 286 条消息，明早到底在哪集合？
 
 用现有 Telegram 账号登录 Navo，打开 AI 未读简报。先看看谁在等你回复。
@@ -42,8 +59,6 @@
 ## 💻 骑完车，切回工作账号
 
 用文件夹分开项目群和兴趣群，需要时直接发起语音或视频通话。在电脑上，还能把 Telegram 小程序单独开成一个窗口，边看边聊。
-
-![Navo Messenger · 适用于 Android、iOS、macOS 和 Windows 的 Telegram 客户端](docs/images/banner.png)
 
 ---
 

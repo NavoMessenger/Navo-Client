@@ -15,6 +15,23 @@ Lihat hasil diskusi grup lewat ringkasan AI. Aktifkan terjemahan otomatis hanya 
 
 [Semua versi](https://github.com/NavoMessenger/Navo/releases) · [Situs web](https://www.navo.im/) · [Telegram](https://t.me/NavoMessenger)
 
+## Ponsel dan macOS
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chats.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chats.webp" width="23%" alt="Navo · Ponsel · Obrolan" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chat.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/chat.webp" width="23%" alt="Navo · Ponsel · Percakapan" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/drawer.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/drawer.webp" width="23%" alt="Navo · Ponsel · Akun" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/moments.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/mobile/moments.webp" width="23%" alt="Navo · Ponsel · Momen" /></a>
+</p>
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/chat.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/chat.webp" width="31%" alt="Navo · macOS · Percakapan" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/drawer.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/drawer.webp" width="31%" alt="Navo · macOS · Folder obrolan" /></a>
+  <a href="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/moments.webp"><img src="https://raw.githubusercontent.com/NavoMessenger/Navo/main/docs/images/preview/macos/moments.webp" width="31%" alt="Navo · macOS · Momen" /></a>
+</p>
+
+<p align="center"><em>Ilustrasi antarmuka. Tampilan aplikasi dapat berbeda.</em></p>
+
 ## 286 pesan belum dibaca. Jadi, besok kita ketemu di mana?
 
 Masuk ke Navo dengan akun Telegram Anda. Ringkasan AI menunjukkan siapa yang menunggu jawaban, apa yang sudah disepakati, dan obrolan mana yang bisa dilewati.
@@ -42,8 +59,6 @@ Buat lencana komunitas bernomor untuk perjalanan ini dan bagikan tautan klaim di
 ## 💻 Sepulang gowes
 
 Beralih akun, atur obrolan dalam folder, dan lakukan panggilan suara atau video. Di komputer, buka aplikasi mini Telegram di jendela terpisah di samping obrolan.
-
-![Navo Messenger · Klien Telegram untuk Android, iOS, macOS, dan Windows](docs/images/banner.png)
 
 ---
 
