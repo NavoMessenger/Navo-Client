@@ -19,7 +19,7 @@ if (-not (Test-Path (Join-Path $Src ".git"))) {
 }
 $Commit = (& git -C $Src rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $Commit -ne "1f4e4baadc77ce74753c037741c21ca95b1ca737") { throw "Unexpected ntgcalls revision" }
-$Patches = @("0003-unregister-outgoing-sinks.patch", "0005-desktop-screen-preview.patch", "0006-windows-developer-toolchain.patch", "0007-windows-desktop-capture-abi.patch", "0008-windows-screen-and-window-capturers.patch")
+$Patches = @("0003-unregister-outgoing-sinks.patch", "0005-desktop-screen-preview.patch", "0006-windows-developer-toolchain.patch", "0007-windows-desktop-capture-abi.patch", "0008-windows-screen-and-window-capturers.patch", "0010-windows-release-results.patch")
 foreach ($Name in $Patches) {
   $Patch = Join-Path $RepoRoot "third_party\ntgcalls-patches\$Name"
   $AlreadyApplied = & {

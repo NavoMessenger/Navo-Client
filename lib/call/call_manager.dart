@@ -337,7 +337,7 @@ class CallManager extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Subscribes to TDLib updates and starts dispatching `updateCall`. Idempotent.
   void start() {
-    if (_started) return;
+    if (_started || _disposedManager) return;
     _started = true;
     // Advertise the engine's own protocol so TDLib negotiates a compatible version.
     _engine.queryProtocol().then((p) {
@@ -499,6 +499,13 @@ class CallManager extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Process-exit path: discard any active call, stop media, drop subscriptions.
   Future<void> prepareForShutdown() async {
+    WidgetsBinding.instance.removeObserver(this);
+    final subscriptions = Future.wait<void>([
+      if (_sub != null) _sub!.cancel(),
+      if (_accountSub != null) _accountSub!.cancel(),
+    ]);
+    _sub = _accountSub = null;
+    _started = false;
     final current = call;
     if (current != null) {
       final duration = current.startedAt == null
@@ -508,7 +515,8 @@ class CallManager extends ChangeNotifier with WidgetsBindingObserver {
       final isVideo = current.isVideo;
       current.phase = CallPhase.ending;
       notifyListeners();
-      unawaited(_ringtone.stop());
+      // Stop capture immediately, even while TDLib is discarding the call.
+      _clear();
       if (callId != 0) {
         try {
           await _request({
@@ -522,17 +530,17 @@ class CallManager extends ChangeNotifier with WidgetsBindingObserver {
           }).timeout(const Duration(milliseconds: 800));
         } catch (_) {}
       }
-      _clear();
-      await _mediaStopping;
-    } else {
-      await (_mediaStopping ?? _engine.prepareForShutdown());
     }
-    await _sub?.cancel();
-    _sub = null;
-    _started = false;
     try {
-      await _ringtone.dispose();
-    } catch (_) {}
+      await Future.wait<void>([
+        subscriptions.then<void>((_) {}),
+        _mediaStopping ?? _engine.prepareForShutdown(),
+      ]);
+    } finally {
+      try {
+        await _ringtone.dispose();
+      } catch (_) {}
+    }
   }
 
   // MARK: - User actions
@@ -1053,11 +1061,10 @@ class CallManager extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (call == null) return;
     final background = CallDevicePolicy.current.backgroundFor(state);
     if (background == null || background == _background) return;
     _background = background;
-    if (isVideoEnabled && controlsEnabled) {
+    if (call != null && isVideoEnabled && controlsEnabled) {
       final epoch = generation;
       unawaited(
         _engine.setVideoEnabled(!_background, front: useFrontCamera).catchError(

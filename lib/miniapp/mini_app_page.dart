@@ -123,7 +123,6 @@ class _MiniAppPageState extends State<MiniAppPage> {
   var _mainVisible = false;
   var _mainText = '';
   var _mainActive = true;
-  var _contentReadySent = false;
   Color? _mainColor;
   Color? _mainTextColor;
   double _viewportHeight = 0;
@@ -215,6 +214,7 @@ class _MiniAppPageState extends State<MiniAppPage> {
   }
 
   void _measureViewport() {
+    if (!mounted || _closing) return;
     final box = _viewportKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
     final h = box.size.height;
@@ -282,6 +282,7 @@ class _MiniAppPageState extends State<MiniAppPage> {
   }
 
   Future<void> _onBridgeMessage(String raw) async {
+    if (!mounted || _closing) return;
     final parsed = parseMiniAppBridgeMessage(raw);
     if (parsed == null) return;
     await handleMiniAppEvent(
@@ -381,9 +382,19 @@ class _MiniAppPageState extends State<MiniAppPage> {
       ? AppStrings.t(AppStringKeys.miniAppTitle)
       : widget.args.title;
 
+  void _setLoading(bool loading) {
+    if (mounted && !_closing && _loading != loading) {
+      setState(() => _loading = loading);
+    }
+  }
+
   Future<void> _reload() async {
-    setState(() => _loading = true);
-    await _webHandle.reload();
+    _setLoading(true);
+    try {
+      await _webHandle.reload();
+    } on Exception {
+      _setLoading(false);
+    }
   }
 
   Widget _buildWebStack() {
@@ -408,21 +419,16 @@ class _MiniAppPageState extends State<MiniAppPage> {
                               handle: _webHandle,
                               onBridgeMessage: (raw) =>
                                   unawaited(_onBridgeMessage(raw)),
-                              onPageStarted: (_) {
-                                if (mounted) setState(() => _loading = true);
-                              },
-                              onPageFinished: (_) {
-                                if (mounted) setState(() => _loading = false);
-                                if (_isWindow && !_contentReadySent) {
-                                  _contentReadySent = true;
+                              onHostReady: () {
+                                if (_isWindow && !_closing) {
                                   unawaited(
                                     widget.windowClient?.contentReady(),
                                   );
                                 }
                               },
-                              onLoadError: (_) {
-                                if (mounted) setState(() => _loading = false);
-                              },
+                              onPageStarted: (_) => _setLoading(true),
+                              onPageFinished: (_) => _setLoading(false),
+                              onLoadError: (_) => _setLoading(false),
                               onInitFailed: (error) =>
                                   unawaited(_onInitFailed(error)),
                             ),

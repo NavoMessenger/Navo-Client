@@ -2,6 +2,7 @@
 // No Telegram session, network peer, camera, microphone or screen is used.
 #import <Foundation/Foundation.h>
 #include "ntgcalls.h"
+#include "../../native/call_media/ntg_results.h"
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -57,10 +58,11 @@ int main() {
     int frames = 0;
     for (int session = 0; session < 3; ++session) {
       const int64_t id = session + 1;
-      char* payload = nullptr;
-      call("create", [&](auto future) { return ntg_create(engine, id, &payload, future); });
-      NSData* json = [[NSString stringWithUTF8String:payload] dataUsingEncoding:NSUTF8StringEncoding];
-      std::free(payload);
+      navo::NtgProtocol protocol;
+      if (ntg_get_protocol(&protocol) != 0 || protocol.libraryVersionsSize == 0) return 1;
+      navo::NtgOutput join;
+      call("create", [&](auto future) { return ntg_create(engine, id, &join.payload, future); });
+      NSData* json = [[NSString stringWithUTF8String:join.payload] dataUsingEncoding:NSUTF8StringEncoding];
       NSMutableDictionary* transport = [[NSJSONSerialization JSONObjectWithData:json options:0 error:nullptr] mutableCopy];
       transport[@"candidates"] = @[];
       NSDictionary* response = @{
@@ -86,8 +88,8 @@ int main() {
         ++frames;
       };
       for (int repeat = 0; repeat < 30; ++repeat) {
-        call("init presentation", [&](auto future) { return ntg_init_presentation(engine, id, &payload, future); });
-        std::free(payload);
+        navo::NtgOutput presentation;
+        call("init presentation", [&](auto future) { return ntg_init_presentation(engine, id, &presentation.payload, future); });
         call("connect presentation", [&](auto future) { return ntg_connect(engine, id, (char*)remote.UTF8String, true, future); });
         for (int n = 0; n < 10; ++n) {
           send(NTG_STREAM_CAMERA);

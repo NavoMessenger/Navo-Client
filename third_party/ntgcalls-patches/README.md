@@ -93,8 +93,11 @@ is missing or the build fails — no silent `NAVO_HAS_NTGCALLS=0` stub. Use
 
 ## Android
 
+Patch `0009` adds explicit JNI teardown after stop and releases broadcast
+callback references. Rebuild the AAR to avoid relying on Java finalization.
+
 `scripts/build-ntgcalls-android.sh` rebuilds arm64-v8a, armeabi-v7a and x86_64
-JNI libraries from the pinned commit with `0003`. It preserves classes/resources
+JNI libraries from the pinned commit with `0003` and `0009`. It preserves classes/resources
 from the official Maven AAR, replaces the three native libraries, and removes
 the unsupported upstream x86 library. Gradle consumes this local AAR.
 
@@ -105,6 +108,10 @@ sysroot and compiler runtime for linking. The Oboe submodule is initialized.
 `ntgcalls-navo-build.json` records the source, patches and per-ABI library hashes.
 
 ## Windows
+
+Patch `0010` exports result deallocators from the DLL that allocated the
+buffers. Rebuild the DLL, import library and headers together before using
+`--skip-native` with this bridge.
 
 Run `scripts/build-ntgcalls-windows.ps1` in a VS 2022 x64 Developer PowerShell.
 It applies `0003` and `0005-desktop-screen-preview.patch`. The latter forwards

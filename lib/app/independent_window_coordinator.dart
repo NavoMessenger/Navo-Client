@@ -88,6 +88,7 @@ class IndependentWindowOpenRetrier {
   Future<bool> run({
     required Future<bool> Function() operation,
     required bool Function() isCurrent,
+    IndependentSurfaceKind? kind,
     bool Function()? shouldRetry,
   }) async {
     for (var attempt = 0; attempt < 2; attempt++) {
@@ -98,6 +99,9 @@ class IndependentWindowOpenRetrier {
       } catch (_) {}
       if (!isCurrent()) return false;
       if (opened) return true;
+      // A failed Mini App launch may already have closed its TDLib
+      // session. Replaying that signed URL can reopen a dismissed window.
+      if (kind == IndependentSurfaceKind.miniApp) return false;
       if (shouldRetry != null && !shouldRetry()) return false;
       if (attempt == 0) await delay(retryDelay);
     }
@@ -426,6 +430,7 @@ class IndependentWindowCoordinator extends ChangeNotifier {
       }
 
       final opened = await IndependentWindowOpenRetrier().run(
+        kind: kind,
         operation: () => operation(owner!),
         isCurrent: () =>
             context.mounted &&

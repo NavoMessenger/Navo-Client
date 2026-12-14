@@ -1,0 +1,146 @@
+--- a/android/app/src/main/jni/ntgcalls.cpp
++++ b/android/app/src/main/jni/ntgcalls.cpp
+@@ -14,11 +14,16 @@
+ 
+     auto instancePtr = getInstancePtr(env, thiz);
+     auto instance = reinterpret_cast<ntgcalls::NTgCalls*>(instancePtr);
+-    callbacksInstances[instancePtr] = InstanceCallbacks();
++    {
++        std::lock_guard lock(callbacksMutex);
++        callbacksInstances[instancePtr] = InstanceCallbacks();
++    }
+ 
+     instance->onUpgrade([instancePtr](int64_t chatId, ntgcalls::MediaState mediaState) {
+         std::lock_guard lock(callbacksMutex);
+-        auto callback = callbacksInstances[instancePtr].onUpgradeCallback;
++        const auto it = callbacksInstances.find(instancePtr);
++        if (it == callbacksInstances.end()) return;
++        auto callback = it->second.onUpgradeCallback;
+         if (!callback) {
+             return;
+         }
+@@ -30,7 +35,9 @@
+ 
+     instance->onStreamEnd([instancePtr](int64_t chatId, ntgcalls::StreamManager::Type type, ntgcalls::StreamManager::Device device) {
+         std::lock_guard lock(callbacksMutex);
+-        auto callback = callbacksInstances[instancePtr].onStreamEndCallback;
++        const auto it = callbacksInstances.find(instancePtr);
++        if (it == callbacksInstances.end()) return;
++        auto callback = it->second.onStreamEndCallback;
+         if (!callback) {
+             return;
+         }
+@@ -43,7 +50,9 @@
+ 
+     instance->onConnectionChange([instancePtr](int64_t chatId, ntgcalls::NetworkInfo state) {
+         std::lock_guard lock(callbacksMutex);
+-        auto callback = callbacksInstances[instancePtr].onConnectionChangeCallback;
++        const auto it = callbacksInstances.find(instancePtr);
++        if (it == callbacksInstances.end()) return;
++        auto callback = it->second.onConnectionChangeCallback;
+         if (!callback) {
+             return;
+         }
+@@ -55,7 +64,9 @@
+ 
+     instance->onSignalingData([instancePtr](int64_t chatId, const bytes::binary& data) {
+         std::lock_guard lock(callbacksMutex);
+-        auto callback = callbacksInstances[instancePtr].onSignalingDataCallback;
++        const auto it = callbacksInstances.find(instancePtr);
++        if (it == callbacksInstances.end()) return;
++        auto callback = it->second.onSignalingDataCallback;
+         if (!callback) {
+             return;
+         }
+@@ -67,7 +78,9 @@
+ 
+     instance->onFrames([instancePtr](int64_t chatId, ntgcalls::StreamManager::Mode mode, ntgcalls::StreamManager::Device device, const std::vector<wrtc::Frame>& frames) {
+         std::lock_guard lock(callbacksMutex);
+-        auto callback = callbacksInstances[instancePtr].onFramesCallback;
++        const auto it = callbacksInstances.find(instancePtr);
++        if (it == callbacksInstances.end()) return;
++        auto callback = it->second.onFramesCallback;
+         if (!callback) {
+             return;
+         }
+@@ -81,7 +94,9 @@
+ 
+     instance->onRemoteSourceChange([instancePtr](int64_t chatId, ntgcalls::RemoteSource remoteSource) {
+         std::lock_guard lock(callbacksMutex);
+-        auto callback = callbacksInstances[instancePtr].onRemoteSourceChangeCallback;
++        const auto it = callbacksInstances.find(instancePtr);
++        if (it == callbacksInstances.end()) return;
++        auto callback = it->second.onRemoteSourceChangeCallback;
+         if (!callback) {
+             return;
+         }
+@@ -93,7 +108,9 @@
+ 
+     instance->onRequestBroadcastPart([instancePtr](int64_t chatId, wrtc::SegmentPartRequest request) {
+         std::lock_guard lock(callbacksMutex);
+-        auto callback = callbacksInstances[instancePtr].onRequestBroadcastPartCallback;
++        const auto it = callbacksInstances.find(instancePtr);
++        if (it == callbacksInstances.end()) return;
++        auto callback = it->second.onRequestBroadcastPartCallback;
+         if (!callback) {
+             return;
+         }
+@@ -105,7 +122,9 @@
+ 
+     instance->onRequestBroadcastTimestamp([instancePtr](int64_t chatId) {
+         std::lock_guard lock(callbacksMutex);
+-        auto callback = callbacksInstances[instancePtr].onRequestBroadcastTimestampCallback;
++        const auto it = callbacksInstances.find(instancePtr);
++        if (it == callbacksInstances.end()) return;
++        auto callback = it->second.onRequestBroadcastTimestampCallback;
+         if (!callback) {
+             return;
+         }
+@@ -117,16 +136,20 @@
+ 
+ extern "C"
+ JNIEXPORT void JNICALL Java_io_github_pytgcalls_NTgCalls_destroy(JNIEnv *env, jobject thiz) {
+-    std::lock_guard lock(callbacksMutex);
+     auto clazz = webrtc::ScopedJavaLocalRef<jclass>::Adopt(env, env->GetObjectClass(thiz));
+     jfieldID fid = env->GetFieldID(clazz.obj(), "nativePointer", "J");
+-    jlong ptr = env->GetLongField(thiz, fid);
+-    if (ptr != 0) {
+-        auto* cppObject = reinterpret_cast<ntgcalls::NTgCalls*>(ptr);
+-        delete cppObject;
+-        env->SetLongField(thiz, fid, static_cast<jlong>(static_cast<long>(0)));
+-    }
+-    auto callbackInfo = callbacksInstances[ptr];
++    jlong ptr;
++    InstanceCallbacks callbackInfo;
++    {
++        std::lock_guard lock(callbacksMutex);
++        ptr = env->GetLongField(thiz, fid);
++        if (!ptr) return;  // Explicit release and Java finalization may both run.
++        env->SetLongField(thiz, fid, 0);
++        auto entry = callbacksInstances.extract(ptr);
++        if (!entry.empty()) callbackInfo = entry.mapped();
++    }
++    // The destructor joins the callback thread. Never hold its lock here.
++    delete reinterpret_cast<ntgcalls::NTgCalls*>(ptr);
+     if (auto callback = callbackInfo.onUpgradeCallback) {
+         env->DeleteGlobalRef(callback->callback);
+     }
+@@ -145,7 +168,17 @@
+     if (auto callback = callbackInfo.onRemoteSourceChangeCallback) {
+         env->DeleteGlobalRef(callback->callback);
+     }
+-    callbacksInstances.erase(ptr);
++    if (auto callback = callbackInfo.onRequestBroadcastPartCallback) {
++        env->DeleteGlobalRef(callback->callback);
++    }
++    if (auto callback = callbackInfo.onRequestBroadcastTimestampCallback) {
++        env->DeleteGlobalRef(callback->callback);
++    }
++}
++
++extern "C"
++JNIEXPORT void JNICALL Java_im_navo_app_CallMediaPlugin_releaseNative(JNIEnv *env, jobject, jobject instance) {
++    Java_io_github_pytgcalls_NTgCalls_destroy(env, instance);
+ }
+ 
+ extern "C"

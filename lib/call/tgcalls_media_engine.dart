@@ -19,8 +19,10 @@ import 'call_media_engine.dart';
 import 'call_media_devices.dart';
 
 class TgcallsMediaEngine implements CallMediaEngine {
-  TgcallsMediaEngine({this.cameraStartTimeout = const Duration(seconds: 8)}) {
-    _subscription = _nativeEvents.listen(
+  TgcallsMediaEngine({this.cameraStartTimeout = const Duration(seconds: 8)});
+
+  void _listen() {
+    _subscription ??= _nativeEvents.listen(
       _onEvent,
       onError: (_) {
         _onMediaError?.call("media_event_failed");
@@ -28,7 +30,7 @@ class TgcallsMediaEngine implements CallMediaEngine {
     );
   }
 
-  late final StreamSubscription<dynamic> _subscription;
+  StreamSubscription<dynamic>? _subscription;
   int? _session;
   Future<void>? _stopping;
   final Duration cameraStartTimeout;
@@ -134,6 +136,7 @@ class TgcallsMediaEngine implements CallMediaEngine {
     _cancelCameraStart();
     _stopping = null;
     _session = config.session;
+    _listen();
     final revision = _cameraRevision;
     final initialCamera = config.isVideo ? Completer<void>() : null;
     _cameraReady = initialCamera;
@@ -203,6 +206,10 @@ class TgcallsMediaEngine implements CallMediaEngine {
     final ownsNative = activeSession == null || activeSession == session;
     _cancelCameraStart();
     _session = null;
+    final subscription = _subscription;
+    _subscription = null;
+    // Detach this lease before another engine can start on the shared stream.
+    unawaited(subscription?.cancel());
     if (activeSession == session) activeSession = null;
     if (!ownsNative) return;
     _clearVideoSizes();
@@ -309,7 +316,9 @@ class TgcallsMediaEngine implements CallMediaEngine {
     try {
       await stop();
     } finally {
-      await _subscription.cancel();
+      _onMediaError = null;
+      _onConnectionState = null;
+      _onSignalingData = null;
     }
   }
 

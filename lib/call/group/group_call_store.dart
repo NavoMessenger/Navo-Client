@@ -6,7 +6,9 @@ String groupParticipantKey(Map<String, dynamic> sender) =>
 class GroupCallStore {
   Map<String, dynamic> call = {};
   final Map<String, Map<String, dynamic>> _participants = {};
+  List<Map<String, dynamic>>? _ordered;
   void reset() {
+    _ordered = null;
     call = {};
     _participants.clear();
   }
@@ -16,6 +18,7 @@ class GroupCallStore {
     final sender = value.obj('participant_id');
     if (sender == null) return;
     final key = groupParticipantKey(sender);
+    _ordered = null;
     if ((value.str('order') ?? '').isEmpty) {
       _participants.remove(key);
     } else {
@@ -24,11 +27,13 @@ class GroupCallStore {
   }
 
   List<Map<String, dynamic>> get participants {
+    final cached = _ordered;
+    if (cached != null) return cached;
     final items = _participants.values.toList();
     items.sort(
       (a, b) => (b.str('order') ?? '').compareTo(a.str('order') ?? ''),
     );
-    return items;
+    return _ordered = List.unmodifiable(items);
   }
 
   Map<String, dynamic>? get self {

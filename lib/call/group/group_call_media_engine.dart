@@ -16,13 +16,13 @@ abstract class GroupCallMediaEngine {
 
 class NativeGroupCallMediaEngine implements GroupCallMediaEngine {
   static const methods = MethodChannel('navo/group_call_media');
-  int _session = 0;
+  int? _session;
   static const channel = EventChannel('navo/group_call_media/events');
-  late final Stream<Map<String, dynamic>> _events = channel
+  // EventChannel already broadcasts and cancels the native sink on last cancel.
+  static final Stream<Map<String, dynamic>> _events = channel
       .receiveBroadcastStream()
       .where((e) => e is Map)
-      .map((e) => Map<String, dynamic>.from(e as Map))
-      .asBroadcastStream();
+      .map((e) => Map<String, dynamic>.from(e as Map));
   @override
   Stream<Map<String, dynamic>> get events => _events;
   @override
@@ -42,7 +42,13 @@ class NativeGroupCallMediaEngine implements GroupCallMediaEngine {
   Future<void> connect(String payload) =>
       command('connect', {'payload': payload});
   @override
-  Future<void> stop() => command('stop');
+  Future<void> stop() async {
+    final session = _session;
+    if (session == null) return;
+    await command('stop');
+    if (_session == session) _session = null;
+  }
+
   @override
   Future<dynamic> command(
     String method, [

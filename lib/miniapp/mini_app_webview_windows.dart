@@ -22,6 +22,7 @@ Future<bool> isWindowsWebView2Available() async {
 class MiniAppWindowsWebViewSession implements MiniAppWebViewSession {
   win.WebviewController? _controller;
   StreamSubscription<dynamic>? _messageSub;
+  bool _closed = false;
 
   @override
   Future<void> start({
@@ -32,12 +33,19 @@ class MiniAppWindowsWebViewSession implements MiniAppWebViewSession {
     ValueChanged<String>? onLoadError,
   }) async {
     final available = await isWindowsWebView2Available();
+    if (_closed) return;
     if (!available) {
       throw StateError('WebView2 Runtime is not installed');
     }
     final controller = win.WebviewController();
     await controller.initialize();
+    if (_closed) {
+      await controller.dispose();
+      return;
+    }
+    _controller = controller;
     await controller.setBackgroundColor(Colors.transparent);
+    if (_closed) return;
     await controller.addScriptToExecuteOnDocumentCreated('''
 (function() {
   window.TelegramWebviewProxy = {
@@ -58,6 +66,7 @@ class MiniAppWindowsWebViewSession implements MiniAppWebViewSession {
   };
 })();
 ''');
+    if (_closed) return;
     _messageSub = controller.webMessage.listen((message) {
       if (message is String) {
         onBridgeMessage(message);
@@ -71,8 +80,7 @@ class MiniAppWindowsWebViewSession implements MiniAppWebViewSession {
     });
     onPageStarted?.call(url);
     await controller.loadUrl(url);
-    onPageFinished?.call(url);
-    _controller = controller;
+    if (!_closed) onPageFinished?.call(url);
   }
 
   @override
@@ -89,10 +97,15 @@ class MiniAppWindowsWebViewSession implements MiniAppWebViewSession {
 
   @override
   Future<void> dispose() async {
-    await _messageSub?.cancel();
-    _messageSub = null;
-    await _controller?.dispose();
+    _closed = true;
+    final controller = _controller;
     _controller = null;
+    try {
+      await _messageSub?.cancel();
+    } finally {
+      _messageSub = null;
+      await controller?.dispose();
+    }
   }
 
   @override

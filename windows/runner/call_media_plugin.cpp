@@ -212,6 +212,8 @@ void RegisterWindowsCallMediaView(flutter::FlutterEngine* engine) {
 
 #if NAVO_HAS_NTGCALLS
 
+#include "../../native/call_media/ntg_results.h"
+
 namespace {
 
 struct SyncWaitState {
@@ -224,6 +226,7 @@ struct SyncWaitState {
 
 struct SyncCallbackContext {
   std::shared_ptr<SyncWaitState> state;
+  std::shared_ptr<navo::NtgOutput> output;
   int errorCode = 0;
   char* errorMessage = nullptr;
 
@@ -233,7 +236,7 @@ struct SyncCallbackContext {
     auto state = self->state;
     const int errorCode = self->errorCode;
     const std::string errorMessage = self->errorMessage ? self->errorMessage : "";
-    if (self->errorMessage) free(self->errorMessage);
+    if (self->errorMessage) ntg_navo_release_error(self->errorMessage);
     {
       std::lock_guard<std::mutex> lock(state->mutex);
       state->errorCode = errorCode;
@@ -249,11 +252,13 @@ struct SyncCallbackContext {
 };
 
 void RunSync(const char* operation, const std::function<int(ntg_async_struct)>& fn,
-             bool booleanResult = false) {
+             bool booleanResult = false,
+             std::shared_ptr<navo::NtgOutput> output = nullptr) {
   const auto timeout = std::chrono::seconds(8);
   auto state = std::make_shared<SyncWaitState>();
   auto* context = new SyncCallbackContext();
   context->state = state;
+  context->output = std::move(output);
   const int rc = fn(context->Make());
   if (rc != 0) {
     // A synchronous rejection doesn't schedule the completion callback.
@@ -381,6 +386,16 @@ class CallMediaHost {
     } catch (...) {
     }
     if (task_hwnd_) {
+      // Posted closures own event buffers and method replies. The window
+      // cannot dispatch them after teardown and Windows only frees the MSG.
+      MSG pending{};
+      while (PeekMessageW(&pending, task_hwnd_, kWmPostTask, kWmPostTask, PM_REMOVE)) {
+        if (pending.message == WM_QUIT) {
+          PostQuitMessage(static_cast<int>(pending.wParam));
+          break;
+        }
+        delete reinterpret_cast<std::function<void()>*>(pending.lParam);
+      }
       DestroyWindow(task_hwnd_);
       task_hwnd_ = nullptr;
     }
@@ -392,6 +407,11 @@ class CallMediaHost {
   bool HasWorkerCapacity(bool urgent = false) {
     std::lock_guard<std::mutex> lock(worker_queue_mutex_);
     if (worker_stopping_) return false;
+    if (worker_retired_) {
+      // WorkerLoop has released the queue lock for the last time.
+      worker_thread_.join();
+      worker_retired_ = false;
+    }
     if (!worker_thread_.joinable()) {
       // A client that never starts a call should not retain a native worker.
       try {
@@ -404,12 +424,16 @@ class CallMediaHost {
     // Reserve a few slots so an end-call request can still be queued when
     // ordinary media controls have filled the queue.
     const size_t limit = urgent ? kMaxPendingWork : kMaxPendingWork - 4;
-    return worker_queue_.size() < limit;
+    if (worker_queue_.size() >= limit) return false;
+    // Reserve the gap between the platform thread's check and EnqueueWork.
+    ++worker_reservations_;
+    return true;
   }
 
   void EnqueueWork(std::packaged_task<void()> task) {
     {
       std::lock_guard<std::mutex> lock(worker_queue_mutex_);
+      --worker_reservations_;
       worker_queue_.emplace_back(std::move(task));
     }
     worker_queue_ready_.notify_one();
@@ -420,9 +444,14 @@ class CallMediaHost {
       std::packaged_task<void()> task;
       {
         std::unique_lock<std::mutex> lock(worker_queue_mutex_);
-        worker_queue_ready_.wait(lock, [this] {
-          return worker_stopping_ || !worker_queue_.empty();
-        });
+        const auto ready = [this] { return worker_stopping_ || !worker_queue_.empty(); };
+        if (NtgAlive()) {
+          worker_queue_ready_.wait(lock, ready);
+        } else if (!worker_queue_ready_.wait_for(lock, std::chrono::seconds(30), ready)) {
+          if (worker_reservations_ != 0) continue;
+          worker_retired_ = true;
+          return;
+        }
         if (worker_queue_.empty()) return;
         task = std::move(worker_queue_.front());
         worker_queue_.pop_front();
@@ -699,9 +728,10 @@ class CallMediaHost {
     }
   }
 
-  void CallNtg(const char* step, const std::function<int(ntg_async_struct)>& fn, bool booleanResult = false) {
+  void CallNtg(const char* step, const std::function<int(ntg_async_struct)>& fn, bool booleanResult = false,
+               std::shared_ptr<navo::NtgOutput> output = nullptr) {
     std::lock_guard<std::mutex> lock(ntg_mu_);
-    RunSync(step, fn, booleanResult);
+    RunSync(step, fn, booleanResult, std::move(output));
   }
 
   void SetCaptureVideo(bool video) {
@@ -741,7 +771,7 @@ class CallMediaHost {
 
   EncodableList ListScreenSources() {
     EncodableList out;
-    ntg_media_devices_struct devices{};
+    navo::NtgDevices devices;
     if (ntg_get_media_devices(&devices) != 0) return out;
     for (int i = 0; i < devices.sizeScreen; ++i) {
       const auto& info = devices.screen[i];
@@ -1181,7 +1211,7 @@ class CallMediaHost {
     std::lock_guard<std::mutex> lock(audio_mutex_); audio_io_ = audio;
   }
   void ReplyGroupPayload(std::unique_ptr<flutter::MethodResult<EncodableValue>> result, char* payload) {
-    std::string text = payload ? payload : ""; free(payload);
+    std::string text = payload ? payload : "";
     std::smatch match;
     std::regex expression("\\\"ssrc\\\"\\s*:\\s*(-?[0-9]+)");
     int32_t source = 0;
@@ -1208,8 +1238,8 @@ class CallMediaHost {
           if (!ntg_) throw std::runtime_error("ntg_init failed");
           ntg_on_connection_change(ntg_, &OnConnection, this); ntg_on_frames(ntg_, &OnFrames, this);
           ntg_on_request_broadcast_timestamp(ntg_, &OnGroupTime, this); ntg_on_request_broadcast_part(ntg_, &OnGroupPart, this);
-          char* payload = nullptr;
-          CallNtg("group create", [&](ntg_async_struct f) { return ntg_create(ntg_, chat_id_, &payload, f); });
+          auto output = std::make_shared<navo::NtgOutput>();
+          CallNtg("group create", [&](ntg_async_struct f) { return ntg_create(ntg_, chat_id_, &output->payload, f); }, false, output);
           ntg_audio_description_struct audio = ExternalAudioDesc();
           ntg_video_description_struct video{NTG_EXTERNAL, (char*)"", 0, 0, 0, false};
           ntg_media_description_struct playback{&audio, nullptr, &video, &video};
@@ -1217,19 +1247,24 @@ class CallMediaHost {
           RunOnPlatformThread([this] { std::lock_guard<std::mutex> lock(texture_mutex_); group_textures_.clear(); group_endpoints_.clear();
             local_texture_ = std::make_shared<CallVideoTexture>(textures_); group_textures_["local"] = local_texture_;
             group_textures_["unified"] = std::make_shared<CallVideoTexture>(textures_); }, false);
-          ReplyGroupPayload(std::move(result), payload); return;
+          ReplyGroupPayload(std::move(result), output->payload); return;
         }
         if (method == "stop") {
           Stop();
-          RunOnPlatformThread([this] { std::lock_guard<std::mutex> lock(texture_mutex_); group_endpoints_.clear(); group_textures_.clear(); }, false);
+          RunOnPlatformThread([this] {
+            std::lock_guard<std::mutex> lock(texture_mutex_);
+            group_endpoints_.clear();
+            group_textures_.clear();
+            local_texture_.reset();
+          }, false);
         } else if (method == "connect" || method == "connectPresentation") {
           auto payload = GroupString(args, "payload");
           CallNtg("group connect", [&](ntg_async_struct f) { return ntg_connect(ntg_, chat_id_, payload.data(), method == "connectPresentation", f); });
           if (method == "connect") StartGroupPlayback();
         } else if (method == "initPresentation") {
-          char* payload = nullptr;
-          CallNtg("presentation create", [&](ntg_async_struct f) { return ntg_init_presentation(ntg_, chat_id_, &payload, f); });
-          ReplyGroupPayload(std::move(result), payload); return;
+          auto output = std::make_shared<navo::NtgOutput>();
+          CallNtg("presentation create", [&](ntg_async_struct f) { return ntg_init_presentation(ntg_, chat_id_, &output->payload, f); }, false, output);
+          ReplyGroupPayload(std::move(result), output->payload); return;
         } else if (method == "addVideo") {
           auto endpoint = GroupString(args, "endpoint");
           std::vector<std::string> semantics; std::vector<std::vector<uint32_t>> sources; std::vector<ntg_ssrc_group_struct> groups;
@@ -1240,8 +1275,9 @@ class CallMediaHost {
             }
           }
           for (size_t i = 0; i < sources.size(); ++i) groups.push_back({semantics[i].data(), sources[i].data(), static_cast<int>(sources[i].size())});
-          uint32_t source = 0;
-          CallNtg("add video", [&](ntg_async_struct f) { return ntg_add_incoming_video(ntg_, chat_id_, endpoint.data(), groups.data(), static_cast<int>(groups.size()), &source, f); });
+          auto output = std::make_shared<navo::NtgOutput>();
+          CallNtg("add video", [&](ntg_async_struct f) { return ntg_add_incoming_video(ntg_, chat_id_, endpoint.data(), groups.data(), static_cast<int>(groups.size()), &output->source, f); }, false, output);
+          const auto source = output->source;
           RunOnPlatformThread([this, source, endpoint] { std::lock_guard<std::mutex> lock(texture_mutex_);
             group_endpoints_[source] = endpoint; if (!group_textures_.count(endpoint)) group_textures_[endpoint] = std::make_shared<CallVideoTexture>(textures_); }, false);
         } else if (method == "removeVideo") {
@@ -1356,7 +1392,7 @@ class CallMediaHost {
     }
     // Fast path on the platform thread — CallManager gates mediaAvailable on this.
     if (method == "getProtocol") {
-      ntg_protocol_struct protocol{};
+      navo::NtgProtocol protocol;
       if (ntg_get_protocol(&protocol) != 0) {
         result->Error("call_media", "ntg_get_protocol failed");
         return;
@@ -1538,6 +1574,8 @@ class CallMediaHost {
   std::deque<std::packaged_task<void()>> worker_queue_;
   std::thread worker_thread_;
   bool worker_stopping_ = false;
+  bool worker_retired_ = false;
+  size_t worker_reservations_ = 0;
   std::mutex ntg_mu_;
   NtgSendQueue ntg_send_queue_;
   std::shared_ptr<std::atomic<bool>> mic_send_busy_;

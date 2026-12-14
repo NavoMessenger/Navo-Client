@@ -91,7 +91,9 @@ target 'Runner' do
   end
 end
 
+require_relative '../scripts/guard_webkit_observer'
 post_install do |installer|
+  navo_guard_webkit_observer(installer)
   # Some plugin podspecs include PrivacyInfo.xcprivacy in both their source
   # glob and a dedicated resource bundle. Keep the resource copy, not a bogus
   # compiler input. Check real paths so shared/darwin symlinks also match.

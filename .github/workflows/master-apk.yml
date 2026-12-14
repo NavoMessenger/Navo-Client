@@ -101,7 +101,7 @@ jobs:
           path: |
             android/app/libs/ntgcalls-2.2.5-navo.aar
             android/app/libs/ntgcalls-navo-build.json
-          key: navo-ntgcalls-${{ runner.os }}-2.2.5-${{ env.NDK_VERSION }}-${{ hashFiles('scripts/build-ntgcalls-android.sh', 'third_party/ntgcalls-patches/0003-unregister-outgoing-sinks.patch', 'third_party/ntgcalls-patches/apply_android_build_patches.py') }}
+          key: navo-ntgcalls-${{ runner.os }}-2.2.5-${{ env.NDK_VERSION }}-${{ hashFiles('scripts/build-ntgcalls-android.sh', 'third_party/ntgcalls-patches/0003-unregister-outgoing-sinks.patch', 'third_party/ntgcalls-patches/0009-android-release-native.patch', 'third_party/ntgcalls-patches/apply_android_build_patches.py') }}
 
       - name: Build patched Android call media
         if: steps.call-media-cache.outputs.cache-hit != 'true'

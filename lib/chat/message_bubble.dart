@@ -238,7 +238,7 @@ class _MessageBubbleState extends State<MessageBubble>
   static const double _replyTrigger = 48;
   static const double _replyRestingLimit = 72;
   static const double _replyHardLimit = 104;
-  final VoicePlayer _voice = VoicePlayer();
+  VoicePlayer? _voicePlayer;
   late final int _accountSlot = TdClient.shared.activeSlot;
   final GlobalKey _bubbleKey = GlobalKey();
   late final AnimationController _swipeController;
@@ -254,6 +254,11 @@ class _MessageBubbleState extends State<MessageBubble>
   @override
   void didUpdateWidget(MessageBubble oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.message.id != widget.message.id ||
+        oldWidget.message.voice?.file?.id != widget.message.voice?.file?.id) {
+      _voicePlayer?.dispose();
+      _voicePlayer = null;
+    }
     if (oldWidget.message.video?.id != widget.message.video?.id ||
         oldWidget.message.video?.localPath != widget.message.video?.localPath) {
       _inlineVideoReady = false;
@@ -387,7 +392,7 @@ class _MessageBubbleState extends State<MessageBubble>
   @override
   void dispose() {
     _swipeController.dispose();
-    _voice.dispose();
+    _voicePlayer?.dispose();
     super.dispose();
   }
 
@@ -3339,6 +3344,7 @@ class _MessageBubbleState extends State<MessageBubble>
   // MARK: - Voice
 
   Widget _voiceBubble(MessageVoice voice, bool outgoing) {
+    final player = _voicePlayer ??= VoicePlayer();
     final colors = context.colors;
     final accent = outgoing
         ? colors.outgoingBubble.primary
@@ -3346,13 +3352,13 @@ class _MessageBubbleState extends State<MessageBubble>
     final senderHeader = _senderHeaderRow();
     final showMeta = _showMessageMeta;
     return AnimatedBuilder(
-      animation: _voice,
+      animation: player,
       builder: (context, _) {
-        final total = _voice.total.inMilliseconds > 0
-            ? _voice.total
+        final total = player.total.inMilliseconds > 0
+            ? player.total
             : Duration(seconds: voice.duration);
         final fraction = total.inMilliseconds > 0
-            ? (_voice.position.inMilliseconds / total.inMilliseconds).clamp(
+            ? (player.position.inMilliseconds / total.inMilliseconds).clamp(
                 0.0,
                 1.0,
               )
@@ -3384,18 +3390,18 @@ class _MessageBubbleState extends State<MessageBubble>
                 track: outgoing
                     ? accent.withValues(alpha: .3)
                     : colors.textTertiary.withValues(alpha: .6),
-                playing: _voice.isPlaying,
-                loading: _voice.isLoading,
-                position: _voice.position,
+                playing: player.isPlaying,
+                loading: player.isLoading,
+                position: player.position,
                 fraction: fraction,
-                onPlay: () => _voice.toggleVoice(
+                onPlay: () => player.toggleVoice(
                   voice.file,
                   chatId: message.chatId,
                   messageId: message.id,
                   accountSlot: _accountSlot,
                 ),
                 onSeek: (fraction) =>
-                    _voice.seekFraction(fraction, voice.duration),
+                    player.seekFraction(fraction, voice.duration),
                 metadata: showMeta
                     ? _messageMetaRow(
                         outgoing: outgoing,

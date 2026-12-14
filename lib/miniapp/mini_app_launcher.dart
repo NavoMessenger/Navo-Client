@@ -48,7 +48,8 @@ Future<void> openMiniAppFromButton(
   String title = '',
   int messageThreadId = 0,
 }) async {
-  await _openWithGuard(context, () async {
+  final target = ('button', chatId, botUserId, url, messageThreadId);
+  await _openWithGuard(context, target, () async {
     if (!await _confirmBotDataAccess(context, botUserId)) return;
     if (!context.mounted) return;
     final info = await _queryOpenWebApp(
@@ -120,7 +121,8 @@ Future<void> openMiniAppFromReplyKeyboard(
   required String buttonText,
   String title = '',
 }) async {
-  await _openWithGuard(context, () async {
+  final target = ('keyboard', botUserId, url, buttonText);
+  await _openWithGuard(context, target, () async {
     if (!await _confirmBotDataAccess(context, botUserId)) return;
     if (!context.mounted) return;
     final parameters = miniAppOpenParameters(context);
@@ -154,7 +156,8 @@ Future<void> openMiniAppFromWebAppLink(
   String startParameter = '',
   int chatId = 0,
 }) async {
-  await _openWithGuard(context, () async {
+  final target = ('link', botUsername, webAppShortName, startParameter, chatId);
+  await _openWithGuard(context, target, () async {
     if (botUsername.isEmpty || webAppShortName.isEmpty) {
       throw StateError('missing web app link fields');
     }
@@ -219,7 +222,8 @@ Future<void> openMiniAppMainWebApp(
   String startParameter = '',
   String title = '',
 }) async {
-  await _openWithGuard(context, () async {
+  final target = ('main', botUserId, chatId, startParameter);
+  await _openWithGuard(context, target, () async {
     if (botUserId <= 0) throw StateError('missing bot user id');
     if (!await _confirmBotDataAccess(context, botUserId)) return;
     if (!context.mounted) return;
@@ -276,10 +280,17 @@ Future<void> openMiniAppFromMainWebAppLink(
   );
 }
 
+// Coalesce before requesting a signed URL: two requests for the same target
+// can return distinct launch IDs and bypass desktop window deduplication.
+final _openingTargets = <(int, Record)>{};
+
 Future<void> _openWithGuard(
   BuildContext context,
+  Record target,
   Future<void> Function() action,
 ) async {
+  final key = (TdClient.shared.activeSlot, target);
+  if (!_openingTargets.add(key)) return;
   try {
     await action();
   } catch (e) {
@@ -288,6 +299,8 @@ Future<void> _openWithGuard(
     }
     if (!context.mounted) return;
     showToast(context, AppStringKeys.miniAppOpenFailed);
+  } finally {
+    _openingTargets.remove(key);
   }
 }
 
@@ -433,7 +446,9 @@ Future<bool?> _presentAccountScopedMobileSurface(
   final windows = IndependentWindowCoordinator.instance;
   windows.attachMobileSurfaceCloser(closeForAccountChange);
   try {
-    return await present();
+    final result = await present();
+    // An account change is a dismissal, never a browser fallback.
+    return closing ? null : result;
   } finally {
     windows.detachMobileSurfaceCloser(closeForAccountChange);
   }

@@ -192,6 +192,18 @@ void main() {
       expect(calls, 2);
     });
 
+    test('a failed Mini App must not replay its launch URL', () async {
+      var calls = 0;
+      final opened = await IndependentWindowOpenRetrier().run(
+        kind: IndependentSurfaceKind.miniApp,
+        operation: () async => ++calls == 2,
+        isCurrent: () => true,
+        shouldRetry: () => true,
+      );
+      expect(opened, isFalse);
+      expect(calls, 1);
+    });
+
     test('does not retry after an account request becomes stale', () async {
       var calls = 0;
       final retrier = IndependentWindowOpenRetrier(

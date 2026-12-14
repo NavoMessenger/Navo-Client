@@ -62,6 +62,7 @@ class FakeEngine implements GroupCallMediaEngine {
   @override
   Future<void> stop() async {
     calls.add('stop');
+    if (failingCommands.contains('stop')) throw StateError('stop failed');
     await stopBarrier?.future;
   }
 
@@ -144,6 +145,8 @@ void main() {
       ),
     );
     final engine = NativeGroupCallMediaEngine();
+    await engine.stop();
+    expect(calls, isEmpty);
     await engine.create(12);
     await engine.command('setMuted', {'muted': true});
     expect((calls.last.arguments as Map)['session'], 12);
@@ -151,6 +154,30 @@ void main() {
     await engine.stop();
     expect((calls.last.arguments as Map)['session'], 13);
   });
+  test(
+    'last group listener cancels the native channel and can resubscribe',
+    () async {
+      const channel = MethodChannel('navo/group_call_media/events');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final first = NativeGroupCallMediaEngine().events.listen((_) {});
+      final second = NativeGroupCallMediaEngine().events.listen((_) {});
+      await first.cancel();
+      expect(calls, ['listen']);
+      await second.cancel();
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, ['listen', 'cancel']);
+      await NativeGroupCallMediaEngine().events.listen((_) {}).cancel();
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, ['listen', 'cancel', 'listen', 'cancel']);
+    },
+  );
   group('media ownership barrier', () {
     test('rejects a second owner until async teardown completes', () async {
       final c = CallSessionCoordinator(),
@@ -749,6 +776,99 @@ void main() {
         ),
         false,
       );
+    });
+    test(
+      'late participant updates cannot repopulate an ended stream',
+      () async {
+        await join();
+        authorizePublishing();
+        manager.textures['unified'] = {'textureId': 42};
+        manager.inviteHash = 'fixture';
+        final leaving = manager.leave();
+        void lateParticipant() => manager.handleUpdate({
+          '@type': 'updateGroupCallParticipant',
+          'group_call_id': 5,
+          'participant': participant(9, 'b'),
+        });
+        lateParticipant();
+        await leaving;
+        lateParticipant();
+        expect(manager.store.participants, isEmpty);
+        expect(manager.store.call, isEmpty);
+        expect(manager.textures, isEmpty);
+        expect(manager.inviteHash, isEmpty);
+        expect(manager.participantId, isNull);
+      },
+    );
+    test('stop does not wait for a stalled remote join', () async {
+      joinBarrier = Completer();
+      final entering = join();
+      await Future<void>.delayed(Duration.zero);
+      final leaving = manager.leave();
+      await Future<void>.delayed(Duration.zero);
+      final stopped = engine.calls.contains('stop');
+      joinBarrier!.complete({'text': '{}'});
+      await Future.wait([entering, leaving]);
+      expect(stopped, isTrue);
+      expect(engine.calls.where((c) => c == 'stop'), hasLength(1));
+    });
+    test(
+      'failed join clears participants and ignores late video frames',
+      () async {
+        failingQueries.add('loadGroupCallParticipants');
+        await expectLater(join(), throwsA(isA<TdError>()));
+        expect(manager.coordinator.occupied, isFalse);
+        expect(manager.store.call, isEmpty);
+        expect(engine.calls.where((c) => c == 'stop'), hasLength(1));
+      },
+    );
+    test('failed stop keeps ownership and can be retried', () async {
+      await join();
+      authorizePublishing();
+      engine.failingCommands.add('stop');
+      await expectLater(manager.leave(), throwsStateError);
+      expect(manager.store.participants, isEmpty);
+      expect(manager.coordinator.owns(manager), isTrue);
+      await expectLater(join(), throwsStateError);
+      engine.failingCommands.clear();
+      await manager.coordinator.stopCurrent();
+      expect(manager.coordinator.occupied, isFalse);
+    });
+    test(
+      'a stale presentation cannot block screen sharing in the next call',
+      () async {
+        await join();
+        authorizePublishing();
+        final old = engine.presentationBarrier = Completer();
+        final sharing = manager.setSharing('old');
+        await manager.leave();
+        await join();
+        authorizePublishing();
+        engine.presentationBarrier = null;
+        final next = manager.setSharing('new');
+        old.complete({'audio_source_id': -1, 'payload': '{}'});
+        await Future.wait([sharing, next]);
+        expect(manager.sharing, isTrue);
+        expect(
+          engine.calls.where((c) => c == 'startScreenShare'),
+          hasLength(1),
+        );
+      },
+    );
+    test('a participant burst queues one diff per pending batch', () async {
+      await join();
+      manager.store.updateParticipant(participant(20, 'a'));
+      final barrier = engine.barriers['addVideo'] = Completer<void>();
+      final first = manager.syncSubscriptions();
+      expect(manager.syncSubscriptions(), same(first));
+      await Future<void>.delayed(Duration.zero);
+      manager.store.updateParticipant(participant(20, ''));
+      final next = manager.syncSubscriptions();
+      expect(manager.syncSubscriptions(), same(next));
+      barrier.complete();
+      await Future.wait([first, next]);
+      expect(engine.calls.where((c) => c == 'addVideo'), hasLength(1));
+      expect(engine.calls.where((c) => c == 'removeVideo'), hasLength(1));
     });
     test('stop barrier blocks new session ownership', () async {
       await join();

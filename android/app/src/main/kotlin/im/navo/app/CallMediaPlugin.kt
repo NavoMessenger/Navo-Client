@@ -244,18 +244,15 @@ class CallMediaPlugin(
     // A stuck native call must not turn MethodChannel traffic into an unbounded
     // queue.  The orchestration worker is bounded, while JNI runs on a separate
     // daemon and is observed through a finite deadline.
-    private val worker = ThreadPoolExecutor(
-        1,
-        1,
-        0L,
-        TimeUnit.MILLISECONDS,
-        ArrayBlockingQueue(16),
-        { task -> Thread(task, "CallMediaWorker").apply { isDaemon = true } },
+    private fun mediaExecutor(name: String) = ThreadPoolExecutor(
+        1, 1, 30L, TimeUnit.SECONDS, ArrayBlockingQueue<Runnable>(16),
+        { task -> Thread(task, name).apply { isDaemon = true } },
         ThreadPoolExecutor.AbortPolicy(),
-    )
-    private val nativeExecutor = Executors.newSingleThreadExecutor { task ->
-        Thread(task, "CallMediaNative").apply { isDaemon = true }
-    }
+    ).apply { allowCoreThreadTimeOut(true) }
+
+    private val worker = mediaExecutor("CallMediaWorker")
+    private val nativeExecutor = mediaExecutor("CallMediaNative")
+    private external fun releaseNative(instance: NTgCalls)
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     @Volatile
@@ -270,12 +267,12 @@ class CallMediaPlugin(
     // Shared GL context + the role-keyed renderers the PlatformView registers.
     // Remote frames from ntgcalls are routed to renderers["remote"].
     private var egl: EglBase? = null
+    @Volatile
     private var groupSession = 0L
     private var groupMicEnabled = false
     private val groupEndpoints = ConcurrentHashMap<Long, String>()
     private val groupFrames = ConcurrentHashMap<String, RemoteFrameCopy>()
     private val groupDimensions = ConcurrentHashMap<String, Pair<Int, Int>>()
-    private val groupDrain = java.util.concurrent.atomic.AtomicBoolean(false)
     private val renderers = ConcurrentHashMap<String, TextureViewRenderer>()
 
     // We capture our own camera (CameraCapture) and feed ntgcalls an EXTERNAL stream,
@@ -285,6 +282,7 @@ class CallMediaPlugin(
     @Volatile
     private var directSession = 0L
     private var directMicEnabled = false
+    @Volatile
     private var sessionGeneration = 0L
     @Volatile
     private var videoSendSession: VideoSendSession? = null
@@ -369,13 +367,25 @@ class CallMediaPlugin(
         }
     }
 
+    private fun invalidateMediaSession() {
+        sessionGeneration += 1L
+        clearPreviewMailboxes()
+        directMicEnabled = false
+        groupMicEnabled = false
+        if (groupMode) {
+            synchronized(groupFrames) { groupFrames.clear() }
+            groupEndpoints.clear()
+            groupDimensions.clear()
+        }
+    }
+
     private fun quarantineNativeSession() {
+        GroupCallAudioService.stop(context)
         runCatching { camera?.stop() }
         camera = null
         val staleSession = videoSendSession
         videoSendSession = null
-        sessionGeneration += 1L
-        clearPreviewMailboxes()
+        invalidateMediaSession()
         staleSession?.deactivateAndDrain(1_200L)
         ntg = null
         chatId = 0L
@@ -541,6 +551,12 @@ class CallMediaPlugin(
     }
 
 
+    private fun removeGroupEndpoint(endpoint: String) {
+        groupEndpoints.entries.removeIf { it.value == endpoint }
+        groupFrames.remove(endpoint)
+        groupDimensions.remove(endpoint)
+    }
+
     private fun handleGroup(method: String, arguments: Any?, result: MethodChannel.Result) {
         if (method == "isAvailable") { result.success(!nativeOperationFailed); return }
         @Suppress("UNCHECKED_CAST")
@@ -556,6 +572,7 @@ class CallMediaPlugin(
                         chatId = groupSession
                         sessionGeneration++
                         val epoch = sessionGeneration
+                        val groupDrain = java.util.concurrent.atomic.AtomicBoolean(false)
                         val engine = nativeCall("groupInit") { NTgCalls() }
                         ntg = engine
                         videoSendSession = VideoSendSession(engine, chatId, epoch, false)
@@ -581,9 +598,14 @@ class CallMediaPlugin(
                                 for (frame in frames) {
                                     val copy = copyRemoteFrame(frame) ?: continue
                                     val endpoint = groupEndpoints[frame.ssrc] ?: "unified"
-                                    groupFrames[endpoint] = copy
+                                    synchronized(groupFrames) {
+                                        if (epoch != sessionGeneration) return@setFrameCallback
+                                        groupFrames[endpoint] = copy
+                                    }
                                 }
                                 if (groupDrain.compareAndSet(false, true)) main.post {
+                                    // A frame arriving during this drain must schedule the next one.
+                                    groupDrain.set(false)
                                     if (epoch == sessionGeneration) {
                                         for (entry in groupFrames.entries.toList()) {
                                             val copy = groupFrames.remove(entry.key) ?: continue
@@ -592,11 +614,11 @@ class CallMediaPlugin(
                                             val width = if (rotated) copy.height else copy.width
                                             val height = if (rotated) copy.width else copy.height
                                             val dimensions = width to height
+                                            if (epoch != sessionGeneration) return@post
                                             if (groupDimensions.put(entry.key, dimensions) != dimensions)
                                                 emit(mapOf("type" to "videoSize", "endpoint" to entry.key, "width" to width, "height" to height))
                                         }
-                                    } else groupFrames.clear()
-                                    groupDrain.set(false)
+                                    }
                                 }
                             }
                         }
@@ -609,7 +631,7 @@ class CallMediaPlugin(
                         main.post { result.success(mapOf("payload" to payload, "audio_source_id" to JSONObject(payload).getInt("ssrc"))) }
                         return@executeWorker
                     }
-                    "stop" -> { stop(); groupEndpoints.clear(); groupFrames.clear(); groupDimensions.clear(); GroupCallAudioService.stop(context) }
+                    "stop" -> stop()
                     "connect", "connectPresentation" -> nativeCall(method) { instance!!.connect(chatId, args["payload"] as String, method == "connectPresentation") }
                     "initPresentation" -> { main.post { result.notImplemented() }; return@executeWorker }
                     "addVideo" -> {
@@ -624,12 +646,17 @@ class CallMediaPlugin(
                         val sim = rawGroups.map { it as Map<*, *> }.firstOrNull { it["semantics"] == "SIM" }
                         val mainSource = if (rawGroups.size > 1 && sim != null) ((sim["source_ids"] as List<*>).first() as Number).toLong() and 0xffffffffL else 0L
                         groupEndpoints[mainSource] = endpoint
-                        nativeCall(method) { instance!!.addIncomingVideo(chatId, endpoint, groups) }
+                        try {
+                            nativeCall(method) { instance!!.addIncomingVideo(chatId, endpoint, groups) }
+                        } catch (failure: Throwable) {
+                            removeGroupEndpoint(endpoint)
+                            throw failure
+                        }
                     }
                     "removeVideo" -> {
                         val endpoint = args["endpoint"] as String
                         nativeCall(method) { instance!!.removeIncomingVideo(chatId, endpoint) }
-                        groupEndpoints.entries.removeIf { it.value == endpoint }; groupFrames.remove(endpoint); groupDimensions.remove(endpoint)
+                        removeGroupEndpoint(endpoint)
                     }
                     "broadcastTime" -> nativeCall(method) { instance!!.sendBroadcastTimestamp(chatId, (args["timestamp"] as Number).toLong()) }
                     "broadcastPart" -> nativeCall(method) { instance!!.sendBroadcastPart(chatId,
@@ -815,15 +842,13 @@ class CallMediaPlugin(
 
     private fun stop() {
         GroupCallAudioService.stop(context)
-        directMicEnabled = false
         // Stop the producer first, then invalidate its generation and discard
         // both latest-frame mailboxes before touching the native call handle.
         runCatching { camera?.stop() }
         camera = null
         val staleSession = videoSendSession
         videoSendSession = null
-        sessionGeneration += 1L
-        clearPreviewMailboxes()
+        invalidateMediaSession()
         val drained = staleSession?.deactivateAndDrain(1_200L) ?: true
         if (!drained) {
             android.util.Log.w(
@@ -841,7 +866,19 @@ class CallMediaPlugin(
         chatId = 0L
         endAudioSession()
         if (instance != null && !nativeOperationFailed) {
-            nativeCall("stop", timeoutMs = 2_000L) { instance.stop(staleChatId) }
+            nativeCall("stop", timeoutMs = 2_000L) {
+                try {
+                    instance.stop(staleChatId)
+                } finally {
+                    // Same JNI worker, after the last frame send and stop, even on failure.
+                    try {
+                        releaseNative(instance)
+                    } catch (_: UnsatisfiedLinkError) {
+                        // Legacy --skip-native builds only support Java finalization.
+                        android.util.Log.w("CallMedia", "Rebuild ntgcalls for explicit release")
+                    }
+                }
+            }
         }
         if (!drained) throw NativeCallTimeoutException("video frame drain")
     }
@@ -919,7 +956,15 @@ class CallMediaPlugin(
                 }
             },
         ).also { camera = it }
-        cam.start(front)
+        try {
+            cam.start(front)
+        } catch (failure: Throwable) {
+            // A permission or driver failure may occur after the GL helper starts.
+            sendSession.setAccepting(false)
+            cam.stop()
+            camera = null
+            throw failure
+        }
     }
 
     /** CAPTURE media (what we send): the microphone, plus — for a video call — an

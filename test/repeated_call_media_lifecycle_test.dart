@@ -49,6 +49,24 @@ void main() {
   });
   Future<void> flush() => Future<void>.delayed(Duration.zero);
 
+  test('idle engines do not keep native event handlers alive', () async {
+    final subscriptions = <String>[];
+    messenger.setMockMethodCallHandler(events, (call) async {
+      subscriptions.add(call.method);
+      return null;
+    });
+    final engine = TgcallsMediaEngine();
+    await flush();
+    expect(subscriptions, isEmpty);
+    for (var session = 1; session <= 2; ++session) {
+      await engine.start(config(session));
+      await engine.stop();
+    }
+    await engine.dispose();
+    await flush();
+    expect(subscriptions, ['listen', 'cancel', 'listen', 'cancel']);
+  });
+
   test(
     'a second call waits for pending share and the full native release',
     () async {

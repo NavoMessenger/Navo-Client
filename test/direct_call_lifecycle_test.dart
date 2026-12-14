@@ -18,6 +18,7 @@ class Engine extends NoopCallMediaEngine {
   Completer<void>? release;
   bool failMutation = false;
   bool failStop = false;
+  int stops = 0;
   int mutations = 0;
   Completer<void>? startup;
   final List<List<int>> received = [];
@@ -41,6 +42,7 @@ class Engine extends NoopCallMediaEngine {
 
   @override
   Future<void> stop() async {
+    stops++;
     await release?.future;
     if (failStop) throw StateError('release failure');
   }
@@ -65,6 +67,31 @@ Map<String, dynamic> ready(int id) => {
 };
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('shutdown stops media before Telegram acknowledges discard', () async {
+    final discard = Completer<Map<String, dynamic>>();
+    final engine = Engine();
+    final manager = CallManager(
+      engine: engine,
+      diagnostics: CallConnectionDiagnostics(persist: false),
+      coordinator: CallSessionCoordinator(),
+      permission: (_) async => true,
+      query: (args, _) async => switch (args['@type']) {
+        'createCall' => {'@type': 'callId', 'id': 21},
+        'discardCall' => discard.future,
+        _ => <String, dynamic>{},
+      },
+    )..mediaAvailable = true;
+    await manager.startCall(7, false);
+    manager.handleUpdate(ready(21));
+    await Future<void>.delayed(Duration.zero);
+    final stopping = manager.prepareForShutdown();
+    await Future<void>.delayed(Duration.zero);
+    expect(engine.stops, 1);
+    discard.complete({});
+    await stopping;
+    expect(engine.stops, 1);
+    manager.dispose();
+  });
   test(
     'TDLib CallId binds and replays ready received before response',
     () async {

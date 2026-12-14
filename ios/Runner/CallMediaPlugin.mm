@@ -35,6 +35,8 @@
 
 #if NAVO_HAS_NTGCALLS
 
+#include "../../native/call_media/ntg_results.h"
+
 namespace {
 
 class NtgTimeoutError final : public std::runtime_error {
@@ -55,6 +57,7 @@ struct SyncWaitState {
 
 struct SyncCallbackContext {
   std::shared_ptr<SyncWaitState> state;
+  std::shared_ptr<navo::NtgOutput> output;
   int errorCode = 0;
   char* errorMessage = nullptr;
 
@@ -82,10 +85,12 @@ struct SyncCallbackContext {
 void RunSync(const std::function<int(ntg_async_struct)>& fn,
              std::chrono::milliseconds timeout = std::chrono::seconds(8),
              const char* operation = "operation",
-             bool booleanResult = false) {
+             bool booleanResult = false,
+             std::shared_ptr<navo::NtgOutput> output = nullptr) {
   auto state = std::make_shared<SyncWaitState>();
   auto* context = new SyncCallbackContext();
   context->state = state;
+  context->output = std::move(output);
   const int rc = fn(context->Make());
   if (rc != 0) {
     context->errorCode = rc;
@@ -477,6 +482,16 @@ NSString* StateName(ntg_connection_state_enum state) {
   };
 }
 
+// Main queue only. Flutter texture registrations must also be released
+// when a native timeout prevents the usual stop command from running.
+- (void)releaseGroupTextures {
+  std::lock_guard<std::mutex> lock(_textureMutex);
+  for (CallVideoTexture* texture in _groupTextures.allValues) [texture dispose];
+  [_groupTextures removeAllObjects];
+  [_groupEndpoints removeAllObjects];
+  _localTexture = nil;
+}
+
 - (void)abandonTimedOutNtgHandle:(uintptr_t)handle {
   if (handle == 0 || _ntg != handle) return;
   [self stopCameraCapture];
@@ -486,6 +501,10 @@ NSString* StateName(ntg_connection_state_enum state) {
     staleSender->DeactivateAndDrain(std::chrono::milliseconds(1200));
   }
   [self stopAudioIO];
+  dispatch_async(dispatch_get_main_queue(), ^{
+    if (self->_groupMode) [self releaseGroupTextures];
+    [self endAudioSession];
+  });
   _ntg = 0;
   _chatId = 0;
 }
@@ -583,8 +602,11 @@ NSString* StateName(ntg_connection_state_enum state) {
 #endif
 
   if ([call.method isEqualToString:@"stopRingtone"]) {
-    [_ringtone stop];
-    _ringtone = nil;
+    if (_ringtone) {
+      [_ringtone stop];
+      _ringtone = nil;
+      [self endAudioSession];
+    }
     result(nil);
     return;
   }
@@ -603,6 +625,7 @@ NSString* StateName(ntg_connection_state_enum state) {
                        error:&error] ||
         ![session setActive:YES error:&error] ||
         ![player play]) {
+      if (player) [self endAudioSession];
       result([FlutterError errorWithCode:@"call_ringtone"
                                  message:error.localizedDescription ?: @"Unable to play ringtone"
                                  details:nil]);
@@ -689,7 +712,7 @@ NSString* StateName(ntg_connection_state_enum state) {
 
   if ([call.method isEqualToString:@"getProtocol"]) {
     dispatch_async(_worker, ^{
-      ntg_protocol_struct protocol{};
+      navo::NtgProtocol protocol;
       const int rc = ntg_get_protocol(&protocol);
       if (rc != 0) {
         [self replyError:result message:@"ntg_get_protocol failed"];
@@ -749,7 +772,8 @@ NSString* StateName(ntg_connection_state_enum state) {
         [self startWithConfig:config];
       } else if ([call.method isEqualToString:@"stop"]) {
         [self stopInternal];
-        [self endAudioSession];
+        // stopAudioIO schedules AudioUnit shutdown on the main queue.
+        dispatch_async(dispatch_get_main_queue(), ^{ [self endAudioSession]; });
       } else if ([call.method isEqualToString:@"setMuted"]) {
         const BOOL muted = [call.arguments boolValue];
         if (!muted && !_microphoneEnabled) { _microphoneEnabled = YES; [self stopAudioIO]; [self setCaptureSourcesVideo:_videoEnabled]; [self startAudioIO]; }
@@ -804,6 +828,7 @@ NSString* StateName(ntg_connection_state_enum state) {
           [self stopInternal];
         } catch (...) {
         }
+        dispatch_async(dispatch_get_main_queue(), ^{ [self endAudioSession]; });
       }
       [self replyError:result message:[NSString stringWithUTF8String:ex.what()]];
     }
@@ -956,10 +981,10 @@ static void OnGroupPart(uintptr_t handle, int64_t, ntg_segment_part_request_stru
         ntg_on_frames(self->_ntg, &OnFrames, (__bridge void*)self);
         ntg_on_request_broadcast_timestamp(self->_ntg, &OnGroupTime, (__bridge void*)self);
         ntg_on_request_broadcast_part(self->_ntg, &OnGroupPart, (__bridge void*)self);
-        char* payload = nullptr;
-        RunSync([&](ntg_async_struct f) { return ntg_create(self->_ntg, self->_chatId, &payload, f); });
-        NSString* text = payload ? @(payload) : @"";
-        free(payload);
+        auto output = std::make_shared<navo::NtgOutput>();
+        RunSync([&](ntg_async_struct f) { return ntg_create(self->_ntg, self->_chatId, &output->payload, f); },
+                std::chrono::seconds(8), "group payload", false, output);
+        NSString* text = output->payload ? @(output->payload) : @"";
         NSDictionary* json = [NSJSONSerialization JSONObjectWithData:[text dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
         ntg_audio_description_struct audio = ExternalAudioDesc();
         ntg_video_description_struct video{NTG_EXTERNAL, (char*)"", 0, 0, 0, false};
@@ -979,9 +1004,8 @@ static void OnGroupPart(uintptr_t handle, int64_t, ntg_segment_part_request_stru
       } else if ([method isEqualToString:@"stop"]) {
         [self stopInternal];
         dispatch_sync(dispatch_get_main_queue(), ^{
-          std::lock_guard<std::mutex> lock(self->_textureMutex);
-          for (CallVideoTexture* texture in self->_groupTextures.allValues) [texture dispose];
-          [self->_groupTextures removeAllObjects]; [self->_groupEndpoints removeAllObjects];
+          [self releaseGroupTextures];
+          [self endAudioSession];
         });
       } else if ([method isEqualToString:@"connect"] || [method isEqualToString:@"connectPresentation"]) {
         NSString* payload = args[@"payload"];
@@ -989,9 +1013,10 @@ static void OnGroupPart(uintptr_t handle, int64_t, ntg_segment_part_request_stru
         RunSync([&](ntg_async_struct f) { return ntg_connect(self->_ntg, self->_chatId, (char*)payload.UTF8String, presentation, f); });
         if (!presentation) [self startGroupPlayback];
       } else if ([method isEqualToString:@"initPresentation"]) {
-        char* payload = nullptr;
-        RunSync([&](ntg_async_struct f) { return ntg_init_presentation(self->_ntg, self->_chatId, &payload, f); });
-        NSString* text = payload ? @(payload) : @""; free(payload);
+        auto output = std::make_shared<navo::NtgOutput>();
+        RunSync([&](ntg_async_struct f) { return ntg_init_presentation(self->_ntg, self->_chatId, &output->payload, f); },
+                std::chrono::seconds(8), "group payload", false, output);
+        NSString* text = output->payload ? @(output->payload) : @"";
         NSDictionary* json = [NSJSONSerialization JSONObjectWithData:[text dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
         dispatch_async(dispatch_get_main_queue(), ^{ result(@{@"payload": text, @"audio_source_id": @([json[@"ssrc"] intValue])}); }); return;
       } else if ([method isEqualToString:@"addVideo"]) {
@@ -1005,8 +1030,10 @@ static void OnGroupPart(uintptr_t handle, int64_t, ntg_segment_part_request_stru
           for (NSNumber* id in source[@"source_ids"]) sources.back().push_back(id.unsignedIntValue);
         }
         for (size_t i = 0; i < sources.size(); ++i) groups.push_back({semantics[i].data(), sources[i].data(), (int)sources[i].size()});
-        uint32_t ssrc = 0;
-        RunSync([&](ntg_async_struct f) { return ntg_add_incoming_video(self->_ntg, self->_chatId, (char*)endpoint.UTF8String, groups.data(), (int)groups.size(), &ssrc, f); });
+        auto output = std::make_shared<navo::NtgOutput>();
+        RunSync([&](ntg_async_struct f) { return ntg_add_incoming_video(self->_ntg, self->_chatId, (char*)endpoint.UTF8String, groups.data(), (int)groups.size(), &output->source, f); },
+                std::chrono::seconds(8), "add video", false, output);
+        const uint32_t ssrc = output->source;
         dispatch_sync(dispatch_get_main_queue(), ^{
           std::lock_guard<std::mutex> lock(self->_textureMutex);
           self->_groupEndpoints[@(ssrc)] = endpoint;

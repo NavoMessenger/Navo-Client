@@ -16,13 +16,12 @@ import 'package:flutter_sound/flutter_sound.dart';
 import 'package:logger/logger.dart' show Level;
 import 'package:video_player/video_player.dart';
 
-import '../media/media_session_coordinator.dart';
 import '../call/call_session_coordinator.dart';
-
-import '../tdlib/td_image_loader.dart';
-import '../tdlib/td_reports.dart';
-import '../tdlib/td_models.dart';
+import '../media/media_session_coordinator.dart';
 import '../settings/download_manager_controller.dart';
+import '../tdlib/td_image_loader.dart';
+import '../tdlib/td_models.dart';
+import '../tdlib/td_reports.dart';
 
 bool get _useDesktopVoiceBackend =>
     !kIsWeb && (Platform.isMacOS || Platform.isWindows);
@@ -33,14 +32,27 @@ AudioSessionConfiguration voicePlaybackAudioSessionConfiguration(Codec codec) =>
     : const AudioSessionConfiguration.music();
 
 class VoicePlayer extends ChangeNotifier {
-  VoicePlayer() {
-    CallSessionCoordinator.shared.registerInterruption(this, pauseForCall);
+  int _revision = 0;
+  bool _current(int revision) => !_disposed && _revision == revision;
+
+  void _finished(int revision) {
+    if (!_current(revision)) return;
+    final finishedFileId = _key?.fileId;
+    ++_revision;
+    isPlaying = false;
+    position = Duration.zero;
+    // Detach the old player before an auto-advance callback starts a new one.
+    unawaited(_releasePlayer());
+    notifyListeners();
+    if (finishedFileId != null) onFinished?.call(finishedFileId);
   }
+
   @override
   void notifyListeners() {
     if (!_disposed) super.notifyListeners();
   }
 
+  Completer<void>? _cancelInitialization;
   Future<void>? _openingPlayback;
   Future<void> pauseForCall() async {
     await _openingPlayback?.timeout(const Duration(seconds: 10));
@@ -72,14 +84,15 @@ class VoicePlayer extends ChangeNotifier {
       _soundPlayer ??= FlutterSoundPlayer(logLevel: Level.warning);
 
   Future<void> _activatePlaybackAudioSession() async {
+    final revision = _revision;
     if (CallSessionCoordinator.shared.occupied) return;
     final session = await AudioSession.instance;
-    if (CallSessionCoordinator.shared.occupied) return;
+    if (!_current(revision) || CallSessionCoordinator.shared.occupied) return;
     // Reapply playback routing for every play/resume. Recording and VoIP can
     // leave iOS in playAndRecord/voiceChat and Android in communication mode;
     // the playback category + media usage returns voice notes to loudspeaker.
     await session.configure(voicePlaybackAudioSessionConfiguration(_codec));
-    if (CallSessionCoordinator.shared.occupied) return;
+    if (!_current(revision) || CallSessionCoordinator.shared.occupied) return;
     await session.setActive(true);
   }
 
@@ -95,7 +108,9 @@ class VoicePlayer extends ChangeNotifier {
     }
     final player = _sound;
     await player.openPlayer();
+    if (_disposed || player != _soundPlayer) return;
     await player.setSubscriptionDuration(const Duration(milliseconds: 60));
+    if (_disposed || player != _soundPlayer) return;
     _opened = true;
   }
 
@@ -139,12 +154,20 @@ class VoicePlayer extends ChangeNotifier {
   }
 
   Future<void> toggleLocal(String path) async {
-    if (!await CallSessionCoordinator.shared.requestStop() || _disposed) return;
+    final beforePrompt = _revision;
+    if (!await CallSessionCoordinator.shared.requestStop() ||
+        !_current(beforePrompt)) {
+      return;
+    }
     if (_path == path && isPlaying) {
       await pauseForCall();
       return;
     }
-    await _stopPlayback();
+    final revision = ++_revision;
+    await _releasePlayer();
+    if (!_current(revision)) return;
+    isLoading = false;
+    isPlaying = false;
     _path = path;
     _key = null;
     _codec = _useDesktopVoiceBackend ? Codec.defaultCodec : Codec.opusOGG;
@@ -157,7 +180,9 @@ class VoicePlayer extends ChangeNotifier {
   }
 
   Future<void> stop() async {
-    await _stopPlayback();
+    final revision = ++_revision;
+    await _releasePlayer();
+    if (!_current(revision)) return;
     _key = null;
     _path = null;
     isPlaying = false;
@@ -167,35 +192,17 @@ class VoicePlayer extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _stopPlayback() async {
-    unawaited(_progress?.cancel());
-    _progress = null;
-    if (_useDesktopVoiceBackend) {
-      final c = _videoPlayer;
-      _detachVideoListener();
-      _videoPlayer = null;
-      if (c != null) {
-        await MediaSessionCoordinator.shared.disposeController(c);
-      }
-      return;
-    }
-    final player = _soundPlayer;
-    if (player != null && (player.isPlaying || player.isPaused)) {
-      try {
-        await player.stopPlayer();
-      } catch (_) {}
-    }
-  }
-
   Future<void> _toggle(
     TdFileRef? file, {
     required Codec codec,
     required int accountSlot,
   }) async {
+    final beforePrompt = _revision;
     if (file == null ||
         !await CallSessionCoordinator.shared.requestStop() ||
-        _disposed)
+        !_current(beforePrompt)) {
       return;
+    }
     _codec = codec;
     final key = DownloadKey(accountSlot, file.id);
 
@@ -209,25 +216,26 @@ class VoicePlayer extends ChangeNotifier {
     if (_key == key &&
         player != null &&
         (player.isPlaying || player.isPaused)) {
+      final activeRevision = _revision;
       if (player.isPlaying) {
         await player.pausePlayer();
+        if (!_current(activeRevision)) return;
         isPlaying = false;
       } else {
         await _activatePlaybackAudioSession();
+        if (!_current(activeRevision)) return;
         if (CallSessionCoordinator.shared.occupied) return;
         await player.resumePlayer();
+        if (!_current(activeRevision)) return;
         isPlaying = true;
       }
       notifyListeners();
       return;
     }
 
-    if (player != null && (player.isPlaying || player.isPaused)) {
-      try {
-        await player.stopPlayer();
-      } catch (_) {}
-    }
-
+    final revision = ++_revision;
+    await _releasePlayer();
+    if (!_current(revision)) return;
     _key = key;
     position = Duration.zero;
     total = Duration.zero;
@@ -238,6 +246,7 @@ class VoicePlayer extends ChangeNotifier {
       file.id,
       accountSlot: accountSlot,
     );
+    if (!_current(revision)) return;
     isLoading = false;
     if (path == null || _disposed || CallSessionCoordinator.shared.occupied) {
       if (_key == key) _key = null;
@@ -251,20 +260,24 @@ class VoicePlayer extends ChangeNotifier {
   Future<void> _toggleDesktop(TdFileRef file, DownloadKey key) async {
     final existing = _videoPlayer;
     if (_key == key && existing != null && existing.value.isInitialized) {
+      final activeRevision = _revision;
       if (existing.value.isPlaying) {
         await existing.pause();
+        if (!_current(activeRevision)) return;
         isPlaying = false;
       } else {
         if (CallSessionCoordinator.shared.occupied) return;
         await existing.play();
+        if (!_current(activeRevision)) return;
         isPlaying = true;
       }
       notifyListeners();
       return;
     }
 
-    await _stopPlayback();
-
+    final revision = ++_revision;
+    await _releasePlayer();
+    if (!_current(revision)) return;
     _key = key;
     position = Duration.zero;
     total = Duration.zero;
@@ -275,6 +288,7 @@ class VoicePlayer extends ChangeNotifier {
       file.id,
       accountSlot: key.accountSlot,
     );
+    if (!_current(revision)) return;
     isLoading = false;
     if (path == null || _disposed || CallSessionCoordinator.shared.occupied) {
       if (_key == key) _key = null;
@@ -286,11 +300,13 @@ class VoicePlayer extends ChangeNotifier {
   }
 
   Future<void> _startSound(int fromMs) async {
+    final revision = _revision;
     if (CallSessionCoordinator.shared.occupied || _disposed) return;
     final pending = _openingPlayback;
     if (pending != null) await pending;
-    if (CallSessionCoordinator.shared.occupied || _disposed) return;
-    final work = _startSoundImpl(fromMs);
+    if (CallSessionCoordinator.shared.occupied || !_current(revision)) return;
+    CallSessionCoordinator.shared.registerInterruption(this, pauseForCall);
+    final work = _startSoundImpl(fromMs, revision);
     _openingPlayback = work;
     try {
       await work;
@@ -299,14 +315,16 @@ class VoicePlayer extends ChangeNotifier {
     }
   }
 
-  Future<void> _startSoundImpl(int fromMs) async {
+  Future<void> _startSoundImpl(int fromMs, int revision) async {
     try {
       await _ensureOpen();
+      if (!_current(revision) || CallSessionCoordinator.shared.occupied) return;
       await _activatePlaybackAudioSession();
-      if (CallSessionCoordinator.shared.occupied || _disposed) return;
+      if (CallSessionCoordinator.shared.occupied || !_current(revision)) return;
       final player = _sound;
       unawaited(_progress?.cancel());
       _progress = player.onProgress?.listen((e) {
+        if (!_current(revision)) return;
         position = e.position;
         if (e.duration.inMilliseconds > 0) total = e.duration;
         notifyListeners();
@@ -314,32 +332,31 @@ class VoicePlayer extends ChangeNotifier {
       isPlaying = true;
       position = Duration(milliseconds: fromMs);
       notifyListeners();
+      if (!_current(revision)) return;
       await player.startPlayer(
         fromURI: _path,
         codec: _codec,
-        whenFinished: () {
-          final finishedFileId = _key?.fileId;
-          isPlaying = false;
-          position = Duration.zero;
-          notifyListeners();
-          if (finishedFileId != null) onFinished?.call(finishedFileId);
-        },
+        whenFinished: () => _finished(revision),
       );
-      if (fromMs > 0) {
+      if (_current(revision) && fromMs > 0) {
         await player.seekToPlayer(Duration(milliseconds: fromMs));
       }
     } catch (_) {
+      if (!_current(revision)) return;
+      unawaited(_releasePlayer());
       isPlaying = false;
       notifyListeners();
     }
   }
 
   Future<void> _startDesktop(int fromMs) async {
+    final revision = _revision;
     if (CallSessionCoordinator.shared.occupied || _disposed) return;
     final pending = _openingPlayback;
     if (pending != null) await pending;
-    if (CallSessionCoordinator.shared.occupied || _disposed) return;
-    final work = _startDesktopImpl(fromMs);
+    if (CallSessionCoordinator.shared.occupied || !_current(revision)) return;
+    CallSessionCoordinator.shared.registerInterruption(this, pauseForCall);
+    final work = _startDesktopImpl(fromMs, revision);
     _openingPlayback = work;
     try {
       await work;
@@ -348,36 +365,39 @@ class VoicePlayer extends ChangeNotifier {
     }
   }
 
-  Future<void> _startDesktopImpl(int fromMs) async {
+  Future<void> _startDesktopImpl(int fromMs, int revision) async {
     final path = _path;
     if (path == null) return;
     try {
       await _ensureOpen();
+      if (!_current(revision) || CallSessionCoordinator.shared.occupied) return;
       final controller = MediaSessionCoordinator.shared.createFileController(
         path,
       );
       _videoPlayer = controller;
-      await controller.initialize();
-      if (_disposed || _videoPlayer != controller) {
-        await MediaSessionCoordinator.shared.disposeController(controller);
-        return;
+      // Disposing a video controller may cancel its initialized event.
+      final cancellation = _cancelInitialization = Completer<void>();
+      await Future.any<void>([controller.initialize(), cancellation.future]);
+      if (identical(_cancelInitialization, cancellation)) {
+        _cancelInitialization = null;
       }
+      if (!_current(revision) || _videoPlayer != controller) return;
       total = controller.value.duration;
       position = Duration(milliseconds: fromMs);
       _videoListener = () {
-        if (_disposed || _videoPlayer != controller) return;
+        if (!_current(revision) || _videoPlayer != controller) return;
         final v = controller.value;
         position = v.position;
         if (v.duration.inMilliseconds > 0) total = v.duration;
         final wasPlaying = isPlaying;
         isPlaying = v.isPlaying;
-        if (wasPlaying &&
-            !v.isPlaying &&
-            v.position >= v.duration &&
-            v.duration > Duration.zero) {
-          final finishedFileId = _key?.fileId;
-          position = Duration.zero;
-          if (finishedFileId != null) onFinished?.call(finishedFileId);
+        if (v.isCompleted ||
+            (wasPlaying &&
+                !v.isPlaying &&
+                v.position >= v.duration &&
+                v.duration > Duration.zero)) {
+          _finished(revision);
+          return;
         }
         notifyListeners();
       };
@@ -385,13 +405,15 @@ class VoicePlayer extends ChangeNotifier {
       if (fromMs > 0) {
         await controller.seekTo(Duration(milliseconds: fromMs));
       }
-      if (CallSessionCoordinator.shared.occupied) return;
+      if (!_current(revision) || CallSessionCoordinator.shared.occupied) return;
       await controller.play();
+      if (!_current(revision)) return;
       isPlaying = true;
       notifyListeners();
     } catch (error) {
+      if (!_current(revision)) return;
       debugPrint('desktop voice playback failed: $error');
-      await _stopPlayback();
+      unawaited(_releasePlayer());
       isPlaying = false;
       notifyListeners();
     }
@@ -433,20 +455,33 @@ class VoicePlayer extends ChangeNotifier {
     }
   }
 
-  @override
-  void dispose() {
-    _disposed = true;
+  Future<void> _releasePlayer() async {
+    _cancelInitialization?.complete();
+    _cancelInitialization = null;
+    _openingPlayback = null;
     CallSessionCoordinator.shared.unregisterInterruption(this);
-    _progress?.cancel();
+    unawaited(_progress?.cancel());
+    _progress = null;
     _detachVideoListener();
     final c = _videoPlayer;
     _videoPlayer = null;
-    if (c != null) {
-      unawaited(MediaSessionCoordinator.shared.disposeController(c));
+    final player = _soundPlayer;
+    _soundPlayer = null;
+    _opened = false;
+    if (c != null) await MediaSessionCoordinator.shared.disposeController(c);
+    // closePlayer serializes with openPlayer, including disposal during open.
+    if (player != null) {
+      try {
+        await player.closePlayer();
+      } catch (_) {}
     }
-    if (_opened && !_useDesktopVoiceBackend) {
-      _soundPlayer?.closePlayer();
-    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    onFinished = null;
+    unawaited(_releasePlayer());
     super.dispose();
   }
 }

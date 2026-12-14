@@ -1,0 +1,45 @@
+--- a/include/ntgcalls.h
++++ b/include/ntgcalls.h
+@@ -324,6 +324,11 @@
+ 
+ NTG_C_EXPORT int ntg_send_signaling_data(uintptr_t ptr, int64_t userId, uint8_t* buffer, int size, ntg_async_struct future);
+ 
++NTG_C_EXPORT void ntg_navo_release_protocol(ntg_protocol_struct* protocol);
++NTG_C_EXPORT void ntg_navo_release_devices(ntg_media_devices_struct* devices);
++NTG_C_EXPORT void ntg_navo_release_payload(char* payload);
++NTG_C_EXPORT void ntg_navo_release_error(char* error);
++
+ NTG_C_EXPORT int ntg_get_protocol(ntg_protocol_struct* buffer);
+ 
+ NTG_C_EXPORT int ntg_create(uintptr_t ptr, int64_t chatID, char** buffer, ntg_async_struct future);
+--- a/ntgcalls/src/bindings/ntgcalls.cpp
++++ b/ntgcalls/src/bindings/ntgcalls.cpp
+@@ -540,6 +540,28 @@
+     PREPARE_ASYNC_END
+ }
+ 
++void ntg_navo_release_protocol(ntg_protocol_struct* protocol) {
++    for (int i = 0; i < protocol->libraryVersionsSize; ++i) delete[] protocol->libraryVersions[i];
++    delete[] protocol->libraryVersions;
++}
++
++void ntg_navo_release_devices(ntg_media_devices_struct* devices) {
++    const auto release = [](ntg_device_info_struct* items, int size) {
++        for (int i = 0; i < size; ++i) {
++            delete[] items[i].name;
++            delete[] items[i].metadata;
++        }
++        delete[] items;
++    };
++    release(devices->microphone, devices->sizeMicrophone);
++    release(devices->speaker, devices->sizeSpeaker);
++    release(devices->camera, devices->sizeCamera);
++    release(devices->screen, devices->sizeScreen);
++}
++
++void ntg_navo_release_payload(char* payload) { delete[] payload; }
++void ntg_navo_release_error(char* error) { free(error); }
++
+ int ntg_get_protocol(ntg_protocol_struct* buffer) {
+     const auto [min_layer, max_layer, udp_p2p, udp_reflector, library_versions] = ntgcalls::NTgCalls::getProtocol();
+     buffer->minLayer = min_layer;

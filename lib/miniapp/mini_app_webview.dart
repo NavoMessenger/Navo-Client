@@ -60,6 +60,8 @@ class MiniAppWebView extends StatefulWidget {
     required this.url,
     required this.onBridgeMessage,
     this.handle,
+    this.onHostReady,
+    this.sessionFactory,
     this.onPageStarted,
     this.onPageFinished,
     this.onLoadError,
@@ -69,6 +71,9 @@ class MiniAppWebView extends StatefulWidget {
   final String url;
   final MiniAppBridgeMessageCallback onBridgeMessage;
   final MiniAppWebViewHandle? handle;
+  final VoidCallback? onHostReady;
+  @visibleForTesting
+  final MiniAppWebViewSession Function()? sessionFactory;
   final ValueChanged<String>? onPageStarted;
   final ValueChanged<String>? onPageFinished;
   final ValueChanged<String>? onLoadError;
@@ -112,7 +117,8 @@ class _MiniAppWebViewState extends State<MiniAppWebView> {
   }
 
   Future<void> _init() async {
-    final session = createMiniAppWebViewSession();
+    final session =
+        widget.sessionFactory?.call() ?? createMiniAppWebViewSession();
     if (session == null) {
       final error = StateError('Mini App WebView is not supported');
       if (mounted) {
@@ -121,21 +127,32 @@ class _MiniAppWebViewState extends State<MiniAppWebView> {
       }
       return;
     }
+    _session = session;
+    bool active() => mounted && !_sessionClosed && identical(session, _session);
     try {
       await session.start(
         url: widget.url,
-        onBridgeMessage: widget.onBridgeMessage,
-        onPageStarted: widget.onPageStarted,
-        onPageFinished: widget.onPageFinished,
-        onLoadError: widget.onLoadError,
+        onBridgeMessage: (raw) {
+          if (active()) widget.onBridgeMessage(raw);
+        },
+        onPageStarted: (url) {
+          if (active()) widget.onPageStarted?.call(url);
+        },
+        onPageFinished: (url) {
+          if (active()) widget.onPageFinished?.call(url);
+        },
+        onLoadError: (error) {
+          if (active()) widget.onLoadError?.call(error);
+        },
       );
-      if (!mounted || _sessionClosed) {
-        await session.dispose();
-        return;
-      }
-      _session = session;
+      if (!active()) return;
       setState(() => _ready = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (active()) widget.onHostReady?.call();
+      });
     } catch (e) {
+      if (!active()) return;
+      _session = null;
       await session.dispose();
       if (mounted && !_sessionClosed) {
         setState(() => _error = e.toString());
@@ -145,7 +162,11 @@ class _MiniAppWebViewState extends State<MiniAppWebView> {
   }
 
   Future<void> runJavaScript(String script) async {
-    await _session?.runJavaScript(script);
+    try {
+      await _session?.runJavaScript(script);
+    } on Exception {
+      // A redirect or close may invalidate the target JavaScript context.
+    }
   }
 
   Future<void> reload() async {

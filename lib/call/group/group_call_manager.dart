@@ -70,6 +70,7 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
   final store = GroupCallStore();
   StreamSubscription? _tdSub, _mediaSub, _accountSub;
   Future<void>? _joining, _leaving, _sharingWork;
+  Future<Map<String, dynamic>>? _creating;
   Future<void> _controlWork = Future.value();
   int _pendingControls = 0;
   bool get controlsBusy => _pendingControls > 0;
@@ -92,11 +93,11 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
   final Map<String, Map<String, dynamic>> _subscribed = {};
   final Set<String> _parts = {};
   Future<void> _subscriptionWork = Future.value();
-  bool get active => ![
-    GroupCallPhase.idle,
-    GroupCallPhase.ended,
-    GroupCallPhase.failed,
-  ].contains(phase);
+  bool _syncQueued = false;
+  bool get active =>
+      phase != GroupCallPhase.idle &&
+      phase != GroupCallPhase.ended &&
+      phase != GroupCallPhase.failed;
   int get videoLimit => CallDevicePolicy.current.remoteVideoLimit;
   int get _videoPageStride {
     final prioritized = store
@@ -123,7 +124,7 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
   static bool get releaseEnabled =>
       groupCallsEnabledForPlatform(defaultTargetPlatform);
   void start() {
-    if (_tdSub != null) return;
+    if (_disposed || _tdSub != null) return;
     WidgetsBinding.instance.addObserver(this);
     _accountSub = TdClient.shared.onActiveClientChanged.listen((client) {
       if (active && client != clientId) _runInBackground(leave());
@@ -181,6 +182,11 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
     Map<String, dynamic>? identity,
     String hash = '',
   }) {
+    if (_disposed ||
+        _leaving != null ||
+        (phase == GroupCallPhase.failed && coordinator.owns(this))) {
+      return Future.error(StateError('call_in_progress'));
+    }
     if (_joining != null) {
       if (slot != accountSlot ||
           clientId != accountClientId ||
@@ -265,7 +271,13 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
         throw StateError('call_not_active');
       }
       if ((info.str('title') ?? '').isNotEmpty) title = info.str('title')!;
-      final params = await engine.create(epoch);
+      final creation = _creating = engine.create(epoch);
+      final Map<String, dynamic> params;
+      try {
+        params = await creation;
+      } finally {
+        if (identical(_creating, creation)) _creating = null;
+      }
       if (!current(epoch)) return;
       phase = GroupCallPhase.joining;
       changed();
@@ -284,21 +296,19 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
       await engine.connect(response.str('text') ?? '');
       if (!current(epoch)) return;
       await engine.command('setMuted', {'muted': true});
+      if (!current(epoch)) return;
       await action('loadGroupCallParticipants', {'limit': 100});
     } catch (e) {
       if (current(epoch)) {
         error = e is StateError ? e.message.toString() : 'connection_failed';
-        await _cleanupRemote();
-        await engine.stop();
-        phase = GroupCallPhase.failed;
-        coordinator.release(this);
-        changed();
+        await _beginLeave(joinFailed: true);
       }
       rethrow;
     }
   }
 
   void handleUpdate(Map<String, dynamic> update) {
+    if (!active || _disposed || phase == GroupCallPhase.leaving) return;
     if (update.integer('group_call_id') != groupCallId &&
         update.obj('group_call')?.integer('id') != groupCallId) {
       return;
@@ -334,14 +344,17 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
             muted = true;
             _runInBackground(engine.command('setMuted', {'muted': true}));
           }
-          _runInBackground(syncSubscriptions());
+          if (!_syncQueued) _runInBackground(syncSubscriptions());
         }
     }
     changed();
   }
 
   void handleMediaEvent(Map<String, dynamic> event) {
-    if (event.integer('session') != generation || !active) return;
+    if (event.integer('session') != generation ||
+        !active ||
+        !current(generation))
+      return;
     switch (event.str('type')) {
       case 'state':
         final state = event.str('state')?.toLowerCase();
@@ -349,7 +362,7 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
           phase = GroupCallPhase.connected;
           _rejoinAttempts = 0;
           error = '';
-          _runInBackground(syncSubscriptions());
+          if (!_syncQueued) _runInBackground(syncSubscriptions());
         } else if (state == 'connecting' && phase == GroupCallPhase.connected) {
           phase = GroupCallPhase.reconnecting;
         } else if (state == 'closed') {
@@ -519,8 +532,13 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> syncSubscriptions() {
+    // A participant batch needs one diff. While a native operation is in
+    // progress allow one follow-up diff against the latest visible page.
+    if (_syncQueued) return _subscriptionWork;
+    _syncQueued = true;
     final epoch = generation;
     _subscriptionWork = _subscriptionWork.catchError((_) {}).then((_) async {
+      _syncQueued = false;
       if (!current(epoch) || !active) return;
       final wanted = {for (final v in visibleVideos) v.str('endpoint_id')!: v};
       for (final endpoint in _subscribed.keys.toList()) {
@@ -538,6 +556,9 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
         }
         if (_subscribed.containsKey(entry.key)) {
           await engine.command('removeVideo', {'endpoint': entry.key});
+          if (!current(epoch)) return;
+          _subscribed.remove(entry.key);
+          textures.remove(entry.key);
         }
         if (!current(epoch)) return;
         await engine.command('addVideo', {
@@ -874,10 +895,10 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!active) return;
     final background = CallDevicePolicy.current.backgroundFor(state);
     if (background == null || background == _background) return;
     _background = background;
+    if (!active || phase == GroupCallPhase.leaving) return;
     _runInBackground(
       _control((epoch) async {
         if (videoEnabled) {
@@ -903,48 +924,88 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> leave({bool forRejoin = false}) {
     if (!forRejoin) _allowRejoin = false;
+    return _beginLeave();
+  }
+
+  Future<void> _beginLeave({bool joinFailed = false}) {
     if (_leaving != null) return _leaving!;
     if (!active && !coordinator.owns(this)) return Future.value();
+    // A failed join is itself awaiting this teardown. Never await it back.
+    final joining = joinFailed ? null : _joining;
+    final creating = _creating;
     phase = GroupCallPhase.leaving;
     _pendingControls = 0;
     ++generation;
-    changed();
     late final Future<void> task;
     task =
         Future<void>(() async {
-          // A pending join may still create a native handle. Drain it before stop.
+          Future<void> stopLocal() async {
+            // Drain native creation, but don't hold the camera/mic for TDLib RPCs.
+            try {
+              await creating;
+            } catch (_) {}
+            await _subscriptionWork.catchError((_) {});
+            await engine.stop();
+          }
+
+          Future<void> leaveRemote() async {
+            try {
+              await joining;
+            } catch (_) {}
+            await _cleanupRemote();
+          }
+
           try {
-            await _joining;
-          } catch (_) {}
-          await _subscriptionWork.catchError((_) {});
-          await _cleanupRemote();
-          await engine.stop();
-          textures.clear();
-          _subscribed.clear();
-          _parts.clear();
-          sharing = false;
-          videoEnabled = false;
-          phase = GroupCallPhase.ended;
+            await Future.wait([stopLocal(), leaveRemote()]);
+          } catch (_) {
+            // Keep the coordinator lease until a retry confirms native shutdown.
+            phase = GroupCallPhase.failed;
+            error = 'release_failed';
+            rethrow;
+          } finally {
+            store.reset();
+            textures.clear();
+            _subscribed.clear();
+            _subscriptionWork = Future.value();
+            _parts.clear();
+            _sharingWork = null;
+            _controlWork = Future.value();
+            _timeRequestEpoch = null;
+            participantId = null;
+            inviteHash = '';
+            pinned = null;
+            sharing = false;
+            videoEnabled = false;
+            muted = true;
+            speaker = false;
+            handBusy = false;
+            _handRaised = null;
+          }
+          phase = joinFailed ? GroupCallPhase.failed : GroupCallPhase.ended;
           coordinator.release(this);
-          changed();
         }).whenComplete(() {
           if (identical(_leaving, task)) _leaving = null;
+          changed();
         });
     _leaving = task;
+    changed();
     return task;
   }
 
   Future<void> prepareForShutdown() async {
-    await leave();
+    WidgetsBinding.instance.removeObserver(this);
+    final subscriptions = [_tdSub, _mediaSub, _accountSub];
+    _tdSub = _mediaSub = _accountSub = null;
+    await Future.wait<void>([
+      for (final sub in subscriptions)
+        if (sub != null) sub.cancel(),
+      leave(),
+    ]);
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _tdSub?.cancel();
-    _mediaSub?.cancel();
-    _accountSub?.cancel();
-    _runInBackground(leave());
+    _runInBackground(prepareForShutdown());
     _disposed = true;
     super.dispose();
   }

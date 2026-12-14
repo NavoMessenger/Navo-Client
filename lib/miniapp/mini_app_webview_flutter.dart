@@ -15,6 +15,17 @@ import 'mini_app_webview_host.dart';
 
 class MiniAppFlutterWebViewSession implements MiniAppWebViewSession {
   WebViewController? _controller;
+  bool _closed = false;
+
+  Future<void> _installProxy() async {
+    try {
+      await runJavaScript(
+        miniAppProxyInjectionScript(channelName: kMiniAppBridgeChannel),
+      );
+    } on Exception {
+      // Navigation can replace the document while injection is in flight.
+    }
+  }
 
   @override
   Future<void> start({
@@ -24,34 +35,29 @@ class MiniAppFlutterWebViewSession implements MiniAppWebViewSession {
     ValueChanged<String>? onPageFinished,
     ValueChanged<String>? onLoadError,
   }) async {
-    final controller = WebViewController();
+    final controller = _controller = WebViewController();
     await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
     // webview_flutter_wkwebview: setBackgroundColor → setOpaque is
     // unimplemented on macOS and throws UnimplementedError.
+    if (_closed) return;
     if (!Platform.isMacOS) {
       await controller.setBackgroundColor(Colors.transparent);
     }
+    if (_closed) return;
     await controller.addJavaScriptChannel(
       kMiniAppBridgeChannel,
       onMessageReceived: (msg) => onBridgeMessage(msg.message),
     );
+    if (_closed) return;
     await controller.setNavigationDelegate(
       NavigationDelegate(
         onPageStarted: (pageUrl) {
           onPageStarted?.call(pageUrl);
-          unawaited(
-            controller.runJavaScript(
-              miniAppProxyInjectionScript(channelName: kMiniAppBridgeChannel),
-            ),
-          );
+          unawaited(_installProxy());
         },
         onPageFinished: (pageUrl) {
           onPageFinished?.call(pageUrl);
-          unawaited(
-            controller.runJavaScript(
-              miniAppProxyInjectionScript(channelName: kMiniAppBridgeChannel),
-            ),
-          );
+          unawaited(_installProxy());
         },
         onWebResourceError: (error) {
           if (error.isForMainFrame == true) {
@@ -60,8 +66,7 @@ class MiniAppFlutterWebViewSession implements MiniAppWebViewSession {
         },
       ),
     );
-    await controller.loadRequest(Uri.parse(url));
-    _controller = controller;
+    if (!_closed) await controller.loadRequest(Uri.parse(url));
   }
 
   @override
@@ -78,6 +83,7 @@ class MiniAppFlutterWebViewSession implements MiniAppWebViewSession {
 
   @override
   Future<void> dispose() async {
+    _closed = true;
     _controller = null;
   }
 

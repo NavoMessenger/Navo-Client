@@ -121,9 +121,11 @@ class MiniAppWindowHost {
   Future<void> _reconcileClosedWindows() async {
     if (_windows.isEmpty) return;
     try {
+      // A window created during getAll() is absent from that snapshot.
+      final candidates = _windows.keys.toList();
       final alive = await WindowController.getAll();
       final aliveIds = {for (final c in alive) c.windowId};
-      final gone = _windows.keys.where((id) => !aliveIds.contains(id)).toList();
+      final gone = candidates.where((id) => !aliveIds.contains(id)).toList();
       for (final id in gone) {
         final tracked = _untrackWindow(id);
         if (tracked == null) continue;
@@ -392,6 +394,8 @@ class MiniAppWindowHost {
       if (!opened) throw StateError('Mini App child not ready');
       await _updateWindowGlass(windowId, _latestGlassTint);
       stage = 'miniApp.waitContentReady';
+      // The first mounted WebView frame acknowledges launch. The remote
+      // document may take arbitrarily longer or follow multiple redirects.
       final contentOpened = await contentReady.future.timeout(
         const Duration(seconds: 5),
         onTimeout: () => false,

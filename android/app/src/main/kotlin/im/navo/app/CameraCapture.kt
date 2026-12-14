@@ -68,8 +68,8 @@ class CameraCapture(
             return
         }
         val cap = enumerator.createCapturer(name, null)
-        val h = SurfaceTextureHelper.create("CallCapture", eglContext)
         capturer = cap
+        val h = SurfaceTextureHelper.create("CallCapture", eglContext)
         helper = h
         cap.initialize(h, context, object : CapturerObserver {
             override fun onCapturerStarted(success: Boolean) {
