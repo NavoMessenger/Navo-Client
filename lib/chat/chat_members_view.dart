@@ -61,6 +61,8 @@ class ChatMembersView extends StatefulWidget {
     this.currentUserId,
     this.isChannel = false,
     this.embedded = false,
+    this.client,
+    this.store,
   });
   final int chatId;
   final String title;
@@ -70,12 +72,22 @@ class ChatMembersView extends StatefulWidget {
 
   /// When true, skip Scaffold/NavHeader for embedding in PeerProfileShell.
   final bool embedded;
+  @visibleForTesting
+  final TdClient? client;
+  @visibleForTesting
+  final TelegramEntityStore? store;
 
   @override
   State<ChatMembersView> createState() => _ChatMembersViewState();
 }
 
 class _ChatMembersViewState extends State<ChatMembersView> {
+  late final _td = widget.client ?? TdClient.shared;
+  late final _store = widget.store ?? TelegramEntityStore.shared;
+  final _progress = ValueNotifier(0);
+  final _selectionChanges = ValueNotifier(0);
+  final _pendingUsers = <int>{};
+
   static const _pageSize = 50;
 
   final _scrollController = ScrollController();
@@ -91,8 +103,8 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   bool get _currentAccount =>
       mounted &&
       widget.chatId == _ownerChat &&
-      _ownerSlot == TdClient.shared.activeSlot &&
-      _ownerClient == TdClient.shared.clientId(_ownerSlot);
+      _ownerSlot == _td.activeSlot &&
+      _ownerClient == _td.clientId(_ownerSlot);
 
   /// Real member/subscriber count from FullInfo (not getSupergroupMembers cap).
   int? _fullInfoMemberCount;
@@ -105,9 +117,9 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   void initState() {
     super.initState();
     _ownerChat = widget.chatId;
-    _ownerSlot = TdClient.shared.activeSlot;
-    _ownerClient = TdClient.shared.clientId(_ownerSlot);
-    _entities = TelegramEntityStore.shared.changes.listen(_entityChanged);
+    _ownerSlot = _td.activeSlot;
+    _ownerClient = _td.clientId(_ownerSlot);
+    _entities = _store.changes.listen(_entityChanged);
     if (!widget.embedded) {
       _scrollController.addListener(_onScroll);
     }
@@ -120,6 +132,8 @@ class _ChatMembersViewState extends State<ChatMembersView> {
     if (!widget.embedded) {
       _scrollController.removeListener(_onScroll);
     }
+    _progress.dispose();
+    _selectionChanges.dispose();
     _entities?.cancel();
     _scrollController.dispose();
     super.dispose();
@@ -127,33 +141,25 @@ class _ChatMembersViewState extends State<ChatMembersView> {
 
   void _entityChanged(TelegramEntityChange change) {
     if (!_currentAccount || change.accountSlot != _ownerSlot) return;
-    final store = TelegramEntityStore.shared;
     if (change.type == TelegramEntityType.user) {
-      final user = store.cached(change.type, change.id);
-      if (user == null ||
-          user['navo_partial'] == true ||
-          !_members.any((m) => m.id == change.id)) {
+      if (_running) {
+        _pendingUsers.add(change.id);
         return;
       }
+      final index = _members.indexWhere((m) => m.id == change.id);
+      if (index < 0) return;
+      final previous = _members[index];
+      final updated = _latestUser(previous);
+      if (identical(previous, updated)) return;
       setState(() {
-        _members = [
-          for (final member in _members)
-            if (member.id != change.id)
-              member
-            else
-              GroupMember(
-                id: member.id,
-                name: TDParse.userName(user),
-                photo: TDParse.smallPhoto(user.obj('profile_photo')),
-                role: member.role,
-                ordinary: member.ordinary,
-                title: member.title,
-                status: TDParse.userStatus(user),
-                isOnline: TDParse.isUserOnline(user),
-              ),
-        ]..sort(_compareMembers);
+        _members[index] = updated;
+        if (!_selecting && previous.name != updated.name) {
+          _members.sort(_compareMembers);
+        }
       });
+      return;
     }
+    if (_running) return;
     final groupType = _supergroupId != null
         ? TelegramEntityType.supergroup
         : TelegramEntityType.basicGroup;
@@ -168,13 +174,28 @@ class _ChatMembersViewState extends State<ChatMembersView> {
         }.contains(change.type)) {
       return;
     }
-    final count = store.memberCount(groupType, id);
-    if (count != null) {
+    final count = _store.memberCount(groupType, id);
+    if (count != null && count != _total) {
       setState(() {
         _fullInfoMemberCount = count;
         _total = count;
       });
     }
+  }
+
+  GroupMember _latestUser(GroupMember m) {
+    final user = _store.cached(TelegramEntityType.user, m.id);
+    if (user == null || user['navo_partial'] == true) return m;
+    return GroupMember(
+      id: m.id,
+      name: TDParse.userName(user),
+      photo: TDParse.smallPhoto(user.obj('profile_photo')),
+      role: m.role,
+      ordinary: m.ordinary,
+      title: m.title,
+      status: TDParse.userStatus(user),
+      isOnline: TDParse.isUserOnline(user),
+    );
   }
 
   void _onScroll() {
@@ -217,7 +238,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
       });
     }
     try {
-      final chat = await TelegramEntityStore.shared.getChat(widget.chatId);
+      final chat = await _store.getChat(widget.chatId);
       if (!_currentAccount) return;
       final type = chat.obj('type');
       List<Map<String, dynamic>> raw = [];
@@ -225,18 +246,13 @@ class _ChatMembersViewState extends State<ChatMembersView> {
         final gid = type?.int64('basic_group_id');
         if (gid != null) {
           _basicGroupId = gid;
-          await TelegramEntityStore.shared.getBasicGroup(gid);
+          await _store.getBasicGroup(gid);
           if (!_currentAccount) return;
-          final full = await TelegramEntityStore.shared.getBasicGroupFullInfo(
-            gid,
-          );
+          final full = await _store.getBasicGroupFullInfo(gid);
           if (!_currentAccount) return;
           raw = full.objects('members') ?? const <Map<String, dynamic>>[];
           _total =
-              TelegramEntityStore.shared.memberCount(
-                TelegramEntityType.basicGroup,
-                gid,
-              ) ??
+              _store.memberCount(TelegramEntityType.basicGroup, gid) ??
               raw.length;
           final resolved = await _resolve(raw);
           if (!_currentAccount) return;
@@ -251,9 +267,9 @@ class _ChatMembersViewState extends State<ChatMembersView> {
         if (sgid != null) {
           _supergroupId = sgid;
           try {
-            await TelegramEntityStore.shared.getSupergroupFullInfo(sgid);
+            await _store.getSupergroupFullInfo(sgid);
             if (!_currentAccount) return;
-            _fullInfoMemberCount = TelegramEntityStore.shared.memberCount(
+            _fullInfoMemberCount = _store.memberCount(
               TelegramEntityType.supergroup,
               sgid,
             );
@@ -284,7 +300,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
       _loadFailed = false;
     });
     try {
-      final res = await TdClient.shared.query({
+      final res = await _td.query({
         '@type': 'getSupergroupMembers',
         'supergroup_id': supergroupId,
         'filter': {'@type': 'supergroupMembersFilterRecent'},
@@ -302,7 +318,9 @@ class _ChatMembersViewState extends State<ChatMembersView> {
         for (final member in _members) member.id: member,
         for (final member in resolved) member.id: member,
       };
-      final members = byId.values.toList()..sort(_compareMembers);
+      final members = byId.values.toList();
+      // Keep previously loaded rows at their existing indices during selection.
+      if (!_selecting) members.sort(_compareMembers);
       final addedUnique = members.length > _members.length;
       final displayTotal =
           _fullInfoMemberCount ?? enumerableTotal ?? (_offset + raw.length);
@@ -342,7 +360,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
       role ??= MemberRole.member;
       try {
         if (!_currentAccount) return result;
-        final user = await TelegramEntityStore.shared.getUser(uid);
+        final user = await _store.getUser(uid);
         if (!_currentAccount) return result;
         result.add(
           GroupMember(
@@ -376,11 +394,11 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   int? _actor;
   final _selected = <int>{};
   bool _selecting = false, _running = false, _stop = false;
-  int _done = 0, _planned = 0;
+  int _planned = 0;
 
   MemberBatch get _batch => MemberBatch(
     widget.chatId,
-    (req) => TdClient.shared.queryTo(req, _ownerClient!, refresh: true),
+    (req) => _td.queryTo(req, _ownerClient!, refresh: true),
     () => _currentAccount && _ownerClient != null && !_stop,
   );
 
@@ -407,9 +425,11 @@ class _ChatMembersViewState extends State<ChatMembersView> {
       m.ordinary &&
       m.id != _actor &&
       m.id != widget.currentUserId;
-  void _toggle(int id) => setState(() {
+  void _toggle(int id) {
     if (!_selected.add(id)) _selected.remove(id);
-  });
+    _selectionChanges.value++;
+  }
+
   void _selectionMode(bool enabled) => setState(() {
     _selecting = enabled;
     _selected.clear();
@@ -441,10 +461,10 @@ class _ChatMembersViewState extends State<ChatMembersView> {
     setState(() {
       _running = true;
       _stop = false;
-      _done = 0;
+      _progress.value = 0;
       _planned = targets.length;
     });
-    var success = 0;
+    final removed = <int>{};
     try {
       await _batch.run(
         actor: actor,
@@ -452,24 +472,29 @@ class _ChatMembersViewState extends State<ChatMembersView> {
         ban: ban,
         completed: (id, ok) {
           if (!_currentAccount) return;
-          setState(() {
-            _done++;
-            if (ok) {
-              success++;
-              _selected.remove(id);
-              _members.removeWhere((m) => m.id == id);
-              if (_offset > 0) _offset--;
-              if (_total > 0) _total--;
-              _fullInfoMemberCount = _total;
-            }
-          });
+          if (ok) removed.add(id);
+          _progress.value++;
         },
       );
     } catch (_) {
-      if (_currentAccount) unawaited(_checkManager());
+      if (_currentAccount && !_stop) unawaited(_checkManager());
     }
     if (!mounted || !_currentAccount) return;
     setState(() {
+      // Commit only acknowledged changes once, even after cancellation.
+      _members.removeWhere((m) => removed.contains(m.id));
+      _selected.removeAll(removed);
+      _offset = (_offset - removed.length).clamp(0, _offset);
+      _total = (_total - removed.length).clamp(0, _total);
+      if (_fullInfoMemberCount != null) _fullInfoMemberCount = _total;
+      if (_pendingUsers.isNotEmpty) {
+        for (var i = 0; i < _members.length; i++) {
+          if (_pendingUsers.contains(_members[i].id)) {
+            _members[i] = _latestUser(_members[i]);
+          }
+        }
+        _pendingUsers.clear();
+      }
       _stop = false;
       _running = false;
       _selecting = _selected.isNotEmpty;
@@ -477,70 +502,97 @@ class _ChatMembersViewState extends State<ChatMembersView> {
     showToast(
       context,
       AppStrings.t(AppStringKeys.membersBatchResult, {
-        'value1': success,
-        'value2': _planned - success,
+        'value1': removed.length,
+        'value2': _planned - removed.length,
       }),
     );
-    if (success > 0 && _selected.isEmpty) await _load();
   }
 
-  Widget _tools() {
+  Widget _tools() => ValueListenableBuilder<int>(
+    valueListenable: _selectionChanges,
+    builder: (_, _, _) => _buildTools(),
+  );
+
+  Widget _buildTools() {
     final eligible = _members.where(_eligible).map((m) => m.id).toSet();
     final all = eligible.isNotEmpty && _selected.containsAll(eligible);
     final enabled = _selected.isNotEmpty && !_loadingMore;
     return Material(
       color: Colors.transparent,
-      child: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        alignment: WrapAlignment.center,
+      child: Stack(
+        alignment: Alignment.center,
         children: [
-          if (_running) ...[
-            Text('$_done / $_planned'),
-            TextButton(
-              onPressed: _stop ? null : () => setState(() => _stop = true),
-              child: Text(AppStrings.t(AppStringKeys.peerProfileActionStop)),
+          Visibility.maintain(
+            visible: !_running,
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              alignment: WrapAlignment.center,
+              children: [
+                if (!_selecting)
+                  TextButton.icon(
+                    onPressed: () => _selectionMode(true),
+                    icon: const Icon(Icons.checklist),
+                    label: Text(
+                      AppStrings.t(AppStringKeys.messageActionMultiSelect),
+                    ),
+                  )
+                else ...[
+                  IconButton(
+                    tooltip: AppStrings.t(AppStringKeys.botPermCancel),
+                    onPressed: () => _selectionMode(false),
+                    icon: const Icon(Icons.close),
+                  ),
+                  Text('${_selected.length}'),
+                  TextButton(
+                    onPressed: () {
+                      if (all) {
+                        _selected.clear();
+                      } else {
+                        _selected.addAll(eligible);
+                      }
+                      _selectionChanges.value++;
+                    },
+                    child: Text(
+                      AppStrings.t(
+                        all
+                            ? AppStringKeys.chatFolderInviteDeselectAll
+                            : AppStringKeys.membersBatchLoaded,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: enabled ? () => _applyBatch(false) : null,
+                    child: Text(AppStrings.t(AppStringKeys.chatInfoRemove)),
+                  ),
+                  TextButton(
+                    onPressed: enabled ? () => _applyBatch(true) : null,
+                    style: TextButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.error,
+                    ),
+                    child: Text(
+                      AppStrings.t(AppStringKeys.chatAdminRightBanUsers),
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ] else if (!_selecting)
-            TextButton.icon(
-              onPressed: () => _selectionMode(true),
-              icon: const Icon(Icons.checklist),
-              label: Text(AppStrings.t(AppStringKeys.messageActionMultiSelect)),
-            )
-          else ...[
-            IconButton(
-              tooltip: AppStrings.t(AppStringKeys.botPermCancel),
-              onPressed: () => _selectionMode(false),
-              icon: const Icon(Icons.close),
-            ),
-            Text('${_selected.length}'),
-            TextButton(
-              onPressed: () => setState(() {
-                if (all) {
-                  _selected.clear();
-                } else {
-                  _selected.addAll(eligible);
-                }
-              }),
-              child: Text(
-                AppStrings.t(
-                  all
-                      ? AppStringKeys.chatFolderInviteDeselectAll
-                      : AppStringKeys.membersBatchLoaded,
+          ),
+          if (_running)
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                ValueListenableBuilder<int>(
+                  valueListenable: _progress,
+                  builder: (_, done, _) => Text('$done / $_planned'),
                 ),
-              ),
+                TextButton(
+                  onPressed: _stop ? null : () => setState(() => _stop = true),
+                  child: Text(
+                    AppStrings.t(AppStringKeys.peerProfileActionStop),
+                  ),
+                ),
+              ],
             ),
-            TextButton(
-              onPressed: enabled ? () => _applyBatch(false) : null,
-              child: Text(AppStrings.t(AppStringKeys.chatInfoRemove)),
-            ),
-            TextButton(
-              onPressed: enabled ? () => _applyBatch(true) : null,
-              style: TextButton.styleFrom(
-                foregroundColor: Theme.of(context).colorScheme.error,
-              ),
-              child: Text(AppStrings.t(AppStringKeys.chatAdminRightBanUsers)),
-            ),
-          ],
         ],
       ),
     );
@@ -566,7 +618,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
     );
     if (!ok || !_currentAccount || _ownerClient == null) return;
     try {
-      await TdClient.shared.queryTo({
+      await _td.queryTo({
         '@type': 'setChatMemberStatus',
         'chat_id': widget.chatId,
         'member_id': {'@type': 'messageSenderUser', 'user_id': m.id},
@@ -622,7 +674,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
               trailing: _actor != null && !_selecting ? _tools() : null,
               onBack: () => Navigator.of(context).pop(),
             ),
-            if (_selecting) _tools(),
+            if (_selecting) _tools() else const SizedBox.shrink(),
             Expanded(child: _buildBody()),
           ],
         ),
@@ -663,7 +715,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
         if (i == _members.length) {
           return AutoPaginationTrigger(
             hasMore: _hasMore,
-            loading: _loadingMore,
+            loading: _loadingMore || _running,
             failed: _loadFailed,
             pageKey: _offset,
             onLoadMore: _loadNextPage,
@@ -673,6 +725,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
         final m = _members[i];
         final canRemove = !_selecting && _canRemove(m);
         return Column(
+          key: ValueKey(m.id),
           mainAxisSize: MainAxisSize.min,
           children: [
             DesktopClickable.row(
@@ -714,13 +767,16 @@ class _ChatMembersViewState extends State<ChatMembersView> {
               SizedBox(
                 width: 36,
                 child: _eligible(m)
-                    ? Icon(
-                        _selected.contains(m.id)
-                            ? Icons.check_circle
-                            : Icons.radio_button_unchecked,
-                        color: _selected.contains(m.id)
-                            ? AppTheme.brand
-                            : c.textSecondary,
+                    ? ValueListenableBuilder<int>(
+                        valueListenable: _selectionChanges,
+                        builder: (_, _, _) => Icon(
+                          _selected.contains(m.id)
+                              ? Icons.check_circle
+                              : Icons.radio_button_unchecked,
+                          color: _selected.contains(m.id)
+                              ? AppTheme.brand
+                              : c.textSecondary,
+                        ),
                       )
                     : null,
               ),
