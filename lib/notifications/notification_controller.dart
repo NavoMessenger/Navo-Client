@@ -29,6 +29,7 @@ import 'notification_open_coordinator.dart';
 import 'notification_open_dispatch.dart';
 import 'notification_open_intent.dart';
 import 'notification_presentation_work.dart';
+import 'notification_quick_action.dart';
 import 'notification_viewport.dart';
 import 'notification_work_lease.dart';
 import 'push_device_registrar.dart';
@@ -119,8 +120,8 @@ class NotificationController with WidgetsBindingObserver {
         ? AppLifecycleState.paused
         : WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
     await _plugin.initialize(
-      settings: const InitializationSettings(
-        android: AndroidInitializationSettings(androidNotificationIcon),
+      settings: InitializationSettings(
+        android: const AndroidInitializationSettings(androidNotificationIcon),
         iOS: DarwinInitializationSettings(
           requestAlertPermission: false,
           requestBadgePermission: false,
@@ -129,14 +130,9 @@ class NotificationController with WidgetsBindingObserver {
           defaultPresentList: false,
           defaultPresentSound: false,
           defaultPresentBadge: false,
-          notificationCategories: [
-            DarwinNotificationCategory(
-              'navo.message',
-              options: {DarwinNotificationCategoryOption.customDismissAction},
-            ),
-          ],
+          notificationCategories: iosMessageCategories(),
         ),
-        macOS: DarwinInitializationSettings(
+        macOS: const DarwinInitializationSettings(
           requestAlertPermission: false,
           requestBadgePermission: false,
           requestSoundPermission: false,
@@ -147,7 +143,7 @@ class NotificationController with WidgetsBindingObserver {
             ),
           ],
         ),
-        windows: WindowsInitializationSettings(
+        windows: const WindowsInitializationSettings(
           appName: TelegramNotificationFormatter.appName,
           appUserModelId: 'im.navo.app',
           guid: 'a3f6c2d1-8b4e-4f19-9c7a-2e5d1b0a6f84',
@@ -886,7 +882,10 @@ class NotificationController with WidgetsBindingObserver {
     final id = notification.integer('id');
     if (id == null) return;
     final systemId = systemNotificationId(event.slot, group.id, id);
+    String? validatedKey;
     bool isActive() =>
+        (validatedKey == null ||
+            NotificationAccounts.shared.isCurrent(event.slot, validatedKey)) &&
         _ownsNotificationGroup(event, group) &&
         group.notifications.containsKey(id);
     bool current() =>
@@ -903,6 +902,7 @@ class NotificationController with WidgetsBindingObserver {
       return;
     }
     final accountKey = await NotificationAccounts.shared.validate(event.slot);
+    validatedKey = accountKey;
     if (accountKey == null || !current()) return;
     if (!refresh &&
         _announcementHistory.wasRestored(
@@ -1012,14 +1012,14 @@ class NotificationController with WidgetsBindingObserver {
       );
       if (!current()) return;
       if (remote.length > 1) {
-        await _cancelSystemId(systemId);
-        return;
+        await reconcileAppleDeliveredNotification(remote.last);
+        if (!current()) return;
       }
       if (remote.isNotEmpty) {
         // A confirmed system alert takes precedence over a transient TDLib claim.
         _presentationOwnerBySystemId[systemId] =
             PushPresentationOwner.remoteSystem;
-        _deliveryIdBySystemId[systemId] = remote.single.id;
+        _deliveryIdBySystemId[systemId] = remote.last.id;
       }
     }
     final presentationOwner = _presentationOwnerBySystemId[systemId];
@@ -1173,6 +1173,13 @@ class NotificationController with WidgetsBindingObserver {
         )) {
       return;
     }
+    final actionable =
+        (Platform.isAndroid || Platform.isIOS) &&
+        notificationActionsUnlocked &&
+        presentation.targetKind == TelegramNotificationTargetKind.message &&
+        (presentation.messageId ?? 0) > 0 &&
+        group.chatId != 0;
+    final canReply = actionable && notificationReplyAllowed(chat);
     final payload = jsonEncode({
       'td_notification': true,
       'account_key': accountKey,
@@ -1302,6 +1309,9 @@ class NotificationController with WidgetsBindingObserver {
                   ? Priority.high
                   : Priority.defaultPriority,
               category: AndroidNotificationCategory.message,
+              actions: actionable
+                  ? androidMessageActions(canReply: canReply)
+                  : null,
               groupKey: androidDetailedNotificationGroup(event.slot, group.id),
               playSound: shouldPlaySound,
               enableVibration: shouldPlaySound,
@@ -1317,7 +1327,11 @@ class NotificationController with WidgetsBindingObserver {
               presentBadge: true,
               presentSound: shouldPlaySound,
               threadIdentifier: 'navo.${event.slot}.${group.id}',
-              categoryIdentifier: 'navo.message',
+              categoryIdentifier: !actionable
+                  ? 'navo.message'
+                  : canReply
+                  ? replyCategory
+                  : readCategory,
               dismissIsolate: NotificationDismissedIsolate.background,
             ),
             macOS: DarwinNotificationDetails(
@@ -1375,10 +1389,8 @@ class NotificationController with WidgetsBindingObserver {
             chatId: group.chatId,
             messageId: presentation.messageId,
           );
-          if (remote.length == 1) {
-            await reconcileAppleDeliveredNotification(remote.single);
-          } else if (remote.isNotEmpty) {
-            await _cancelSystemId(systemId);
+          if (remote.isNotEmpty) {
+            await reconcileAppleDeliveredNotification(remote.last);
           }
         }
         if (Platform.isAndroid) {
@@ -1528,6 +1540,38 @@ class NotificationController with WidgetsBindingObserver {
       chatId: chatId,
       messageId: messageId,
     );
+    final alerts = localCopies
+        .where(
+          (r) =>
+              r.accountKey == key &&
+              r.isDeliveredAppleAlert &&
+              !r.hasAmbiguousAccount &&
+              !r.hasAmbiguousChat &&
+              !r.hasAmbiguousTarget,
+        )
+        .toList();
+    if (alerts.isEmpty || !NotificationAccounts.shared.isCurrent(slot, key)) {
+      return;
+    }
+    final keep = alerts.last;
+    final duplicates = alerts
+        .where((r) => r.remoteRequestId != keep.remoteRequestId)
+        .toList();
+    if (duplicates.isNotEmpty &&
+        await PushDeviceRegistrar.shared.removeAppleRequests(
+          duplicates.map((r) => r.remoteRequestId!).toSet(),
+        )) {
+      for (final copy in duplicates) {
+        await _deliveryLedger.update(
+          copy.id,
+          (r) =>
+              r.isDeliveredAppleAlert &&
+                  r.remoteRequestId == copy.remoteRequestId
+              ? r.copyWith(status: NotificationDeliveryStatus.cancelled)
+              : r,
+        );
+      }
+    }
     for (final local in localCopies) {
       final systemId = local.systemNotificationId;
       final groupId = local.notificationGroupId;
@@ -1545,7 +1589,7 @@ class NotificationController with WidgetsBindingObserver {
         continue;
       }
       await _deliveryLedger.bindRoute(
-        remote.id,
+        keep.id,
         accountSlot: slot,
         accountKey: key,
         notificationGroupId: groupId,
@@ -1629,8 +1673,37 @@ class NotificationController with WidgetsBindingObserver {
     );
   }
 
+  Future<bool> handleLocalQuickAction(
+    String payload,
+    String? id,
+    String? input,
+  ) async {
+    if (!(Platform.isAndroid || Platform.isIOS)) return false;
+    try {
+      final action = NotificationQuickAction.parse(id, input);
+      if (action == null) return false;
+      final record = await localActionTarget(payload);
+      if (record == null || !await action.runBound(record)) return false;
+      final systemId = record.systemNotificationId;
+      if (systemId != null) await _cancelSystemId(systemId);
+      return true;
+    } catch (_) {
+      // Never log inline reply text or send a second time after a timeout.
+      return false;
+    }
+  }
+
   Future<void> _openNotification(NotificationResponse? response) async {
     if (response == null || response.payload == null) return;
+    if (response.notificationResponseType ==
+        NotificationResponseType.selectedNotificationAction) {
+      await handleLocalQuickAction(
+        response.payload!,
+        response.actionId,
+        response.input,
+      );
+      return;
+    }
     await _actionInbox.enqueue(response);
     await _drainNotificationActions();
   }
@@ -1653,6 +1726,11 @@ class NotificationController with WidgetsBindingObserver {
     if (payload == null) return NotificationOpenResult.invalidTarget;
     final data = _decodePayload(payload);
     if (data == null) return NotificationOpenResult.invalidTarget;
+    if (intent.pushInboxId != null &&
+        data.str('push_inbox_id') != null &&
+        intent.pushInboxId != data.str('push_inbox_id')) {
+      return NotificationOpenResult.invalidTarget;
+    }
     final inboxId = intent.pushInboxId ?? data.str('push_inbox_id');
     if (inboxId != null) {
       return PushDeviceRegistrar.shared.openDurableAndroidTarget(
@@ -1809,15 +1887,26 @@ class NotificationController with WidgetsBindingObserver {
     Map<String, dynamic> data,
     NotificationDeliveryRecord? record,
   ) {
+    bool conflicts<T>(T? first, T? second) =>
+        first != null && second != null && first != second;
+    if (conflicts(intent.accountSlot, data.integer('account_slot')) ||
+        conflicts(intent.accountKey, data.str('account_key')) ||
+        conflicts(intent.chatId, data.int64('chat_id')) ||
+        conflicts(intent.messageId, data.int64('message_id')) ||
+        conflicts(intent.deliveryId, data.str('delivery_id'))) {
+      return true;
+    }
     if (record == null) return false;
     if (record.hasAmbiguousAccount ||
         record.hasAmbiguousChat ||
-        record.hasAmbiguousTarget) {
+        record.hasAmbiguousTarget ||
+        conflicts(
+          record.notificationGroupId,
+          data.integer('notification_group_id'),
+        ) ||
+        conflicts(record.notificationId, data.integer('notification_id'))) {
       return true;
     }
-
-    bool conflicts<T>(T? first, T? second) =>
-        first != null && second != null && first != second;
     final payloadSlot = intent.accountSlot ?? data.integer('account_slot');
     final payloadKey = intent.accountKey ?? data.str('account_key');
     final payloadChat = intent.chatId ?? data.int64('chat_id');
@@ -1862,7 +1951,11 @@ class NotificationController with WidgetsBindingObserver {
     return true;
   }
 
-  Future<void> _drainNotificationActions() async {
+  late final _actionRunner = CoalescingAsyncRunner(_processNotificationActions);
+
+  Future<void> _drainNotificationActions() => _actionRunner.schedule();
+
+  Future<void> _processNotificationActions() async {
     for (final action in await _actionInbox.pending()) {
       if (action.dismissed) {
         if (!await _handleDismissedPayload(_decodePayload(action.payload))) {

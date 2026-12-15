@@ -102,7 +102,15 @@ void main() {
     expect(ios, contains('? "opened" : "dismissed"'));
     expect(macos, contains('stage: "opened"'));
     expect(macos, contains('applicationWillFinishLaunching'));
-    expect(ios, contains('opened ? "pushOpened" : "pushPayload"'));
+    expect(ios, contains('!Self.hasVisiblePushAlert(payload)'));
+    expect(ios, contains('action == UNNotificationDefaultActionIdentifier'));
+    expect(ios, contains('UNTextInputNotificationResponse'));
+    expect(ios, contains('channel.invokeMethod("notificationAction"'));
+    expect(
+      ios,
+      isNot(contains('enqueueNotificationEvent("notificationAction"')),
+    );
+    expect(ios, isNot(contains('opened ? "pushOpened" : "pushPayload"')));
     expect(ios, contains('hasVisiblePushAlert'));
     final controller = File(
       'lib/notifications/notification_controller.dart',

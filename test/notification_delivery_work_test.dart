@@ -8,6 +8,34 @@ import 'package:navo/notifications/tdlib_runtime_ownership.dart';
 
 void main() {
   test(
+    'inline actions use the live account runtime without replaying a push',
+    () async {
+      final owner = TdlibRuntimeOwnership.shared;
+      final events = <String>[];
+      owner.activate(
+        handler: (_, _) async {
+          events.add('push');
+          return true;
+        },
+        actionHandler: (payload, action, input) async {
+          events.add('$payload/$action/$input');
+          return true;
+        },
+      );
+      addTearDown(owner.deactivate);
+      Future<bool?> respond() => owner.delegateToForeground(
+        'target',
+        'delivery',
+        action: 'navo.reply',
+        input: 'hello',
+      );
+      expect(await respond(), isTrue);
+      owner.beginShutdown();
+      expect(await respond(), isFalse);
+      expect(events, ['target/navo.reply/hello']);
+    },
+  );
+  test(
     'shutdown reservation prevents a background engine taking the live database',
     () async {
       final owner = TdlibRuntimeOwnership.shared;

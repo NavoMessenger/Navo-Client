@@ -448,6 +448,7 @@ class _NavoAppState extends State<NavoApp> {
     // Reserve database ownership before authentication starts TDLib. During
     // bootstrap the registrar declines work and the durable inbox recovers it.
     TdlibRuntimeOwnership.shared.activate(
+      actionHandler: NotificationController.shared.handleLocalQuickAction,
       handler: (payload, id) =>
           PushDeviceRegistrar.shared.processForegroundPush(payload, id),
     );

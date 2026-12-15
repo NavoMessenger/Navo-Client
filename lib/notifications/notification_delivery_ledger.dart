@@ -307,6 +307,49 @@ class NotificationDeliveryLedger {
     'local:${accountKey ?? accountSlot}:$notificationGroupId:$notificationId',
   );
 
+  // FCM/APNs and TDLib can assign unrelated IDs to one message. Only a
+  // fully verified account + chat + message can suppress a second visual.
+  String? _messageKey(NotificationDeliveryRecord record) {
+    if (record.accountSlot == null ||
+        record.accountKey?.isNotEmpty != true ||
+        (record.chatId ?? 0) == 0 ||
+        (record.messageId ?? 0) <= 0 ||
+        record.hasAmbiguousAccount ||
+        record.hasAmbiguousChat ||
+        record.hasAmbiguousTarget) {
+      return null;
+    }
+    return idForPayload(
+      '${record.accountSlot}:${record.accountKey}:${record.chatId}:${record.messageId}',
+    );
+  }
+
+  void _write(NotificationTransaction tx, NotificationDeliveryRecord record) {
+    tx.write('deliveries', record.id, record.toJson());
+    if (record.status != NotificationDeliveryStatus.presenting &&
+        record.status != NotificationDeliveryStatus.presented) {
+      return;
+    }
+    if (record.owner != NotificationPresentationOwner.detailedLocal &&
+        record.owner != NotificationPresentationOwner.remoteSystem) {
+      return;
+    }
+    final key = _messageKey(record);
+    if (key == null) return;
+    final current = tx.read('message_presentations', key);
+    // A late local completion must not supersede an APNs banner.
+    if (record.owner == NotificationPresentationOwner.detailedLocal &&
+        current?['remote'] == true &&
+        current?['delivery_id'] != record.id) {
+      return;
+    }
+    tx.write('message_presentations', key, {
+      'id': key,
+      'delivery_id': record.id,
+      'remote': record.owner == NotificationPresentationOwner.remoteSystem,
+    });
+  }
+
   Future<void> upsert(NotificationDeliveryRecord record) async {
     await store.migrate('deliveries', 'notification-deliveries');
     await store.transaction((tx) {
@@ -314,7 +357,7 @@ class NotificationDeliveryLedger {
       final existing = raw == null
           ? null
           : NotificationDeliveryRecord.fromJson(raw);
-      tx.write('deliveries', record.id, _merge(record, existing).toJson());
+      _write(tx, _merge(record, existing));
     });
   }
 
@@ -344,10 +387,17 @@ class NotificationDeliveryLedger {
             directMessagesTopic:
                 record.directMessagesTopic || existing.directMessagesTopic,
             hasAmbiguousChat:
-                record.hasAmbiguousChat || existing.hasAmbiguousChat,
+                record.hasAmbiguousChat ||
+                existing.hasAmbiguousChat ||
+                (record.chatId != null &&
+                    existing.chatId != null &&
+                    record.chatId != existing.chatId),
             hasAmbiguousAccount:
                 record.hasAmbiguousAccount ||
                 existing.hasAmbiguousAccount ||
+                (record.accountSlot != null &&
+                    existing.accountSlot != null &&
+                    record.accountSlot != existing.accountSlot) ||
                 (record.telegramUserId != null &&
                     existing.telegramUserId != null &&
                     record.telegramUserId != existing.telegramUserId) ||
@@ -355,7 +405,11 @@ class NotificationDeliveryLedger {
                     existing.accountKey != null &&
                     record.accountKey != existing.accountKey),
             hasAmbiguousTarget:
-                record.hasAmbiguousTarget || existing.hasAmbiguousTarget,
+                record.hasAmbiguousTarget ||
+                existing.hasAmbiguousTarget ||
+                (record.messageId != null &&
+                    existing.messageId != null &&
+                    record.messageId != existing.messageId),
             systemNotificationId:
                 record.systemNotificationId ?? existing.systemNotificationId,
             channel: record.channel == NotificationDeliveryChannel.none
@@ -374,7 +428,8 @@ class NotificationDeliveryLedger {
             existing.status == NotificationDeliveryStatus.cancelled) &&
         (record.status == NotificationDeliveryStatus.received ||
             record.status == NotificationDeliveryStatus.processing ||
-            record.status == NotificationDeliveryStatus.presenting)) {
+            record.status == NotificationDeliveryStatus.presenting ||
+            record.status == NotificationDeliveryStatus.presented)) {
       value = existing;
     }
     if (existing != null &&
@@ -396,21 +451,9 @@ class NotificationDeliveryLedger {
             existing.status == NotificationDeliveryStatus.presented) &&
         (record.status == NotificationDeliveryStatus.received ||
             record.status == NotificationDeliveryStatus.processing)) {
-      value = existing.copyWith(
-        remoteMessageId: record.remoteMessageId,
-        remoteRequestId: record.remoteRequestId,
-        remoteTag: record.remoteTag,
-        parentDeliveryId: record.parentDeliveryId,
-        remotePayloadDigest: record.remotePayloadDigest,
-        accountSlot: record.accountSlot,
-        telegramUserId: record.telegramUserId,
-        notificationGroupId: record.notificationGroupId,
-        notificationId: record.notificationId,
-        chatId: record.chatId,
-        messageId: record.messageId,
-        threadId: record.threadId,
-        directMessagesTopic: record.directMessagesTopic,
-        hasAmbiguousTarget: record.hasAmbiguousTarget,
+      value = value.copyWith(
+        status: existing.status,
+        channel: existing.channel,
       );
     }
     return value;
@@ -457,7 +500,7 @@ class NotificationDeliveryLedger {
       final raw = tx.read('deliveries', id);
       if (raw == null) return;
       final current = NotificationDeliveryRecord.fromJson(raw);
-      tx.write('deliveries', id, change(current).toJson());
+      _write(tx, change(current));
     });
   }
 
@@ -480,17 +523,42 @@ class NotificationDeliveryLedger {
         record.status == NotificationDeliveryStatus.presenting ||
         (record.status == NotificationDeliveryStatus.presented && !replacement))
       return false;
-    tx.write(
-      'deliveries',
-      id,
-      record
-          .copyWith(
-            owner: owner,
-            channel: channel,
-            systemNotificationId: systemId,
-            status: NotificationDeliveryStatus.presenting,
-          )
-          .toJson(),
+    if (owner == NotificationPresentationOwner.detailedLocal) {
+      if (record.owner == NotificationPresentationOwner.remoteSystem ||
+          record.hasAmbiguousAccount ||
+          record.hasAmbiguousChat ||
+          record.hasAmbiguousTarget) {
+        return false;
+      }
+      final key = _messageKey(record);
+      if (key != null) {
+        final previous = tx.read('message_presentations', key)?['delivery_id'];
+        if (previous is String && previous != id) {
+          final rawOwner = tx.read('deliveries', previous);
+          if (rawOwner != null) {
+            final other = NotificationDeliveryRecord.fromJson(rawOwner);
+            if (_messageKey(other) == key &&
+                const {
+                  NotificationDeliveryStatus.presenting,
+                  NotificationDeliveryStatus.presented,
+                  NotificationDeliveryStatus.opened,
+                  NotificationDeliveryStatus.removed,
+                }.contains(other.status)) {
+              return false;
+            }
+          }
+          tx.remove('message_presentations', key);
+        }
+      }
+    }
+    _write(
+      tx,
+      record.copyWith(
+        owner: owner,
+        channel: channel,
+        systemNotificationId: systemId,
+        status: NotificationDeliveryStatus.presenting,
+      ),
     );
     return true;
   });
@@ -520,6 +588,9 @@ class NotificationDeliveryLedger {
       directMessagesTopic: directMessagesTopic,
       hasAmbiguousTarget:
           record.hasAmbiguousTarget ||
+          (record.messageId != null &&
+              messageId != null &&
+              record.messageId != messageId) ||
           (record.notificationId != null &&
               record.notificationId != notificationId),
       hasAmbiguousChat:
@@ -527,6 +598,7 @@ class NotificationDeliveryLedger {
           (record.chatId != null && record.chatId != chatId),
       hasAmbiguousAccount:
           record.hasAmbiguousAccount ||
+          (record.accountKey != null && record.accountKey != accountKey) ||
           (record.accountSlot != null && record.accountSlot != accountSlot),
     ),
   );
@@ -683,6 +755,14 @@ class NotificationDeliveryLedger {
       notificationDeliveryLedgerTtl,
     );
     await store.transaction((tx) {
+      for (final namespace in ['quick_actions', 'open_results']) {
+        for (final row in tx.all(namespace)) {
+          final date = DateTime.tryParse(row['received_at']?.toString() ?? '');
+          if (date != null && date.isBefore(cutoff)) {
+            tx.remove(namespace, row['id'] as String);
+          }
+        }
+      }
       final pending = <Object?>{};
       for (final event in [...tx.all('actions'), ...tx.all('opens')]) {
         pending.add(event['delivery_id']);
@@ -699,12 +779,19 @@ class NotificationDeliveryLedger {
       for (final raw in tx.all('deliveries')) {
         final record = NotificationDeliveryRecord.fromJson(raw);
         // Live notifications retain their routes, regardless of age or volume.
-        if ((record.status == NotificationDeliveryStatus.removed ||
+        if ((record.status == NotificationDeliveryStatus.opened ||
+                record.status == NotificationDeliveryStatus.removed ||
                 record.status == NotificationDeliveryStatus.unavailable ||
                 record.status == NotificationDeliveryStatus.invalid ||
                 record.status == NotificationDeliveryStatus.cancelled) &&
             record.receivedAt.isBefore(cutoff) &&
             !pending.contains(record.id)) {
+          final key = _messageKey(record);
+          if (key != null &&
+              tx.read('message_presentations', key)?['delivery_id'] ==
+                  record.id) {
+            tx.remove('message_presentations', key);
+          }
           tx.remove('deliveries', record.id);
         }
       }

@@ -491,13 +491,15 @@ private final class MacNotificationCenterDelegateProxy: NSObject,
         requestIdentifier: response.notification.request.identifier,
         completionHandler: completionHandler
       )
-    } else {
+    } else if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
       AppDelegate.debugLogPushPayload(stage: "opened", payload: payload)
       appDelegate?.deliverOpenedPushPayload(
         payload,
         requestIdentifier: response.notification.request.identifier,
         completionHandler: completionHandler
       )
+    } else {
+      completionHandler()
     }
   }
 }

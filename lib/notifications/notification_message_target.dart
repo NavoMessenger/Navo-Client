@@ -110,6 +110,7 @@ resolveExactNotificationMessageTarget({
   required int messageId,
   required Future<Map<String, dynamic>> Function(Map<String, dynamic>) query,
   bool recoverPushMessage = false,
+  bool requireIncoming = false,
 }) async {
   if (!hasExactNotificationMessageTarget(
     chatId: chatId,
@@ -191,7 +192,10 @@ resolveExactNotificationMessageTarget({
           : NotificationMessageTargetStatus.permanentlyUnavailable,
     );
   }
-  if (message?.int64('id') != messageId ||
+  if ((requireIncoming &&
+          (message?.int64('chat_id') != chatId ||
+              message?.boolean('is_outgoing') == true)) ||
+      message?.int64('id') != messageId ||
       (message?.int64('chat_id') != null &&
           message?.int64('chat_id') != chatId)) {
     return const NotificationMessageTargetResolution(

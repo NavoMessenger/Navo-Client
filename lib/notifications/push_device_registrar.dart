@@ -25,6 +25,7 @@ import 'notification_message_target.dart';
 import 'notification_open_coordinator.dart';
 import 'notification_open_dispatch.dart';
 import 'notification_open_intent.dart';
+import 'notification_quick_action.dart';
 import 'telegram_push_envelope.dart';
 
 enum ApplePushEnvironment { sandbox, production, unavailable }
@@ -476,20 +477,37 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
       if (Platform.isIOS || Platform.isMacOS) {
         for (final record in await _deliveryLedger.records()) {
           if (record.owner != NotificationPresentationOwner.remoteSystem ||
-              record.accountKey != null)
+              record.accountKey != null ||
+              record.hasAmbiguousAccount) {
             continue;
-          final slot =
-              _accountSlotForReceiver(record.receiverId) ??
-              (record.receiverId == 0 && _client.configuredSlots.length == 1
-                  ? _client.configuredSlots.single
-                  : null);
-          if (slot == null) continue;
-          final key = await NotificationAccounts.shared.validate(slot);
-          if (key != null)
-            await _deliveryLedger.update(
-              record.id,
-              (r) => r.copyWith(accountSlot: slot, accountKey: key),
-            );
+          }
+          final account = await _resolvePushAccount(
+            telegramUserId: record.telegramUserId,
+            receiverId: record.receiverId,
+          );
+          final slot = account.slot;
+          final key = account.key;
+          if (slot == null ||
+              key == null ||
+              account.conflict ||
+              (record.accountSlot != null && record.accountSlot != slot)) {
+            continue;
+          }
+          await _deliveryLedger.update(
+            record.id,
+            (r) =>
+                r.accountKey == null &&
+                    !r.hasAmbiguousAccount &&
+                    (r.accountSlot == null || r.accountSlot == slot)
+                ? r.copyWith(accountSlot: slot, accountKey: key)
+                : r,
+          );
+          if (record.isDeliveredAppleAlert) {
+            await NotificationController.shared
+                .reconcileAppleDeliveredNotification(
+                  record.copyWith(accountSlot: slot, accountKey: key),
+                );
+          }
         }
         await NotificationController.shared.finishRemoteRestore();
       }
@@ -704,6 +722,8 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
       final raw = await _channel.invokeListMethod<Object?>(
         'deliveredNotifications',
       );
+      final requests = <String, String>{};
+      final redundant = <String>{};
       for (final value in raw ?? const <Object?>[]) {
         final event = _NativePushEvent.fromArguments(value);
         final payload = event.payload;
@@ -711,6 +731,22 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
         final id =
             event.deliveryId ??
             NotificationDeliveryLedger.idForPayload(payload);
+        // Multiple requests can carry byte-identical payloads. They share
+        // one ledger row, so keep only one request for an exact message.
+        final request = event.requestId;
+        if (request != null && request.isNotEmpty) {
+          final prior = requests[id];
+          if (prior != null && prior != request) {
+            final envelope = TelegramPushEnvelope.parse(payload);
+            if (envelope?.kind == NotificationOpenKind.message &&
+                envelope?.userId != null &&
+                envelope?.target?.messageId != null) {
+              redundant.add(request);
+              continue;
+            }
+          }
+          requests[id] = request;
+        }
         await _recordAppleIngress(
           payload: payload,
           deliveryId: id,
@@ -726,6 +762,7 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
           }),
         );
       }
+      if (redundant.isNotEmpty) await removeAppleRequests(redundant);
     } catch (_) {
       // Older native shells don't expose inventory; live callbacks still work.
     }
@@ -1015,6 +1052,18 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
     } catch (_) {}
   }
 
+  Future<bool> removeAppleRequests(Set<String> ids) async {
+    if (!(Platform.isIOS || Platform.isMacOS) || ids.isEmpty) return false;
+    try {
+      await _channel.invokeMethod<int>('removeDeliveredNotification', {
+        'requestIdentifiers': ids.toList(growable: false),
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> removeAppleDeliveredNotification({
     required int accountSlot,
     required int chatId,
@@ -1051,6 +1100,101 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
     _androidResumeTimer = Timer(const Duration(seconds: 1), _scheduleRun);
   }
 
+  Future<bool> _handleAppleAction(Object? args) async {
+    if (!Platform.isIOS || args is! Map || !notificationActionsUnlocked) {
+      return false;
+    }
+    final event = _NativePushEvent.fromArguments(args);
+    final payload = event.payload;
+    final action = NotificationQuickAction.parse(
+      args['action'] as String?,
+      args['input'] as String?,
+    );
+    if (payload == null || action == null) return false;
+    if (args['local'] == true) {
+      return NotificationController.shared.handleLocalQuickAction(
+        payload,
+        action.id,
+        action.text,
+      );
+    }
+    if (!NotificationDeliveryPreferences.shared.remotePushEnabled) return false;
+    final envelope = TelegramPushEnvelope.parse(payload);
+    if (envelope == null ||
+        envelope.kind == NotificationOpenKind.call ||
+        envelope.kind == NotificationOpenKind.system) {
+      return false;
+    }
+    final id =
+        event.deliveryId ?? NotificationDeliveryLedger.idForPayload(payload);
+    final receiverId = _pushReceiverId(payload) ?? 0;
+    if (envelope.userId == null && receiverId == 0) return false;
+    // On cold launch the native bridge can be ready before TDLib getMe.
+    // Wait only for the named account and never use the visible conversation.
+    final deadline = DateTime.now().add(const Duration(seconds: 4));
+    while (true) {
+      final candidate = await _resolvePushAccount(
+        telegramUserId: envelope.userId,
+        receiverId: receiverId,
+      );
+      if (candidate.conflict ||
+          !notificationActionsUnlocked ||
+          !NotificationDeliveryPreferences.shared.remotePushEnabled) {
+        return false;
+      }
+      if (candidate.key != null) break;
+      if (DateTime.now().isAfter(deadline)) return false;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    await _recordAppleIngress(
+      payload: payload,
+      deliveryId: id,
+      requestId: event.requestId,
+      presented: true,
+    );
+    if (envelope.target?.messageId == null) {
+      await _processPayload(
+        payload,
+        allowQueue: false,
+        presentationOwner: PushPresentationOwner.remoteSystem,
+        deliveryId: id,
+        remoteRequestId: event.requestId,
+      );
+    }
+    final delivery = await _deliveryLedger.waitForRoute(id);
+    if (delivery == null ||
+        delivery.status != NotificationDeliveryStatus.presented ||
+        delivery.owner != NotificationPresentationOwner.remoteSystem) {
+      return false;
+    }
+    final account = await _resolvePushAccount(
+      telegramUserId: envelope.userId ?? delivery.telegramUserId,
+      receiverId: receiverId,
+    );
+    final target = exactPushMessageTarget(
+      payloadTarget: applePushTargetFromPayload(payload),
+      delivery: delivery,
+    );
+    if (target == null ||
+        account.conflict ||
+        account.key == null ||
+        account.key != delivery.accountKey ||
+        account.slot != delivery.accountSlot) {
+      return false;
+    }
+    final done = await action.runBound(
+      delivery.copyWith(chatId: target.chatId, messageId: target.messageId),
+    );
+    if (done) {
+      await removeRemoteDeliveredNotification(
+        accountSlot: account.slot!,
+        chatId: target.chatId,
+        messageId: target.messageId,
+      );
+    }
+    return done;
+  }
+
   Future<dynamic> _handleNativeMethod(MethodCall call) async {
     switch (call.method) {
       case 'registration':
@@ -1066,6 +1210,13 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
         _publishRemoteDeliveryState();
         _scheduleNativeRetry();
         return false;
+      case 'notificationAction':
+        try {
+          return await _handleAppleAction(call.arguments);
+        } catch (_) {
+          // Do not include any inline text in platform exceptions or logs.
+          return false;
+        }
       case 'pushPayload':
         if (!NotificationDeliveryPreferences.shared.remotePushEnabled) {
           // A native event file returning false is retained and would otherwise
@@ -2065,12 +2216,17 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
     final delivery = await _deliveryLedger.waitForRoute(deliveryId);
     final envelope = TelegramPushEnvelope.parse(payload);
     final target = applePushTargetFromPayload(payload);
-    final receiver = receiverId ?? _pushReceiverId(payload);
+    final receiver =
+        receiverId ?? _pushReceiverId(payload) ?? delivery?.receiverId;
     final account = await _resolvePushAccount(
       telegramUserId: envelope?.userId ?? delivery?.telegramUserId,
       receiverId: receiver,
     );
-    if (account.conflict || delivery?.hasAmbiguousAccount == true) {
+    if (account.conflict ||
+        delivery?.hasAmbiguousAccount == true ||
+        (account.slot != null &&
+            delivery?.accountSlot != null &&
+            account.slot != delivery!.accountSlot)) {
       await _markRemoteOpenFailure(
         deliveryId,
         NotificationOpenResult.invalidTarget,
@@ -2116,11 +2272,13 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
         current() &&
         NotificationAccounts.shared.isCurrent(resolvedSlot, accountKey);
     if (!ownsTarget()) return NotificationOpenResult.cancelled;
-    // A trusted receiver mapping may disambiguate the account. Never ask the
-    // active account or a reusable slot to guess an ambiguous delivery.
-    if (delivery?.hasAmbiguousAccount == true && mappedSlot == null) {
+    final userId = envelope?.userId ?? delivery?.telegramUserId;
+    if (userId != null &&
+        await NotificationAccounts.shared.telegramUserIdForSlot(accountSlot) !=
+            userId) {
       return NotificationOpenResult.invalidTarget;
     }
+    if (!ownsTarget()) return NotificationOpenResult.cancelled;
 
     final exactTarget = exactPushMessageTarget(
       payloadTarget: target,
@@ -2139,8 +2297,6 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
     }
     final chatId = exactTarget.chatId;
     final messageId = exactTarget.messageId!;
-    var threadId = delivery?.threadId;
-    var directMessagesTopic = delivery?.directMessagesTopic ?? false;
     final resolution = await _messageThreadTarget(
       accountSlot: accountSlot,
       chatId: chatId,
@@ -2164,8 +2320,8 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
       );
       return preflight;
     }
-    threadId = resolution.threadId;
-    directMessagesTopic = resolution.directMessagesTopic;
+    final threadId = resolution.threadId;
+    final directMessagesTopic = resolution.directMessagesTopic;
     await _deliveryLedger.update(
       deliveryId,
       (record) => record.copyWith(
@@ -2174,7 +2330,7 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
         directMessagesTopic: directMessagesTopic,
       ),
     );
-    if (!current()) return NotificationOpenResult.cancelled;
+    if (!ownsTarget()) return NotificationOpenResult.cancelled;
     final result = await NavoRouter.openNotificationTarget(
       NavoChatTarget(
         chatId: chatId,
@@ -2199,21 +2355,6 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
         ? NotificationOpenResult.landedExactly
         : NotificationOpenResult.cancelled;
   }
-
-  bool _pushTargetsConflict(
-    ApplePushTarget? payload,
-    NotificationDeliveryRecord? delivery,
-  ) =>
-      hasExactNotificationMessageTarget(
-        chatId: payload?.chatId,
-        messageId: payload?.messageId,
-      ) &&
-      hasExactNotificationMessageTarget(
-        chatId: delivery?.chatId,
-        messageId: delivery?.messageId,
-      ) &&
-      (payload!.chatId != delivery!.chatId ||
-          payload.messageId != delivery.messageId);
 
   Future<void> _markRemoteOpenFailure(
     String deliveryId,
@@ -2394,14 +2535,6 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
       await _androidInbox.remove(item.id);
     }
     return opened;
-  }
-
-  int? _accountSlotForReceiver(int? receiverId) {
-    if (receiverId == null || receiverId == 0) return null;
-    for (final entry in _receiverIdByClient.entries) {
-      if (entry.value == receiverId) return _slotForClient(entry.key);
-    }
-    return null;
   }
 
   Future<_PushAccountResolution> _resolvePushAccount({
@@ -3037,6 +3170,17 @@ class ApplePushTarget {
   final int? messageId;
 }
 
+bool _pushTargetsConflict(
+  ApplePushTarget? payload,
+  NotificationDeliveryRecord? delivery,
+) =>
+    payload != null &&
+    delivery != null &&
+    ((delivery.chatId != null && delivery.chatId != payload.chatId) ||
+        (delivery.messageId != null &&
+            payload.messageId != null &&
+            delivery.messageId != payload.messageId));
+
 /// Selects a notification destination only when both chat and TDLib message
 /// identifiers are exact. If the decrypted payload and hydrated TDLib update
 /// disagree, navigation is withheld and the caller records an invalid target.
@@ -3045,23 +3189,20 @@ ApplePushTarget? exactPushMessageTarget({
   required ApplePushTarget? payloadTarget,
   required NotificationDeliveryRecord? delivery,
 }) {
+  if (delivery?.hasAmbiguousAccount == true ||
+      delivery?.hasAmbiguousChat == true ||
+      delivery?.hasAmbiguousTarget == true ||
+      _pushTargetsConflict(payloadTarget, delivery)) {
+    return null;
+  }
   final payloadExact = hasExactNotificationMessageTarget(
     chatId: payloadTarget?.chatId,
     messageId: payloadTarget?.messageId,
   );
-  final deliveryExact =
-      delivery?.hasAmbiguousChat == false &&
-      delivery?.hasAmbiguousTarget == false &&
-      hasExactNotificationMessageTarget(
-        chatId: delivery?.chatId,
-        messageId: delivery?.messageId,
-      );
-  if (payloadExact && deliveryExact) {
-    if (payloadTarget!.chatId != delivery!.chatId ||
-        payloadTarget.messageId != delivery.messageId) {
-      return null;
-    }
-  }
+  final deliveryExact = hasExactNotificationMessageTarget(
+    chatId: delivery?.chatId,
+    messageId: delivery?.messageId,
+  );
   if (payloadExact) return payloadTarget;
   if (!deliveryExact) return null;
   return ApplePushTarget(

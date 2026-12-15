@@ -82,6 +82,7 @@ class NotificationOpenCoordinator with WidgetsBindingObserver {
       for (final old in tx.all('opens')) {
         tx.write('open_results', old['id'] as String, {
           'id': old['id'],
+          'received_at': clock().toUtc().toIso8601String(),
           'state': 'superseded',
         });
         tx.remove('opens', old['id'] as String);
@@ -109,6 +110,7 @@ class NotificationOpenCoordinator with WidgetsBindingObserver {
       for (final event in tx.all('opens')) {
         tx.write('open_results', event['id'] as String, {
           'id': event['id'],
+          'received_at': clock().toUtc().toIso8601String(),
           'state': 'dismissed',
         });
         tx.remove('opens', event['id'] as String);
@@ -167,6 +169,7 @@ class NotificationOpenCoordinator with WidgetsBindingObserver {
           if (receivedAt != null && receivedAt.isBefore(cutoff)) {
             tx.write('open_results', event['id'] as String, {
               'id': event['id'],
+              'received_at': clock().toUtc().toIso8601String(),
               'state': 'expired',
             });
             tx.remove('opens', event['id'] as String);
@@ -200,6 +203,7 @@ class NotificationOpenCoordinator with WidgetsBindingObserver {
           tx.remove('opens', event['id'] as String);
           tx.write('open_results', event['id'] as String, {
             'id': event['id'],
+            'received_at': clock().toUtc().toIso8601String(),
             'state': 'opened',
           });
         });
@@ -211,6 +215,7 @@ class NotificationOpenCoordinator with WidgetsBindingObserver {
           tx.remove('opens', event['id'] as String);
           tx.write('open_results', event['id'] as String, {
             'id': event['id'],
+            'received_at': clock().toUtc().toIso8601String(),
             'state': result.name,
           });
         });

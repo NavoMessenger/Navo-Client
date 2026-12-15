@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'dart:io' show Platform;
+import 'dart:isolate';
+import 'dart:ui' show IsolateNameServer;
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -11,15 +13,18 @@ import '../firebase_bootstrap.dart';
 import '../firebase_options.dart';
 import '../l10n/app_locale_controller.dart';
 import '../l10n/app_localizations.dart';
+import '../settings/app_lock_controller.dart';
 import '../tdlib/td_bindings.dart';
 import '../tdlib/td_client.dart';
 import 'android_notification_channels.dart';
 import 'android_push_inbox.dart';
 import 'notification_accounts.dart';
+import 'notification_action_inbox.dart';
 import 'notification_controller.dart';
 import 'notification_delivery_ledger.dart';
 import 'notification_delivery_preferences.dart';
 import 'notification_open_intent.dart';
+import 'notification_quick_action.dart';
 import 'push_device_registrar.dart';
 import 'tdlib_runtime_ownership.dart';
 import 'telegram_notification_formatter.dart';
@@ -29,12 +34,20 @@ import 'telegram_push_envelope.dart';
 /// A second callback persists its ingress and uses generic recovery rather
 /// than opening or shutting down a runtime that another callback still owns.
 class AndroidTemporaryPushRuntimeGate {
+  static const _name = 'im.navo.app.headless-notification-runtime';
   bool _busy = false;
   Future<T?> run<T>(
     Future<T> Function() operation, {
     Future<void> Function()? cleanup,
   }) async {
     if (_busy) return null;
+    // FCM and the local notification receiver use separate Flutter engines.
+    final owner = Platform.isAndroid ? ReceivePort() : null;
+    if (owner != null &&
+        !IsolateNameServer.registerPortWithName(owner.sendPort, _name)) {
+      owner.close();
+      return null;
+    }
     _busy = true;
     try {
       return await operation();
@@ -42,6 +55,11 @@ class AndroidTemporaryPushRuntimeGate {
       try {
         await cleanup?.call();
       } finally {
+        if (owner != null &&
+            IsolateNameServer.lookupPortByName(_name) == owner.sendPort) {
+          IsolateNameServer.removePortNameMapping(_name);
+        }
+        owner?.close();
         _busy = false;
       }
     }
@@ -49,6 +67,76 @@ class AndroidTemporaryPushRuntimeGate {
 }
 
 final _temporaryPushRuntime = AndroidTemporaryPushRuntimeGate();
+
+/// Android delivers inline actions on a separate Flutter engine. Never use the
+/// currently selected account as a fallback or persist reply text on disk.
+Future<void> runAndroidNotificationAction(NotificationResponse response) async {
+  final payload = response.payload;
+  final action = NotificationQuickAction.parse(
+    response.actionId,
+    response.input,
+  );
+  if (payload == null || action == null) return;
+  try {
+    final target = await localActionTarget(payload);
+    final slot = target?.accountSlot;
+    final key = target?.accountKey;
+    if (target == null ||
+        key == null ||
+        slot == null ||
+        response.id == null ||
+        target.systemNotificationId != response.id) {
+      return;
+    }
+    Future<bool?> delegate() =>
+        TdlibRuntimeOwnership.shared.delegateToForeground(
+          payload,
+          target.id,
+          action: action.id,
+          input: action.text,
+        );
+    if (await delegate() != null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    AppLockController.shared.initialize(prefs);
+    if (!notificationActionsUnlocked ||
+        !await NotificationAccounts.shared.canRestore(slot, key)) {
+      return;
+    }
+    final client = TdClient.shared;
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    do {
+      var started = false;
+      final handled = await _temporaryPushRuntime.run(
+        () async {
+          if (await delegate() != null) return true;
+          started = true;
+          await client
+              .start(initialSlots: {slot})
+              .timeout(const Duration(seconds: 8));
+          if (await action.runBound(target)) {
+            await FlutterLocalNotificationsPlugin().cancel(
+              id: target.systemNotificationId!,
+            );
+          }
+          return true;
+        },
+        cleanup: () async {
+          if (started) {
+            await client.shutdownAndroidPushRuntime().timeout(
+              const Duration(seconds: 8),
+            );
+          }
+        },
+      );
+      if (handled != null) return;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    } while (DateTime.now().isBefore(deadline));
+  } catch (_) {
+    // Leave the notification actionable. Never log user input or retry an
+    // uncertain send automatically.
+  }
+}
 
 @visibleForTesting
 Map<String, dynamic> firebaseMessageDataToTdPayload({
@@ -140,6 +228,8 @@ Future<void> _showGenericBackgroundNotification(
 ) async {
   final notifications = FlutterLocalNotificationsPlugin();
   await notifications.initialize(
+    onDidReceiveBackgroundNotificationResponse:
+        notificationBackgroundResponseHandler,
     settings: const InitializationSettings(
       android: AndroidInitializationSettings(androidNotificationIcon),
     ),
@@ -317,6 +407,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     );
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
+    AppLockController.shared.initialize(prefs);
     final preferences = NotificationDeliveryPreferences.shared;
     preferences.initialize(prefs);
     final sentAt = remoteMessageSentAt(message);

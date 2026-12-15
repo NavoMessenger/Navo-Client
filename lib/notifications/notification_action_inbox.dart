@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'firebase_push_background.dart';
+import 'notification_open_intent.dart';
 import 'notification_store.dart';
 
 class NotificationActionInbox {
@@ -12,13 +14,35 @@ class NotificationActionInbox {
       NotificationStore(directoryOverride: directoryOverride);
 
   Future<void> enqueue(NotificationResponse response) async {
+    if (response.notificationResponseType ==
+        NotificationResponseType.selectedNotificationAction) {
+      return;
+    }
     final payload = response.payload;
     if (payload == null || payload.isEmpty) return;
     final dismissed =
         response.notificationResponseType ==
         NotificationResponseType.notificationDismissed;
+    // Replacing an alert can change its preview/topic fields without
+    // changing what a tap opens. Dismissals still belong to one alert.
+    final intent = NotificationOpenIntent.local(payload);
+    final exact =
+        !dismissed &&
+        intent.kind == NotificationOpenKind.message &&
+        intent.accountKey?.isNotEmpty == true &&
+        intent.accountSlot != null &&
+        (intent.chatId ?? 0) != 0 &&
+        (intent.messageId ?? 0) > 0;
+    final identity = exact
+        ? jsonEncode([
+            intent.accountKey,
+            intent.accountSlot,
+            intent.chatId,
+            intent.messageId,
+          ])
+        : payload;
     final id = sha256
-        .convert(utf8.encode('${dismissed ? 'dismiss' : 'open'}:$payload'))
+        .convert(utf8.encode('${dismissed ? 'dismiss' : 'open'}:$identity'))
         .toString();
     await store.transaction((tx) {
       if (tx.read('actions', id) != null) return;
@@ -58,4 +82,11 @@ class NotificationActionInbox {
 @pragma('vm:entry-point')
 Future<void> notificationBackgroundResponseHandler(
   NotificationResponse response,
-) => const NotificationActionInbox().enqueue(response);
+) async {
+  if (response.notificationResponseType ==
+      NotificationResponseType.selectedNotificationAction) {
+    if (Platform.isAndroid) await runAndroidNotificationAction(response);
+    return;
+  }
+  await const NotificationActionInbox().enqueue(response);
+}

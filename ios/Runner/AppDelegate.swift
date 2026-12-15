@@ -184,14 +184,13 @@ class NavoFlutterViewController: FlutterViewController {
     FlutterLocalNotificationsPlugin.setPluginRegistrantCallback { registry in
       GeneratedPluginRegistrant.register(with: registry)
     }
+    // A visible launch payload also accompanies inline actions. Only the
+    // notification center response identifies an actual tap.
     if let payload = launchOptions?[.remoteNotification] as? [AnyHashable: Any],
+       !Self.hasVisiblePushAlert(payload),
        let encoded = Self.encodePushPayload(payload) {
-      let opened = Self.hasVisiblePushAlert(payload)
-      Self.debugLogPushPayload(
-        stage: opened ? "launch_opened" : "launch_received",
-        payload: encoded
-      )
-      enqueueNotificationEvent(opened ? "pushOpened" : "pushPayload", payload: encoded)
+      Self.debugLogPushPayload(stage: "launch_received", payload: encoded)
+      enqueueNotificationEvent("pushPayload", payload: encoded, presented: false)
     }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
@@ -595,6 +594,7 @@ class NavoFlutterViewController: FlutterViewController {
       }
       if call.method == "notificationBridgeReady" {
         self?.notificationBridgeReady = true
+        self?.flushNotificationActions()
         self?.flushNotificationEvents()
         result(true)
         return
@@ -826,6 +826,30 @@ class NavoFlutterViewController: FlutterViewController {
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
     let userInfo = response.notification.request.content.userInfo
+    let action = response.actionIdentifier
+    if action == "navo.reply" || action == "navo.read" {
+      let local = userInfo["aps"] == nil
+      let encoded = local ? userInfo["payload"] as? String : Self.encodePushPayload(userInfo)
+      guard let payload = encoded else {
+        completionHandler()
+        return
+      }
+      var args: [String: Any] = [
+        "action": action, "payload": payload, "local": local,
+        "payloadDigest": Self.pushPayloadDigest(payload),
+        "requestIdentifier": response.notification.request.identifier
+      ]
+      if let reply = response as? UNTextInputNotificationResponse {
+        args["input"] = reply.userText
+      }
+      dispatchNotificationAction(args, completion: completionHandler)
+      return
+    }
+    guard action == UNNotificationDefaultActionIdentifier ||
+          action == UNNotificationDismissActionIdentifier else {
+      completionHandler()
+      return
+    }
     guard userInfo["aps"] != nil,
           let payload = Self.encodePushPayload(userInfo) else {
       super.userNotificationCenter(
@@ -848,6 +872,35 @@ class NavoFlutterViewController: FlutterViewController {
     enqueueNotificationEvent(method, payload: payload,
       presented: true, requestId: response.notification.request.identifier)
     completionHandler()
+  }
+
+  // Inline text stays in memory, separate from the persistent tap queue.
+  // Keep iOS's background execution window open during a cold Flutter start.
+  private var pendingNotificationActions = [UUID: (FlutterMethodChannel) -> Void]()
+
+  private func dispatchNotificationAction(_ args: [String: Any], completion: @escaping () -> Void) {
+    DispatchQueue.main.async {
+      let id = UUID()
+      var completed = false
+      let finish = { [weak self] in
+        guard !completed else { return }
+        completed = true
+        self?.pendingNotificationActions.removeValue(forKey: id)
+        completion()
+      }
+      self.pendingNotificationActions[id] = { channel in
+        channel.invokeMethod("notificationAction", arguments: args) { _ in finish() }
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 22, execute: finish)
+      self.flushNotificationActions()
+    }
+  }
+
+  private func flushNotificationActions() {
+    guard notificationBridgeReady, let pushChannel else { return }
+    let pending = pendingNotificationActions
+    pendingNotificationActions.removeAll()
+    for send in pending.values { send(pushChannel) }
   }
 
   private var notificationBridgeReady = false
