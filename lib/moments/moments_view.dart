@@ -1309,20 +1309,26 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
       _replyController.clear();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _replyFocus.requestFocus();
+      if (mounted && identical(_replyPost, post)) _replyFocus.requestFocus();
     });
   }
 
   void _beginReplyFromInline(ChannelPost post, BuildContext anchorContext) {
     _beginReply(post);
-    _hideInlineReplyBehindComposer(anchorContext);
+    unawaited(_hideInlineReplyBehindComposer(anchorContext, post));
   }
 
   Future<void> _hideInlineReplyBehindComposer(
     BuildContext anchorContext,
+    ChannelPost post,
   ) async {
     await Future<void>.delayed(const Duration(milliseconds: 320));
-    if (!mounted || !_scroll.hasClients) return;
+    if (!mounted ||
+        !identical(_replyPost, post) ||
+        !_scroll.hasClients ||
+        _scroll.position.isScrollingNotifier.value) {
+      return;
+    }
     if (!anchorContext.mounted) return;
     final box = anchorContext.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
@@ -1336,12 +1342,11 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
       _scroll.position.maxScrollExtent,
     );
     if ((next - _scroll.offset).abs() < 1) return;
-    unawaited(
-      _scroll.animateTo(
-        next,
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-      ),
+    AppMotion.scrollTo(
+      context,
+      _scroll,
+      next,
+      duration: const Duration(milliseconds: 220),
     );
   }
 

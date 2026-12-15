@@ -259,44 +259,66 @@ class _DesktopClickableState extends State<DesktopClickable> {
     super.dispose();
   }
 
+  bool get _interactive =>
+      widget.enabled &&
+      (widget.onTap != null ||
+          widget.onSecondaryTap != null ||
+          widget.onLongPress != null ||
+          widget.onLongPressStart != null ||
+          widget.onSecondaryTapDown != null);
+
+  @override
+  void didUpdateWidget(DesktopClickable oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_interactive) _hovered = false;
+    if (!widget.enabled || widget.onTap == null) {
+      _pressed = false;
+      _focusVisible = false;
+    }
+  }
+
+  void _feedback({bool? hover, bool? press}) {
+    if (!mounted) return;
+    final h = hover ?? _hovered;
+    final p = press ?? _pressed;
+    if (h == _hovered && p == _pressed) return;
+    setState(() {
+      _hovered = h;
+      _pressed = p;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final interactive =
-        widget.enabled &&
-        (widget.onTap != null ||
-            widget.onSecondaryTap != null ||
-            widget.onLongPress != null ||
-            widget.onLongPressStart != null ||
-            widget.onSecondaryTapDown != null);
-
+    final interactive = _interactive;
+    final row = widget.borderRadius == DesktopRowStyle.borderRadius;
+    final duration = AppMotion.pressDuration(context, pressed: _pressed);
     Widget child = MouseRegion(
       cursor: interactive ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      onEnter: interactive ? (_) => setState(() => _hovered = true) : null,
-      onExit: (_) => setState(() {
-        _hovered = false;
-        _pressed = false;
-      }),
+      onEnter: interactive ? (_) => _feedback(hover: true) : null,
+      onExit: (_) => _feedback(hover: false, press: false),
       child: GestureDetector(
         behavior: widget.behavior,
         onTap: widget.enabled ? widget.onTap : null,
         onTapDown: interactive && widget.onTap != null
-            ? (event) => setState(() {
-                if (event.kind == PointerDeviceKind.touch) _hovered = false;
-                _pressed = true;
-              })
+            ? (event) => _feedback(
+                press: true,
+                hover: event.kind == PointerDeviceKind.touch ? false : null,
+              )
             : null,
         onTapUp: interactive && widget.onTap != null
-            ? (_) => setState(() => _pressed = false)
+            ? (_) => _feedback(press: false)
             : null,
         onTapCancel: interactive && widget.onTap != null
-            ? () => setState(() => _pressed = false)
+            ? () => _feedback(press: false)
             : null,
         onSecondaryTap: widget.enabled ? widget.onSecondaryTap : null,
         onSecondaryTapDown: widget.enabled ? widget.onSecondaryTapDown : null,
         onLongPress: widget.enabled ? widget.onLongPress : null,
         onLongPressStart: widget.enabled ? widget.onLongPressStart : null,
         child: AnimatedContainer(
-          duration: AppMotion.duration(context, AppDuration.instant),
+          duration: duration,
+          curve: AppMotion.enter,
           decoration: BoxDecoration(
             color: !interactive
                 ? null
@@ -316,14 +338,17 @@ class _DesktopClickableState extends State<DesktopClickable> {
                   ),
                 )
               : null,
-          child: AnimatedScale(
-            duration: AppMotion.duration(context, AppDuration.instant),
-            curve: AppMotion.enter,
-            scale: interactive && _pressed && !AppMotion.reduced(context)
-                ? .985
-                : 1,
-            child: widget.child,
-          ),
+          // Wide rows use a wash only. Scaling them shifts text and dividers.
+          child: row
+              ? widget.child
+              : AnimatedScale(
+                  duration: duration,
+                  curve: AppMotion.enter,
+                  scale: interactive && _pressed && !AppMotion.reduced(context)
+                      ? .985
+                      : 1,
+                  child: widget.child,
+                ),
         ),
       ),
     );
@@ -333,6 +358,7 @@ class _DesktopClickableState extends State<DesktopClickable> {
       onShowFocusHighlight: (value) => setState(() => _focusVisible = value),
       shortcuts: const {
         SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
         SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
       },
       actions: {
@@ -344,6 +370,9 @@ class _DesktopClickableState extends State<DesktopClickable> {
       child: Semantics(
         button: widget.onTap != null ? true : null,
         enabled: widget.onTap != null ? widget.enabled : null,
+        label: !isDesktopPlatform && widget.tooltip?.isNotEmpty == true
+            ? widget.tooltip
+            : null,
         child: child,
       ),
     );
@@ -397,6 +426,13 @@ class DesktopScrollBehavior extends MaterialScrollBehavior {
   ) {
     if (!isDesktopPlatform) {
       return super.buildScrollbar(context, child, details);
+    }
+    // A list with its own scrollbar must not get a second interactive thumb.
+    // Nested scrollers with independent controllers still get their own.
+    if (details.controller != null &&
+        context.findAncestorWidgetOfExactType<Scrollbar>()?.controller ==
+            details.controller) {
+      return child;
     }
     switch (axisDirectionToAxis(details.direction)) {
       case Axis.horizontal:

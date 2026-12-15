@@ -287,9 +287,15 @@ Future<T?> showGlassPopupMenu<T>({
           box.maxHeight - math.max(padding.bottom, keyboardInset) - 8,
         );
         final width = math.min(menuWidth, math.max(0.0, safeRight - safeLeft));
-        final anchorBottom = box.maxHeight - position.bottom;
+        // The keyboard or a resized window can move the anchor off screen.
+        // Measure the space from the same clamped edges used for placement.
+        final anchorBottom = (box.maxHeight - position.bottom).clamp(
+          safeTop,
+          safeBottom,
+        );
+        final anchorTop = position.top.clamp(safeTop, safeBottom);
         final below = math.max(0.0, safeBottom - anchorBottom);
-        final above = math.max(0.0, position.top - safeTop);
+        final above = math.max(0.0, anchorTop - safeTop);
         final down =
             below >= math.min(menuHeight ?? 300, 300) || below >= above;
         final height = math.min(
@@ -303,19 +309,42 @@ Future<T?> showGlassPopupMenu<T>({
                 safeLeft,
                 math.max(safeLeft, safeRight - width),
               ),
-              top: down ? anchorBottom.clamp(safeTop, safeBottom) : null,
-              bottom: down
-                  ? null
-                  : (box.maxHeight - position.top).clamp(
-                      box.maxHeight - safeBottom,
-                      box.maxHeight - safeTop,
-                    ),
+              top: down ? anchorBottom : null,
+              bottom: down ? null : box.maxHeight - anchorTop,
               width: width,
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: height),
                 child: Focus(
                   autofocus: true,
-                  onKeyEvent: (_, event) {
+                  skipTraversal: true,
+                  onKeyEvent: (node, event) {
+                    // Let focused items and embedded editors keep their own shortcuts.
+                    if (node.hasPrimaryFocus && event is KeyDownEvent) {
+                      final key = event.logicalKey;
+                      if (key == LogicalKeyboardKey.arrowDown ||
+                          key == LogicalKeyboardKey.arrowUp) {
+                        final targets = node.traversalDescendants;
+                        if (targets.isNotEmpty) {
+                          final target = key == LogicalKeyboardKey.arrowDown
+                              ? targets.first
+                              : targets.last;
+                          FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+                            target,
+                            duration: AppMotion.duration(
+                              ctx,
+                              AppDuration.instant,
+                            ),
+                            curve: AppMotion.enter,
+                            alignmentPolicy: key == LogicalKeyboardKey.arrowDown
+                                ? ScrollPositionAlignmentPolicy
+                                      .keepVisibleAtStart
+                                : ScrollPositionAlignmentPolicy
+                                      .keepVisibleAtEnd,
+                          );
+                          return KeyEventResult.handled;
+                        }
+                      }
+                    }
                     if (event is KeyDownEvent &&
                         event.logicalKey == LogicalKeyboardKey.escape) {
                       Navigator.of(ctx).pop();

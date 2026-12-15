@@ -55,6 +55,21 @@ class _OverlayRoute<T> extends RawDialogRoute<T> {
   });
 
   final Duration exitDuration;
+  CurvedAnimation? _motion;
+
+  // Keep the same curve when dismissed halfway through the entrance.
+  Animation<double> motion(Animation<double> parent, Curve enter) =>
+      _motion ??= CurvedAnimation(
+        parent: parent,
+        curve: enter,
+        reverseCurve: Curves.easeInCubic,
+      );
+
+  @override
+  void dispose() {
+    _motion?.dispose();
+    super.dispose();
+  }
 
   @override
   Duration get reverseTransitionDuration => exitDuration;
@@ -181,7 +196,8 @@ Future<T?> showOverlayRoute<T>({
       presentation != OverlayPresentation.confirmation;
   final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
   final preset = glassStyleOf(context, listen: false);
-  final route = _OverlayRoute<T>(
+  late final _OverlayRoute<T> route;
+  route = _OverlayRoute<T>(
     requestFocus: requestFocus,
     exitDuration: reduced
         ? Duration.zero
@@ -194,14 +210,7 @@ Future<T?> showOverlayRoute<T>({
         : GlassVisualPolicy.enterDuration(preset),
     transitionBuilder: (c, a, secondary, child) {
       if (AppMotion.reduced(c) || reduced) return child;
-      // Exit must not replay the entrance overshoot backwards.
-      final curved = a.drive(
-        CurveTween(
-          curve: a.status == AnimationStatus.reverse
-              ? Curves.easeInCubic
-              : GlassVisualPolicy.enterCurve(preset),
-        ),
-      );
+      final curved = route.motion(a, GlassVisualPolicy.enterCurve(preset));
       return bottom
           ? SlideTransition(
               position: Tween(

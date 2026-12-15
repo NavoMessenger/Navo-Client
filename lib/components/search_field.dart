@@ -51,20 +51,22 @@ class NavoSearchSurface extends StatelessWidget {
                 const SizedBox(width: AppSpacing.md),
                 Expanded(child: editor),
                 if (onClear != null)
-                  DesktopClickable(
-                    onTap: onClear,
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).deleteButtonTooltip,
-                    borderRadius: BorderRadius.circular(AppRadius.control),
-                    child: SizedBox(
-                      width: 44,
-                      height: math.max(44, minimum),
-                      child: Center(
-                        child: AppIcon(
-                          HeroAppIcons.circleXmark,
-                          size: 18,
-                          color: hintColor,
+                  TextFieldTapRegion(
+                    child: DesktopClickable(
+                      onTap: onClear,
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).deleteButtonTooltip,
+                      borderRadius: BorderRadius.circular(AppRadius.control),
+                      child: SizedBox(
+                        width: 44,
+                        height: math.max(44, minimum),
+                        child: Center(
+                          child: AppIcon(
+                            HeroAppIcons.circleXmark,
+                            size: 18,
+                            color: hintColor,
+                          ),
                         ),
                       ),
                     ),
@@ -125,28 +127,44 @@ class _NavoSearchFieldState extends State<NavoSearchField> {
   TextEditingController get _controller =>
       widget.controller ?? _ownedController;
 
+  late bool _hasText;
+
+  @override
+  void initState() {
+    super.initState();
+    _hasText = _controller.text.isNotEmpty;
+    _controller.addListener(_syncClearButton);
+  }
+
+  @override
+  void didUpdateWidget(NavoSearchField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller == widget.controller) return;
+    (oldWidget.controller ?? _ownedController).removeListener(_syncClearButton);
+    _hasText = _controller.text.isNotEmpty;
+    _controller.addListener(_syncClearButton);
+  }
+
+  // EditableText handles composition and caret movement itself.
+  void _syncClearButton() {
+    final next = _controller.text.isNotEmpty;
+    if (next != _hasText) setState(() => _hasText = next);
+  }
+
   @override
   void dispose() {
+    _controller.removeListener(_syncClearButton);
     _ownedController.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) =>
-      ValueListenableBuilder<TextEditingValue>(
-        valueListenable: _controller,
-        builder: (context, _, _) => _field(context),
-      );
-
-  Widget _field(BuildContext context) {
+  Widget build(BuildContext context) {
     final c = context.colors;
     return NavoSearchSurface(
       height: widget.height,
       trailing: widget.trailing,
-      onClear:
-          widget.enabled &&
-              widget.showClearButton &&
-              _controller.text.isNotEmpty
+      onClear: widget.enabled && widget.showClearButton && _hasText
           ? () {
               if (widget.onClear != null) {
                 widget.onClear!();

@@ -428,7 +428,7 @@ class _FullImageViewerState extends State<FullImageViewer> {
   }
 
   void _scrollThumbIntoView() {
-    if (!_showFilmstrip || !_thumbController.hasClients) return;
+    if (!mounted || !_showFilmstrip || !_thumbController.hasClients) return;
     final viewport = _thumbController.position.viewportDimension;
     final count = widget.items.length;
     final contentWidth =
@@ -440,10 +440,11 @@ class _FullImageViewerState extends State<FullImageViewer> {
       0.0,
       _thumbController.position.maxScrollExtent,
     );
-    _thumbController.animateTo(
+    AppMotion.scrollTo(
+      context,
+      _thumbController,
       offset,
       duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
     );
   }
 
@@ -455,6 +456,7 @@ class _FullImageViewerState extends State<FullImageViewer> {
     )) {
       return;
     }
+    if (!mounted) return;
     final isVideo = _videoAt(_index) != null || _animationAt(_index) != null;
     final isAnimation =
         _animationAt(_index) != null && _videoAt(_index) == null;
@@ -520,6 +522,7 @@ class _FullImageViewerState extends State<FullImageViewer> {
             ? savedPath ?? 'photos://recents'
             : savedPath,
       );
+      if (!mounted) return;
       showToast(
         context,
         isVideo ? AppStringKeys.chatVideoSaved : AppStringKeys.chatImageSaved,
@@ -531,6 +534,7 @@ class _FullImageViewerState extends State<FullImageViewer> {
       return;
     }
     await DownloadCoordinator.shared.markExportFailed(key, err);
+    if (!mounted) return;
     showToast(
       context,
       AppStrings.t(AppStringKeys.chatImageSaveFailed, {'value1': err}),
@@ -539,6 +543,10 @@ class _FullImageViewerState extends State<FullImageViewer> {
 
   void _goTo(int page) {
     if (page < 0 || page > _max || page == _index) return;
+    if (AppMotion.reduced(context)) {
+      _pageController.jumpToPage(page);
+      return;
+    }
     _pageController.animateToPage(
       page,
       duration: const Duration(milliseconds: 220),

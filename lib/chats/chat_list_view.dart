@@ -653,17 +653,22 @@ class _ChatListViewState extends State<ChatListView> {
 
   void _ensureChatVisible(int chatIndex) {
     if (!_scrollController.hasClients) return;
-    final rowH = context.read<ThemeController>().rowHeight;
-    final target = chatIndex * rowH;
     final position = _scrollController.position;
-    if (target < position.pixels ||
-        target + rowH > position.pixels + position.viewportDimension) {
-      _scrollController.animateTo(
-        target.clamp(0.0, position.maxScrollExtent),
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-      );
-    }
+    if (!position.hasContentDimensions) return;
+    final target = chatRevealOffset(
+      rowTop: _chatScrollOffset(chatIndex),
+      rowHeight: context.read<ThemeController>().rowHeight,
+      metrics: position,
+      bottomInset: MediaQuery.paddingOf(context).bottom,
+    );
+    if (target == null) return;
+    AppMotion.scrollTo(
+      context,
+      _scrollController,
+      target,
+      duration: AppDuration.fast,
+      curve: Curves.easeOut,
+    );
   }
 
   void _beginScrollRequest(
@@ -760,11 +765,8 @@ class _ChatListViewState extends State<ChatListView> {
       itemIndex++;
     }
 
-    final rowH = theme.rowHeight;
-    return math.min(
-      itemIndex * rowH,
-      _scrollController.position.maxScrollExtent,
-    );
+    // Keep the true top even for the last page. Clamp only the scroll target.
+    return itemIndex * (theme.rowHeight + AppMetric.divider);
   }
 
   void _animateListTo(double target) {
@@ -776,11 +778,7 @@ class _ChatListViewState extends State<ChatListView> {
     final duration = Duration(
       milliseconds: (220 + distance * 0.22).clamp(260, 520).round(),
     );
-    _scrollController.animateTo(
-      clamped,
-      duration: duration,
-      curve: Curves.easeOutCubic,
-    );
+    AppMotion.scrollTo(context, _scrollController, clamped, duration: duration);
   }
 
   @override
@@ -1240,7 +1238,9 @@ class _ChatListViewState extends State<ChatListView> {
           _didApplyTopAssistantInitialOffset = true;
           _scrollController.removeListener(_onScroll);
           _scrollController.dispose();
-          _scrollController = _newScrollController(initialScrollOffset: rowH);
+          _scrollController = _newScrollController(
+            initialScrollOffset: rowH + AppMetric.divider,
+          );
         } else if (topArchive && !_didApplyTopAssistantInitialOffset) {
           // Archive arrived after first paint — do not jumpTo (that flash is
           // worse than showing the fold above the current scroll position).
@@ -1810,9 +1810,8 @@ class _ChatSwipeRowState extends State<ChatSwipeRow>
   // active — a lazy `late` initializer would run on first access in dispose()
   // (for never-swiped rows) and crash on a deactivated-ancestor TickerMode lookup.
   late final AnimationController _controller;
-  Animation<double>? _animation;
-  VoidCallback? _animationListener;
-  double _offset = 0;
+  double get _offset => _controller.value;
+  double? _target;
   bool _longPressHighlighted = false;
   bool _dragging = false;
 
@@ -1825,62 +1824,47 @@ class _ChatSwipeRowState extends State<ChatSwipeRow>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
+    _controller = AnimationController.unbounded(
       vsync: this,
-      duration: const Duration(milliseconds: 260),
+      value: widget.openRowId == widget.rowId ? -_totalWidth : 0,
     );
   }
 
   @override
   void didUpdateWidget(ChatSwipeRow old) {
     super.didUpdateWidget(old);
-    // Another row opened — snap this one shut.
-    if (!_dragging && widget.openRowId != widget.rowId && _offset != 0) {
-      _animateTo(0);
+    if (widget.actions.isEmpty || old.rowId != widget.rowId) {
+      _dragging = false;
+      _controller.value = widget.openRowId == widget.rowId ? -_totalWidth : 0;
+      return;
+    }
+    if (_dragging) return;
+    if (widget.openRowId != widget.rowId) {
+      if (_offset != 0 || _controller.isAnimating) _animateTo(0);
+    } else if (old.actions.length != widget.actions.length) {
+      _animateTo(-_totalWidth);
     }
   }
 
   @override
   void dispose() {
-    _clearAnimation();
     _controller.dispose();
     super.dispose();
   }
 
-  void _clearAnimation() {
-    final animation = _animation;
-    final listener = _animationListener;
-    if (animation != null && listener != null) {
-      animation.removeListener(listener);
-    }
-    _animation = null;
-    _animationListener = null;
-  }
-
-  void _stopAnimation() {
-    _controller.stop();
-    _clearAnimation();
-  }
-
   void _animateTo(double target) {
-    _stopAnimation();
-    if (AppMotion.reduced(context)) {
-      setState(() => _offset = target);
+    // Unrelated chat updates must not restart a running close animation.
+    if (_controller.isAnimating && _target == target) return;
+    _target = target;
+    if (_offset == target || AppMotion.reduced(context)) {
+      _controller.value = target;
       return;
     }
-    final anim = Tween<double>(
-      begin: _offset,
-      end: target,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
-    void listener() => setState(() => _offset = anim.value);
-    _animation = anim;
-    _animationListener = listener;
-    _controller.reset();
-    anim.addListener(listener);
-    _controller.forward().whenComplete(() {
-      _clearAnimation();
-      _offset = target;
-    });
+    _controller.animateTo(
+      target,
+      duration: AppDuration.pageTransition,
+      curve: AppMotion.enter,
+    );
   }
 
   void _cancelDrag() {
@@ -1903,163 +1887,166 @@ class _ChatSwipeRowState extends State<ChatSwipeRow>
     if (widget.openRowId == widget.rowId) widget.onOpenChanged(null);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final showActions = _offset.abs() > 0.5;
-    return ClipRect(
-      child: Stack(
-        children: [
-          // Keep destructive semantics in the accent only; the revealed
-          // controls remain a quiet glass rail.
-          if (showActions)
-            Positioned.fill(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5),
-                  child: SizedBox(
-                    width: _totalWidth,
-                    child: glassSurface(
-                      semantic: GlassSemantic.control,
-                      // Swipe rail moves with the finger — live blur ghosts.
-                      enableBlur: false,
-                      borderRadius: BorderRadius.circular(AppRadius.control),
-                      child: Row(
+  Widget _actionRail(BuildContext context) => Positioned.fill(
+    child: Align(
+      alignment: Alignment.centerRight,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: SizedBox(
+          width: _totalWidth,
+          child: glassSurface(
+            semantic: GlassSemantic.control,
+            // Swipe rail moves with the finger — live blur ghosts.
+            enableBlur: false,
+            borderRadius: BorderRadius.circular(AppRadius.control),
+            child: Row(
+              children: [
+                for (var index = 0; index < widget.actions.length; index++) ...[
+                  if (index > 0)
+                    VerticalDivider(
+                      width: AppMetric.divider,
+                      thickness: AppMetric.divider,
+                      color: surfaceBorder(context),
+                    ),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      widget.actions[index].onTap();
+                      if (!mounted) return;
+                      _controller.value = 0;
+                      if (widget.openRowId == widget.rowId) {
+                        widget.onOpenChanged(null);
+                      }
+                    },
+                    child: SizedBox(
+                      width: _buttonWidth,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          for (
-                            var index = 0;
-                            index < widget.actions.length;
-                            index++
-                          ) ...[
-                            if (index > 0)
-                              VerticalDivider(
-                                width: AppMetric.divider,
-                                thickness: AppMetric.divider,
-                                color: surfaceBorder(context),
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: widget.actions[index].color.withValues(
+                                alpha: 0.8,
                               ),
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () {
-                                widget.actions[index].onTap();
-                                setState(() => _offset = 0);
-                                if (widget.openRowId == widget.rowId) {
-                                  widget.onOpenChanged(null);
-                                }
-                              },
-                              child: SizedBox(
-                                width: _buttonWidth,
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Container(
-                                      width: 7,
-                                      height: 7,
-                                      decoration: BoxDecoration(
-                                        color: widget.actions[index].color
-                                            .withValues(alpha: 0.8),
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 5),
-                                    Text(
-                                      widget.actions[index].title.l10n(context),
-                                      textAlign: TextAlign.center,
-                                      style: AppTextStyle.caption(
-                                        context.colors.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                              shape: BoxShape.circle,
                             ),
-                          ],
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            widget.actions[index].title.l10n(context),
+                            textAlign: TextAlign.center,
+                            style: AppTextStyle.caption(
+                              context.colors.textSecondary,
+                            ),
+                          ),
                         ],
                       ),
                     ),
                   ),
-                ),
-              ),
+                ],
+              ],
             ),
-          // Opaque while sliding so the action rail cannot bleed through
-          // transparent / glass row fills (reads as a dark “shadow”).
-          Transform.translate(
-            offset: Offset(_offset, 0),
-            child: ColoredBox(
-              color: showActions
-                  ? context.colors.background
-                  : Colors.transparent,
-              child: Listener(
-                onPointerCancel: (event) {
-                  if (event.kind == PointerDeviceKind.touch) _cancelDrag();
-                },
-                child: GestureDetector(
-                  supportedDevices: const {PointerDeviceKind.touch},
-                  onHorizontalDragCancel: _cancelDrag,
-                  onHorizontalDragStart: widget.actions.isEmpty
-                      ? null
-                      : (_) {
-                          _dragging = true;
-                          _stopAnimation();
-                        },
-                  onHorizontalDragUpdate: widget.actions.isEmpty
-                      ? null
-                      : (d) {
-                          setState(
-                            () => _offset = _rubberBandOffset(
-                              _offset + d.delta.dx,
-                            ),
-                          );
-                        },
-                  onHorizontalDragEnd: widget.actions.isEmpty
-                      ? null
-                      : (d) {
-                          if (!_dragging) return;
-                          _dragging = false;
-                          final vx = d.primaryVelocity ?? 0;
-                          if (vx < -520 ||
-                              (vx <= 360 && _offset < -_totalWidth * 0.38)) {
-                            _animateTo(-_totalWidth);
-                            widget.onOpenChanged(widget.rowId);
-                          } else {
-                            _animateTo(0);
-                            if (widget.openRowId == widget.rowId) {
-                              widget.onOpenChanged(null);
-                            }
-                          }
-                        },
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => _offset != 0 ? _close() : widget.onTap(),
-                    onSecondaryTapDown: widget.onSecondaryTapDown,
-                    onLongPressStart: (details) {
-                      setState(() => _longPressHighlighted = true);
-                      widget.onLongPress?.call(details);
-                    },
-                    onLongPressEnd: (_) =>
-                        setState(() => _longPressHighlighted = false),
-                    onLongPressCancel: () =>
-                        setState(() => _longPressHighlighted = false),
-                    child: Stack(
-                      children: [
-                        widget.child,
-                        if (_longPressHighlighted)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.08),
-                                ),
-                              ),
-                            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    // Mount the rail only while exposed. Reuse both subtrees across drag frames.
+    final rail = Builder(builder: _actionRail);
+    return ClipRect(
+      child: AnimatedBuilder(
+        animation: _controller,
+        child: Listener(
+          onPointerCancel: (event) {
+            if (event.kind == PointerDeviceKind.touch) _cancelDrag();
+          },
+          child: GestureDetector(
+            supportedDevices: const {PointerDeviceKind.touch},
+            onHorizontalDragCancel: _cancelDrag,
+            onHorizontalDragStart: widget.actions.isEmpty
+                ? null
+                : (_) {
+                    _dragging = true;
+                    _controller.stop();
+                  },
+            onHorizontalDragUpdate: widget.actions.isEmpty
+                ? null
+                : (d) {
+                    if (_dragging) {
+                      _controller.value = _rubberBandOffset(
+                        _offset + d.delta.dx,
+                      );
+                    }
+                  },
+            onHorizontalDragEnd: widget.actions.isEmpty
+                ? null
+                : (d) {
+                    if (!_dragging) return;
+                    _dragging = false;
+                    final vx = d.primaryVelocity ?? 0;
+                    if (vx < -520 ||
+                        (vx <= 360 && _offset < -_totalWidth * 0.38)) {
+                      _animateTo(-_totalWidth);
+                      widget.onOpenChanged(widget.rowId);
+                    } else {
+                      _animateTo(0);
+                      if (widget.openRowId == widget.rowId) {
+                        widget.onOpenChanged(null);
+                      }
+                    }
+                  },
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _offset != 0 ? _close() : widget.onTap(),
+              onSecondaryTapDown: widget.onSecondaryTapDown,
+              onLongPressStart: (details) {
+                setState(() => _longPressHighlighted = true);
+                widget.onLongPress?.call(details);
+              },
+              onLongPressEnd: (_) =>
+                  setState(() => _longPressHighlighted = false),
+              onLongPressCancel: () =>
+                  setState(() => _longPressHighlighted = false),
+              child: Stack(
+                children: [
+                  widget.child,
+                  if (_longPressHighlighted)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.08),
                           ),
-                      ],
+                        ),
+                      ),
                     ),
-                  ),
-                ),
+                ],
               ),
             ),
           ),
-        ],
+        ),
+        builder: (context, child) {
+          final showActions = _offset.abs() > .5;
+          return Stack(
+            children: [
+              if (showActions) rail,
+              Transform.translate(
+                offset: Offset(_offset, 0),
+                child: ColoredBox(
+                  color: showActions
+                      ? context.colors.background
+                      : Colors.transparent,
+                  child: child!,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -2077,4 +2064,22 @@ class _ChatContextMenu {
   final Offset position;
   final List<ChatContextMenuEntry> entries;
   final bool archived;
+}
+
+/// Keep the highlighted conversation visible without re-anchoring the list.
+double? chatRevealOffset({
+  required double rowTop,
+  required double rowHeight,
+  required ScrollMetrics metrics,
+  required double bottomInset,
+}) {
+  final available = math.max(
+    rowHeight,
+    metrics.viewportDimension - bottomInset,
+  );
+  final bottomOffset = rowTop - (available - rowHeight);
+  final target = metrics.pixels
+      .clamp(bottomOffset, rowTop)
+      .clamp(metrics.minScrollExtent, metrics.maxScrollExtent);
+  return (metrics.pixels - target).abs() < .01 ? null : target;
 }

@@ -552,6 +552,33 @@ abstract final class AppMotion {
         _ => false,
       };
 
+  // A short attack keeps input responsive; release settles more gently.
+  static Duration pressDuration(
+    BuildContext context, {
+    required bool pressed,
+  }) => duration(
+    context,
+    pressed
+        ? const Duration(milliseconds: 65)
+        : const Duration(milliseconds: 125),
+  );
+
+  /// ScrollPosition.animateTo requires a nonzero duration.
+  static void scrollTo(
+    BuildContext context,
+    ScrollController controller,
+    double target, {
+    required Duration duration,
+    Curve curve = enter,
+  }) {
+    if (!controller.hasClients) return;
+    if (duration == Duration.zero || reduced(context)) {
+      controller.jumpTo(target);
+    } else {
+      controller.animateTo(target, duration: duration, curve: curve);
+    }
+  }
+
   static double pressScale(BuildContext context) => reduced(context)
       ? 1
       : desktop(context)

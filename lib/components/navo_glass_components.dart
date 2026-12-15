@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
@@ -40,7 +41,20 @@ class _GlassControlFrame extends StatefulWidget {
 
 class _GlassControlFrameState extends State<_GlassControlFrame>
     with WidgetsBindingObserver {
-  bool _pressed = false, _hovered = false, _active = true;
+  bool _hovered = false, _active = true;
+  int? _pointer;
+  Offset _origin = Offset.zero;
+  bool get _pressed => _pointer != null;
+
+  @override
+  void didUpdateWidget(_GlassControlFrame oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.interactive) {
+      _pointer = null;
+      _hovered = false;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -54,17 +68,19 @@ class _GlassControlFrameState extends State<_GlassControlFrame>
     _active = active;
     // An idle control has nothing to reset or animate on focus changes.
     if (!_pressed && !_hovered) return;
-    _feedback(pressed: false, hovered: false);
+    _reset();
   }
 
-  void _feedback({bool? pressed, bool? hovered}) {
-    final nextPress = pressed ?? _pressed;
-    final nextHover = hovered ?? _hovered;
-    if (_pressed == nextPress && _hovered == nextHover) return;
+  void _reset() {
+    if (!_pressed && !_hovered) return;
     setState(() {
-      _pressed = nextPress;
-      _hovered = nextHover;
+      _hovered = false;
+      _pointer = null;
     });
+  }
+
+  void _release(PointerEvent event) {
+    if (event.pointer == _pointer) setState(() => _pointer = null);
   }
 
   @override
@@ -72,25 +88,43 @@ class _GlassControlFrameState extends State<_GlassControlFrame>
     if (!widget.interactive) return widget.child;
     final allowed = glassMotionAllowed(context);
     final motion = allowed && _active;
+    final settings = MediaQuery.gestureSettingsOf(context);
     return MouseRegion(
       onEnter: allowed
           ? (_) {
-              if (_active) _feedback(hovered: true);
+              if (_active && !_hovered) setState(() => _hovered = true);
             }
           : null,
-      onExit: (_) => _feedback(hovered: false, pressed: false),
+      onExit: (_) => _reset(),
+      // Observe feedback only. The original button still owns the gesture.
       child: Listener(
         onPointerDown: allowed
-            ? (_) {
-                if (_active) _feedback(pressed: true);
+            ? (event) {
+                if (!_active || _pressed || event.buttons != kPrimaryButton) {
+                  return;
+                }
+                setState(() {
+                  _pointer = event.pointer;
+                  _origin = event.position;
+                  if (event.kind == PointerDeviceKind.touch) _hovered = false;
+                });
               }
             : null,
-        onPointerUp: (_) => _feedback(pressed: false),
-        onPointerCancel: (_) => _feedback(pressed: false),
+        onPointerMove: (event) {
+          if (event.pointer != _pointer) return;
+          final slop = computeHitSlop(event.kind, settings);
+          if ((event.position - _origin).distanceSquared > slop * slop) {
+            _release(event);
+          }
+        },
+        onPointerUp: _release,
+        onPointerCancel: _release,
         child: AnimatedScale(
           scale: !motion ? 1 : (_pressed ? .98 : (_hovered ? 1.01 : 1)),
-          duration: motion ? const Duration(milliseconds: 100) : Duration.zero,
-          curve: Curves.easeOut,
+          duration: motion
+              ? AppMotion.pressDuration(context, pressed: _pressed)
+              : Duration.zero,
+          curve: AppMotion.enter,
           child: widget.child,
         ),
       ),

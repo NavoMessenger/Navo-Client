@@ -61,6 +61,7 @@ class NavoSlidePageTransitionsBuilder extends PageTransitionsBuilder {
     final primary = _horizontal.animate(animation);
     return SlideTransition(
       position: primary,
+      textDirection: Directionality.of(context),
       child: RepaintBoundary(child: _routeContent(context, child)),
     );
   }
