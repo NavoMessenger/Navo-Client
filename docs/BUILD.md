@@ -141,7 +141,7 @@ python3 scripts/release/credentials.py sync --platform android --repo OWNER/REPO
 python3 scripts/release/credentials.py client-env --repo OWNER/REPO
 ```
 
-Set the Mac store and upload secrets manually. The helper syncs only recognized settings and keeps `NAVO_NVIDIA_API_KEY` local.
+Set the Mac store and upload secrets manually. The helper syncs only recognized settings and keeps `NAVO_NVIDIA_API_KEY` local. Official builds require a separate repository secret named `NAVO_NVIDIA_API_KEY`. Use a dedicated, quota-limited deployment key because it can be extracted from the binary. Rebuild after changing it.
 
 | GitHub Actions | Purpose | Secrets |
 | --- | --- | --- |

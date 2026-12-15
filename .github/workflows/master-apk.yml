@@ -16,6 +16,10 @@ concurrency:
 permissions:
   contents: read
 
+# Forks can continue to build with user-provided AI credentials only.
+env:
+  NAVO_REQUIRE_BUILTIN_AI: ${{ github.repository == 'NavoMessenger/Navo-Client' }}
+
 jobs:
   build-upload:
     name: Build arm64-v8a APK and upload
@@ -138,6 +142,10 @@ jobs:
         env:
           NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
         run: |
+          if [[ "$NAVO_REQUIRE_BUILTIN_AI" == true && ! "$NAVO_NVIDIA_API_KEY" =~ [^[:space:]] ]]; then
+            echo "::error::Set the NAVO_NVIDIA_API_KEY repository secret for built-in AI."
+            exit 1
+          fi
           flutter build apk --release --split-per-abi \
             --target-platform "$TARGET_PLATFORM" \
             --build-name="${{ steps.build-meta.outputs.app_version }}" \

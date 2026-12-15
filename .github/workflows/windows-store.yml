@@ -26,6 +26,10 @@ concurrency:
   group: windows-store-${{ github.ref }}
   cancel-in-progress: false
 
+# Forks can continue to build with user-provided AI credentials only.
+env:
+  NAVO_REQUIRE_BUILTIN_AI: ${{ github.repository == 'NavoMessenger/Navo-Client' }}
+
 jobs:
   package:
     name: Build and verify Windows release (x64)

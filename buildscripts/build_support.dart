@@ -350,6 +350,12 @@ class Build {
       print('dart-define: no injectable keys in .env');
     }
     defines.addAll(overrides);
+    if (Platform.environment['NAVO_REQUIRE_BUILTIN_AI'] == 'true' &&
+        (defines['NAVO_NVIDIA_API_KEY'] ?? '').trim().isEmpty) {
+      throw StateError(
+        'Set the NAVO_NVIDIA_API_KEY repository secret for built-in AI.',
+      );
+    }
     return [
       for (final entry in defines.entries)
         '--dart-define=${entry.key}=${entry.value}',

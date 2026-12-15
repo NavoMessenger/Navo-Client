@@ -1,10 +1,44 @@
+import 'dart:io';
+
 import '../setup.dart';
 
 void check(bool condition, String message) {
   if (!condition) throw StateError(message);
 }
 
-void main() {
+void main(List<String> args) {
+  if (args.contains('--probe-ci')) {
+    final flags = Build.dartDefines(gitCommit: 'test', stamp: '1', dotEnv: {});
+    check(
+      flags.contains('--dart-define=NAVO_NVIDIA_API_KEY=synthetic-ci-key'),
+      'Repository secret did not reach the compiler',
+    );
+    return;
+  }
+  for (final key in ['', '   ', 'synthetic-ci-key']) {
+    final result = Process.runSync(
+      Platform.resolvedExecutable,
+      [Platform.script.toFilePath(), '--probe-ci'],
+      environment: {
+        'NAVO_REQUIRE_BUILTIN_AI': 'true',
+        'NAVO_NVIDIA_API_KEY': key,
+      },
+    );
+    check(
+      key.trim().isEmpty
+          ? result.exitCode != 0 &&
+                result.stderr.toString().contains(
+                  'NAVO_NVIDIA_API_KEY repository secret',
+                )
+          : result.exitCode == 0,
+      'Unexpected result for required CI credential',
+    );
+    check(
+      !'${result.stdout}${result.stderr}'.contains('synthetic-ci-key'),
+      'The compiler log included the credential value',
+    );
+  }
+
   final play = Build.dartDefines(
     gitCommit: 'test-sha',
     stamp: '26111108',

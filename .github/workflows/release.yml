@@ -25,6 +25,10 @@ on:
 permissions:
   contents: read
 
+# Forks can continue to build with user-provided AI credentials only.
+env:
+  NAVO_REQUIRE_BUILTIN_AI: ${{ github.repository == 'NavoMessenger/Navo-Client' }}
+
 jobs:
   validate:
     name: Release source and visual gate

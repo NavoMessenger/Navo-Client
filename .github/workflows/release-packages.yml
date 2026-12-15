@@ -24,6 +24,10 @@ concurrency:
   group: signed-release-packages-${{ github.ref }}-${{ inputs.platform }}
   cancel-in-progress: false
 
+# Forks can continue to build with user-provided AI credentials only.
+env:
+  NAVO_REQUIRE_BUILTIN_AI: ${{ github.repository == 'NavoMessenger/Navo-Client' }}
+
 jobs:
   prepare:
     runs-on: ubuntu-24.04
@@ -215,6 +219,7 @@ jobs:
       - name: Build and verify signed AAB
         if: matrix.bundle
         env:
+          NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
           EXPECTED_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
         run: |
           bash scripts/check-tdjson-session-symbols.sh android/app/src/main/jniLibs/armeabi-v7a/libtdjson.so
@@ -535,6 +540,8 @@ jobs:
       - name: Build and verify Mac App Store package
         if: matrix.platform == 'macos-store'
         working-directory: buildscripts
+        env:
+          NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
         run: |
           flutter config --no-enable-swift-package-manager
           dart run setup.dart macos --arch=arm64 --skip-native --reuse-ntgcalls \
