@@ -1,6 +1,3 @@
-import '../components/desktop.dart';
-import '../components/navo_feedback.dart';
-import '../tdlib/user_read_refresh.dart';
 //
 //  chat_members_view.dart
 //
@@ -12,25 +9,28 @@ import '../tdlib/user_read_refresh.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-
-import '../theme/glass_surface_style.dart';
+import 'package:navo/app/navo_router.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 
-import '../components/confirm_dialog.dart';
 import '../components/auto_pagination_trigger.dart';
+import '../components/confirm_dialog.dart';
+import '../components/desktop.dart';
+import '../components/navo_feedback.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../l10n/telegram_language_controller.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
-import '../tdlib/telegram_entity_store.dart';
 import '../tdlib/td_models.dart';
+import '../tdlib/telegram_entity_store.dart';
+import '../tdlib/user_read_refresh.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
+import '../theme/glass_surface_style.dart';
 import '../theme/theme_controller.dart';
-import 'package:navo/app/navo_router.dart';
+import 'member_batch.dart';
 
 class GroupMember {
   GroupMember({
@@ -41,6 +41,7 @@ class GroupMember {
     this.title,
     this.status = '',
     this.isOnline = false,
+    this.ordinary = false,
   });
   final int id;
   final String name;
@@ -48,7 +49,7 @@ class GroupMember {
   final MemberRole? role;
   final String? title;
   final String status;
-  final bool isOnline;
+  final bool isOnline, ordinary;
 }
 
 class ChatMembersView extends StatefulWidget {
@@ -83,11 +84,13 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   int _offset = 0;
   int? _supergroupId;
   int? _basicGroupId;
+  late final int _ownerChat;
   late final int _ownerSlot;
   late final int? _ownerClient;
   StreamSubscription<TelegramEntityChange>? _entities;
   bool get _currentAccount =>
       mounted &&
+      widget.chatId == _ownerChat &&
       _ownerSlot == TdClient.shared.activeSlot &&
       _ownerClient == TdClient.shared.clientId(_ownerSlot);
 
@@ -101,6 +104,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   @override
   void initState() {
     super.initState();
+    _ownerChat = widget.chatId;
     _ownerSlot = TdClient.shared.activeSlot;
     _ownerClient = TdClient.shared.clientId(_ownerSlot);
     _entities = TelegramEntityStore.shared.changes.listen(_entityChanged);
@@ -108,6 +112,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
       _scrollController.addListener(_onScroll);
     }
     unawaited(_load());
+    unawaited(_checkManager());
   }
 
   @override
@@ -127,8 +132,9 @@ class _ChatMembersViewState extends State<ChatMembersView> {
       final user = store.cached(change.type, change.id);
       if (user == null ||
           user['navo_partial'] == true ||
-          !_members.any((m) => m.id == change.id))
+          !_members.any((m) => m.id == change.id)) {
         return;
+      }
       setState(() {
         _members = [
           for (final member in _members)
@@ -140,6 +146,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
                 name: TDParse.userName(user),
                 photo: TDParse.smallPhoto(user.obj('profile_photo')),
                 role: member.role,
+                ordinary: member.ordinary,
                 title: member.title,
                 status: TDParse.userStatus(user),
                 isOnline: TDParse.isUserOnline(user),
@@ -158,14 +165,16 @@ class _ChatMembersViewState extends State<ChatMembersView> {
           TelegramEntityType.basicGroupFullInfo,
           TelegramEntityType.supergroup,
           TelegramEntityType.supergroupFullInfo,
-        }.contains(change.type))
+        }.contains(change.type)) {
       return;
+    }
     final count = store.memberCount(groupType, id);
-    if (count != null)
+    if (count != null) {
       setState(() {
         _fullInfoMemberCount = count;
         _total = count;
       });
+    }
   }
 
   void _onScroll() {
@@ -267,7 +276,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   }
 
   Future<void> _loadNextPage({bool initial = false}) async {
-    if (!_currentAccount) return;
+    if (!_currentAccount || _running) return;
     final supergroupId = _supergroupId;
     if (supergroupId == null || _loadingMore || (!initial && !_hasMore)) return;
     setState(() {
@@ -341,6 +350,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
             name: TDParse.userName(user),
             photo: TDParse.smallPhoto(user.obj('profile_photo')),
             role: role,
+            ordinary: ordinaryMember(status),
             title: title,
             status: TDParse.userStatus(user),
             isOnline: TDParse.isUserOnline(user),
@@ -363,6 +373,179 @@ class _ChatMembersViewState extends State<ChatMembersView> {
         : a.name.toLowerCase().compareTo(b.name.toLowerCase());
   }
 
+  int? _actor;
+  final _selected = <int>{};
+  bool _selecting = false, _running = false, _stop = false;
+  int _done = 0, _planned = 0;
+
+  MemberBatch get _batch => MemberBatch(
+    widget.chatId,
+    (req) => TdClient.shared.queryTo(req, _ownerClient!, refresh: true),
+    () => _currentAccount && _ownerClient != null && !_stop,
+  );
+
+  Future<void> _checkManager() async {
+    int? id;
+    try {
+      id = await _batch.manager();
+    } catch (_) {
+      return;
+    }
+    if (_currentAccount) {
+      setState(() {
+        _actor = id;
+        if (id == null) {
+          _selecting = false;
+          _selected.clear();
+        }
+      });
+    }
+  }
+
+  bool _eligible(GroupMember m) =>
+      _actor != null &&
+      m.ordinary &&
+      m.id != _actor &&
+      m.id != widget.currentUserId;
+  void _toggle(int id) => setState(() {
+    if (!_selected.add(id)) _selected.remove(id);
+  });
+  void _selectionMode(bool enabled) => setState(() {
+    _selecting = enabled;
+    _selected.clear();
+  });
+
+  Future<void> _applyBatch(bool ban) async {
+    final actor = _actor;
+    if (actor == null || _running || !_currentAccount || _loadingMore) return;
+    final targets = _members
+        .where((m) => _eligible(m) && _selected.contains(m.id))
+        .toList();
+    if (targets.isEmpty) return;
+    final action = AppStrings.t(
+      ban ? AppStringKeys.chatAdminRightBanUsers : AppStringKeys.chatInfoRemove,
+    );
+    final question = AppStrings.t(
+      ban ? AppStringKeys.membersBatchBan : AppStringKeys.membersBatchRemove,
+      {'value1': targets.length},
+    );
+    final names = targets.map((m) => m.name).join(', ');
+    final ok = await confirmDialog(
+      context,
+      title: action,
+      message: '$question\n$names',
+      confirmText: action,
+      destructive: true,
+    );
+    if (!ok || !_currentAccount || _running || _loadingMore) return;
+    setState(() {
+      _running = true;
+      _stop = false;
+      _done = 0;
+      _planned = targets.length;
+    });
+    var success = 0;
+    try {
+      await _batch.run(
+        actor: actor,
+        ids: targets.map((m) => m.id),
+        ban: ban,
+        completed: (id, ok) {
+          if (!_currentAccount) return;
+          setState(() {
+            _done++;
+            if (ok) {
+              success++;
+              _selected.remove(id);
+              _members.removeWhere((m) => m.id == id);
+              if (_offset > 0) _offset--;
+              if (_total > 0) _total--;
+              _fullInfoMemberCount = _total;
+            }
+          });
+        },
+      );
+    } catch (_) {
+      if (_currentAccount) unawaited(_checkManager());
+    }
+    if (!mounted || !_currentAccount) return;
+    setState(() {
+      _stop = false;
+      _running = false;
+      _selecting = _selected.isNotEmpty;
+    });
+    showToast(
+      context,
+      AppStrings.t(AppStringKeys.membersBatchResult, {
+        'value1': success,
+        'value2': _planned - success,
+      }),
+    );
+    if (success > 0 && _selected.isEmpty) await _load();
+  }
+
+  Widget _tools() {
+    final eligible = _members.where(_eligible).map((m) => m.id).toSet();
+    final all = eligible.isNotEmpty && _selected.containsAll(eligible);
+    final enabled = _selected.isNotEmpty && !_loadingMore;
+    return Material(
+      color: Colors.transparent,
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        alignment: WrapAlignment.center,
+        children: [
+          if (_running) ...[
+            Text('$_done / $_planned'),
+            TextButton(
+              onPressed: _stop ? null : () => setState(() => _stop = true),
+              child: Text(AppStrings.t(AppStringKeys.peerProfileActionStop)),
+            ),
+          ] else if (!_selecting)
+            TextButton.icon(
+              onPressed: () => _selectionMode(true),
+              icon: const Icon(Icons.checklist),
+              label: Text(AppStrings.t(AppStringKeys.messageActionMultiSelect)),
+            )
+          else ...[
+            IconButton(
+              tooltip: AppStrings.t(AppStringKeys.botPermCancel),
+              onPressed: () => _selectionMode(false),
+              icon: const Icon(Icons.close),
+            ),
+            Text('${_selected.length}'),
+            TextButton(
+              onPressed: () => setState(() {
+                if (all) {
+                  _selected.clear();
+                } else {
+                  _selected.addAll(eligible);
+                }
+              }),
+              child: Text(
+                AppStrings.t(
+                  all
+                      ? AppStringKeys.chatFolderInviteDeselectAll
+                      : AppStringKeys.membersBatchLoaded,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: enabled ? () => _applyBatch(false) : null,
+              child: Text(AppStrings.t(AppStringKeys.chatInfoRemove)),
+            ),
+            TextButton(
+              onPressed: enabled ? () => _applyBatch(true) : null,
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.error,
+              ),
+              child: Text(AppStrings.t(AppStringKeys.chatAdminRightBanUsers)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   bool _canRemove(GroupMember member) {
     return widget.canRestrictMembers &&
         widget.currentUserId != null &&
@@ -381,14 +564,14 @@ class _ChatMembersViewState extends State<ChatMembersView> {
       confirmText: AppStrings.t(AppStringKeys.chatInfoRemove),
       destructive: true,
     );
-    if (!ok) return;
+    if (!ok || !_currentAccount || _ownerClient == null) return;
     try {
-      await TdClient.shared.query({
+      await TdClient.shared.queryTo({
         '@type': 'setChatMemberStatus',
         'chat_id': widget.chatId,
         'member_id': {'@type': 'messageSenderUser', 'user_id': m.id},
         'status': {'@type': 'chatMemberStatusLeft'},
-      });
+      }, _ownerClient);
       if (!_currentAccount) return;
       setState(() {
         _members.removeWhere((x) => x.id == m.id);
@@ -411,7 +594,12 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   @override
   Widget build(BuildContext context) {
     if (widget.embedded) {
-      return _buildBody();
+      return Column(
+        children: [
+          if (_actor != null) _tools(),
+          Expanded(child: _buildBody()),
+        ],
+      );
     }
     return Scaffold(
       backgroundColor: opaqueSurfaceColor(context),
@@ -431,8 +619,10 @@ class _ChatMembersViewState extends State<ChatMembersView> {
                           ? AppStringKeys.channelManagementSubscribers
                           : AppStringKeys.chatInfoGroupMembers,
                     ),
+              trailing: _actor != null && !_selecting ? _tools() : null,
               onBack: () => Navigator.of(context).pop(),
             ),
+            if (_selecting) _tools(),
             Expanded(child: _buildBody()),
           ],
         ),
@@ -481,12 +671,13 @@ class _ChatMembersViewState extends State<ChatMembersView> {
           );
         }
         final m = _members[i];
-        final canRemove = _canRemove(m);
+        final canRemove = !_selecting && _canRemove(m);
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             DesktopClickable.row(
-              onTap: () => _openProfile(m),
+              enabled: !_selecting || (!_running && _eligible(m)),
+              onTap: _selecting ? () => _toggle(m.id) : () => _openProfile(m),
               onLongPress: canRemove ? () => _confirmRemove(m) : null,
               onSecondaryTap: canRemove ? () => _confirmRemove(m) : null,
               child: _memberRow(m),
@@ -519,6 +710,20 @@ class _ChatMembersViewState extends State<ChatMembersView> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Row(
           children: [
+            if (_selecting)
+              SizedBox(
+                width: 36,
+                child: _eligible(m)
+                    ? Icon(
+                        _selected.contains(m.id)
+                            ? Icons.check_circle
+                            : Icons.radio_button_unchecked,
+                        color: _selected.contains(m.id)
+                            ? AppTheme.brand
+                            : c.textSecondary,
+                      )
+                    : null,
+              ),
             PhotoAvatar(
               title: m.name,
               photo: m.photo,

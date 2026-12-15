@@ -724,9 +724,12 @@ enum AppMonospaceFontChoice {
             selectedCustomFamily != null &&
             selectedCustomFamily.isNotEmpty)
           selectedCustomFamily,
-        ...?withFamily.fontFamilyFallback,
         fontFamily,
+        // Emoji fonts also cover ASCII digits for keycaps. Try real code
+        // faces first when the selected family is missing on this device.
         ..._platformMonospaceFontFallback(),
+        ?base.fontFamily,
+        ...?withFamily.fontFamilyFallback,
         ...AppFontChoice._platformFontFallback(),
       ]),
     );
@@ -743,6 +746,7 @@ enum AppMonospaceFontChoice {
   static String _platformMonospaceFontFamily() {
     return switch (defaultTargetPlatform) {
       TargetPlatform.iOS || TargetPlatform.macOS => 'Menlo',
+      TargetPlatform.windows => 'Consolas',
       TargetPlatform.android => 'monospace',
       _ => 'monospace',
     };
@@ -761,6 +765,7 @@ enum AppMonospaceFontChoice {
         'Roboto Mono',
         'Noto Sans Mono',
       ],
+      TargetPlatform.windows => const ['Consolas', 'Courier New'],
       _ => const ['monospace', 'Courier New'],
     };
   }

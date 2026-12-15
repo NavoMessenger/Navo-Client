@@ -64,6 +64,16 @@ abstract final class MessagePresentationStyle {
   );
   static TextStyle body(Color color, {double fontSize = bodySize}) =>
       AppTextStyle.body(color).copyWith(fontSize: fontSize, height: 1.25);
+  static TextStyle code(
+    BuildContext context,
+    TextStyle base, {
+    bool listen = true,
+  }) {
+    final theme = Provider.of<ThemeController?>(context, listen: listen);
+    return theme?.codeTextStyle(base) ??
+        AppMonospaceFontChoice.system.applyTextStyle(base);
+  }
+
   static TextStyle auxiliary(
     Color color, {
     FontWeight weight = FontWeight.normal,

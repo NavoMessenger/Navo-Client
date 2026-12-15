@@ -3,6 +3,10 @@ import 'community_passport_v3_fallback.dart';
 import 'group_call_fallback.dart';
 
 const esMessages = <String, String>{
+  'membersBatchLoaded': "Seleccionar los cargados",
+  'membersBatchRemove': "¿Eliminar a {value1} personas? Podrán volver a unirse.",
+  'membersBatchBan': "¿Expulsar permanentemente a {value1} personas? No podrán volver hasta que se levante el bloqueo.",
+  'membersBatchResult': "Completado {value1} · Pendiente {value2}",
   'chatAppearanceColorful': "Colores del tema",
   'chatAppearanceSelectTheme': "Elegir tema del chat",
   'chatAppearanceNoTheme': "Sin tema",

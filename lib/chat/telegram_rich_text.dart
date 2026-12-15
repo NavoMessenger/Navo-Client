@@ -19,6 +19,7 @@ import 'hashtag_navigation.dart';
 import 'inline_emoji_paragraph.dart';
 import 'inline_emoji_playback_coordinator.dart';
 import 'link_handler.dart';
+import 'message_presentation.dart';
 import 'message_text_selection.dart';
 import 'phone_entity_actions.dart';
 import 'package:navo/app/navo_router.dart';
@@ -605,10 +606,9 @@ class _TelegramRichTextState extends State<TelegramRichText> {
         : Colors.black.withValues(alpha: 0.055);
     final fg = baseStyle.color ?? c.textPrimary;
     final lang = (language ?? '').trim();
-    final codeStyle = baseStyle.copyWith(
-      fontFamily: 'monospace',
-      fontSize: (baseStyle.fontSize ?? 14) - 1,
-      height: 1.3,
+    final codeStyle = MessagePresentationStyle.code(
+      context,
+      baseStyle.copyWith(fontSize: (baseStyle.fontSize ?? 14) - 1, height: 1.3),
     );
     return Container(
       width: double.infinity,
@@ -630,9 +630,10 @@ class _TelegramRichTextState extends State<TelegramRichText> {
                       lang,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.tiny(
-                        fg.withValues(alpha: 0.55),
-                      ).copyWith(fontFamily: 'monospace'),
+                      style: MessagePresentationStyle.code(
+                        context,
+                        AppTextStyle.tiny(fg.withValues(alpha: 0.55)),
+                      ),
                     ),
                   ),
                 ),
@@ -1179,7 +1180,7 @@ class _TelegramRichTextState extends State<TelegramRichText> {
         case 'textEntityTypeCode':
         case 'textEntityTypePre':
         case 'textEntityTypePreCode':
-          style = style.copyWith(fontFamily: 'monospace');
+          style = MessagePresentationStyle.code(context, style);
         case 'textEntityTypeSpoiler':
           final color = style.color ?? Colors.black;
           style = style.copyWith(

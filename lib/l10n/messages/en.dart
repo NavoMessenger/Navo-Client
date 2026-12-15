@@ -1,6 +1,10 @@
 import 'client_controls_fallback.dart';
 
 const enMessages = <String, String>{
+  'membersBatchLoaded': "Select all loaded",
+  'membersBatchRemove': "Remove {value1} selected users? They can rejoin.",
+  'membersBatchBan': "Ban {value1} selected users permanently? They cannot rejoin until unbanned.",
+  'membersBatchResult': "Completed {value1} · Not completed {value2}",
   'chatAppearanceColorful': "Theme colors",
   'chatAppearanceSelectTheme': "Choose a chat theme",
   'chatAppearanceNoTheme': "No theme",

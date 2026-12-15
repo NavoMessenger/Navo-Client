@@ -29,6 +29,7 @@ class EmbeddedMembersTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ChatMembersView(
+      key: ValueKey(chatId),
       chatId: chatId,
       title: title,
       canRestrictMembers: canRestrictMembers,

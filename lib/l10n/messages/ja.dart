@@ -3,6 +3,10 @@ import 'community_passport_v3_fallback.dart';
 import 'group_call_fallback.dart';
 
 const jaMessages = <String, String>{
+  'membersBatchLoaded': "読み込み済みを全選択",
+  'membersBatchRemove': "{value1}人を削除しますか？再参加できます。",
+  'membersBatchBan': "{value1}人を永久に禁止しますか？解除するまで再参加できません。",
+  'membersBatchResult': "完了 {value1}人・未完了 {value2}人",
   'chatAppearanceColorful': "テーマカラー",
   'chatAppearanceSelectTheme': "チャットテーマを選択",
   'chatAppearanceNoTheme': "テーマなし",

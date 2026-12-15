@@ -3,6 +3,10 @@ import 'community_passport_v3_fallback.dart';
 import 'group_call_fallback.dart';
 
 const deMessages = <String, String>{
+  'membersBatchLoaded': "Alle geladenen auswählen",
+  'membersBatchRemove': "{value1} Personen entfernen? Sie können erneut beitreten.",
+  'membersBatchBan': "{value1} Personen dauerhaft sperren? Erst nach Entsperrung ist ein Beitritt möglich.",
+  'membersBatchResult': "Erledigt {value1} · Offen {value2}",
   'chatAppearanceColorful': "Designfarben",
   'chatAppearanceSelectTheme': "Chat-Design auswählen",
   'chatAppearanceNoTheme': "Kein Design",

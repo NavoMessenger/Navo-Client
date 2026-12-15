@@ -1,4 +1,8 @@
 const zhHansMessages = <String, String>{
+  'membersBatchLoaded': "全选已加载",
+  'membersBatchRemove': "移除选中的 {value1} 人？他们可以重新加入。",
+  'membersBatchBan': "永久封禁选中的 {value1} 人？解除封禁前无法重新加入。",
+  'membersBatchResult': "成功 {value1} 人，未完成 {value2} 人",
   'chatAppearanceColorful': "多彩",
   'chatAppearanceSelectTheme': "选择聊天主题",
   'chatAppearanceNoTheme': "无主题",

@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import 'custom_emoji.dart';
+import 'message_presentation.dart';
 
 /// Clamps selection / composing into `text` bounds.
 ///
@@ -658,8 +659,8 @@ class EmojiTextEditingController extends TextEditingController {
         TextSpan(
           text: text.substring(start, end),
           style: inComposing
-              ? composingStyle.merge(_entityStyle(active, style))
-              : _entityStyle(active, style),
+              ? composingStyle.merge(_entityStyle(context, active, style))
+              : _entityStyle(context, active, style),
         ),
       );
     }
@@ -864,6 +865,7 @@ class EmojiTextEditingController extends TextEditingController {
   }
 
   TextStyle? _entityStyle(
+    BuildContext context,
     List<_ComposerTextEntity> active,
     TextStyle? baseStyle,
   ) {
@@ -886,8 +888,10 @@ class EmojiTextEditingController extends TextEditingController {
         case 'textEntityTypeCode':
         case 'textEntityTypePre':
         case 'textEntityTypePreCode':
-          style = (style ?? const TextStyle()).copyWith(
-            fontFamily: 'monospace',
+          style = MessagePresentationStyle.code(
+            context,
+            style ?? const TextStyle(),
+            listen: false,
           );
         case 'textEntityTypeSpoiler':
           final color = style?.color ?? Colors.black;

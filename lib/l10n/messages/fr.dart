@@ -3,6 +3,10 @@ import 'community_passport_v3_fallback.dart';
 import 'group_call_fallback.dart';
 
 const frMessages = <String, String>{
+  'membersBatchLoaded': "Sélectionner les profils chargés",
+  'membersBatchRemove': "Retirer {value1} personnes ? Elles pourront revenir.",
+  'membersBatchBan': "Bannir {value1} personnes définitivement ? Elles ne pourront revenir qu’après déblocage.",
+  'membersBatchResult': "Terminé {value1} · Non effectué {value2}",
   'chatAppearanceColorful': "Couleurs du thème",
   'chatAppearanceSelectTheme': "Choisir un thème de discussion",
   'chatAppearanceNoTheme': "Aucun thème",

@@ -123,6 +123,10 @@ extension AppLocalizationsContext on BuildContext {
 }
 
 abstract final class AppStringKeys {
+  static const membersBatchLoaded = 'membersBatchLoaded';
+  static const membersBatchRemove = 'membersBatchRemove';
+  static const membersBatchBan = 'membersBatchBan';
+  static const membersBatchResult = 'membersBatchResult';
   static const telegramIdentityBindingTitle = 'telegramIdentityBindingTitle';
   static const telegramIdentityBindingSubtitle =
       'telegramIdentityBindingSubtitle';

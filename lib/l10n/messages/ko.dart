@@ -3,6 +3,10 @@ import 'community_passport_v3_fallback.dart';
 import 'group_call_fallback.dart';
 
 const koMessages = <String, String>{
+  'membersBatchLoaded': "불러온 항목 전체 선택",
+  'membersBatchRemove': "{value1}명을 내보낼까요? 다시 참여할 수 있습니다.",
+  'membersBatchBan': "{value1}명을 영구 차단할까요? 해제 전에는 다시 참여할 수 없습니다.",
+  'membersBatchResult': "완료 {value1}명 · 미완료 {value2}명",
   'chatAppearanceColorful': "테마 색상",
   'chatAppearanceSelectTheme': "대화 테마 선택",
   'chatAppearanceNoTheme': "테마 없음",

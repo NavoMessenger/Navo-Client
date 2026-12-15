@@ -1,6 +1,10 @@
 import 'group_call_fallback.dart';
 
 const zhHantMessages = <String, String>{
+  'membersBatchLoaded': "全選已載入",
+  'membersBatchRemove': "移除選取的 {value1} 人？他們可以重新加入。",
+  'membersBatchBan': "永久封鎖選取的 {value1} 人？解除封鎖前無法重新加入。",
+  'membersBatchResult': "成功 {value1} 人，未完成 {value2} 人",
   'chatAppearanceColorful': "多彩",
   'chatAppearanceSelectTheme': "選擇聊天主題",
   'chatAppearanceNoTheme': "無主題",
