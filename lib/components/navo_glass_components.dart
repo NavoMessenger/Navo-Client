@@ -1612,6 +1612,18 @@ class NavoGlassBottomBar extends StatelessWidget {
         ? 1.16
         : 1.22;
     final indicatorSettings = GlassVisualPolicy.indicator(style, settings);
+    final selection = GlassVisualPolicy.selection(style, AppTheme.brand);
+    final background = compositeSurfaceColor(
+      settings.glassColor,
+      context.colors.background,
+    );
+    final active = readableAccent(
+      AppTheme.brand,
+      compositeSurfaceColor(selection, background),
+    );
+    final glow = motion && GlassVisualPolicy.vivid(style)
+        ? AppTheme.brand.withValues(alpha: .18)
+        : Colors.transparent;
     if (embedded) {
       return Padding(
         padding: const EdgeInsets.symmetric(
@@ -1637,14 +1649,12 @@ class NavoGlassBottomBar extends StatelessWidget {
             indicatorJelly: motion
                 ? null
                 : glass.IndicatorJellyPhysics.disabled,
-            indicatorColor: Theme.of(context).brightness == Brightness.dark
-                ? Colors.white.withValues(alpha: 0.10)
-                : Colors.black.withValues(alpha: 0.06),
+            indicatorColor: selection,
             indicatorBorderRadius: 9999,
-            interactionGlowColor: Colors.transparent,
-            selectedIconColor: AppTheme.brand,
+            interactionGlowColor: glow,
+            selectedIconColor: active,
             unselectedIconColor: context.colors.textSecondary,
-            selectedLabelColor: AppTheme.brand,
+            selectedLabelColor: active,
             unselectedLabelColor: context.colors.textSecondary,
             iconSize: 28,
             labelFontSize: 11,
@@ -1673,14 +1683,12 @@ class NavoGlassBottomBar extends StatelessWidget {
       indicatorLens: lens,
       indicatorPinchStrength: motion ? .4 : 0,
       indicatorJelly: motion ? null : glass.IndicatorJellyPhysics.disabled,
-      indicatorColor: Theme.of(context).brightness == Brightness.dark
-          ? Colors.white.withValues(alpha: 0.10)
-          : Colors.black.withValues(alpha: 0.06),
+      indicatorColor: selection,
       indicatorBorderRadius: 9999,
-      interactionGlowColor: Colors.transparent,
-      selectedIconColor: AppTheme.brand,
+      interactionGlowColor: glow,
+      selectedIconColor: active,
       unselectedIconColor: context.colors.textSecondary,
-      selectedLabelColor: AppTheme.brand,
+      selectedLabelColor: active,
       unselectedLabelColor: context.colors.textSecondary,
       iconSize: 28,
       labelFontSize: 11,

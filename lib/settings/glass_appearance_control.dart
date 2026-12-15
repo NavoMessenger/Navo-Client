@@ -12,6 +12,7 @@ import '../theme/glass_performance_controller.dart';
 import '../theme/glass_profile.dart';
 import '../theme/glass_surface_style.dart';
 import '../theme/glass_theme_bridge.dart';
+import '../theme/glass_visual_policy.dart';
 import '../theme/system_appearance.dart';
 import '../theme/theme_controller.dart';
 
@@ -257,16 +258,7 @@ class _GlassPerformanceControlState extends State<GlassPerformanceControl> {
                     selected: widget.theme.glassPerformanceMode == mode,
                     child: NavoGlassListTile(
                       key: ValueKey('glass-performance-${mode.name}'),
-                      leading: AppIcon(
-                        switch (mode) {
-                          GlassPerformanceMode.auto => HeroAppIcons.sliders,
-                          GlassPerformanceMode.effects =>
-                            HeroAppIcons.wandMagicSparkles,
-                          GlassPerformanceMode.powerSave => HeroAppIcons.flash,
-                        },
-                        size: AppIconSize.xl,
-                        color: context.colors.textSecondary,
-                      ),
+                      leading: _GlassModeSample(mode: mode),
                       title: Text(
                         AppStrings.t('appearanceGlassPerformance_${mode.name}'),
                         style: DefaultTextStyle.of(context).style.merge(
@@ -327,4 +319,47 @@ class _GlassPerformanceControlState extends State<GlassPerformanceControl> {
       ),
     ),
   );
+}
+
+/// A local paint sample for each option, without starting three live renderers.
+class _GlassModeSample extends StatelessWidget {
+  const _GlassModeSample({required this.mode});
+  final GlassPerformanceMode mode;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = glassStyleOf(context).copyWith(mode: mode);
+    final accent = AppTheme.brand;
+    final fill = compositeSurfaceColor(
+      GlassVisualPolicy.selection(style, accent),
+      context.colors.card,
+    );
+    final sheen = GlassVisualPolicy.sheen(style, GlassSemantic.control);
+    return Container(
+      width: 42,
+      height: 42,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: fill,
+        gradient: sheen,
+        borderRadius: BorderRadius.circular(14),
+        border: style.isReduced || mode == GlassPerformanceMode.powerSave
+            ? null
+            : Border.all(
+                color: accent.withValues(
+                  alpha: GlassVisualPolicy.vivid(style) ? .4 : .14,
+                ),
+              ),
+      ),
+      child: AppIcon(
+        switch (mode) {
+          GlassPerformanceMode.auto => HeroAppIcons.sliders,
+          GlassPerformanceMode.effects => HeroAppIcons.wandMagicSparkles,
+          GlassPerformanceMode.powerSave => HeroAppIcons.flash,
+        },
+        size: AppIconSize.xl,
+        color: GlassVisualPolicy.selectionForeground(accent, fill, sheen),
+      ),
+    );
+  }
 }

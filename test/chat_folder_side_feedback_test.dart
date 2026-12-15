@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:navo/app/app_chrome_layout.dart';
 import 'package:navo/chats/chat_folder_tabs.dart';
 import 'package:navo/chats/chat_list_view_model.dart';
 import 'package:navo/theme/app_theme.dart';
@@ -8,6 +9,55 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets(
+    'saved folder placement follows window split, not sidebar width',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final theme = ThemeController(prefs);
+      addTearDown(theme.dispose);
+      Axis? axis;
+      Future<void> render(double width, {bool split = true}) async {
+        await tester.pumpWidget(
+          AppChromeLayoutScope(
+            split: split,
+            child: MediaQuery(
+              data: MediaQueryData(size: Size(width, 700)),
+              child: ListenableBuilder(
+                listenable: theme,
+                builder: (context, _) {
+                  axis = chatFolderAxis(context, theme);
+                  return const SizedBox();
+                },
+              ),
+            ),
+          ),
+        );
+      }
+
+      for (final width in [280.0, 320.0, 380.0, 440.0]) {
+        await render(width);
+        expect(axis, Axis.vertical);
+        theme.chatFolderTabsPlacement = ChatFolderTabsPlacement.top;
+        await tester.pump();
+        expect(axis, Axis.horizontal);
+        final restored = ThemeController(prefs);
+        expect(restored.chatFolderTabsPlacement, ChatFolderTabsPlacement.top);
+        restored.dispose();
+        theme.chatFolderTabsPlacement = ChatFolderTabsPlacement.side;
+        await tester.pump();
+        expect(axis, Axis.vertical);
+      }
+      await render(390, split: false);
+      expect(axis, Axis.horizontal);
+      await render(320);
+      expect(axis, Axis.vertical);
+      theme.showChatFolderFilter = false;
+      await tester.pump();
+      expect(axis, isNull);
+    },
+  );
+
   testWidgets('side folder editor stays above desktop dock inset', (
     tester,
   ) async {

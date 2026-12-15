@@ -105,7 +105,7 @@ abstract final class GlassVisualPolicy {
     if (style.isReduced) return 1;
     final t = tintDensity(style);
     final floor = switch (style.mode) {
-      GlassPerformanceMode.powerSave => .92,
+      GlassPerformanceMode.powerSave => .97,
       GlassPerformanceMode.auto => .86,
       GlassPerformanceMode.effects => .78,
     };
@@ -119,7 +119,85 @@ abstract final class GlassVisualPolicy {
     double requested = 1,
   }) => opaque(_style(appearance), role) ? 1 : opacity(appearance, brightness);
 
-  /// The same neutral body used by the search field and glass chrome.
+  static bool vivid(GlassStyleSnapshot style) =>
+      !style.isReduced && style.mode == GlassPerformanceMode.effects;
+
+  /// Paint the reflections behind the controls, leaving the center clear.
+  /// These local gradients also work on windows without GPU refraction.
+  static LinearGradient? sheen(
+    GlassStyleSnapshot style,
+    GlassSurfaceRole role, {
+    Color? accent,
+  }) {
+    if (style.isReduced ||
+        style.mode == GlassPerformanceMode.powerSave ||
+        (role != GlassSurfaceRole.navigation &&
+            role != GlassSurfaceRole.control)) {
+      return null;
+    }
+    final color = accent ?? AppTheme.brand;
+    if (!vivid(style)) {
+      return LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Colors.white.withValues(alpha: .07),
+          Colors.transparent,
+          color.withValues(alpha: .045),
+        ],
+      );
+    }
+    final cyan = Color.lerp(color, const Color(0xff43e6fa), .72)!;
+    final iris = Color.lerp(color, const Color(0xffa07aff), .68)!;
+    return LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      stops: const [0, .13, .21, .43, .64, .91, 1],
+      colors: [
+        cyan.withValues(alpha: .24),
+        cyan.withValues(alpha: .085),
+        Colors.white.withValues(alpha: .13),
+        Colors.transparent,
+        Colors.transparent,
+        iris.withValues(alpha: .16),
+        cyan.withValues(alpha: .19),
+      ],
+    );
+  }
+
+  static Color selection(GlassStyleSnapshot style, Color accent) {
+    final alpha = style.isReduced
+        ? .18
+        : switch (style.mode) {
+            GlassPerformanceMode.powerSave => .09,
+            GlassPerformanceMode.auto => .14,
+            GlassPerformanceMode.effects => .23,
+          };
+    return accent.withValues(alpha: alpha);
+  }
+
+  /// Fit the accent to the least favorable reflection behind the label.
+  static Color selectionForeground(
+    Color accent,
+    Color fill,
+    LinearGradient? gradient,
+  ) {
+    if (gradient == null) return readableAccent(accent, fill);
+    final dark = fill.computeLuminance() < .179;
+    var worst = fill;
+    var luminance = fill.computeLuminance();
+    for (final stop in gradient.colors) {
+      final color = compositeSurfaceColor(stop, fill);
+      final next = color.computeLuminance();
+      if (dark ? next > luminance : next < luminance) {
+        worst = color;
+        luminance = next;
+      }
+    }
+    return readableAccent(accent, worst);
+  }
+
+  /// Leave opaque reading surfaces and overlays neutral.
   static Color surfaceColor(
     GlassStyleSnapshot style,
     Brightness brightness,
@@ -134,7 +212,20 @@ abstract final class GlassVisualPolicy {
     final base = role == GlassSurfaceRole.mediaControl
         ? Colors.black
         : Color.lerp(recessed, raised, tintDensity(style))!;
-    return base.withValues(alpha: fillAlpha(style, brightness, role));
+    final coolGlass =
+        vivid(style) &&
+        (role == GlassSurfaceRole.navigation ||
+            role == GlassSurfaceRole.control);
+    final body = coolGlass
+        ? Color.lerp(
+            base,
+            brightness == Brightness.dark
+                ? const Color(0xff203559)
+                : const Color(0xffd2eaff),
+            .24,
+          )!
+        : base;
+    return body.withValues(alpha: fillAlpha(style, brightness, role));
   }
 
   /// Shared by the package theme and all explicitly configured surfaces.
@@ -148,10 +239,14 @@ abstract final class GlassVisualPolicy {
         };
 
   static double light(GlassStyleSnapshot style, Brightness brightness) =>
-      style.mode == GlassPerformanceMode.effects ? .55 : 0;
+      style.mode == GlassPerformanceMode.effects
+      ? (brightness == Brightness.dark ? .29 : .55)
+      : 0;
 
   static double fresnel(GlassStyleSnapshot style, Brightness brightness) =>
-      style.mode == GlassPerformanceMode.effects ? .62 : 0;
+      style.mode == GlassPerformanceMode.effects
+      ? (brightness == Brightness.dark ? .32 : .62)
+      : 0;
 
   static bool allowsMotion(GlassStyleSnapshot style) =>
       !style.isReduced &&
@@ -196,7 +291,7 @@ abstract final class GlassVisualPolicy {
     final dark = brightness == Brightness.dark;
     final rim = vector
         ? (dark ? .38 : .58) * (enhanced ? 1.25 : 1)
-        : base.rimLight * (enhanced ? (dark ? 1.22 : 1.40) : 1);
+        : base.rimLight * (enhanced ? (dark ? 1.06 : 1.40) : 1);
     final edge = 1.12 - .22 * q;
     return base.copyWith(
       glassColor: surfaceColor(

@@ -293,8 +293,8 @@ void main() {
         const AppChromeLayout(1280, textScale: 2).inspectorSidebarBudget,
         lessThan(320),
       );
-      expect(const AppChromeLayout(900).showWideRail, isFalse);
-      expect(const AppChromeLayout(980).showWideRail, isTrue);
+      expect(const AppChromeLayout(900).sidebarWidth(440), 382);
+      expect(normal.inspectorSidebarBudget, 428);
     },
   );
 

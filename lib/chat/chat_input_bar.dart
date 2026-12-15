@@ -192,6 +192,9 @@ class _ChatInputBarState extends State<ChatInputBar> {
   // 面板收起后点输入框要点好几次才恢复光标/键盘。GlobalKey 让 body 子树
   // 跨结构切换存活，走 didUpdateWidget 的 readOnly→editable 正常重连。
   final _composerBodyKey = GlobalKey();
+  // Switching between glass renderers replaces the shell around this row.
+  // Reparent the editor with its selection and IME connection intact.
+  final _editorRowKey = GlobalKey();
   final _suggestionsAnchorKey = GlobalKey();
   final _suggestionsLink = LayerLink();
   final Object _suggestionsTapRegion = Object();
@@ -3750,6 +3753,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                     // grows — center alignment floats them over multi-line
                     // text and can cover the caret.
                     child: Row(
+                      key: _editorRowKey,
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         if (vm.canChooseMessageSender && sender != null) ...[

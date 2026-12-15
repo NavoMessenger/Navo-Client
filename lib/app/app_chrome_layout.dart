@@ -104,11 +104,6 @@ class AppChromeLayout {
   static const dockInset = 8.0;
   static const dockVerticalInset = 6.0;
   static const inspectorWidth = 320.0;
-  static const railSpace = 80.0;
-  bool get showWideRail =>
-      split &&
-      verticalHinge == null &&
-      safeWidth >= railSpace + 320 + _scaledDetailMin + splitChromeWidth;
 
   double get safeWidth => math.max(0, width - safeInsets.horizontal);
 
@@ -178,7 +173,6 @@ class AppChromeLayout {
 
   double get inspectorSidebarBudget =>
       safeWidth -
-      railSpace -
       splitChromeWidth -
       _scaledDetailMin -
       inspectorHandle -
@@ -189,13 +183,7 @@ class AppChromeLayout {
     if (verticalHinge != null) return leftPaneWidth;
     final upper = math.max(
       min,
-      math.min(
-        440,
-        safeWidth -
-            (showWideRail ? railSpace : 0) -
-            _scaledDetailMin -
-            splitChromeWidth,
-      ),
+      math.min(440, safeWidth - _scaledDetailMin - splitChromeWidth),
     );
     return requested.clamp(min, upper).toDouble();
   }

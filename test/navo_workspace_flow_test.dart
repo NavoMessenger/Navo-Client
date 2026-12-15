@@ -8,17 +8,24 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/app/app_chrome_layout.dart';
+import 'package:navo/app/bottom_tab_destinations.dart';
 import 'package:navo/app/main_tab_view.dart';
 import 'package:navo/chat/chat_search_view.dart';
 import 'package:navo/chat/chat_view.dart';
 import 'package:navo/chat/chat_workspace.dart';
 import 'package:navo/chat/message_bubble.dart';
 import 'package:navo/chat/swipe_reply.dart';
+import 'package:navo/chats/chat_folder_tabs.dart';
+import 'package:navo/chats/chat_list_view_model.dart' show ChatFilterOption;
 import 'package:navo/chats/chat_row_view.dart';
+import 'package:navo/components/navo_glass_components.dart';
 import 'package:navo/components/page_layout.dart';
 import 'package:navo/components/search_field.dart';
 import 'package:navo/tdlib/td_models.dart';
 import 'package:navo/theme/app_theme.dart';
+import 'package:navo/theme/glass_performance_controller.dart';
+import 'package:navo/theme/theme_controller.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'conversation_chat_page_test.dart' show PageModel, conversationTestHost;
@@ -69,6 +76,20 @@ class _ListFixture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const filters = [
+      ChatFilterOption(title: 'All'),
+      ChatFilterOption(title: 'Friends', folderId: 1, colorId: 1),
+      ChatFilterOption(title: 'Work', folderId: 2, colorId: 4),
+      ChatFilterOption(title: 'News', folderId: 3, colorId: 2),
+    ];
+    final axis = chatFolderAxis(context, context.watch<ThemeController>());
+    Widget folders() => ChatFolderTabs(
+      axis: axis!,
+      filters: filters,
+      selected: filters.first,
+      onSelect: (_) {},
+      onEditFolders: () {},
+    );
     const titles = [
       'Saturday Ride',
       'Mila Chen',
@@ -98,29 +119,37 @@ class _ListFixture extends StatelessWidget {
             padding: EdgeInsets.all(12),
             child: NavoSearchField(placeholder: 'Search'),
           ),
+          if (axis == Axis.horizontal) folders(),
           Expanded(
-            child: ListView(
+            child: Row(
               children: [
-                for (var i = 0; i < titles.length; i++)
-                  ChatRowView(
-                    selected: i == 0,
-                    chat: ChatSummary(
-                      id: i + 1,
-                      title: titles[i],
-                      lastMessage: previews[i],
-                      lastMessageId: i + 1,
-                      date:
-                          DateTime.now().millisecondsSinceEpoch ~/ 1000 -
-                          i * 720,
-                      unreadCount: i == 1
-                          ? 3
-                          : i == 4
-                          ? 2
-                          : 0,
-                      order: 10 - i,
-                      isMuted: false,
-                    ),
+                if (axis == Axis.vertical) folders(),
+                Expanded(
+                  child: ListView(
+                    children: [
+                      for (var i = 0; i < titles.length; i++)
+                        ChatRowView(
+                          selected: i == 0,
+                          chat: ChatSummary(
+                            id: i + 1,
+                            title: titles[i],
+                            lastMessage: previews[i],
+                            lastMessageId: i + 1,
+                            date:
+                                DateTime.now().millisecondsSinceEpoch ~/ 1000 -
+                                i * 720,
+                            unreadCount: i == 1
+                                ? 3
+                                : i == 4
+                                ? 2
+                                : 0,
+                            order: 10 - i,
+                            isMuted: false,
+                          ),
+                        ),
+                    ],
                   ),
+                ),
               ],
             ),
           ),
@@ -131,6 +160,65 @@ class _ListFixture extends StatelessWidget {
 }
 
 void main() {
+  testWidgets(
+    'bottom dock keeps the active extension during sidebar resizing',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final theme = ThemeController(await SharedPreferences.getInstance());
+      addTearDown(theme.dispose);
+      theme.bottomShortcuts = [
+        BottomTabIds.contacts,
+        BottomTabIds.moments,
+        BottomTabIds.channels,
+      ];
+      theme.wideShortcuts = [BottomTabIds.readLater, BottomTabIds.settings];
+      final dock = NavoSidebarDock(
+        active: BottomTabIds.settings,
+        unread: 120,
+        onSelect: (_) {},
+        onEdit: () {},
+        onClearUnread: () {},
+      );
+      for (final (width, scale) in [
+        (432.0, 1.0),
+        (272.0, 2.0),
+        (312.0, 1.3),
+        (432.0, 1.0),
+      ]) {
+        await tester.pumpWidget(
+          ChangeNotifierProvider.value(
+            value: theme,
+            child: MaterialApp(
+              home: Scaffold(
+                body: MediaQuery(
+                  data: MediaQueryData(
+                    size: Size(width, 700),
+                    textScaler: TextScaler.linear(scale),
+                  ),
+                  child: Align(
+                    alignment: Alignment.bottomLeft,
+                    child: SizedBox(width: width, child: dock),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final bar = tester.widget<NavoGlassBottomBar>(
+          find.byType(NavoGlassBottomBar),
+        );
+        expect(bar.tabs, hasLength(width == 432 ? 6 : 5));
+        expect(bar.tabs[bar.selectedIndex].semanticLabel, 'Settings');
+        expect(
+          tester.getSize(find.byType(NavoSidebarDock)).height,
+          lessThanOrEqualTo(76),
+        );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
   testWidgets('reply and draft survive real chat search, resize and back', (
     tester,
   ) async {
@@ -138,7 +226,7 @@ void main() {
     tester.view.physicalSize = const Size(1440, 820);
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({
-      'glassPreset.v2': 'powerSave',
+      'glassTint.v1': 50,
       'chatWallpaperId': 'navoFusion',
     });
     final prefs = await SharedPreferences.getInstance();
@@ -170,12 +258,16 @@ void main() {
     final detailKey = GlobalKey();
     final size = ValueNotifier(1440.0);
     String? selected;
-    final palette = AppColors.light.withAccent(AppTheme.brand);
+    const dark = bool.fromEnvironment('NAVO_UI_PREVIEW_DARK');
+    final palette = (dark ? AppColors.dark : AppColors.light).withAccent(
+      AppTheme.brand,
+    );
     await tester.pumpWidget(
       conversationTestHost(
         prefs,
         Theme(
           data: ThemeData(
+            brightness: dark ? Brightness.dark : Brightness.light,
             fontFamily: _output.isEmpty ? null : 'NavoPreview',
             extensions: [palette],
             scaffoldBackgroundColor: palette.background,
@@ -197,25 +289,30 @@ void main() {
                   color: palette.background,
                   child: Row(
                     children: [
-                      if (w >= 1000)
+                      if (w >= 840)
                         SizedBox(
-                          width: 80,
-                          child: Padding(
-                            padding: const EdgeInsets.all(6),
-                            child: NavoWideRail(
-                              active: 'messages',
-                              unread: 5,
-                              onSelect: (id) => selected = id,
-                              onEdit: () {},
-                              onClearUnread: () {},
+                          width: w < 1000 ? 320 : 380,
+                          child: MediaQuery(
+                            data: MediaQuery.of(
+                              context,
+                            ).copyWith(size: Size(w < 1000 ? 320 : 380, 820)),
+                            child: Column(
+                              children: [
+                                const Expanded(child: _ListFixture()),
+                                NavoSidebarDock(
+                                  active: 'messages',
+                                  unread: 5,
+                                  onSelect: (id) => selected = id,
+                                  onEdit: () {},
+                                  onClearUnread: () {},
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                      if (w >= 840)
-                        const SizedBox(width: 336, child: _ListFixture()),
                       SizedBox(
                         key: const ValueKey('detail'),
-                        width: w - (w >= 1000 ? 80 : 0) - (w >= 840 ? 336 : 0),
+                        width: w - (w >= 840 ? (w < 1000 ? 320 : 380) : 0),
                         child: RepaintBoundary(key: detailKey, child: child),
                       ),
                     ],
@@ -229,9 +326,16 @@ void main() {
     );
     _seed(vm);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('rail-messages')));
+    final dock = find.byType(NavoSidebarDock);
+    expect(tester.getBottomLeft(dock).dy, 820);
+    await tester.tapAt(tester.getTopLeft(dock) + const Offset(36, 34));
     await tester.pumpAndSettle();
     expect(selected, 'messages');
+    await tester.tap(find.byKey(const ValueKey('sidebar-dock-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings').last);
+    await tester.pumpAndSettle();
+    expect(selected, 'settings');
     final bubble = find.byType(MessageBubble).last;
     expect(
       tester
@@ -290,11 +394,45 @@ void main() {
       });
     }
 
+    final theme = tester.element(dock).read<ThemeController>();
+    Axis folderAxis() =>
+        tester.widget<ChatFolderTabs>(find.byType(ChatFolderTabs)).axis;
+    expect(folderAxis(), Axis.vertical);
+    final selection = tester.widget<TextField>(editor).controller!.selection;
     await capture(key, 'workspace');
+    for (final mode in GlassPerformanceMode.values) {
+      theme.glassPerformanceMode = mode;
+      await tester.pumpAndSettle();
+      expect(theme.glassTint, 50);
+      expect(tester.state(editor), same(fieldState));
+      expect(tester.widget<TextField>(editor).controller!.selection, selection);
+      expect(tester.widget<TextField>(editor).focusNode!.hasFocus, isTrue);
+      await capture(key, mode.name);
+      theme.chatFolderTabsPlacement = ChatFolderTabsPlacement.top;
+      await tester.pumpAndSettle();
+      expect(folderAxis(), Axis.horizontal);
+      await capture(key, '${mode.name}-top');
+      theme.chatFolderTabsPlacement = ChatFolderTabsPlacement.side;
+      await tester.pumpAndSettle();
+      expect(folderAxis(), Axis.vertical);
+    }
+    theme.glassPerformanceMode = GlassPerformanceMode.effects;
     for (final w in [910.0, 390.0, 1440.0]) {
       size.value = w;
       await tester.pumpAndSettle();
-      if (w == 390) await capture(detailKey, 'compact', scale: 2);
+      if (w == 390) {
+        await capture(detailKey, 'compact', scale: 2);
+        if (_output.isNotEmpty) {
+          for (final mode in GlassPerformanceMode.values) {
+            theme.glassPerformanceMode = mode;
+            await tester.pumpAndSettle();
+            await capture(detailKey, '${mode.name}-compact', scale: 2);
+          }
+        }
+      } else {
+        expect(folderAxis(), Axis.vertical);
+        expect(tester.getBottomLeft(dock).dy, 820);
+      }
       expect(tester.state(editor), same(fieldState));
       expect(vm.replyTo?.id, reply?.id);
       expect(

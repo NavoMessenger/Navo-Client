@@ -794,12 +794,9 @@ class _ChatListViewState extends State<ChatListView> {
   Widget _build(BuildContext context) {
     ChatListPerf.recordListBuild();
     final theme = context.watch<ThemeController>();
-    final useFilterMenu = theme.showChatFolderFilter;
-    final useSideTabs =
-        useFilterMenu &&
-        usesSplitLayout(context) &&
-        MediaQuery.sizeOf(context).width >= 380 &&
-        theme.chatFolderTabsPlacement == ChatFolderTabsPlacement.side;
+    final folderAxis = chatFolderAxis(context, theme);
+    final useFilterMenu = folderAxis != null;
+    final useSideTabs = folderAxis == Axis.vertical;
     return glass.GlassPage(
       enableBackgroundSampling: false,
       child: Stack(
@@ -859,15 +856,16 @@ class _ChatListViewState extends State<ChatListView> {
                       }
                       return ChangeNotifierProvider<ChatListViewModel>.value(
                         value: _model,
-                        child: useSideTabs
-                            ? Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _folderTabs(axis: Axis.vertical),
-                                  Expanded(child: _chatList()),
-                                ],
-                              )
-                            : _chatList(),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (useSideTabs) _folderTabs(axis: Axis.vertical),
+                            Expanded(
+                              key: const ValueKey('chat-folder-list'),
+                              child: _chatList(),
+                            ),
+                          ],
+                        ),
                       );
                     },
                   ),

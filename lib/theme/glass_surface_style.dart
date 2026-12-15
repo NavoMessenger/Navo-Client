@@ -493,9 +493,17 @@ Widget glassSurface({
         ),
         settings: shared ? null : settings,
         child: SharedGlassMaterialScope.blocked(
-          child: padding == null
-              ? child
-              : Padding(padding: padding, child: child),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              gradient: showHighlight
+                  ? GlassVisualPolicy.sheen(style, semantic)
+                  : null,
+            ),
+            child: padding == null
+                ? child
+                : Padding(padding: padding, child: child),
+          ),
         ),
       );
       final clipped = ClipRRect(
@@ -616,7 +624,17 @@ Widget glassControlGroup({
               ),
             ),
           ),
-          SharedGlassMaterialScope.blocked(child: content),
+          SharedGlassMaterialScope.blocked(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                gradient: showHighlight
+                    ? GlassVisualPolicy.sheen(style, semantic)
+                    : null,
+              ),
+              child: content,
+            ),
+          ),
         ],
       );
       final layer = shared
@@ -753,7 +771,7 @@ Widget glassBar({
                     clipBehavior: Clip.hardEdge,
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: Colors.transparent,
+                        gradient: GlassVisualPolicy.sheen(style, semantic),
                         border: border,
                       ),
                     ),

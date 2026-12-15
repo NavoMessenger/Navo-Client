@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/components/navo_drag_feedback.dart';
 import 'package:navo/components/navo_glass_components.dart';
 import 'package:navo/theme/app_theme.dart';
-import 'package:navo/theme/glass_profile.dart';
+import 'package:navo/theme/glass_performance_controller.dart';
 import 'package:navo/theme/theme_controller.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,13 +29,16 @@ void main() {
     await icons.load();
   });
   for (final brightness in Brightness.values) {
-    for (final preset in GlassPreset.values) {
-      testWidgets('${brightness.name} ${preset.name} visual fixture', (
+    for (final mode in GlassPerformanceMode.values) {
+      testWidgets('${brightness.name} ${mode.name} visual fixture', (
         tester,
       ) async {
         await tester.binding.setSurfaceSize(const Size(920, 560));
         addTearDown(() => tester.binding.setSurfaceSize(null));
-        SharedPreferences.setMockInitialValues({'glassPreset.v2': preset.name});
+        SharedPreferences.setMockInitialValues({
+          'glassPerformanceMode.v1': mode.name,
+          'glassTint.v1': 50,
+        });
         final theme = ThemeController(await SharedPreferences.getInstance());
         addTearDown(theme.dispose);
         final colors = brightness == Brightness.dark
@@ -64,7 +67,7 @@ void main() {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Navo  /  ${preset.name}',
+                          'Navo  /  ${mode.name}',
                           style: TextStyle(
                             fontSize: 28,
                             color: colors.textPrimary,
@@ -173,7 +176,8 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        if (brightness == Brightness.dark && preset != GlassPreset.powerSave) {
+        if (brightness == Brightness.dark &&
+            mode != GlassPerformanceMode.powerSave) {
           final boundary = tester.renderObject<RenderRepaintBoundary>(
             find.byKey(const ValueKey('preview')),
           );
@@ -189,7 +193,7 @@ void main() {
         await expectLater(
           find.byKey(const ValueKey('preview')),
           matchesGoldenFile(
-            '../docs/design/previews/${brightness.name}-${preset.name}.png',
+            '../docs/design/previews/${brightness.name}-${mode.name}.png',
           ),
         );
       }, skip: fontPath.isEmpty);

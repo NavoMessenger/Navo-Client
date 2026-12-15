@@ -2,7 +2,7 @@
 //  chat_folder_tabs.dart
 //
 //  Folder navigation for the chat list: horizontal top bar (default / mobile)
-//  or a vertical side rail on wide desktop when the user opts in.
+//  or a vertical side rail in split windows when the user opts in.
 //
 
 import 'dart:math' as math;
@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:navo/theme/glass_surface_style.dart';
+import 'package:navo/theme/glass_visual_policy.dart';
 import 'package:provider/provider.dart';
 
 import '../components/app_icons.dart';
@@ -20,6 +21,15 @@ import '../tdlib/chat_folder_payload.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_controller.dart';
 import 'chat_list_view_model.dart';
+
+/// Read the window's layout scope, not the nested sidebar MediaQuery.
+Axis? chatFolderAxis(BuildContext context, ThemeController theme) {
+  if (!theme.showChatFolderFilter) return null;
+  return isSplitChrome(context) &&
+          theme.chatFolderTabsPlacement == ChatFolderTabsPlacement.side
+      ? Axis.vertical
+      : Axis.horizontal;
+}
 
 class ChatFolderTabs extends StatelessWidget {
   const ChatFolderTabs({
@@ -61,27 +71,18 @@ class ChatFolderTabs extends StatelessWidget {
         integratedTopChrome &&
         defaultTargetPlatform == TargetPlatform.android &&
         !desktop;
-    final textScale = MediaQuery.textScalerOf(
-      context,
-    ).scale(1.0).clamp(1.0, 1.3);
     final barPaddingV = compactAndroid
         ? 0.0
         : desktop
         ? 6.0
         : (integratedTopChrome ? 4.0 : 8.0);
     final chipPaddingV = desktop ? 6.0 : (integratedTopChrome ? 6.0 : 7.0);
-    // Text applies its own scaler. Android's compact row measures that exact
-    // scaled size rather than scaling the font a second time.
-    final fontSize = compactAndroid
-        ? 15.0
-        : (desktop ? 14.0 : 15.0) * textScale;
-    final rowHeight = compactAndroid
-        ? math.max(
-            40.0,
-            MediaQuery.textScalerOf(context).scale(fontSize) * 1.2 +
-                chipPaddingV * 2,
-          )
-        : fontSize * 1.2 + chipPaddingV * 2;
+    // Text scales itself. Only scale the row measurement here.
+    final fontSize = desktop ? 14.0 : 15.0;
+    final rowHeight = math.max(
+      compactAndroid ? 40.0 : 0.0,
+      MediaQuery.textScalerOf(context).scale(fontSize) * 1.2 + chipPaddingV * 2,
+    );
     final editBtnSize = desktop ? 34.0 : 36.0;
 
     return Material(
@@ -154,10 +155,7 @@ class ChatFolderTabs extends StatelessWidget {
     // reserved area, just as the adjacent chat list does, so the fixed folder
     // editor and the final scrollable folder cannot sit behind the dock.
     final bottomContentInset = MediaQuery.paddingOf(context).bottom;
-    final textScale = MediaQuery.textScalerOf(
-      context,
-    ).scale(1.0).clamp(1.0, 1.3);
-    final fontSize = 11.0 * textScale;
+    const fontSize = 11.0;
     const railWidth = 72.0;
 
     return glassSurface(
@@ -320,14 +318,22 @@ class _FolderTabChip extends StatelessWidget {
     final accent = colorId >= 0
         ? Color(chatFolderColorSpec(colorId).argb)
         : AppTheme.brand;
-    final fg = selected
-        ? accent
-        : (integratedTopChrome ? c.textSecondary : c.textPrimary);
-    final bg = integratedTopChrome
-        ? (selected ? accent.withValues(alpha: 0.12) : Colors.transparent)
-        : topNavigation
+    final style = glassStyleOf(context);
+    final bg = selected
+        ? GlassVisualPolicy.selection(style, accent)
+        : integratedTopChrome || topNavigation
         ? Colors.transparent
-        : (selected ? accent.withValues(alpha: 0.16) : surfaceFill(context));
+        : surfaceFill(context);
+    final sheen = selected
+        ? GlassVisualPolicy.sheen(style, GlassSemantic.control, accent: accent)
+        : null;
+    final fg = selected
+        ? GlassVisualPolicy.selectionForeground(
+            accent,
+            compositeSurfaceColor(bg, c.background),
+            sheen,
+          )
+        : (integratedTopChrome ? c.textSecondary : c.textPrimary);
     final border = integratedTopChrome
         ? null
         : topNavigation
@@ -356,14 +362,14 @@ class _FolderTabChip extends StatelessWidget {
           widthFactor: 1,
           child: AnimatedContainer(
             key: ValueKey('chat-folder-top-$colorId-$title'),
-            duration: AppMotion.duration(
-              context,
-              const Duration(milliseconds: 160),
-            ),
+            duration: selected && glassMotionAllowed(context, style: style)
+                ? const Duration(milliseconds: 160)
+                : Duration.zero,
             curve: Curves.easeOut,
             padding: EdgeInsets.symmetric(horizontal: 12, vertical: paddingV),
             decoration: BoxDecoration(
               color: bg,
+              gradient: sheen,
               borderRadius: integratedTopChrome
                   ? BorderRadius.circular(13)
                   : topNavigation
@@ -433,8 +439,17 @@ class _FolderSideChip extends StatelessWidget {
     final accent = colorId >= 0
         ? Color(chatFolderColorSpec(colorId).argb)
         : AppTheme.brand;
-    final fg = selected ? accent : c.textSecondary;
-    final selectedFill = surfaceFill(context, thick: true);
+    final style = glassStyleOf(context);
+    final selectedFill = compositeSurfaceColor(
+      GlassVisualPolicy.selection(style, accent),
+      surfaceFill(context, thick: true),
+    );
+    final sheen = selected
+        ? GlassVisualPolicy.sheen(style, GlassSemantic.control, accent: accent)
+        : null;
+    final fg = selected
+        ? GlassVisualPolicy.selectionForeground(accent, selectedFill, sheen)
+        : c.textSecondary;
     // Keep RGB stable when fading in; transparent black produces a gray flash.
     final bg = selected ? selectedFill : selectedFill.withValues(alpha: 0);
 
@@ -446,15 +461,25 @@ class _FolderSideChip extends StatelessWidget {
       child: AnimatedContainer(
         // Deselect immediately so rapid navigation never leaves several tiles
         // lit at once. Only the newly selected folder animates in.
-        duration: selected
-            ? AppMotion.duration(context, const Duration(milliseconds: 160))
+        duration: selected && glassMotionAllowed(context, style: style)
+            ? const Duration(milliseconds: 160)
             : Duration.zero,
         curve: Curves.easeOut,
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(10),
+          gradient: sheen,
+          boxShadow: selected && GlassVisualPolicy.vivid(style)
+              ? [
+                  BoxShadow(
+                    color: accent.withValues(alpha: .18),
+                    blurRadius: 9,
+                    offset: const Offset(0, 3),
+                  ),
+                ]
+              : null,
+          borderRadius: BorderRadius.circular(14),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -480,7 +505,7 @@ class _FolderSideChip extends StatelessWidget {
             const SizedBox(height: 3),
             Text(
               title,
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: AppTextStyle.footnote(

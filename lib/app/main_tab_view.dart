@@ -38,6 +38,7 @@ import '../components/app_icons.dart';
 import '../components/compact_dock_icon.dart';
 import '../components/desktop.dart';
 import '../components/drawer_controller.dart' as dc;
+import '../components/glass_popup_menu.dart';
 import '../components/navo_glass_components.dart';
 import '../components/scroll_edge_frost.dart';
 import '../components/ui_components.dart';
@@ -1289,10 +1290,6 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
     );
   }
 
-  int _visibleSelection(List<_MainTabItem> tabs) {
-    return BottomTabIds.visibleIndexOf(_selection, tabs.map((tab) => tab.id));
-  }
-
   List<_MainTabItem> get _branchTabs => [
     _messagesTab,
     for (final id in BottomTabIds.branchOrder.skip(1))
@@ -1310,13 +1307,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
     final routedTab =
         BottomTabIds.branchIdAt(routerShell.currentIndex) ??
         BottomTabIds.messages;
-    // Width changes never invalidate a live branch. Retain just the active
-    // extra in the compact dock until the user leaves it.
-    if (extras.any((tab) => tab.id == routedTab)) {
-      tabs.add(extras.firstWhere((tab) => tab.id == routedTab));
-    }
-    final selection = _visibleSelection(tabs);
-    if (!tabs.any((tab) => tab.id == routedTab)) {
+    if (![...tabs, ...extras].any((tab) => tab.id == routedTab)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _selection != routedTab) return;
         const MessagesRouteData().go(context);
@@ -1361,7 +1352,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
         inspector: AppChromeLayout.fromMediaQuery(
           MediaQuery.of(layoutContext),
         ).supportsInspector,
-        child: _tabletSplitTabs(layoutContext, tabs, selection, routedTab),
+        child: _tabletSplitTabs(layoutContext, routedTab),
       );
     }
     return routerShell;
@@ -1369,38 +1360,17 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
 
   // The pane already includes the window safe insets. Adding SafeArea here
   // would lift the dock by the bottom inset a second time.
-  Widget _sidebarDock(List<_MainTabItem> tabs, int selection) =>
-      Consumer<UnreadBadgeModel>(
-        builder: (context, unreadModel, _) => _FloatingTabBar(
-          selection: selection,
-          onSelectId: _selectTabId,
-          onLongPressItem: (_) => _openShortcutsEditor(),
-          items: tabs,
-          onClearUnread: _chatListController.markAllRead,
-          unread: unreadModel.countFor(
-            context.watch<ThemeController>().unreadBadgeMode,
-          ),
-          embedded: true,
-        ),
-      );
+  Widget _sidebarDock(String active) => Consumer<UnreadBadgeModel>(
+    builder: (context, model, _) => NavoSidebarDock(
+      active: active,
+      unread: model.countFor(context.watch<ThemeController>().unreadBadgeMode),
+      onEdit: _openShortcutsEditor,
+      onSelect: _selectTabId,
+      onClearUnread: _chatListController.markAllRead,
+    ),
+  );
 
-  Widget _wideRail(ThemeController theme, String active) =>
-      Consumer<UnreadBadgeModel>(
-        builder: (context, model, _) => NavoWideRail(
-          active: active,
-          unread: model.countFor(theme.unreadBadgeMode),
-          onEdit: _openShortcutsEditor,
-          onSelect: _selectTabId,
-          onClearUnread: _chatListController.markAllRead,
-        ),
-      );
-
-  Widget _tabletSplitTabs(
-    BuildContext layoutContext,
-    List<_MainTabItem> tabs,
-    int selection,
-    String activeTabId,
-  ) {
+  Widget _tabletSplitTabs(BuildContext layoutContext, String activeTabId) {
     final theme = context.watch<ThemeController>();
     final media = MediaQuery.of(layoutContext);
     final size = media.size;
@@ -1417,10 +1387,8 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
         ) +
         inset;
     final bottomInset = media.padding.bottom + inset;
-    final rail = layout.showWideRail;
-    final railWidth = rail ? AppChromeLayout.railSpace : 0.0;
-    final available = size.width - railWidth;
-    final dock = !rail && tabs.length > 1 && selection >= 0;
+    final available = layout.safeWidth;
+    final dock = _visibleTabs(theme).length > 1 || _extras(theme).isNotEmpty;
     final sidebarWidth = hinge == null
         ? layout.sidebarWidth(
             _sidebarWidth ??
@@ -1440,7 +1408,6 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
             0.0,
             size.width -
                 leftInset -
-                railWidth -
                 sidebarWidth -
                 AppMetric.floatingSidebarHandleWidth -
                 gap -
@@ -1450,27 +1417,8 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
     return ChatWallpaperLayer(
       child: Row(
         children: [
-          SizedBox(
-            width: rail ? railWidth + media.padding.left : 0,
-            child: rail
-                ? Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      leftInset,
-                      topInset,
-                      0,
-                      bottomInset,
-                    ),
-                    child: _wideRail(theme, activeTabId),
-                  )
-                : null,
-          ),
           Padding(
-            padding: EdgeInsets.fromLTRB(
-              rail ? inset : leftInset,
-              topInset,
-              0,
-              bottomInset,
-            ),
+            padding: EdgeInsets.fromLTRB(leftInset, topInset, 0, bottomInset),
             child: SizedBox(
               width: sidebarWidth,
               child: Stack(
@@ -1513,7 +1461,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
                       left: 4,
                       right: 4,
                       bottom: 4,
-                      child: _sidebarDock(tabs, selection),
+                      child: _sidebarDock(activeTabId),
                     ),
                 ],
               ),
@@ -1569,18 +1517,16 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
   /// 侧栏可拖动的上限：保留右侧详情列的最小宽度（全局 desktopDetailMinWidth），
   /// 防止把右侧拉成移动端式窄列/塌陷。
   double _sidebarMinFor(ThemeController theme, BuildContext layoutContext) {
-    if (MediaQuery.sizeOf(layoutContext).width < 1000) return 280;
-    if (AppChromeLayout.fromMediaQuery(
-      MediaQuery.of(layoutContext),
-    ).showWideRail) {
-      return AppMetric.desktopSidebarPreferredMin;
-    }
-    final topFolders =
+    final layout = AppChromeLayout.fromMediaQuery(MediaQuery.of(layoutContext));
+    final side =
         theme.showChatFolderFilter &&
-        theme.chatFolderTabsPlacement == ChatFolderTabsPlacement.top;
-    return topFolders
-        ? AppMetric.desktopSidebarPreferredMin
-        : AppMetric.desktopSidebarMin;
+        theme.chatFolderTabsPlacement == ChatFolderTabsPlacement.side;
+    final preferred = side
+        ? AppMetric.desktopSidebarMin
+        : AppMetric.desktopSidebarPreferredMin;
+    // A saved narrow width must not silently change folder placement. Keep
+    // the detail pane readable when a small split cannot fit the preferred size.
+    return layout.sidebarWidth(preferred);
   }
 
   double _sidebarUpperBound(double windowWidth, {required double min}) {
@@ -2744,7 +2690,6 @@ class _DockTabContent extends StatelessWidget {
     required this.selected,
     required this.onLongPress,
     required this.onClearUnread,
-    this.rail = false,
     this.minimizeController,
   });
 
@@ -2753,7 +2698,6 @@ class _DockTabContent extends StatelessWidget {
   final bool selected;
   final VoidCallback onLongPress;
   final VoidCallback onClearUnread;
-  final bool rail;
   final glass.GlassTabBarMinimizeController? minimizeController;
 
   @override
@@ -2808,7 +2752,7 @@ class _DockTabContent extends StatelessWidget {
           const SizedBox(height: 1),
           Text(
             item.label.l10n(context),
-            maxLines: rail ? 2 : 1,
+            maxLines: 1,
             textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
             style: DefaultTextStyle.of(context).style.copyWith(
@@ -2848,10 +2792,10 @@ List<_MainTabItem> _extras(ThemeController theme) => [
         _MainTabItem(id, d.labelKey, d.icon),
 ];
 
-/// Same destination ids and unread actions as the dock. The scrollable rail
-/// can grow independently of the fixed keyboard shortcuts and phone layout.
-class NavoWideRail extends StatelessWidget {
-  const NavoWideRail({
+/// Every split layout uses the same bottom dock. Keep core shortcuts in
+/// their original slots and only collapse the extra destinations.
+class NavoSidebarDock extends StatelessWidget {
+  const NavoSidebarDock({
     super.key,
     required this.active,
     required this.unread,
@@ -2865,70 +2809,81 @@ class NavoWideRail extends StatelessWidget {
   final VoidCallback onEdit;
   final VoidCallback onClearUnread;
 
+  static const _edit = 'edit-shortcuts';
+
   @override
   Widget build(BuildContext context) {
     final theme = context.watch<ThemeController>();
-    final extras = _extras(theme);
-    Widget item(_MainTabItem tab) {
-      final selected = active == tab.id;
-      final color = selected
-          ? readableAccent(AppTheme.brand, context.colors.background)
-          : context.colors.textSecondary;
-      return Semantics(
-        key: ValueKey('rail-${tab.id}'),
-        selected: selected,
-        child: DesktopClickable(
-          onTap: () => onSelect(tab.id),
-          borderRadius: BorderRadius.circular(18),
-          tooltip: tab.label.l10n(context),
-          child: AnimatedContainer(
-            duration: AppMotion.duration(context, AppDuration.fast),
-            curve: Curves.easeOutCubic,
-            constraints: const BoxConstraints(minHeight: 58),
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: BoxDecoration(
-              color: selected
-                  ? color.withValues(alpha: .13)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: IconTheme(
-              data: IconThemeData(size: 22, color: color),
-              child: _DockTabContent(
-                item: tab,
-                selected: selected,
-                unread: unread,
-                rail: true,
-                onLongPress: onEdit,
+    final core = _visibleTabs(theme);
+    final extra = _extras(theme);
+    final labelWidth = MediaQuery.textScalerOf(context).scale(11);
+    return LayoutBuilder(
+      builder: (context, box) {
+        const menuSpace = 48.0;
+        final available =
+            box.maxWidth - menuSpace - AppChromeLayout.dockInset * 2;
+        final slots = (available / math.max(60, labelWidth * 5.5)).floor();
+        final tabs = [...core, ...extra.take(math.max(0, slots - core.length))];
+        final current = extra.where((item) => item.id == active).firstOrNull;
+        if (current != null && !tabs.contains(current)) {
+          if (tabs.length > core.length) tabs.removeLast();
+          tabs.add(current);
+        }
+        final index = tabs.indexWhere((tab) => tab.id == active);
+        return Row(
+          children: [
+            Expanded(
+              child: _FloatingTabBar(
+                selection: math.max(0, index),
+                onSelectId: onSelect,
+                onLongPressItem: (_) => onEdit(),
+                items: tabs,
                 onClearUnread: onClearUnread,
+                unread: unread,
+                embedded: true,
               ),
             ),
-          ),
-        ),
-      );
-    }
-
-    return glassPanel(
-      context,
-      semantic: GlassSemantic.navigation,
-      borderRadius: BorderRadius.circular(26),
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
-      child: ListView(
-        primary: false,
-        padding: EdgeInsets.zero,
-        children: [
-          for (final tab in _visibleTabs(theme)) item(tab),
-          if (extras.isNotEmpty) ...[
-            const Divider(indent: 10, endIndent: 10, height: 22),
-            for (final tab in extras) item(tab),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 4),
+              child: GlassPopupMenu<String>(
+                key: const ValueKey('sidebar-dock-more'),
+                tooltip: AppStrings.t(AppStringKeys.chatMenuMore),
+                trigger: Icon(
+                  Icons.more_horiz_rounded,
+                  color: context.colors.linkBlue,
+                  size: 24,
+                ),
+                items: [
+                  for (final tab in extra)
+                    NavoMenuItem<String>(
+                      title: tab.label.l10n(context),
+                      value: tab.id,
+                      icon: AppIcon(tab.icon, size: 20),
+                      trailing: active == tab.id
+                          ? Icon(
+                              Icons.check_rounded,
+                              color: context.colors.linkBlue,
+                            )
+                          : null,
+                    ),
+                  NavoMenuItem<String>(
+                    title: AppStrings.t(AppStringKeys.bottomShortcutsTitle),
+                    value: _edit,
+                    icon: const Icon(Icons.tune_rounded, size: 20),
+                  ),
+                ],
+                onSelected: (id) {
+                  if (id == _edit) {
+                    onEdit();
+                  } else {
+                    onSelect(id);
+                  }
+                },
+              ),
+            ),
           ],
-          IconButton(
-            tooltip: AppStrings.t(AppStringKeys.bottomShortcutsTitle),
-            icon: const Icon(Icons.tune_rounded),
-            onPressed: onEdit,
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

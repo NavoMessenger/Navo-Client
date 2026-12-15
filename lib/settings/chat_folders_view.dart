@@ -212,7 +212,7 @@ class _ChatFoldersViewState extends State<ChatFoldersView> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final theme = context.watch<ThemeController>();
-    final showLayoutChoice = isDesktopPlatform && usesSplitLayout(context);
+    final showLayoutChoice = isDesktopPlatform || usesSplitLayout(context);
     final page = Scaffold(
       backgroundColor: opaqueSurfaceColor(context),
       body: Column(
