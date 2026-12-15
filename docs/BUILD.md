@@ -103,6 +103,7 @@ python scripts/release/credentials.py run windows -- --arch=amd64
 ```
 
 - ZIP · `--no-installer`
+- EXE · `--no-portable`
 - Authenticode · `--require-signing` + `NAVO_WINDOWS_SIGNING_THUMBPRINT`
 - Flutter · `./scripts/flutter-windows.ps1 test`
 
@@ -110,7 +111,7 @@ python scripts/release/credentials.py run windows -- --arch=amd64
 
 [Release packages](https://github.com/NavoMessenger/Navo-Client/actions/workflows/release-packages.yml) → **Run workflow** → `release` → **Platform to package**
 
-Choose the release branch, select a platform and download the result from the run’s Artifacts section.
+Choose the `release` branch and a platform. In the run’s Artifacts section, click a package filename to download it directly without an outer ZIP. Debug symbols and checksums are separate downloads.
 
 | `platform` | Output |
 | --- | --- |
@@ -119,7 +120,7 @@ Choose the release branch, select a platform and download the result from the ru
 | `macos` | DMG + SHA-256 |
 | `macos-store` | PKG |
 | `apple-store` | IPA + dSYM ZIP + PKG |
-| `windows` | EXE + ZIP |
+| `windows` | EXE |
 | `all` | Android + iOS + macOS DMG + Windows |
 
 **`upload_to_app_store_connect`**
@@ -128,7 +129,7 @@ Uploading is off by default. Enable it to send the selected IPA or PKG to App St
 
 - [App Store Connect](https://appstoreconnect.apple.com/) · IPA / PKG · [Transporter](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds)
 - `require_windows_signing=true` → Authenticode
-- [Windows release packages](https://github.com/NavoMessenger/Navo-Client/actions/workflows/windows-store.yml) → `release` → `direct` (EXE + ZIP) / `store` (MSIX) / `both`
+- [Windows release packages](https://github.com/NavoMessenger/Navo-Client/actions/workflows/windows-store.yml) → `release` → `direct` (EXE) / `store` (MSIX) / `both`
 
 ## Credentials
 
@@ -304,12 +305,12 @@ The explicit `--skip-native` option still bypasses native compilation.
   `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe` /
   `C:\Program Files (x86)\Inno Setup 6\ISCC.exe`
 - Branding / script: [`windows/packaging/exe/`](../windows/packaging/exe/)
-- Artifacts: `dist/navo-<version>+<stamp>-windows.zip` and
+- Local builds produce `dist/navo-<version>+<stamp>-windows.zip` and
   `dist/navo-<version>+<stamp>-windows-setup.exe` (installs to `%LOCALAPPDATA%\Navo`)
 - In GitHub Actions, run **Windows release packages** from `release` with
-  `direct` to produce these same two files. Choose `store` for the Microsoft
-  Store MSIX or `both` for both distribution channels. Download the direct
-  artifacts from the run. Authenticode signing uses the certificate in
+  `direct` for the installer EXE, `store` for the Microsoft Store MSIX, or
+  `both` for separate EXE and MSIX downloads. CI skips the portable ZIP.
+  Authenticode signing uses the certificate in
   `release-windows` when configured. Without it, Windows may show a
   SmartScreen warning. Enable `require_windows_signing` in **Release packages**
   to require a certificate.

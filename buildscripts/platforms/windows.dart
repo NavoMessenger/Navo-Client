@@ -21,9 +21,15 @@ class WindowsCommand extends PlatformBuildCommand {
       help: 'Sign the app and installer with the configured Windows identity.',
     );
     argParser.addFlag(
+      'portable',
+      defaultsTo: true,
+      help:
+          'Create a portable Windows ZIP in addition to the release directory.',
+    );
+    argParser.addFlag(
       'installer',
       defaultsTo: true,
-      help: 'Build Inno Setup installer (.exe) after the zip (requires ISCC).',
+      help: 'Build Inno Setup installer (.exe, requires ISCC).',
     );
   }
 
@@ -237,26 +243,22 @@ class WindowsCommand extends PlatformBuildCommand {
     }
     if (signRelease) await sign(p.join(releaseDir, 'navo.exe'));
 
-    final zipPath = p.join(Build.distDir, 'navo-$version+$stamp-windows.zip');
-    await Build.zipDirectory(sourceDir: releaseDir, zipPath: zipPath);
+    if (argResults!['portable'] as bool) {
+      final zipPath = p.join(Build.distDir, 'navo-$version+$stamp-windows.zip');
+      await Build.zipDirectory(sourceDir: releaseDir, zipPath: zipPath);
+    }
 
     if (argResults!['installer'] as bool) {
-      try {
-        final installer = await Build.buildWindowsInnoInstaller(
-          releaseDir: releaseDir,
-          version: version,
-          stamp: stamp,
-        );
-        if (signRelease) await sign(installer);
-      } on StateError catch (e) {
-        // Zip already written; surface a clear next step for missing ISCC.
-        stderr.writeln('WARNING: $e');
-        rethrow;
-      }
+      final installer = await Build.buildWindowsInnoInstaller(
+        releaseDir: releaseDir,
+        version: version,
+        stamp: stamp,
+      );
+      if (signRelease) await sign(installer);
     } else {
       print('Skipping Inno installer (--no-installer)');
     }
 
-    print('Done. Artifacts under ${Build.distDir}');
+    print('Windows release directory: $releaseDir');
   }
 }

@@ -205,11 +205,10 @@ jobs:
           python3 tool/verify_widget_jni.py "${apk[0]}"
           bash scripts/release/verify-android-signature.sh "${apk[0]}" "$RUNNER_TEMP/apk-signature.txt"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: '!matrix.bundle'
         with:
-          name: navo-android-${{ matrix.abi }}-${{ needs.prepare.outputs.build_stamp }}-${{ github.run_attempt }}
-          compression-level: 0
+          archive: false
           path: dist/*-release.apk
           if-no-files-found: error
 
@@ -225,11 +224,10 @@ jobs:
           test "${#bundles[@]}" -eq 1 && test -f "${bundles[0]}"
           bash scripts/release/verify-android-signature.sh "${bundles[0]}" "$RUNNER_TEMP/aab-signature.txt"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.bundle
         with:
-          name: navo-android-aab-${{ needs.prepare.outputs.build_stamp }}-${{ github.run_attempt }}
-          compression-level: 0
+          archive: false
           path: dist/*-release.aab
           if-no-files-found: error
 
@@ -502,34 +500,36 @@ jobs:
           fi
           dart run setup.dart "${args[@]}"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.platform == 'ios'
         with:
-          name: navo-ios-${{ needs.prepare.outputs.build_stamp }}-${{ github.run_attempt }}
-          compression-level: 0
+          archive: false
           path: dist/*-ios.ipa
           if-no-files-found: error
 
       - name: Archive debug symbols
         if: matrix.platform == 'ios'
-        run: ditto -c -k --keepParent build/ios/archive/Runner.xcarchive/dSYMs "$RUNNER_TEMP/navo-ios-dsyms.zip"
+        run: ditto -c -k --keepParent build/ios/archive/Runner.xcarchive/dSYMs "$RUNNER_TEMP/navo-ios-${{ needs.prepare.outputs.build_stamp }}-dsyms.zip"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.platform == 'ios'
         with:
-          name: navo-ios-symbols-${{ needs.prepare.outputs.build_stamp }}-${{ github.run_attempt }}
-          compression-level: 0
-          path: ${{ runner.temp }}/navo-ios-dsyms.zip
+          archive: false
+          path: ${{ runner.temp }}/navo-ios-${{ needs.prepare.outputs.build_stamp }}-dsyms.zip
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.platform == 'macos'
         with:
-          name: navo-macos-${{ needs.prepare.outputs.build_stamp }}-${{ github.run_attempt }}
-          compression-level: 0
-          path: |
-            dist/*-macos-arm64.dmg
-            dist/*-macos-arm64.dmg.sha256
+          archive: false
+          path: dist/*-macos-arm64.dmg
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: matrix.platform == 'macos'
+        with:
+          archive: false
+          path: dist/*-macos-arm64.dmg.sha256
           if-no-files-found: error
 
       - name: Build and verify Mac App Store package
@@ -540,11 +540,10 @@ jobs:
           dart run setup.dart macos --arch=arm64 --skip-native --reuse-ntgcalls \
             --app-store-profile "$MACOS_STORE_PROFILE" --build-number="$BUILD_NUMBER"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.platform == 'macos-store'
         with:
-          name: navo-macos-store-${{ needs.prepare.outputs.build_stamp }}-${{ github.run_attempt }}
-          compression-level: 0
+          archive: false
           path: dist/*-macos-store.pkg
           if-no-files-found: error
 

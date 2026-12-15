@@ -103,6 +103,7 @@ python scripts/release/credentials.py run windows -- --arch=amd64
 ```
 
 - ZIP · `--no-installer`
+- EXE · `--no-portable`
 - Authenticode · `--require-signing` + `NAVO_WINDOWS_SIGNING_THUMBPRINT`
 - Flutter · `./scripts/flutter-windows.ps1 test`
 
@@ -119,7 +120,7 @@ python scripts/release/credentials.py run windows -- --arch=amd64
 | `macos` | DMG + SHA-256 |
 | `macos-store` | PKG |
 | `apple-store` | IPA + dSYM ZIP + PKG |
-| `windows` | EXE + ZIP |
+| `windows` | EXE |
 | `all` | Android + iOS + macOS DMG + Windows |
 
 **`upload_to_app_store_connect`**
@@ -128,7 +129,7 @@ python scripts/release/credentials.py run windows -- --arch=amd64
 
 - [App Store Connect](https://appstoreconnect.apple.com/) · IPA / PKG · [Transporter](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds)
 - `require_windows_signing=true` → Authenticode
-- [Windows release packages](https://github.com/NavoMessenger/Navo-Client/actions/workflows/windows-store.yml) → `release` → `direct` (EXE + ZIP) / `store` (MSIX) / `both`
+- [Windows release packages](https://github.com/NavoMessenger/Navo-Client/actions/workflows/windows-store.yml) → `release` → `direct` (EXE) / `store` (MSIX) / `both`
 
 ## بيانات الاعتماد
 

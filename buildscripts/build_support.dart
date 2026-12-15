@@ -465,8 +465,7 @@ class Build {
         'Inno Setup 6 (ISCC.exe) not found. Install from '
         'https://jrsoftware.org/isinfo.php '
         r'(e.g. %LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe or '
-        r'C:\Program Files (x86)\Inno Setup 6\ISCC.exe). '
-        'Portable zip was still written under dist/.',
+        r'C:\Program Files (x86)\Inno Setup 6\ISCC.exe).',
       );
     }
 

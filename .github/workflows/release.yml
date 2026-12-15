@@ -265,10 +265,9 @@ jobs:
           if-no-files-found: error
 
       - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: apk-${{ matrix.abi }}-${{ needs.prepare.outputs.build_stamp }}
-          compression-level: 0
+          archive: false
           path: dist/navo-${{ needs.prepare.outputs.app_version }}+${{ needs.prepare.outputs.build_stamp }}-${{ matrix.abi }}-release.apk
           if-no-files-found: error
 
@@ -294,14 +293,22 @@ jobs:
           fetch-depth: 0
 
       - name: Download all ABI APKs
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: apks
-          pattern: apk-*
+          pattern: 'navo-*-release.apk'
           merge-multiple: true
+          # An APK is itself a signed ZIP container. Keep its bytes intact.
+          skip-decompress: true
 
-      - name: List artifacts
-        run: ls -lhR apks
+      - name: Check both signed APK downloads before creating the tag
+        env:
+          PACKAGE: navo-${{ needs.prepare.outputs.app_version }}+${{ needs.prepare.outputs.build_stamp }}
+        run: |
+          for abi in arm64-v8a armeabi-v7a; do
+            test -s "apks/$PACKAGE-$abi-release.apk"
+          done
+          ls -lh apks
 
       - name: Create release tag
         env:

@@ -103,6 +103,7 @@ python scripts/release/credentials.py run windows -- --arch=amd64
 ```
 
 - ZIP · `--no-installer`
+- EXE · `--no-portable`
 - Authenticode · `--require-signing` + `NAVO_WINDOWS_SIGNING_THUMBPRINT`
 - Flutter · `./scripts/flutter-windows.ps1 test`
 
@@ -110,7 +111,7 @@ python scripts/release/credentials.py run windows -- --arch=amd64
 
 [Release packages](https://github.com/NavoMessenger/Navo-Client/actions/workflows/release-packages.yml) → **Run workflow** → `release` → **Platform to package**
 
-选择 release 分支和目标平台，运行完成后在详情页的 Artifacts 区域下载。
+选择 `release` 分支和目标平台。运行完成后，在详情页的 Artifacts 区域点击安装包文件名即可下载原文件，无需解压外层 ZIP。调试符号和校验文件单独下载。
 
 | `platform` | 产物 |
 | --- | --- |
@@ -119,7 +120,7 @@ python scripts/release/credentials.py run windows -- --arch=amd64
 | `macos` | DMG + SHA-256 |
 | `macos-store` | PKG |
 | `apple-store` | IPA + dSYM ZIP + PKG |
-| `windows` | EXE + ZIP |
+| `windows` | EXE |
 | `all` | Android + iOS + macOS DMG + Windows |
 
 **`upload_to_app_store_connect`**
@@ -128,7 +129,7 @@ python scripts/release/credentials.py run windows -- --arch=amd64
 
 - [App Store Connect](https://appstoreconnect.apple.com/) · IPA / PKG · [Transporter](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds)
 - `require_windows_signing=true` → Authenticode
-- [Windows release packages](https://github.com/NavoMessenger/Navo-Client/actions/workflows/windows-store.yml) → `release` → `direct` (EXE + ZIP) / `store` (MSIX) / `both`
+- [Windows release packages](https://github.com/NavoMessenger/Navo-Client/actions/workflows/windows-store.yml) → `release` → `direct` (EXE) / `store` (MSIX) / `both`
 
 ## 凭据配置
 

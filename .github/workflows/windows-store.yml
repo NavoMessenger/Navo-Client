@@ -173,7 +173,7 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $false
           $log = Join-Path $env:RUNNER_TEMP 'navo-flutter-windows.log'
-          $buildArgs = @('buildscripts/setup.dart', 'windows', '--arch=amd64', '--skip-native', '--no-with-ntgcalls', "--build-number=$env:BUILD_NUMBER")
+          $buildArgs = @('buildscripts/setup.dart', 'windows', '--arch=amd64', '--skip-native', '--no-with-ntgcalls', '--no-portable', "--build-number=$env:BUILD_NUMBER")
           if ($env:DISTRIBUTION -eq 'store') { $buildArgs += '--no-installer' }
 
           function Show-Failure {
@@ -203,19 +203,16 @@ jobs:
             Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
           }
 
-      - name: Verify direct-download packages with a clean install
+      - name: Verify the installer against the release build output
         if: inputs.distribution != 'store'
         run: ./scripts/release/verify-windows-distribution.ps1
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: inputs.distribution != 'store'
         with:
-          name: navo-windows-${{ steps.versions.outputs.stamp }}-${{ github.run_attempt }}
-          path: |
-            dist/*-windows.zip
-            dist/*-windows-setup.exe
+          archive: false
+          path: dist/*-windows-setup.exe
           if-no-files-found: error
-          compression-level: 0
 
       - name: Pack and verify MSIX with the Windows SDK
         if: inputs.distribution != 'direct'
@@ -224,13 +221,12 @@ jobs:
         run: |
           ./scripts/release/windows-store.ps1 -BuildNumber $env:BUILD_NUMBER
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: inputs.distribution != 'direct'
         with:
-          name: navo-windows-store-x64-${{ steps.versions.outputs.stamp }}-${{ github.run_attempt }}
+          archive: false
           path: dist/*-store-x64.msix
           if-no-files-found: error
-          compression-level: 0
 
       - name: Upload native debug symbols to Sentry
         if: inputs.distribution != 'store'

@@ -187,10 +187,9 @@ jobs:
 
       - name: Upload APK artifact
         id: upload-apk
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: apk-${{ env.ABI }}-${{ steps.build-meta.outputs.build_stamp }}
-          compression-level: 0
+          archive: false
           path: dist/${{ steps.build-meta.outputs.apk_name }}
           if-no-files-found: error
 
