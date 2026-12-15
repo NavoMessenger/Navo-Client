@@ -73,6 +73,15 @@ class SlotQuarantine {
       }
       await source.rename(destination.path);
     }
+    // Keep the slot's unsynced discovery database recoverable with the login.
+    // A pending journal can be replayed after either directory was moved.
+    final discovery = Directory('$supportDirectory/discovery/$slot');
+    if (await discovery.exists()) {
+      final target = Directory('${root.path}/$id.discovery');
+      if (await target.exists())
+        throw StateError('Discovery already quarantined');
+      await discovery.rename(target.path);
+    }
     final journal = File('${root.path}/$id.pending.json');
     if (await journal.exists()) await journal.rename('${root.path}/$id.json');
   }

@@ -11,6 +11,8 @@ import 'package:window_manager/window_manager.dart';
 import '../ads/ads_bootstrap.dart';
 import '../app/navo_router.dart';
 import '../app/resource_recovery_coordinator.dart';
+import '../l10n/app_localizations.dart';
+import '../settings/app_lock_controller.dart';
 import '../settings/keyword_blocker.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/service_message_event.dart';
@@ -221,6 +223,110 @@ class NotificationController with WidgetsBindingObserver {
       });
     }
     if (!backgroundPush) unawaited(_requestIfAlreadyAuthorized());
+  }
+
+  /// Explicit topic reminders have their own opt-in, independent of chat mute.
+  /// Only the running account may post them, with no chat actions or preview.
+  Future<bool> presentDiscovery({
+    required int slot,
+    required int client,
+    required List<(int, int)> targets,
+    required bool summary,
+  }) async {
+    final lock = AppLockController.shared;
+    bool eligible() =>
+        _ready &&
+        !_backgroundPushMode &&
+        _remoteInventoryReady &&
+        _notificationsAvailable &&
+        NotificationDeliveryPreferences.shared.localAlertsEnabled &&
+        !lock.locked &&
+        !lock.decoyMode &&
+        _client.isClientActiveForSlot(slot, client) &&
+        _client.isClientReady(client) &&
+        !_client.isTransientSlot(slot);
+    // False leaves a pending reminder in the caller's durable queue.
+    if (targets.isEmpty ||
+        !NotificationDeliveryPreferences.shared.localAlertsEnabled)
+      return true;
+    if (!eligible()) return false;
+    if (!await areNotificationsEnabled()) return true;
+    if (!eligible()) return false;
+    final accounts = NotificationAccounts.shared;
+    final key = await accounts.validate(slot);
+    if (key == null) return false;
+    bool current() => eligible() && accounts.isCurrent(slot, key);
+    final claim = await _deliveryLedger.claimDiscovery(
+      accountSlot: slot,
+      accountKey: key,
+      targets: targets,
+      isCurrent: current,
+    );
+    if (claim == null) return current();
+    Future<void> cancel() => _deliveryLedger.update(
+      claim.id,
+      (r) => r.copyWith(status: NotificationDeliveryStatus.cancelled),
+    );
+    if (!current()) {
+      await cancel();
+      return false;
+    }
+    final body = summary
+        ? AppStrings.t(AppStringKeys.momentsNewPostsCount, {
+            'value1': claim.count,
+          })
+        : TelegramNotificationFormatter.genericMessageBody();
+    final apple = DarwinNotificationDetails(
+      presentBanner: true,
+      presentAlert: true,
+      presentList: true,
+      presentSound: true,
+      presentBadge: false,
+      threadIdentifier: 'navo.discovery.$slot',
+    );
+    try {
+      await _plugin.show(
+        id: claim.systemId,
+        title: TelegramNotificationFormatter.appName,
+        body: body,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            androidMessageChannel.id,
+            androidMessageChannel.name,
+            channelDescription: androidMessageChannel.description,
+            importance: androidMessageChannel.importance,
+            priority: Priority.high,
+            visibility: NotificationVisibility.private,
+            groupKey: 'navo.discovery.$slot',
+          ),
+          iOS: apple,
+          macOS: apple,
+          windows: const WindowsNotificationDetails(),
+        ),
+        payload: jsonEncode({'discovery': true, 'delivery_id': claim.id}),
+      );
+    } on PlatformException catch (error) {
+      await cancel();
+      if (_isNotificationAuthorizationError(error)) {
+        await refreshPermissionBanner();
+      }
+      return _isNotificationAuthorizationError(error);
+    }
+    if (!current()) {
+      await _cancelSystemId(claim.systemId);
+      await cancel();
+      return false;
+    }
+    await _deliveryLedger.update(
+      claim.id,
+      (r) => r.status == NotificationDeliveryStatus.presenting
+          ? r.copyWith(
+              status: NotificationDeliveryStatus.presented,
+              alertAlreadyEmitted: true,
+            )
+          : r,
+    );
+    return true;
   }
 
   void _configureClient(int clientId) {
@@ -500,8 +606,9 @@ class NotificationController with WidgetsBindingObserver {
       case 'updateScopeNotificationSettings':
         final scope = update.obj('scope')?.type;
         final settings = update.obj('notification_settings');
-        if (scope != null && settings != null)
+        if (scope != null && settings != null) {
           _scopeSettings['${event.clientId}:$scope'] = settings;
+        }
         return;
       case 'updateAuthorizationState':
         final state = update.obj('authorization_state')?.type;
@@ -559,8 +666,9 @@ class NotificationController with WidgetsBindingObserver {
     );
     for (final record in await _deliveryLedger.records()) {
       if (record.accountSlot != event.slot) continue;
-      if (record.systemNotificationId != null)
+      if (record.systemNotificationId != null) {
         await _cancelSystemId(record.systemNotificationId!);
+      }
       await _deliveryLedger.update(
         record.id,
         (r) => r.copyWith(status: NotificationDeliveryStatus.removed),
@@ -1726,6 +1834,43 @@ class NotificationController with WidgetsBindingObserver {
     if (payload == null) return NotificationOpenResult.invalidTarget;
     final data = _decodePayload(payload);
     if (data == null) return NotificationOpenResult.invalidTarget;
+    if (data['discovery'] == true) {
+      // Never switch accounts or open the original chat for a topic alert.
+      final record = await _deliveryLedger.find(intent.deliveryId ?? '');
+      if (!current()) return NotificationOpenResult.cancelled;
+      final slot = record?.accountSlot;
+      final key = record?.accountKey;
+      if (record?.channel != NotificationDeliveryChannel.discovery ||
+          slot == null ||
+          key == null ||
+          (record?.status != NotificationDeliveryStatus.presented &&
+              record?.status != NotificationDeliveryStatus.presenting)) {
+        return NotificationOpenResult.permanentlyUnavailable;
+      }
+      if (_client.activeSlot != slot) {
+        return NotificationOpenResult.permanentlyUnavailable;
+      }
+      if (!_client.isActiveAccountReady) {
+        return NotificationOpenResult.transientFailure;
+      }
+      final actual = await NotificationAccounts.shared.validate(slot);
+      if (!current()) return NotificationOpenResult.cancelled;
+      final mismatch = notificationAccountIdentityResult(
+        expected: key,
+        actual: actual,
+      );
+      if (mismatch != null) return mismatch;
+      final session = NavoRouter.activeSession;
+      if (session == null ||
+          !session.isCurrent ||
+          session.accountSlot != slot ||
+          _client.activeSlot != slot ||
+          !NotificationAccounts.shared.isCurrent(slot, key)) {
+        return NotificationOpenResult.transientFailure;
+      }
+      session.router.go(const MomentsRouteData().location);
+      return NotificationOpenResult.landedExactly;
+    }
     if (intent.pushInboxId != null &&
         data.str('push_inbox_id') != null &&
         intent.pushInboxId != data.str('push_inbox_id')) {

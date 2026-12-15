@@ -4,12 +4,13 @@ import 'package:navo/plus/plus_entitlement_store.dart';
 PlusAccountGrant grant(
   String id, {
   bool active = true,
+  String environment = 'production',
   bool lifetime = false,
   DateTime? expiresAt,
 }) => PlusAccountGrant(
   telegramId: id,
   owner: 'owner-$id',
-  environment: 'production',
+  environment: environment,
   active: active,
   lifetime: lifetime,
   expiresAt: expiresAt,
@@ -18,6 +19,21 @@ PlusAccountGrant grant(
 
 void main() {
   final now = DateTime.utc(2026, 10, 5);
+
+  test('discovery sync never borrows a device grant or test purchase', () {
+    final paid = grant('a', lifetime: true);
+    expect(paid.permitsDiscoverySync('a', now), isTrue);
+    expect(paid.permitsDiscoverySync('b', now), isFalse);
+    expect(
+      grant(
+        'a',
+        lifetime: true,
+        environment: 'sandbox',
+      ).permitsDiscoverySync('a', now),
+      isFalse,
+    );
+    expect(grant('a', expiresAt: now).permitsDiscoverySync('a', now), isFalse);
+  });
 
   test('device union selects the latest valid subscription', () {
     final selected = selectDevicePlusGrant([

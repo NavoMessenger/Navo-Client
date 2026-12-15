@@ -293,12 +293,14 @@ class PlusIdentityService extends ChangeNotifier {
     String path,
     Map<String, dynamic> body, {
     bool authenticated = true,
+    bool Function()? isCurrent,
   }) async {
     return _requestWithSession(
       path,
       body,
       authenticated: authenticated,
       guardCurrentIdentity: authenticated,
+      isCurrent: isCurrent,
     );
   }
 
@@ -327,6 +329,7 @@ class PlusIdentityService extends ChangeNotifier {
     required bool authenticated,
     Map<String, dynamic>? session,
     required bool guardCurrentIdentity,
+    bool Function()? isCurrent,
   }) async {
     final expectedGeneration = generation;
     if (!ResourceApi.isConfigured) throw StateError('plusUnavailable');
@@ -342,7 +345,8 @@ class PlusIdentityService extends ChangeNotifier {
         session = _session;
       }
     }
-    if (guardCurrentIdentity && expectedGeneration != generation) {
+    if ((guardCurrentIdentity && expectedGeneration != generation) ||
+        isCurrent?.call() == false) {
       throw StateError('plusBind');
     }
     final response = await _client

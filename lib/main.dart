@@ -1,6 +1,7 @@
 import 'tdlib/td_presence_reporter.dart';
 import 'chat/outgoing_media_files.dart';
 import 'dart:async';
+import 'moments/discovery/discovery.dart';
 import 'dart:ui' as ui;
 //
 //  main.dart
@@ -262,6 +263,7 @@ Future<void> _bootstrapAndRunApp() async {
     },
   );
   _runAppWithNonFatalGoogleFonts(StartupSplashReleaseGate(child: app));
+  WidgetsBinding.instance.addPostFrameCallback((_) => Discovery.shared.start());
 }
 
 void _runBootstrapFailureApp() {

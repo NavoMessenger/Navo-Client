@@ -38,6 +38,8 @@ enum MessageAction {
   multiSelect(HeroAppIcons.circleCheck, AppStringKeys.messageActionMultiSelect),
   pinTodo(HeroAppIcons.thumbtack, AppStringKeys.messageActionSetTodo),
   unpinTodo(HeroAppIcons.thumbtack, AppStringKeys.messageActionUnsetTodo),
+  followTopic(HeroAppIcons.bell, AppStringKeys.discoveryFollowTopic),
+  followSeries(HeroAppIcons.video, AppStringKeys.discoveryFollowSeries),
   readLater(HeroAppIcons.clock, AppStringKeys.readLaterAction),
   save(HeroAppIcons.thumbtack, AppStringKeys.messageActionFavorite),
   saveToDevice(
@@ -256,6 +258,11 @@ class MessageActionMenu extends StatelessWidget {
     result.add(MessageAction.multiSelect);
     if (canPinMessages && permissions.canPin) {
       result.add(isPinned ? MessageAction.unpinTodo : MessageAction.pinTodo);
+    }
+    if ((showCopyLink || showCommentActions) &&
+        permissions.canSave &&
+        message.id > 0) {
+      result.addAll([MessageAction.followTopic, MessageAction.followSeries]);
     }
     result.add(MessageAction.readLater);
     if (permissions.canSave) result.add(MessageAction.save);

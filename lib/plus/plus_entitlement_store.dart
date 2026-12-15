@@ -45,6 +45,9 @@ class PlusAccountGrant {
     now: now,
   );
 
+  bool permitsDiscoverySync(String account, [DateTime? now]) =>
+      telegramId == account && environment == 'production' && activeAt(now);
+
   static PlusAccountGrant fromResult({
     required String telegramId,
     required String owner,
@@ -136,6 +139,12 @@ class PlusEntitlementStore extends ChangeNotifier {
   bool get currentAccountActive =>
       _currentTelegramId != null &&
       (_grants[_currentTelegramId]?.activeAt() ?? false);
+  bool canSyncDiscovery(String account) =>
+      account == _currentTelegramId &&
+      (_grants[account]?.permitsDiscoverySync(account) ?? false);
+  bool get currentAccountSandbox =>
+      currentAccountActive &&
+      _grants[_currentTelegramId]?.environment == 'sandbox';
   bool get sharedFromDeviceAccount => deviceActive && !currentAccountActive;
   bool get allowNavoAds =>
       shouldAllowNavoAds(status: status, verifiedActive: active);
@@ -383,8 +392,16 @@ class PlusEntitlementStore extends ChangeNotifier {
         : _membershipReady || candidates.isNotEmpty
         ? PlusStatus.free
         : PlusStatus.unknown;
-    if (selected != null && !selected.lifetime && selected.expiresAt != null) {
-      final delay = selected.expiresAt!.difference(DateTime.now());
+    // A personal sync grant can expire before the shared device grant.
+    final now = DateTime.now();
+    final expiries =
+        candidates
+            .where((g) => !g.lifetime && g.activeAt(now) && g.expiresAt != null)
+            .map((g) => g.expiresAt!)
+            .toList()
+          ..sort();
+    if (expiries.isNotEmpty) {
+      final delay = expiries.first.difference(now);
       if (delay > Duration.zero) {
         _expiryTimer = Timer(delay, () {
           _recompute();
@@ -403,6 +420,7 @@ class PlusEntitlementStore extends ChangeNotifier {
       sourceDisplayName,
       _currentTelegramId,
       currentAccountActive,
+      currentAccountSandbox,
       requiresStoreRecovery,
       ...(_participants.toList()..sort()),
     ];

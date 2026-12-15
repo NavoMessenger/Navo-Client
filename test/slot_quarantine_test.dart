@@ -5,6 +5,27 @@ import 'package:navo/tdlib/slot_quarantine.dart';
 
 void main() {
   test(
+    'quarantine preserves offline discovery data on journal replay',
+    () async {
+      final root = await Directory.systemTemp.createTemp('navo-quarantine-');
+      addTearDown(() => root.delete(recursive: true));
+      final directory = await Directory(
+        '${root.path}/discovery/7',
+      ).create(recursive: true);
+      await File('${directory.path}/state').writeAsString('local');
+      final q = SlotQuarantine(root.path);
+      final record = await q.stage(7, 'test');
+      await q.finish(record);
+      await q.finish(record);
+      expect(
+        await File(
+          '${q.root.path}/${record['id']}.discovery/state',
+        ).readAsString(),
+        'local',
+      );
+    },
+  );
+  test(
     'authorization equality, not account equality, determines duplicates',
     () {
       expect(
