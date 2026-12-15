@@ -594,7 +594,6 @@ class ChatMessage {
     this.chatId,
     this.senderName,
     this.isService = false,
-    this.excludedFromDiscovery = false,
     this.serviceEvent,
     this.isCall = false,
     this.callIsVideo = false,
@@ -694,7 +693,6 @@ class ChatMessage {
   int? chatId;
   String? senderName;
   bool isService;
-  final bool excludedFromDiscovery;
   ServiceMessageEvent? serviceEvent;
   bool isCall; // messageCall — a call log; not reactable
   bool callIsVideo; // messageCall.is_video
@@ -1929,11 +1927,6 @@ abstract final class TDParse {
         date: date,
         chatId: chatId,
         isService: service,
-        excludedFromDiscovery: message.obj('self_destruct_type') != null ||
-            message.boolean('is_content_secret') == true ||
-            message.boolean('has_protected_content') == true ||
-            message.boolean('can_be_saved') == false ||
-            content?.boolean('is_secret') == true,
         serviceEvent:
             ServiceMessageEvent.supports(content?.type) && content != null
             ? ServiceMessageEvent.fromJson(

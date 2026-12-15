@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../moments/discovery/discovery.dart';
 import '../platform/prefs_migration.dart';
 
 /// Stable, account-scoped identity for a Telegram video playback position.
@@ -52,23 +51,6 @@ class VideoResumeStore {
   Future<Duration> load(Duration duration) async {
     await _pendingWrites[identity.key];
     try {
-      final session = Discovery.shared.current;
-      final chat = identity.sourceChatId, message = identity.messageId;
-      if (session != null &&
-          session.slot == identity.accountSlot &&
-          chat != null &&
-          message != null &&
-          session.tracks(chat, message)) {
-        final progress = session.playback(chat, message);
-        if (progress != null) {
-          return progress['watched'] == true
-              ? Duration.zero
-              : normalize(
-                  Duration(milliseconds: progress['position'] as int),
-                  duration,
-                );
-        }
-      }
       final prefs = await SharedPreferences.getInstance();
       await PrefsMigration.migratePrefixedKeys(
         prefs,
@@ -89,19 +71,6 @@ class VideoResumeStore {
   }
 
   Future<void> save(Duration position, Duration duration) {
-    final session = Discovery.shared.current;
-    final chat = identity.sourceChatId, message = identity.messageId;
-    if (session != null &&
-        session.slot == identity.accountSlot &&
-        chat != null &&
-        message != null) {
-      session.progress(
-        chat,
-        message,
-        position.inMilliseconds,
-        duration.inMilliseconds,
-      );
-    }
     final key = identity.key;
     final previous = _pendingWrites[key] ?? Future<void>.value();
     final write = previous.catchError((_) {}).then<void>((_) async {

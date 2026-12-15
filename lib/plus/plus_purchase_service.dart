@@ -1,5 +1,3 @@
-import '../moments/discovery/discovery.dart';
-import '../moments/discovery/events.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -604,15 +602,6 @@ class PlusPurchaseService extends ChangeNotifier {
                 result,
                 verifiedTransaction: true,
               );
-              final session = Discovery.shared.current;
-              if (p.status == PurchaseStatus.purchased &&
-                  !silent &&
-                  result['active'] == true &&
-                  result['environment'] == 'production' &&
-                  session != null &&
-                  session.cloudAllowed) {
-                session.eventOnce(DiscoveryEvent.purchase);
-              }
             },
             complete: () async {
               if (g != identity.generation) throw StateError('plusBind');

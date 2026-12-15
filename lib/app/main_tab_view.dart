@@ -2786,12 +2786,7 @@ List<_MainTabItem> _visibleTabs(ThemeController theme) {
 }
 
 List<_MainTabItem> _extras(ThemeController theme) => [
-  for (final id in [
-    ...theme.wideShortcuts,
-    if (!theme.visibleBottomShortcuts().contains(BottomTabIds.moments) &&
-        !theme.wideShortcuts.contains(BottomTabIds.moments))
-      BottomTabIds.moments,
-  ])
+  for (final id in theme.wideShortcuts)
     if (!(theme.hideArchivedChats && id == BottomTabIds.archived))
       if (BottomTabCatalog.resolve(id) case final d?)
         _MainTabItem(id, d.labelKey, d.icon),

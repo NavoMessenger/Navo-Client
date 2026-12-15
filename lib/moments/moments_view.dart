@@ -1,5 +1,10 @@
-// Discovery feeds, radar and series share the Moments entry point with
-// Telegram stories and media. Reading posts never acknowledges the chat.
+//
+//  moments_view.dart
+//
+//  The 动态 tab: friends' Telegram Stories (TDLib active stories). Each row is a
+//  friend whose active stories are grouped; tapping opens a full-screen viewer.
+//  Port of the Swift `MomentsView` / `MomentsViewModel`.
+//
 
 import 'dart:async';
 import 'dart:io';
@@ -44,11 +49,9 @@ import '../components/photo_avatar.dart';
 import '../components/search_field.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
-import '../components/viewport_visibility.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/telegram_language_controller.dart';
 import '../settings/accent_color_picker_view.dart';
-import '../settings/keyword_blocker.dart';
 import '../tdlib/chat_membership.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
@@ -56,15 +59,7 @@ import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
 import '../theme/date_text.dart';
-import 'discovery/discovery.dart';
-import 'discovery/editor.dart';
-import 'discovery/events.dart';
-import 'discovery/rank.dart';
-import 'discovery/rule.dart';
-import 'discovery/store.dart';
 import 'story_viewer_view.dart';
-
-part 'discovery_tabs.dart';
 
 class StoryGroup {
   StoryGroup({
@@ -87,7 +82,6 @@ class ChannelPost {
   ChannelPost({
     required this.channel,
     required this.message,
-    this.origin,
     this.threadTarget,
     this.authorName,
     this.authorPhoto,
@@ -99,7 +93,6 @@ class ChannelPost {
   final ChatSummary channel;
   final ChatMessage message;
   final List<ChatMessage> messages;
-  final String? origin;
   ChannelPostThreadTarget? threadTarget;
   String? authorName;
   TdFileRef? authorPhoto;
@@ -182,26 +175,293 @@ Future<bool> _canPostToChannel(ChatSummary channel, int meId) async {
 Color _momentQuoteFill(AppColors c) =>
     c.groupedBackground.withValues(alpha: 0.88);
 
-class MomentsView extends StatelessWidget {
+class MomentsView extends StatefulWidget {
   const MomentsView({super.key, this.onOpenDetail});
+
   final ValueChanged<Widget>? onOpenDetail;
+
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Discovery.shared,
-    builder: (context, _) {
-      final session = Discovery.shared.current;
-      if (session == null) {
-        return discoveryLocked
-            ? const SizedBox.shrink()
-            : const Center(child: CircularProgressIndicator());
-      }
-      return ChannelMomentsView(
-        key: ObjectKey(session),
-        isRootTab: true,
-        onOpenDetail: onOpenDetail,
-      );
-    },
+  State<MomentsView> createState() => _MomentsViewState();
+}
+
+class _MomentsViewState extends State<MomentsView> {
+  final _channels = ChatListViewModel();
+
+  @override
+  void initState() {
+    super.initState();
+    _channels.addListener(_onChannels);
+    _channels.onAppear();
+  }
+
+  @override
+  void dispose() {
+    _channels.removeListener(_onChannels);
+    _channels.dispose();
+    super.dispose();
+  }
+
+  void _onChannels() {
+    if (mounted) setState(() {});
+  }
+
+  List<ChatSummary> get _unreadChannels => _allChannels
+      .where((chat) => chat.unreadCount > 0 || chat.isMarkedUnread)
+      .toList();
+
+  List<ChatSummary> get _allChannels {
+    final byId = <int, ChatSummary>{};
+    for (final chat in [..._channels.chats, ..._channels.archived]) {
+      if (chat.kind == ChatKind.channel) byId[chat.id] = chat;
+    }
+    return byId.values.toList();
+  }
+
+  int get _newPostCount => _unreadChannels.fold<int>(
+    0,
+    (sum, chat) => sum + (chat.unreadCount > 0 ? chat.unreadCount : 1),
   );
+
+  void _openDetail(Widget detail) {
+    if (widget.onOpenDetail != null) {
+      widget.onOpenDetail!(detail);
+      return;
+    }
+    NavoRouter.pushPage<void>(context, detail);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ChatWallpaperLayer(
+      child: Column(
+        children: [
+          const NavHeader(title: AppStringKeys.tabMoments),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.only(top: AppSpacing.md),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                  ),
+                  child: glassCard(
+                    showShadow: false,
+                    child: Column(
+                      children: [
+                        _menuRow(
+                          icon: HeroAppIcons.star.data,
+                          iconColor: AppTheme.brand,
+                          title: AppStrings.t(AppStringKeys.tabMoments),
+                          trailing: _channelActivity(),
+                          onTap: () => _openDetail(
+                            ChannelMomentsView(
+                              isRootTab: widget.onOpenDetail != null,
+                              title: widget.onOpenDetail == null
+                                  ? AppStrings.t(AppStringKeys.tabMoments)
+                                  : AppStrings.t(
+                                      AppStringKeys.tabFriendMoments,
+                                    ),
+                              initialChannels: _allChannels,
+                              onOpenDetail: widget.onOpenDetail,
+                            ),
+                          ),
+                        ),
+                        _menuRow(
+                          icon: HeroAppIcons.wandMagicSparkles.data,
+                          iconColor: AppTheme.brand,
+                          title: AppStrings.t(AppStringKeys.momentsStories),
+                          onTap: () => _openDetail(
+                            StoriesView(
+                              // Split desktop details still need an explicit
+                              // back affordance to clear the detail pane.
+                              showBackButton: true,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                  ),
+                  child: glassCard(
+                    showShadow: false,
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _mediaFilterButton(
+                              icon: HeroAppIcons.music.data,
+                              title: AppStrings.t(
+                                AppStringKeys.profileDetailMusic,
+                              ),
+                              onTap: () => _openDetail(
+                                SharedMediaView(
+                                  chatId: 0,
+                                  title: AppStrings.t(
+                                    AppStringKeys.profileDetailMusic,
+                                  ),
+                                  initialTab: 5,
+                                  displayTitle:
+                                      AppStringKeys.profileDetailMusic,
+                                  lockedTab: true,
+                                  showBackButton: true,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: _mediaFilterButton(
+                              icon: HeroAppIcons.video.data,
+                              title: telegramText(
+                                AppStringKeys.sharedMediaVideos,
+                              ),
+                              onTap: () => _openDetail(
+                                SharedMediaView(
+                                  chatId: 0,
+                                  title: telegramText(
+                                    AppStringKeys.sharedMediaVideos,
+                                  ),
+                                  initialTab: 4,
+                                  displayTitle: AppStringKeys.sharedMediaVideos,
+                                  lockedTab: true,
+                                  showBackButton: true,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _menuRow({
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required VoidCallback onTap,
+    Widget? trailing,
+  }) {
+    final c = context.colors;
+    return NavigationRow(
+      onTap: onTap,
+      minHeight: 50,
+      padding: const EdgeInsetsDirectional.only(
+        start: AppSpacing.xl,
+        end: AppSpacing.xl,
+      ),
+      leading: SizedBox(
+        width: 36,
+        child: Icon(icon, size: 25, color: iconColor),
+      ),
+      gap: AppSpacing.md,
+      title: Text(
+        title.l10n(context),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppTextStyle.bodyLarge(c.textPrimary),
+      ),
+      trailing: trailing,
+    );
+  }
+
+  Widget _mediaFilterButton({
+    required IconData icon,
+    required String title,
+    required VoidCallback onTap,
+  }) {
+    final c = context.colors;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: glassPill(
+        height: 40,
+        tint: AppTheme.brand,
+        fill: surfaceFill(context),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 17, color: AppTheme.brand),
+            const SizedBox(width: AppSpacing.sm),
+            Flexible(
+              child: Text(
+                title.l10n(context),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyle.footnote(
+                  c.textSecondary,
+                  weight: AppTextWeight.medium,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _channelActivity() {
+    final unread = _unreadChannels;
+    if (unread.isEmpty) return const SizedBox.shrink();
+    final c = context.colors;
+    final avatars = unread.take(2).toList();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            AppLocalizations.of(
+              context,
+            ).format(AppStringKeys.momentsNewPostsCount, '$_newPostCount'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyle.callout(c.textSecondary),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        SizedBox(
+          width: avatars.length == 1 ? 30 : 48,
+          height: 30,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              for (var i = 0; i < avatars.length; i++)
+                Positioned(
+                  left: i * 18,
+                  child: Container(
+                    padding: const EdgeInsets.all(1.5),
+                    decoration: BoxDecoration(
+                      color: c.background,
+                      shape: BoxShape.circle,
+                    ),
+                    child: PhotoAvatar(
+                      title: avatars[i].title,
+                      photo: avatars[i].photo,
+                      size: 27,
+                      square: true,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class ChannelMomentsView extends StatefulWidget {
@@ -223,89 +483,10 @@ class ChannelMomentsView extends StatefulWidget {
 }
 
 class _ChannelMomentsViewState extends State<ChannelMomentsView> {
-  Future<Json> _queryMoment(Json request) =>
-      _session?.query(request) ?? TdClient.shared.query(request);
   final _model = ChatListViewModel();
   final _replyController = TextEditingController();
   final _replyFocus = FocusNode();
   final _scroll = ScrollController();
-  final _latest = ScrollController();
-  final _liveChats = <int>{};
-  final _groups = <(int, int), ChannelPost>{};
-  final _resolving = <(int, int)>{};
-  int _groupLimit = 100;
-  bool _moreGroups = false;
-  Set<(int, int)> _groupTargets = {};
-  final _shown = [<Key>[], <Key>[]];
-  late final DiscoverySession? _session = Discovery.shared.current;
-  void _discoveryChanged() {
-    final session = _session;
-    if (!mounted || session == null || !session.valid) return;
-    if (_nonMutedOnly != session.hideMuted) _toggleNonMutedOnly();
-    final keep = session.sources.keys.toSet();
-    for (final post in _postsByChannel.values.expand((items) => items)) {
-      post.comments = post.comments
-          ?.where((c) => _visibleComment(c, session))
-          .toList();
-    }
-    _postsByChannel.removeWhere((k, v) => !keep.contains(k));
-    _joinedChannelCache.removeWhere((k, v) => !keep.contains(k));
-    _composerAccess.removeWhere((k, v) => !keep.contains(k));
-    _invalidateFeed();
-    _refreshGroups(session);
-    _loadChannelPosts();
-    _loadPostableChannels();
-    setState(() {});
-  }
-
-  void _refreshGroups(DiscoverySession session) {
-    final hidden = session.muted;
-    final hideMuted = session.hideMuted;
-    final page = session.store.groupPage(
-      {
-        for (final chat in session.sources.values)
-          if (chat.kind == ChatKind.group &&
-              !hidden.contains(chat.id) &&
-              !(hideMuted && chat.isMuted))
-            chat.id,
-      },
-      session.active.map((r) => r.id).toSet(),
-      _groupLimit + 1,
-    );
-    _moreGroups = page.length > _groupLimit;
-    _groupTargets = page.take(_groupLimit).toSet();
-    _groups.removeWhere((key, _) => !_groupTargets.contains(key));
-    _resolveGroups(session, _groupTargets);
-  }
-
-  Future<void> _resolveGroups(DiscoverySession s, Set<(int, int)> hits) async {
-    var count = 0;
-    var requested = false;
-    for (final key in hits) {
-      if (!mounted || !s.valid) return;
-      if (!_groupTargets.contains(key) ||
-          _groups.containsKey(key) ||
-          !_resolving.add(key)) {
-        continue;
-      }
-      try {
-        requested = true;
-        final post = await _loadHit(s, key.$1, key.$2);
-        if (!mounted || !s.valid) return;
-        if (post != null && _groupTargets.contains(key)) {
-          _groups[key] = post;
-          _projection = null;
-          count++;
-          if (count % 10 == 0) setState(() {});
-        }
-      } catch (_) {
-      } finally {
-        _resolving.remove(key);
-      }
-    }
-    if (requested && mounted && s.valid) setState(() {});
-  }
-
   StreamSubscription? _tdSub;
   Timer? _refreshTimer;
   Timer? _metadataHydrationTimer;
@@ -319,7 +500,6 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
   final Set<String> _loadingReplyQuotes = {};
   final Set<String> _loadingThreadTargets = {};
   final Map<int, bool> _joinedChannelCache = {};
-  final Map<int, bool> _composerAccess = {};
   List<ChatSummary> _postableChannels = const [];
   String _postableSignature = '';
   ChannelPost? _replyPost;
@@ -329,7 +509,6 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
   TdFileRef? _mePhoto;
   int _meAccentColorId = -1;
   int _meProfileAccentColorId = -1;
-  bool _needMoreChannels = false;
   bool _loadingPosts = false;
   bool _loadingPostableChannels = false;
   bool _refreshingLiveUpdates = false;
@@ -337,23 +516,15 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
   int _feedLoadGeneration = 0;
   static const _perChannelPageSize = 30;
   static const _metadataHydrationLimit = 60;
-  int _feedLimit = 500;
+  static const _feedLimit = 500;
 
   @override
   void initState() {
     super.initState();
-    _nonMutedOnly = _session?.hideMuted ?? false;
-    Discovery.shared.addListener(_discoveryChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _discoveryChanged();
-        logDiscovery(DiscoveryEvent.open);
-      }
-    });
     _model.addListener(_onModel);
     _scroll.addListener(_onScroll);
     _tdSub = TdClient.shared.subscribe().listen(_handleTdUpdate);
-    if (_session == null) _model.onAppear();
+    _model.onAppear();
     _loadMe();
     if (widget.initialChannels.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -364,8 +535,6 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
 
   @override
   void dispose() {
-    Discovery.shared.removeListener(_discoveryChanged);
-    _latest.dispose();
     _model.removeListener(_onModel);
     _model.dispose();
     _scroll.removeListener(_onScroll);
@@ -393,9 +562,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
 
   Future<void> _loadMe() async {
     try {
-      final me =
-          await (_session?.query({'@type': 'getMe'}) ??
-              TdClient.shared.query({'@type': 'getMe'}));
+      final me = await TdClient.shared.query({'@type': 'getMe'});
       final name = TDParse.userName(me).trim();
       final userId = me.int64('id');
       if (!mounted) return;
@@ -418,30 +585,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
       case 'updateMessageInteractionInfo':
       case 'updateMessageUnreadReactions':
       case 'updateDeleteMessages':
-        final chat =
-            update.int64('chat_id') ?? update.obj('message')?.int64('chat_id');
-        if (chat != null) {
-          if (update.type == 'updateDeleteMessages' &&
-              update.boolean('from_cache') != true) {
-            final ids = update.int64Array('message_ids') ?? [];
-            _postsByChannel[chat]?.removeWhere(
-              (post) => ids.contains(post.message.id),
-            );
-            _groups.removeWhere(
-              (key, _) => key.$1 == chat && ids.contains(key.$2),
-            );
-            _invalidateFeed();
-            if (mounted) setState(() {});
-          }
-          if (update.type == 'updateMessageContent') {
-            final id = update.int64('message_id');
-            _groups.remove((chat, id ?? 0));
-            _postsByChannel[chat]?.removeWhere((p) => p.message.id == id);
-            _invalidateFeed();
-          }
-        }
         if (!_touchesMomentsFeed(update)) return;
-        if (chat != null) _liveChats.add(chat);
         _invalidateCachedInteractions(update);
         _scheduleLiveRefresh();
     }
@@ -484,34 +628,27 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
   }
 
   void _scheduleLiveRefresh() {
-    if (_refreshTimer?.isActive != true) {
-      _refreshTimer = Timer(const Duration(milliseconds: 450), _refreshFeedNow);
-    }
+    _refreshTimer?.cancel();
+    _refreshTimer = Timer(const Duration(milliseconds: 450), _refreshFeedNow);
   }
 
   Future<void> _refreshFeedNow() async {
     if (_refreshingLiveUpdates || !mounted) return;
-    final channels = _channels.where((c) => _liveChats.contains(c.id)).toList();
-    _liveChats.clear();
+    final channels = _channels;
     if (channels.isEmpty) return;
     _refreshingLiveUpdates = true;
     _loadingPosts = true;
     if (mounted) setState(() {});
     final futures = <Future<void>>[];
     for (final channel in channels) {
-      if (!mounted || _session?.valid == false) return;
       if (!await _isJoinedChannel(channel)) continue;
-      if (_loadingChannels.length >= 4 || !_loadingChannels.add(channel.id)) {
-        _liveChats.add(channel.id);
-        continue;
-      }
+      if (!_loadingChannels.add(channel.id)) continue;
       futures.add(_loadPostsForChannel(channel, fromMessageId: 0));
     }
     try {
       await Future.wait(futures);
     } finally {
       _refreshingLiveUpdates = false;
-      if (_liveChats.isNotEmpty) _scheduleLiveRefresh();
       _loadingPosts = _loadingChannels.isNotEmpty;
       if (mounted) setState(() {});
     }
@@ -519,13 +656,6 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
 
   List<ChatSummary> get _channels {
     final byId = <int, ChatSummary>{};
-    if (_session case final session?) {
-      return session.sources.values
-          .where(
-            (c) => c.kind == ChatKind.channel && (!_nonMutedOnly || !c.isMuted),
-          )
-          .toList();
-    }
     for (final chat in widget.initialChannels) {
       if (chat.kind == ChatKind.channel &&
           (_joinedChannelCache[chat.id] ?? true) &&
@@ -547,12 +677,11 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
   // allocations; this getter is hit from build(), so cache until a
   // _postsByChannel mutation invalidates it.
   List<ChannelPost>? _postsCache;
+  Map<Key, int>? _postIndexByKey;
 
-  _Projection? _projection;
   void _invalidateFeed() {
-    _projection = null;
     _postsCache = null;
-
+    _postIndexByKey = null;
     _feedChatIds = null;
   }
 
@@ -561,20 +690,20 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     if (cached != null) return cached;
     final posts = _postsByChannel.values.expand((items) => items).toList()
       ..sort((a, b) => b.message.date.compareTo(a.message.date));
-    final grouped = _groupPostAlbums(posts)
-      ..sort((a, b) {
-        final order = b.message.date.compareTo(a.message.date);
-        if (order != 0) return order;
-        final chat = a.channel.id.compareTo(b.channel.id);
-        return chat != 0 ? chat : b.message.id.compareTo(a.message.id);
-      });
-    return _postsCache = grouped.take(_feedLimit).toList();
+    return _postsCache = _groupPostAlbums(posts).take(_feedLimit).toList();
   }
 
   static Key _postKey(ChannelPost post) =>
       ValueKey('post-${post.channel.id}-${post.message.id}');
 
   static const _composerHeaderKey = ValueKey('moments-composer-header');
+
+  /// Feed-list index per child key (composer header at 0, posts at i+1), so
+  /// keyed rows are reused when a refresh prepends new posts.
+  Map<Key, int> get _feedIndexByKey => _postIndexByKey ??= <Key, int>{
+    _composerHeaderKey: 0,
+    for (var i = 0; i < _posts.length; i++) _postKey(_posts[i]): i + 1,
+  };
 
   List<ChannelPost> _groupPostAlbums(List<ChannelPost> posts) {
     final grouped = <ChannelPost>[];
@@ -648,13 +777,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     _loadingPostableChannels = true;
     final postable = <ChatSummary>[];
     for (final channel in channels) {
-      if (!mounted || _session?.valid == false) return;
-      if (_composerAccess[channel.id] ??= await _canPostToChannel(
-        channel,
-        meId,
-      )) {
-        postable.add(channel);
-      }
+      if (await _canPostToChannel(channel, meId)) postable.add(channel);
     }
     _loadingPostableChannels = false;
     if (!mounted) return;
@@ -670,35 +793,14 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
   }
 
   Future<void> _loadChannelPosts({bool loadOlder = false}) async {
-    if (loadOlder &&
-        _moreGroups &&
-        _resolving.isEmpty &&
-        _session?.valid == true) {
-      _groupLimit += 100;
-      _refreshGroups(_session!);
-      setState(() => _projection = null);
-    }
     final allChannels = _channels;
     if (allChannels.isEmpty) {
       _loadingPosts = false;
       return;
     }
-    if (loadOlder && _posts.length >= _feedLimit) {
-      setState(() {
-        _feedLimit += 150;
-        _invalidateFeed();
-      });
-      return;
-    }
-    final channels = [...allChannels]
-      ..sort(
-        (a, b) => (_postsByChannel[a.id]?.length ?? 0).compareTo(
-          _postsByChannel[b.id]?.length ?? 0,
-        ),
-      );
+    final channels = allChannels;
     final generation = _feedLoadGeneration;
     for (final channel in channels) {
-      if (!mounted || _session?.valid == false) return;
       if (!await _isJoinedChannel(channel)) continue;
       final hasLoaded = _postsByChannel.containsKey(channel.id);
       if (_loadingChannels.contains(channel.id) ||
@@ -706,15 +808,13 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
           (hasLoaded && !loadOlder)) {
         continue;
       }
-      if (_loadingChannels.length >= 4) {
-        if (!loadOlder) _needMoreChannels = true;
-        break;
-      }
       _loadingChannels.add(channel.id);
       unawaited(
         _loadPostsForChannel(
           channel,
-          fromMessageId: _oldestMessageByChannel[channel.id] ?? 0,
+          fromMessageId: loadOlder
+              ? (_oldestMessageByChannel[channel.id] ?? 0)
+              : 0,
           generation: generation,
         ),
       );
@@ -724,9 +824,6 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
   }
 
   Future<bool> _isJoinedChannel(ChatSummary channel) async {
-    if (_session case final session?) {
-      return session.valid && session.sources.containsKey(channel.id);
-    }
     final cached = _joinedChannelCache[channel.id];
     if (cached != null) return cached;
     final joined = await isJoinedGroupOrChannelChat(channel.id);
@@ -748,64 +845,43 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     int? generation,
   }) async {
     try {
-      final rows = _session != null
-          ? await _session.history(
-              channel.id,
-              before: fromMessageId,
-              limit: _perChannelPageSize,
-            )
-          : (await _queryMoment({
-                  '@type': 'getChatHistory',
-                  'chat_id': channel.id,
-                  'from_message_id': fromMessageId,
-                  'offset': 0,
-                  'limit': _perChannelPageSize,
-                  'only_local': false,
-                })).objects('messages') ??
-                <Json>[];
-      if (!mounted ||
-          _session?.valid == false ||
-          _session?.sources.containsKey(channel.id) == false) {
-        return;
-      }
-      final messages = [
-        for (final raw in rows)
-          if (_fromRaw(channel, raw) case final post?) post,
-      ];
+      final response = await TdClient.shared.query({
+        '@type': 'getChatHistory',
+        'chat_id': channel.id,
+        'from_message_id': fromMessageId,
+        'offset': 0,
+        'limit': _perChannelPageSize,
+        'only_local': false,
+      });
+      final messages =
+          (response.objects('messages') ?? const <Map<String, dynamic>>[])
+              .map(TDParse.message)
+              .whereType<ChatMessage>()
+              .where((message) => !message.isService)
+              .map((message) => ChannelPost(channel: channel, message: message))
+              .toList();
       if (generation != null && generation != _feedLoadGeneration) return;
-      final oldest = rows.lastOrNull?.int64('id');
-      if (oldest == null || fromMessageId != 0 && oldest >= fromMessageId) {
+      final known = {
+        for (final post in _postsByChannel[channel.id] ?? const <ChannelPost>[])
+          post.message.id,
+      };
+      final hasUnique = messages.any(
+        (post) => !known.contains(post.message.id),
+      );
+      if (messages.isEmpty || (fromMessageId != 0 && !hasUnique)) {
         _exhaustedChannels.add(channel.id);
       }
       _pagingFailedChannels.remove(channel.id);
-      final previous = _oldestMessageByChannel[channel.id];
       _appendPosts(channel.id, messages);
-      if (oldest != null) {
-        _oldestMessageByChannel[channel.id] = math.min(
-          previous ?? oldest,
-          oldest,
-        );
-      }
-      if (messages.isEmpty &&
-          oldest != null &&
-          !_exhaustedChannels.contains(channel.id) &&
-          _posts.isEmpty) {
-        _needMoreChannels = true;
-        _postsByChannel.remove(channel.id);
-      }
       _schedulePostMetadataHydration();
     } catch (_) {
       if (generation != null && generation != _feedLoadGeneration) return;
-      _postsByChannel.putIfAbsent(channel.id, () => []);
+      _postsByChannel.putIfAbsent(channel.id, () => const []);
       _invalidateFeed();
       if (fromMessageId != 0) _pagingFailedChannels.add(channel.id);
     } finally {
       if (generation == null || generation == _feedLoadGeneration) {
         _loadingChannels.remove(channel.id);
-        if (_needMoreChannels && mounted && _loadingChannels.isEmpty) {
-          _needMoreChannels = false;
-          unawaited(_loadChannelPosts());
-        }
         _loadingPosts = _loadingChannels.isNotEmpty;
         if (mounted) setState(() {});
       }
@@ -815,9 +891,6 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
   void _toggleNonMutedOnly() {
     setState(() {
       _nonMutedOnly = !_nonMutedOnly;
-      if (_session?.hideMuted != _nonMutedOnly) {
-        _session?.prefs(_nonMutedOnly, _session.muted);
-      }
       _feedLoadGeneration += 1;
       _postsByChannel.clear();
       _invalidateFeed();
@@ -866,12 +939,12 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
       return;
     }
     try {
-      final raw = await _queryMoment({
+      final raw = await TdClient.shared.query({
         '@type': 'getMessage',
         'chat_id': post.channel.id,
         'message_id': replyToMessageId,
       });
-      final quoted = _visibleMessage(raw, _session);
+      final quoted = TDParse.message(raw);
       if (quoted == null) {
         markReplyQuoteUnavailable(message);
         return;
@@ -924,14 +997,14 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     var shouldNotify = false;
     try {
       try {
-        final properties = await _queryMoment({
+        final properties = await TdClient.shared.query({
           '@type': 'getMessageProperties',
           'chat_id': post.channel.id,
           'message_id': post.message.id,
         });
         if (properties.boolean('can_get_message_thread') == false) return null;
       } catch (_) {}
-      final thread = await _queryMoment({
+      final thread = await TdClient.shared.query({
         '@type': 'getMessageThread',
         'chat_id': post.channel.id,
         'message_id': post.message.id,
@@ -957,7 +1030,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
   Future<void> _loadCommentsForPost(ChannelPost post, String key) async {
     try {
       final target = await _resolveThreadTarget(post);
-      final response = await _queryMoment({
+      final response = await TdClient.shared.query({
         '@type': 'getMessageThreadHistory',
         'chat_id': post.channel.id,
         'message_id': post.message.id,
@@ -969,7 +1042,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
           response.objects('messages') ?? const <Map<String, dynamic>>[];
       final entries = <_LoadedPostComment>[];
       for (final raw in rawMessages) {
-        final message = _visibleMessage(raw, _session);
+        final message = TDParse.message(raw);
         if (message == null ||
             message.isService ||
             message.id == post.message.id ||
@@ -1000,9 +1073,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
           ),
         );
       }
-      post.comments = comments
-          .where((c) => _visibleComment(c, _session))
-          .toList();
+      post.comments = comments;
     } catch (_) {
       post.comments = const [];
     } finally {
@@ -1123,7 +1194,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     final senderId = post.message.senderId;
     try {
       if (senderId != null && senderId > 0) {
-        final user = await _queryMoment({
+        final user = await TdClient.shared.query({
           '@type': 'getUser',
           'user_id': senderId,
         });
@@ -1131,7 +1202,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
         if (name.isNotEmpty) post.authorName = name;
         post.authorPhoto = TDParse.smallPhoto(user.obj('profile_photo'));
       } else if (senderId != null && senderId < 0) {
-        final chat = await _queryMoment({
+        final chat = await TdClient.shared.query({
           '@type': 'getChat',
           'chat_id': senderId,
         });
@@ -1150,7 +1221,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
 
   Future<void> _loadLikeNamesForPost(ChannelPost post, String key) async {
     try {
-      final response = await _queryMoment({
+      final response = await TdClient.shared.query({
         '@type': 'getMessageAddedReactions',
         'chat_id': post.channel.id,
         'message_id': post.message.id,
@@ -1182,7 +1253,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
         case 'messageSenderUser':
           final userId = sender?.int64('user_id');
           if (userId == null) return null;
-          final user = await _queryMoment({
+          final user = await TdClient.shared.query({
             '@type': 'getUser',
             'user_id': userId,
           });
@@ -1191,7 +1262,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
         case 'messageSenderChat':
           final chatId = sender?.int64('chat_id');
           if (chatId == null) return null;
-          final chat = await _queryMoment({
+          final chat = await TdClient.shared.query({
             '@type': 'getChat',
             'chat_id': chatId,
           });
@@ -1210,14 +1281,14 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     }
     try {
       if (senderId > 0) {
-        final user = await _queryMoment({
+        final user = await TdClient.shared.query({
           '@type': 'getUser',
           'user_id': senderId,
         });
         final name = TDParse.userName(user).trim();
         return name.isEmpty ? null : name;
       }
-      final chat = await _queryMoment({
+      final chat = await TdClient.shared.query({
         '@type': 'getChat',
         'chat_id': senderId,
       });
@@ -1242,9 +1313,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     });
   }
 
-  int _replyTab = 0;
   void _beginReplyFromInline(ChannelPost post, BuildContext anchorContext) {
-    _replyTab = DefaultTabController.maybeOf(anchorContext)?.index ?? 0;
     _beginReply(post);
     _hideInlineReplyBehindComposer(anchorContext);
   }
@@ -1253,11 +1322,8 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     BuildContext anchorContext,
   ) async {
     await Future<void>.delayed(const Duration(milliseconds: 320));
-    if (!mounted || !anchorContext.mounted) return;
-    final controller = DefaultTabController.maybeOf(anchorContext)?.index == 1
-        ? _latest
-        : _scroll;
-    if (!controller.hasClients) return;
+    if (!mounted || !_scroll.hasClients) return;
+    if (!anchorContext.mounted) return;
     final box = anchorContext.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
     final media = MediaQuery.of(context);
@@ -1265,13 +1331,13 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     final bottom = box.localToGlobal(Offset.zero).dy + box.size.height;
     if (bottom >= bottomHiddenTop) return;
     final delta = bottomHiddenTop - bottom + 6;
-    final next = (controller.offset - delta).clamp(
-      controller.position.minScrollExtent,
-      controller.position.maxScrollExtent,
+    final next = (_scroll.offset - delta).clamp(
+      _scroll.position.minScrollExtent,
+      _scroll.position.maxScrollExtent,
     );
-    if ((next - controller.offset).abs() < 1) return;
+    if ((next - _scroll.offset).abs() < 1) return;
     unawaited(
-      controller.animateTo(
+      _scroll.animateTo(
         next,
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
@@ -1313,7 +1379,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
       'text': {'@type': 'formattedText', 'text': text},
     };
     try {
-      await _queryMoment({
+      await TdClient.shared.query({
         '@type': 'sendMessage',
         'chat_id': target.chatId,
         'topic_id': {
@@ -1323,7 +1389,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
         'input_message_content': content,
       });
     } catch (_) {
-      await _queryMoment({
+      await TdClient.shared.query({
         '@type': 'sendMessage',
         'chat_id': target.chatId,
         'reply_to': {
@@ -1349,12 +1415,6 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
   }
 
   void _openPostDetail(ChannelPost post) {
-    _session?.dwell(
-      post.channel.id,
-      post.message.id,
-      message: post.message,
-      action: true,
-    );
     final detail = ChannelPostDetailView(
       post: post,
       // In split layout this page is hosted in the detail navigator; the
@@ -1406,270 +1466,125 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-
-    return DefaultTabController(
-      length: 4,
-      child: ChatWallpaperLayer(
-        child: NavoFixedChrome(
-          bodyBackgroundColor: Colors.transparent,
-          header: NavHeader(
-            title: widget.title.l10n(context),
-            automaticallyImplyBack: !widget.isRootTab,
-            onBack: widget.isRootTab
-                ? null
-                : () => Navigator.of(context).maybePop(),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _toggleNonMutedOnly,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 8, 0, 8),
-                    child: Icon(
-                      _nonMutedOnly
-                          ? HeroAppIcons.solidBell.data
-                          : HeroAppIcons.bellSlash.data,
-                      size: 24,
-                      color: _nonMutedOnly ? AppTheme.brand : c.textPrimary,
-                    ),
-                  ),
-                ),
-
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _openSearch,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 0, 8),
-                    child: AppIcon(
-                      HeroAppIcons.magnifyingGlass,
-                      size: 25,
-                      color: c.textPrimary,
-                    ),
-                  ),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: AppStrings.t(AppStringKeys.discoveryMenu),
-                  onSelected: _more,
-                  itemBuilder: (_) => [
-                    for (final e in {
-                      'stories': AppStrings.t(AppStringKeys.discoveryStories),
-                      'music': AppStrings.t(AppStringKeys.discoveryMusic),
-                      'videos': AppStrings.t(AppStringKeys.discoveryVideos),
-                      'settings': AppStrings.t(AppStringKeys.discoverySettings),
-                    }.entries)
-                      PopupMenuItem(value: e.key, child: Text(e.value)),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          body: Column(
+    final posts = _posts;
+    return ChatWallpaperLayer(
+      child: NavoFixedChrome(
+        bodyBackgroundColor: Colors.transparent,
+        header: NavHeader(
+          title: widget.title.l10n(context),
+          automaticallyImplyBack: !widget.isRootTab,
+          onBack: widget.isRootTab
+              ? null
+              : () => Navigator.of(context).maybePop(),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              TabBar(
-                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                tabs: [
-                  Tab(text: AppStrings.t(AppStringKeys.discoveryForYou)),
-                  Tab(text: AppStrings.t(AppStringKeys.discoveryLatest)),
-                  Tab(text: AppStrings.t(AppStringKeys.discoveryRadar)),
-                  Tab(text: AppStrings.t(AppStringKeys.discoverySeries)),
-                ],
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _toggleNonMutedOnly,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 0, 8),
+                  child: Icon(
+                    _nonMutedOnly
+                        ? HeroAppIcons.solidBell.data
+                        : HeroAppIcons.bellSlash.data,
+                    size: 24,
+                    color: _nonMutedOnly ? AppTheme.brand : c.textPrimary,
+                  ),
+                ),
               ),
-              Expanded(
-                child: TabBarView(
-                  children: [
-                    _stream(0),
-                    _stream(1),
-                    for (final series in [false, true])
-                      if (_session != null)
-                        _RulesPane(
-                          session: _session,
-                          series: series,
-                          open: _openPostDetail,
-                        )
-                      else
-                        const SizedBox.shrink(),
-                  ],
+              const SizedBox(width: AppSpacing.lg),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _openSearch,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 0, 8),
+                  child: AppIcon(
+                    HeroAppIcons.magnifyingGlass,
+                    size: 25,
+                    color: c.textPrimary,
+                  ),
                 ),
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  void _more(String action) {
-    if (action == 'settings') {
-      if (_session != null) discoverySettings(context, _session);
-      return;
-    }
-    final music = action == 'music';
-    final key = music
-        ? AppStringKeys.profileDetailMusic
-        : AppStringKeys.sharedMediaVideos;
-    final Widget page = action == 'stories'
-        ? StoriesView(showBackButton: true)
-        : SharedMediaView(
-            chatId: 0,
-            title: AppStrings.t(key),
-            initialTab: music ? 5 : 4,
-            displayTitle: key,
-            lockedTab: true,
-            showBackButton: true,
-          );
-    if (widget.onOpenDetail != null) {
-      widget.onOpenDetail!(page);
-    } else {
-      NavoRouter.pushPage<void>(context, page);
-    }
-  }
-
-  Widget _stream(int tab) {
-    final controller = tab == 0 ? _scroll : _latest;
-    final session = _session;
-    final feed = _projection ??= _Projection(session, [
-      ..._posts,
-      ..._groupPostAlbums(_groups.values.toList()),
-    ]);
-    final order = _shown[tab];
-    final data = {
-      for (final p in tab == 0 ? feed.items : feed.latest) _postKey(p): p,
-    };
-    final held =
-        controller.hasClients && controller.offset > 40 && order.isNotEmpty;
-    order.removeWhere((k) => !data.containsKey(k));
-    if (!held || order.isEmpty) {
-      order
-        ..clear()
-        ..addAll(data.keys);
-    }
-    if (held && order.isNotEmpty) {
-      final oldest = data[order.last]!.message.date;
-      final existing = order.toSet();
-      order.addAll(
-        data.keys.where(
-          (k) => !existing.contains(k) && data[k]!.message.date < oldest,
-        ),
-      );
-    }
-    final posts = [for (final k in order) data[k]!];
-    final pending = data.length - posts.length;
-    final index = {for (var i = 0; i < order.length; i++) order[i]: i + 1};
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: ScrollUnderChrome(
-            frostFooter: true,
-            bodyBuilder: (context, insets) => ListView.builder(
-              key: PageStorageKey("discovery-$tab"),
-              controller: controller,
-              padding: insets.copyWith(
-                bottom: _replyPost == null
-                    ? MediaQuery.paddingOf(context).bottom
-                    : insets.bottom,
-              ),
-              itemCount: posts.isEmpty ? 2 : posts.length + 2,
-              findChildIndexCallback: (key) => index[key],
-              itemBuilder: (context, i) {
-                if (i == 0) {
-                  return KeyedSubtree(
-                    key: _composerHeaderKey,
-                    child: BranchRow(
-                      index: 0,
-                      child: _MomentsComposerHeader(
-                        meName: _meName,
-                        mePhoto: _mePhoto,
-                        backgroundColor: _profileHeaderColor(context),
-                        canCompose: _postableChannels.isNotEmpty,
-                        onCompose: _openNewPostComposer,
-                      ),
-                    ),
-                  );
-                }
-                if (posts.isEmpty) {
-                  return SizedBox(height: 260, child: _empty());
-                }
-                if (i > posts.length) {
-                  final hasMore =
-                      _moreGroups ||
-                      _posts.length >= _feedLimit ||
-                      _channels.any(
-                        (channel) => !_exhaustedChannels.contains(channel.id),
-                      );
-                  return AutoPaginationTrigger(
-                    hasMore: hasMore,
-                    loading:
-                        _loadingChannels.isNotEmpty || _resolving.isNotEmpty,
-                    failed: _pagingFailedChannels.isNotEmpty,
-                    pageKey: (
-                      _groupLimit,
-                      _feedLimit,
-                      _oldestMessageByChannel.entries
-                          .map((entry) => '${entry.key}:${entry.value}')
-                          .join('|'),
-                    ),
-                    onLoadMore: () => _loadChannelPosts(loadOlder: true),
-                    onRetry: () {
-                      _pagingFailedChannels.clear();
-                      unawaited(_loadChannelPosts(loadOlder: true));
-                    },
-                  );
-                }
-                final post = posts[i - 1];
+        body: ScrollUnderChrome(
+          frostFooter: true,
+          bodyBuilder: (context, insets) => ListView.builder(
+            controller: _scroll,
+            padding: insets.copyWith(
+              bottom: _replyPost == null
+                  ? MediaQuery.paddingOf(context).bottom
+                  : insets.bottom,
+            ),
+            itemCount: posts.isEmpty ? 2 : posts.length + 2,
+            findChildIndexCallback: (key) => _feedIndexByKey[key],
+            itemBuilder: (context, i) {
+              if (i == 0) {
                 return KeyedSubtree(
-                  key: _postKey(post),
+                  key: _composerHeaderKey,
                   child: BranchRow(
-                    index: i,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (feed.reasons.containsKey(post) ||
-                            feed.copies.containsKey(post))
-                          _PostInfo(
-                            post: post,
-                            reason: feed.reasons[post],
-                            copies: feed.copies[post] ?? const [],
-                          ),
-                        _Dwell(
-                          post: post,
-                          child: ChannelPostRow(
-                            post: post,
-                            meName: _meName,
-                            mePhoto: _mePhoto,
-                            onOpenPost: _openPostDetail,
-                            onComment: post.channel.kind == ChatKind.channel
-                                ? _beginReplyFromInline
-                                : null,
-                          ),
-                        ),
-                        if (i != posts.length)
-                          const InsetDivider(leadingInset: 0),
-                      ],
+                    index: 0,
+                    child: _MomentsComposerHeader(
+                      meName: _meName,
+                      mePhoto: _mePhoto,
+                      backgroundColor: _profileHeaderColor(context),
+                      canCompose: _postableChannels.isNotEmpty,
+                      onCompose: _openNewPostComposer,
                     ),
                   ),
                 );
-              },
-            ),
-            footer: _replyPost == null || _replyTab != tab
-                ? const SizedBox.shrink()
-                : _quickReplyBar(),
+              }
+              if (posts.isEmpty) {
+                return SizedBox(height: 260, child: _empty());
+              }
+              if (i > posts.length) {
+                final hasMore = _channels.any(
+                  (channel) => !_exhaustedChannels.contains(channel.id),
+                );
+                return AutoPaginationTrigger(
+                  hasMore: hasMore,
+                  loading: _loadingChannels.isNotEmpty,
+                  failed: _pagingFailedChannels.isNotEmpty,
+                  pageKey: _oldestMessageByChannel.entries
+                      .map((entry) => '${entry.key}:${entry.value}')
+                      .join('|'),
+                  onLoadMore: () => _loadChannelPosts(loadOlder: true),
+                  onRetry: () {
+                    _pagingFailedChannels.clear();
+                    unawaited(_loadChannelPosts(loadOlder: true));
+                  },
+                );
+              }
+              final post = posts[i - 1];
+              return KeyedSubtree(
+                key: _postKey(post),
+                child: BranchRow(
+                  index: i,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ChannelPostRow(
+                        post: post,
+                        meName: _meName,
+                        mePhoto: _mePhoto,
+                        onOpenPost: _openPostDetail,
+                        onComment: _beginReplyFromInline,
+                      ),
+                      if (i != posts.length)
+                        const InsetDivider(leadingInset: 0),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
+          footer: _replyPost == null
+              ? const SizedBox.shrink()
+              : _quickReplyBar(),
         ),
-        if (pending > 0)
-          Align(
-            alignment: Alignment.topCenter,
-            child: ActionChip(
-              label: Text(
-                AppStrings.t(AppStringKeys.discoveryNewPosts, {'n': pending}),
-              ),
-              onPressed: () {
-                if (controller.hasClients) controller.jumpTo(0);
-                setState(order.clear);
-              },
-            ),
-          ),
-      ],
+      ),
     );
   }
 
@@ -1780,16 +1695,9 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
         ),
       );
     }
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        const Icon(Icons.radar, size: 42),
-        Text(AppStrings.t(AppStringKeys.momentsNoChannelContent)),
-        TextButton(
-          onPressed: () => editDiscovery(context, series: false),
-          child: Text(AppStrings.t(AppStringKeys.discoveryStartRadar)),
-        ),
-      ],
+    return const EmptyState(
+      title: AppStringKeys.momentsNoChannelContent,
+      icon: HeroAppIcons.towerBroadcast,
     );
   }
 }
@@ -1918,9 +1826,6 @@ class ChannelMomentsSearchView extends StatefulWidget {
 }
 
 class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
-  late final DiscoverySession? _scope;
-  Future<Json> _queryMoment(Json request) =>
-      _scope?.query(request) ?? TdClient.shared.query(request);
   final _controller = TextEditingController();
   final _focus = FocusNode();
   Timer? _debounce;
@@ -1934,34 +1839,15 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
   @override
   void initState() {
     super.initState();
-    _scope = Discovery.shared.current;
-    Discovery.shared.addListener(_filterSearch);
     WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
   }
 
   @override
   void dispose() {
-    Discovery.shared.removeListener(_filterSearch);
     _debounce?.cancel();
     _controller.dispose();
     _focus.dispose();
     super.dispose();
-  }
-
-  void _filterSearch() {
-    final s = _scope;
-    if (!mounted || s == null) return;
-    setState(() {
-      _results = _results
-          .where(
-            (p) =>
-                s.valid &&
-                s.sources.containsKey(p.channel.id) &&
-                !s.hiddenMessage(p.message) &&
-                !s.deleted(p.channel.id, p.message.id),
-          )
-          .toList();
-    });
   }
 
   void _onChanged(String value) {
@@ -2013,7 +1899,7 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
     String query,
   ) async {
     try {
-      final response = await _queryMoment({
+      final response = await TdClient.shared.query({
         '@type': 'searchChatMessages',
         'chat_id': channel.id,
         'query': query,
@@ -2028,7 +1914,9 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
       return [
         for (final raw in rawMessages)
           if ((raw.int64('chat_id') ?? channel.id) == channel.id)
-            if (_fromRaw(channel, raw) case final post?) post,
+            if (TDParse.message(raw) case final message?)
+              if (!message.isService)
+                ChannelPost(channel: channel, message: message),
       ];
     } catch (_) {
       return const [];
@@ -2056,7 +1944,7 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
     final senderId = post.message.senderId;
     try {
       if (senderId != null && senderId > 0) {
-        final user = await _queryMoment({
+        final user = await TdClient.shared.query({
           '@type': 'getUser',
           'user_id': senderId,
         });
@@ -2064,7 +1952,7 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
         if (name.isNotEmpty) post.authorName = name;
         post.authorPhoto = TDParse.smallPhoto(user.obj('profile_photo'));
       } else if (senderId != null && senderId < 0) {
-        final chat = await _queryMoment({
+        final chat = await TdClient.shared.query({
           '@type': 'getChat',
           'chat_id': senderId,
         });
@@ -2214,21 +2102,6 @@ Future<void> showChannelPostMenu(BuildContext context, ChannelPost post) {
     context: context,
     position: RelativeRect.fromRect(anchorRect, Offset.zero & overlay.size),
     items: [
-      for (final action in [
-        _ChannelPostMenuAction.radar,
-        _ChannelPostMenuAction.series,
-      ])
-        NavoMenuItem<_ChannelPostMenuAction>(
-          icon: Icon(
-            action == _ChannelPostMenuAction.radar
-                ? Icons.radar
-                : Icons.bookmark_add_outlined,
-          ),
-          title: action == _ChannelPostMenuAction.radar
-              ? AppStrings.t(AppStringKeys.discoveryFollowTopic)
-              : AppStrings.t(AppStringKeys.discoveryFollowSeries),
-          value: action,
-        ),
       NavoMenuItem<_ChannelPostMenuAction>(
         icon: AppIcon(
           HeroAppIcons.rightFromBracket,
@@ -2242,14 +2115,6 @@ Future<void> showChannelPostMenu(BuildContext context, ChannelPost post) {
   ).then((action) {
     if (!context.mounted) return;
     switch (action) {
-      case _ChannelPostMenuAction.radar:
-      case _ChannelPostMenuAction.series:
-        editDiscovery(
-          context,
-          series: action == _ChannelPostMenuAction.series,
-          chat: post.channel.id,
-          message: post.message,
-        );
       case _ChannelPostMenuAction.openOriginal:
         openChannelPostOriginal(context, post);
       case null:
@@ -2258,7 +2123,7 @@ Future<void> showChannelPostMenu(BuildContext context, ChannelPost post) {
   });
 }
 
-enum _ChannelPostMenuAction { openOriginal, radar, series }
+enum _ChannelPostMenuAction { openOriginal }
 
 class _ChannelPostOverflowButton extends StatelessWidget {
   const _ChannelPostOverflowButton({required this.post});
@@ -2294,18 +2159,6 @@ class ChannelPostDetailView extends StatefulWidget {
 }
 
 class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
-  late final DiscoverySession? _scope;
-  Future<Json> _queryMoment(Json request) =>
-      _scope?.query(request) ?? TdClient.shared.query(request);
-  void _refreshAccess() {
-    if (!mounted) return;
-    setState(() {
-      _comments = _comments.where((c) => _visibleComment(c, _scope)).toList();
-      if (_replyTo != null && !_visibleComment(_replyTo!, _scope))
-        _replyTo = null;
-    });
-  }
-
   final _replyController = TextEditingController();
   final _replyFocus = FocusNode();
   StreamSubscription? _tdSub;
@@ -2323,8 +2176,6 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
   @override
   void initState() {
     super.initState();
-    _scope = Discovery.shared.current;
-    Discovery.shared.addListener(_refreshAccess);
     _target = post.threadTarget;
     _tdSub = TdClient.shared.subscribe().listen(_handleTdUpdate);
     _loadMe();
@@ -2333,7 +2184,6 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
 
   @override
   void dispose() {
-    Discovery.shared.removeListener(_refreshAccess);
     _tdSub?.cancel();
     _refreshTimer?.cancel();
     _replyController.dispose();
@@ -2343,7 +2193,7 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
 
   Future<void> _loadMe() async {
     try {
-      final me = await _queryMoment({'@type': 'getMe'});
+      final me = await TdClient.shared.query({'@type': 'getMe'});
       if (!mounted) return;
       final name = TDParse.userName(me).trim();
       setState(() {
@@ -2374,7 +2224,7 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
   Future<ChannelPostThreadTarget?> _resolveThreadTarget() async {
     if (_target != null) return _target;
     try {
-      final thread = await _queryMoment({
+      final thread = await TdClient.shared.query({
         '@type': 'getMessageThread',
         'chat_id': post.channel.id,
         'message_id': post.message.id,
@@ -2403,7 +2253,7 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
         if (mounted) setState(() => _loading = false);
         return;
       }
-      final response = await _queryMoment({
+      final response = await TdClient.shared.query({
         '@type': 'getMessageThreadHistory',
         'chat_id': post.channel.id,
         'message_id': post.message.id,
@@ -2415,7 +2265,7 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
           response.objects('messages') ?? const <Map<String, dynamic>>[];
       final comments = <ChannelPostComment>[];
       for (final raw in rawMessages) {
-        final message = _visibleMessage(raw, _scope);
+        final message = TDParse.message(raw);
         if (message == null ||
             message.isService ||
             message.id == post.message.id ||
@@ -2445,7 +2295,7 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
       comments.sort((a, b) => a.date.compareTo(b.date));
       if (!mounted) return;
       setState(() {
-        _comments = comments.where((c) => _visibleComment(c, _scope)).toList();
+        _comments = comments;
         _loading = false;
       });
     } catch (_) {
@@ -2500,7 +2350,7 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
     final senderId = message.senderId;
     try {
       if (senderId != null && senderId > 0) {
-        final user = await _queryMoment({
+        final user = await TdClient.shared.query({
           '@type': 'getUser',
           'user_id': senderId,
         });
@@ -2511,7 +2361,7 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
         );
       }
       if (senderId != null && senderId < 0) {
-        final chat = await _queryMoment({
+        final chat = await TdClient.shared.query({
           '@type': 'getChat',
           'chat_id': senderId,
         });
@@ -2549,7 +2399,7 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
     try {
       final replyMessageId = replyTo?.messageId;
       if (replyMessageId == null) {
-        await _queryMoment({
+        await TdClient.shared.query({
           '@type': 'sendMessage',
           'chat_id': target.chatId,
           'topic_id': {
@@ -2560,7 +2410,7 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
         });
       } else {
         try {
-          await _queryMoment({
+          await TdClient.shared.query({
             '@type': 'sendMessage',
             'chat_id': target.chatId,
             'topic_id': {
@@ -2574,7 +2424,7 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
             'input_message_content': content,
           });
         } catch (_) {
-          await _queryMoment({
+          await TdClient.shared.query({
             '@type': 'sendMessage',
             'chat_id': target.chatId,
             'reply_to': {
@@ -2636,14 +2486,14 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
     });
     try {
       if (wasChosen) {
-        await _queryMoment({
+        await TdClient.shared.query({
           '@type': 'removeMessageReaction',
           'chat_id': comment.chatId,
           'message_id': comment.messageId,
           'reaction_type': {'@type': 'reactionTypeEmoji', 'emoji': emoji},
         });
       } else {
-        await _queryMoment({
+        await TdClient.shared.query({
           '@type': 'addMessageReaction',
           'chat_id': comment.chatId,
           'message_id': comment.messageId,
@@ -2685,20 +2535,6 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
 
   @override
   Widget build(BuildContext context) {
-    final s = _scope;
-    if (s != null &&
-        (!s.valid ||
-            !s.sources.containsKey(post.channel.id) ||
-            post.messages.any(
-              (m) => s.hiddenMessage(m) || s.deleted(post.channel.id, m.id),
-            ))) {
-      return Scaffold(
-        appBar: AppBar(),
-        body: Center(
-          child: Text(AppStrings.t(AppStringKeys.discoveryUnavailable)),
-        ),
-      );
-    }
     final c = context.colors;
     return Scaffold(
       backgroundColor: opaqueSurfaceColor(context),
@@ -3765,8 +3601,6 @@ class ChannelPostRow extends StatelessWidget {
     final text = _displayText;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onLongPress: () => showChannelPostMenu(context, post),
-      onSecondaryTap: () => showChannelPostMenu(context, post),
       onTap: onOpenPost == null ? null : () => onOpenPost!(post),
       child: glassCard(
         enableBlur: false,

@@ -192,9 +192,7 @@ class _PlusViewState extends State<PlusView> {
                           },
                     sandbox:
                         entitlement.active &&
-                        (entitlement.sharedFromDeviceAccount
-                            ? entitlement.environment == 'sandbox'
-                            : entitlement.currentAccountSandbox),
+                        entitlement.environment == 'sandbox',
                     accountName: entitlement.active
                         ? (identity.displayName ?? identity.telegramId ?? _name)
                         : _name,
@@ -397,23 +395,6 @@ class PlusOffer extends StatelessWidget {
                 '${plusText('plusAccessUntil')} ${MaterialLocalizations.of(context).formatMediumDate(expiresAt!.toLocal())}',
                 textAlign: TextAlign.center,
               ),
-            if (active) ...[
-              Text(
-                shared
-                    ? AppStrings.t(AppStringKeys.discoveryShared)
-                    : sandbox
-                    ? AppStrings.t(AppStringKeys.discoverySandbox)
-                    : AppStrings.t(AppStringKeys.discoveryCanSync),
-                textAlign: TextAlign.center,
-              ),
-              if (shared)
-                TextButton.icon(
-                  onPressed: busy ? null : onRestore,
-                  icon: const Icon(Icons.verified_user_outlined),
-                  label: Text(AppStrings.t(AppStringKeys.discoveryRestore)),
-                ),
-              const SizedBox(height: 10),
-            ],
             if (active && shared) ...[
               Text(
                 '${plusText('plusSharedByDeviceAccount')} ${sharedSource?.isNotEmpty == true ? sharedSource : plusText('plusCurrentAccount')}',

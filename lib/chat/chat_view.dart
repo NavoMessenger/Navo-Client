@@ -85,8 +85,6 @@ import '../read_later/read_later_store.dart';
 import '../platform/permission_settings_guide.dart';
 import '../platform/export_local_file.dart';
 import '../settings/app_lock_controller.dart';
-import '../moments/discovery/discovery.dart';
-import '../moments/discovery/editor.dart';
 import '../settings/download_coordinator.dart';
 import '../settings/download_manager_controller.dart';
 import '../settings/repeat_controller.dart';
@@ -945,7 +943,6 @@ class _ChatViewState extends State<ChatView>
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
       (ModalRoute.of(context)?.isCurrent ?? true);
 
-  Timer? _interestTimer;
   void _scheduleVisibleReadUpdate({bool includeRegularMessages = true}) {
     if (!_canReadViewport || !_initialRevealed || _inOpenPhase) return;
     if (!_vm.initialLoaded) return;
@@ -956,21 +953,6 @@ class _ChatViewState extends State<ChatView>
             for (final id in visibleMessageIds)
               if (_indexedMessage(id) case final message?) message,
           ];
-    if ((_vm.isChannel || _vm.isGroup) &&
-        _interestTimer == null && visibleMessages.isNotEmpty) {
-      final session = Discovery.shared.current;
-      final chat = widget.chatId;
-      final candidate = visibleMessages.where((m)=>!m.isService && !m.isOutgoing).firstOrNull;
-      if (session != null && candidate != null && !session.hiddenMessage(candidate) && session.sources.containsKey(chat)) {
-        _interestTimer = Timer(const Duration(milliseconds: 1600), () {
-          _interestTimer = null;
-          if (_canReadViewport && session.valid && widget.chatId == chat &&
-              (_session.exposure?.messageIds.contains(candidate.id) ?? false)) {
-            session.dwell(chat, candidate.id, message: candidate, feed: false);
-          }
-        });
-      }
-    }
     final hasVisibleUnreadIncoming =
         includeRegularMessages &&
         visibleMessageIds != null &&
@@ -1537,7 +1519,6 @@ class _ChatViewState extends State<ChatView>
 
   @override
   void dispose() {
-    _interestTimer?.cancel();
     // Mark this first: initial-positioning and end-of-frame callbacks are
     // intentionally fire-and-forget and can finish while this method tears
     // down the controller below.
@@ -2172,14 +2153,6 @@ class _ChatViewState extends State<ChatView>
 
   Future<void> _perform(MessageAction action, ChatMessage message) async {
     final selectedText = _actionSelectedText;
-    final interest = Discovery.shared.current;
-    void recordInterest() {
-      if (mounted && (_vm.isChannel || _vm.isGroup) && _canReadViewport &&
-          interest != null && interest.valid && message.chatId == widget.chatId) {
-        interest.dwell(widget.chatId, message.id,
-            message: message, feed: false, action: true);
-      }
-    }
     setState(() {
       _actionTarget = null;
       _actionSource = MessageActionSource.normal;
@@ -2303,9 +2276,6 @@ class _ChatViewState extends State<ChatView>
             AppStrings.t(AppStringKeys.chatTodoUnsetFailed, {'value1': e}),
           );
         }
-      case MessageAction.followSeries:
-      case MessageAction.followTopic:
-        await editDiscovery(context, series: action == MessageAction.followSeries, chat: widget.chatId, message: message, selection: selectedText);
       case MessageAction.readLater:
         final added = await ReadLaterStore.shared.add(
           ReadLaterItem.fromMessage(
@@ -2315,7 +2285,6 @@ class _ChatViewState extends State<ChatView>
           ),
         );
         if (!mounted) return;
-        if (added) recordInterest();
         showToast(
           context,
           added
@@ -2325,7 +2294,6 @@ class _ChatViewState extends State<ChatView>
       case MessageAction.save:
         try {
           await _vm.saveToFavoritesMany(_albumForwardIds(message));
-          recordInterest();
           if (!mounted) return;
           showToast(context, AppStringKeys.chatSavedToSavedMessages);
         } catch (e) {

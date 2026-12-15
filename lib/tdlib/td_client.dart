@@ -382,9 +382,6 @@ class TdClient {
   /// Fires whenever any account's cached main-list unread totals change.
   Stream<void> get onUnreadCacheChanged => _unreadCacheChanged.stream;
 
-  final _removedSlots = StreamController<int>.broadcast();
-  Stream<int> get onSlotRemoved => _removedSlots.stream;
-
   /// Fires with the slot index whenever any account reaches Ready
   /// (active or background). Used by [AccountStore] to keep the switcher in sync.
   Stream<int> get onAuthorizationReady => _authorizationReadySlots.stream;
@@ -1600,7 +1597,7 @@ class TdClient {
     if (_clientForSlot[slot] != null) await closeSlotAndWait(slot);
     unawaited(NotificationAccounts.shared.revoke(slot));
     _deviceModelOverrideBySlot.remove(slot);
-    if (_slots.remove(slot)) _removedSlots.add(slot);
+    _slots.remove(slot);
     _transientSlots.remove(slot);
     await _persist();
     await deleteSlotData(slot);
@@ -1729,7 +1726,7 @@ class TdClient {
     unawaited(NotificationAccounts.shared.revoke(slot));
     _closeClientForSlot(slot);
     _deviceModelOverrideBySlot.remove(slot);
-    if (_slots.remove(slot)) _removedSlots.add(slot);
+    _slots.remove(slot);
     _transientSlots.remove(slot);
   }
 

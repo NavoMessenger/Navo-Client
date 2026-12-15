@@ -33,7 +33,6 @@ enum NotificationDeliveryChannel {
   pushGeneric,
   messages,
   messagesSilent,
-  discovery,
 }
 
 @immutable
@@ -320,97 +319,9 @@ class NotificationDeliveryLedger {
         record.hasAmbiguousTarget) {
       return null;
     }
-    return _targetKey(
-      record.accountSlot!,
-      record.accountKey!,
-      record.chatId!,
-      record.messageId!,
+    return idForPayload(
+      '${record.accountSlot}:${record.accountKey}:${record.chatId}:${record.messageId}',
     );
-  }
-
-  String _targetKey(int slot, String key, int chat, int message) =>
-      idForPayload('$slot:$key:$chat:$message');
-
-  // One summary can cover several unrelated TDLib groups. Persist just one
-  // non-chat delivery and correlate its targets using content-free hashes.
-  Future<({String id, int systemId, int count})?> claimDiscovery({
-    required int accountSlot,
-    required String accountKey,
-    required List<(int, int)> targets,
-    required bool Function() isCurrent,
-  }) async {
-    if (accountKey.isEmpty || targets.isEmpty) return null;
-    await store.migrate('deliveries', 'notification-deliveries');
-    return store.transaction((tx) {
-      if (!isCurrent()) return null;
-      final pending = {
-        for (final (chat, message) in targets)
-          if (chat != 0 && message > 0) (chat, message),
-      };
-      // Older, removed and generic deliveries need not have an entry in
-      // message_presentations. Check the whole batch in one pass.
-      for (final row in tx.all('deliveries')) {
-        if (row['account_slot'] != accountSlot ||
-            row['account_key'] != accountKey ||
-            !pending.contains((row['chat_id'], row['message_id']))) {
-          continue;
-        }
-        final other = NotificationDeliveryRecord.fromJson(row);
-        if (_messageKey(other) == null) continue;
-        if (other.status == NotificationDeliveryStatus.opened ||
-            other.status == NotificationDeliveryStatus.removed ||
-            (other.owner != NotificationPresentationOwner.noVisual &&
-                (other.status == NotificationDeliveryStatus.presenting ||
-                    other.status == NotificationDeliveryStatus.presented))) {
-          pending.remove((other.chatId, other.messageId));
-        }
-      }
-      final keys = pending
-          .map((t) => _targetKey(accountSlot, accountKey, t.$1, t.$2))
-          .where((key) => !_claimedByDiscovery(tx, key))
-          .toList();
-      if (keys.isEmpty) return null;
-      final now = (clock?.call() ?? DateTime.now()).toUtc();
-      final id = idForPayload(
-        'discovery:${keys.first}:${now.microsecondsSinceEpoch}',
-      );
-      final systemId = int.parse(id.substring(0, 8), radix: 16) & 0x7fffffff;
-      _write(
-        tx,
-        NotificationDeliveryRecord(
-          id: id,
-          receiverId: 0,
-          accountSlot: accountSlot,
-          accountKey: accountKey,
-          owner: NotificationPresentationOwner.detailedLocal,
-          status: NotificationDeliveryStatus.presenting,
-          channel: NotificationDeliveryChannel.discovery,
-          receivedAt: now,
-          systemNotificationId: systemId,
-        ),
-      );
-      for (final key in keys) {
-        tx.write('discovery_claims', key, {
-          'id': key,
-          'delivery_id': id,
-          'received_at': now.toIso8601String(),
-        });
-      }
-      return (id: id, systemId: systemId, count: keys.length);
-    });
-  }
-
-  bool _claimedByDiscovery(NotificationTransaction tx, String key) {
-    final id = tx.read('discovery_claims', key)?['delivery_id'];
-    if (id is! String) return false;
-    final row = tx.read('deliveries', id);
-    return row != null &&
-        const {
-          NotificationDeliveryStatus.presenting,
-          NotificationDeliveryStatus.presented,
-          NotificationDeliveryStatus.opened,
-          NotificationDeliveryStatus.removed,
-        }.contains(NotificationDeliveryRecord.fromJson(row).status);
   }
 
   void _write(NotificationTransaction tx, NotificationDeliveryRecord record) {
@@ -610,12 +521,8 @@ class NotificationDeliveryLedger {
         record.status == NotificationDeliveryStatus.invalid ||
         record.status == NotificationDeliveryStatus.cancelled ||
         record.status == NotificationDeliveryStatus.presenting ||
-        (record.status == NotificationDeliveryStatus.presented &&
-            !replacement)) {
+        (record.status == NotificationDeliveryStatus.presented && !replacement))
       return false;
-    }
-    final key = _messageKey(record);
-    if (key != null && _claimedByDiscovery(tx, key)) return false;
     if (owner == NotificationPresentationOwner.detailedLocal) {
       if (record.owner == NotificationPresentationOwner.remoteSystem ||
           record.hasAmbiguousAccount ||
@@ -623,6 +530,7 @@ class NotificationDeliveryLedger {
           record.hasAmbiguousTarget) {
         return false;
       }
+      final key = _messageKey(record);
       if (key != null) {
         final previous = tx.read('message_presentations', key)?['delivery_id'];
         if (previous is String && previous != id) {
@@ -809,9 +717,8 @@ class NotificationDeliveryLedger {
               NotificationDeliveryStatus.cancelled,
               NotificationDeliveryStatus.unavailable,
               NotificationDeliveryStatus.invalid,
-            }.contains(record.status)) {
+            }.contains(record.status))
           continue;
-        }
         tx.write(
           'deliveries',
           record.id,
@@ -848,11 +755,7 @@ class NotificationDeliveryLedger {
       notificationDeliveryLedgerTtl,
     );
     await store.transaction((tx) {
-      for (final namespace in [
-        'quick_actions',
-        'open_results',
-        'discovery_claims',
-      ]) {
+      for (final namespace in ['quick_actions', 'open_results']) {
         for (final row in tx.all(namespace)) {
           final date = DateTime.tryParse(row['received_at']?.toString() ?? '');
           if (date != null && date.isBefore(cutoff)) {
@@ -876,8 +779,7 @@ class NotificationDeliveryLedger {
       for (final raw in tx.all('deliveries')) {
         final record = NotificationDeliveryRecord.fromJson(raw);
         // Live notifications retain their routes, regardless of age or volume.
-        if ((record.channel == NotificationDeliveryChannel.discovery ||
-                record.status == NotificationDeliveryStatus.opened ||
+        if ((record.status == NotificationDeliveryStatus.opened ||
                 record.status == NotificationDeliveryStatus.removed ||
                 record.status == NotificationDeliveryStatus.unavailable ||
                 record.status == NotificationDeliveryStatus.invalid ||
