@@ -176,8 +176,8 @@ class _GiftWallSectionState extends State<GiftWallSection> {
             if (known.add(giftKey(gift))) gift,
         ];
         _gifts = reset ? parsed : [..._gifts, ...unique];
+        _hasMore = next.isNotEmpty && (reset || next != _offset);
         _offset = next;
-        _hasMore = next.isNotEmpty && (reset || unique.isNotEmpty);
         if (reset || total > _totalCount) _totalCount = total;
         _loading = false;
         _loadingMore = false;
@@ -393,6 +393,7 @@ class _GiftWallSectionState extends State<GiftWallSection> {
     );
     final serverGifts = _orderedServerGifts(localNameSet);
     final isEmpty =
+        !_hasMore &&
         localOnlyCards.isEmpty &&
         !pendingOrWaiting &&
         wallSlugs.isEmpty &&

@@ -19,7 +19,7 @@ import '../components/ui_components.dart';
 import '../tdlib/chat_folder_payload.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
-import '../tdlib/td_models.dart';
+import 'privacy_chat_picker.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
 import 'package:navo/app/navo_router.dart';
@@ -208,7 +208,7 @@ class _ChatFolderEditorViewState extends State<ChatFolderEditorView> {
         : Set<int>.from(_excluded);
     final result = await NavoRouter.pushPage<Set<int>>(
       context,
-      _ChatFolderChatPickerPage(
+      PrivacyChatPickerPage(
         initiallySelected: selected,
         title: AppStrings.t(
           forInclude
@@ -596,127 +596,6 @@ class _ChatFolderEditorViewState extends State<ChatFolderEditorView> {
           ),
         ],
       ],
-    );
-  }
-}
-
-class _ChatFolderChatPickerPage extends StatefulWidget {
-  const _ChatFolderChatPickerPage({
-    required this.initiallySelected,
-    required this.title,
-  });
-
-  final Set<int> initiallySelected;
-  final String title;
-
-  @override
-  State<_ChatFolderChatPickerPage> createState() =>
-      _ChatFolderChatPickerPageState();
-}
-
-class _ChatFolderChatPickerPageState extends State<_ChatFolderChatPickerPage> {
-  final _client = TdClient.shared;
-  var _loading = true;
-  final List<ChatSummary> _chats = [];
-  late final Set<int> _selected;
-
-  @override
-  void initState() {
-    super.initState();
-    _selected = Set<int>.from(widget.initiallySelected);
-    unawaited(_load());
-  }
-
-  Future<void> _load() async {
-    try {
-      final res = await _client.query({
-        '@type': 'getChats',
-        'chat_list': {'@type': 'chatListMain'},
-        'limit': 200,
-      });
-      final ids = res.int64Array('chat_ids') ?? const <int>[];
-      final loaded = <ChatSummary>[];
-      for (final id in ids) {
-        try {
-          final chat = await _client.query({'@type': 'getChat', 'chat_id': id});
-          final parsed = TDParse.chat(chat);
-          if (parsed != null) loaded.add(parsed);
-        } catch (_) {}
-      }
-      if (!mounted) return;
-      setState(() {
-        _chats
-          ..clear()
-          ..addAll(loaded);
-        _loading = false;
-      });
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return Scaffold(
-      backgroundColor: opaqueSurfaceColor(context),
-      body: ChatWallpaperLayer(
-        child: Column(
-          children: [
-            NavHeader(
-              title: widget.title,
-              onBack: () => Navigator.of(context).pop(),
-              trailing: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => Navigator.of(context).pop(_selected),
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Text(
-                    AppStrings.t(AppStringKeys.chatInfoCreate),
-                    style: AppTextStyle.body(
-                      AppTheme.brand,
-                      weight: AppTextWeight.semibold,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Expanded(
-              child: NavoPageContent(
-                child: _loading
-                    ? const Center(child: CircularProgressIndicator.adaptive())
-                    : Material(
-                        color: surfaceFill(context),
-                        child: ListView.builder(
-                          itemCount: _chats.length,
-                          itemBuilder: (context, index) {
-                            final chat = _chats[index];
-                            final selected = _selected.contains(chat.id);
-                            return CheckboxListTile(
-                              value: selected,
-                              activeColor: AppTheme.brand,
-                              title: Text(
-                                chat.title,
-                                style: AppTextStyle.body(c.textPrimary),
-                              ),
-                              onChanged: (v) {
-                                setState(() {
-                                  if (v == true) {
-                                    _selected.add(chat.id);
-                                  } else {
-                                    _selected.remove(chat.id);
-                                  }
-                                });
-                              },
-                            );
-                          },
-                        ),
-                      ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

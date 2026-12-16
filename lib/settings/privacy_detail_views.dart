@@ -567,7 +567,10 @@ class _BlockedUsersViewState extends State<BlockedUsersView> {
                   if (known.add(contact.id)) contact,
               ];
         _offset = (reset ? 0 : _offset) + senders.length;
-        _hasMore = senders.length == _pageSize && loaded.isNotEmpty;
+        _hasMore =
+            senders.isNotEmpty &&
+            (senders.length == _pageSize ||
+                _offset < (res.int64('total_count') ?? 0));
         _loading = false;
         _loadingMore = false;
         _loadMoreFailed = false;
@@ -577,7 +580,7 @@ class _BlockedUsersViewState extends State<BlockedUsersView> {
       setState(() {
         _loading = false;
         _loadingMore = false;
-        if (!reset) _loadMoreFailed = true;
+        _loadMoreFailed = true;
       });
     }
   }
@@ -589,7 +592,11 @@ class _BlockedUsersViewState extends State<BlockedUsersView> {
         'sender_id': {'@type': 'messageSenderUser', 'user_id': u.id},
         'block_list': null,
       });
-      setState(() => _blocked.removeWhere((x) => x.id == u.id));
+      if (!mounted) return;
+      setState(() {
+        _blocked.removeWhere((x) => x.id == u.id);
+        if (_offset > 0) _offset--;
+      });
     } catch (_) {}
   }
 
@@ -612,7 +619,7 @@ class _BlockedUsersViewState extends State<BlockedUsersView> {
                   ),
                 ),
               )
-            else if (_blocked.isEmpty)
+            else if (_blocked.isEmpty && !_hasMore)
               Expanded(
                 child: Center(
                   child: Text(

@@ -14,6 +14,75 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets(
+    'settings picker preserves unloaded IDs when adding a server search hit',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final theme = ThemeController(await SharedPreferences.getInstance());
+      final calls = <String>[];
+      final client = TdClient.forTesting(
+        clients: {0: 77},
+        query: (request, _) async {
+          calls.add(request['@type'] as String);
+          switch (request['@type']) {
+            case 'loadChats':
+              throw TdError({'code': 404});
+            case 'searchChatsOnServer':
+              return {
+                'chat_ids': [-12],
+              };
+            case 'getChat':
+              return {
+                'id': -12,
+                'title': 'Group twelve',
+                'type': {'@type': 'chatTypeBasicGroup', 'basic_group_id': 12},
+              };
+            default:
+              return {};
+          }
+        },
+      );
+      Set<int>? selected;
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: theme,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  selected = await Navigator.push<Set<int>>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ChatPickerView(
+                        client: client,
+                        initiallySelected: const {987},
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'twelve');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Group twelve'));
+      await tester.pump();
+      await tester.tap(find.textContaining('(2)'));
+      await tester.pumpAndSettle();
+      expect(selected, {987, -12});
+      expect(calls, isNot(contains('getContacts')));
+      expect(calls, isNot(contains('forwardMessages')));
+      await tester.pumpWidget(const SizedBox());
+      theme.dispose();
+    },
+  );
+
+  testWidgets(
     'contact 501 is reachable by scrolling without hydrating all contacts on open',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
@@ -120,8 +189,12 @@ void main() {
       }
       await vm.loadPickerPage();
       expect(vm.pickerHasMore, isTrue);
+      expect(vm.isActiveListExhausted, isFalse);
+      expect(vm.archiveHasMore, isTrue);
       await vm.loadPickerPage();
       expect(vm.pickerHasMore, isFalse);
+      expect(vm.isActiveListExhausted, isTrue);
+      expect(vm.archiveHasMore, isFalse);
       await tester.pump();
       expect(vm.chats.length, 121);
       expect(vm.archived.length, 134);

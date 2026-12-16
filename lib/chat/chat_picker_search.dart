@@ -20,6 +20,7 @@ Future<void> searchPickerTargets(
   String input, {
   required PickerQuery query,
   required bool Function() current,
+  bool existingChatsOnly = false,
   required Future<void> Function(List<int> ids, bool contacts) append,
 }) async {
   final term = pickerQuery(input);
@@ -51,13 +52,14 @@ Future<void> searchPickerTargets(
   }
 
   await Future.wait([
-    if (input.trim() != term &&
+    if (!existingChatsOnly &&
+        input.trim() != term &&
         RegExp(r'^[a-zA-Z][a-zA-Z0-9_]{3,31}$').hasMatch(term))
       exactUsername(),
     source('searchChats'),
-    source('searchContacts', contacts: true),
+    if (!existingChatsOnly) source('searchContacts', contacts: true),
     source('searchChatsOnServer'),
-    if (term.length >= 3) source('searchPublicChats'),
+    if (!existingChatsOnly && term.length >= 3) source('searchPublicChats'),
   ]);
 }
 
@@ -98,8 +100,9 @@ Future<bool> canForwardToChat(
 Future<({List<int> ids, bool more})> pickerChatPage(
   PickerQuery query,
   String type,
-  int limit,
-) async {
+  int limit, {
+  int previousCount = 0,
+}) async {
   final list = {'@type': type};
   Future<List<int>> read() async =>
       (await query({
@@ -119,11 +122,14 @@ Future<({List<int> ids, bool more})> pickerChatPage(
     });
   } on TdError catch (e) {
     if (e.code != 404) {
-      if (ids.isNotEmpty) return (ids: ids, more: true);
+      if (ids.length > previousCount) return (ids: ids, more: true);
       rethrow;
     }
     more = false;
   }
   ids = await read();
+  if (more && ids.length <= previousCount) {
+    throw StateError('Chat list did not advance');
+  }
   return (ids: ids, more: more || ids.length >= limit);
 }

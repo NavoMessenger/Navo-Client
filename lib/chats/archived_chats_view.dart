@@ -29,6 +29,7 @@ import '../theme/glass_surface_style.dart';
 import '../theme/theme_controller.dart';
 import 'chat_list_context_menu.dart';
 import 'chat_list_view_model.dart';
+import 'chat_list_page_footer.dart';
 import 'chat_row_view.dart';
 
 /// Collapsed Archive entry summarizing archived chats.
@@ -187,8 +188,13 @@ class _ArchivedChatsViewState extends State<ArchivedChatsView> {
                 padding: EdgeInsets.only(
                   bottom: MediaQuery.paddingOf(context).bottom,
                 ),
-                itemCount: chats.length,
+                itemCount: chats.length + (widget.model == null ? 0 : 1),
                 itemBuilder: (context, i) {
+                  if (i == chats.length)
+                    return ChatListPageFooter(
+                      model: widget.model!,
+                      archiveOnly: true,
+                    );
                   final chat = chats[i];
                   final isLast = i == chats.length - 1;
                   final inset = chatListDividerLeadingInset(

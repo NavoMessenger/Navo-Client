@@ -321,6 +321,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
       final members = byId.values.toList();
       // Keep previously loaded rows at their existing indices during selection.
       if (!_selecting) members.sort(_compareMembers);
+
       final addedUnique = members.length > _members.length;
       final displayTotal =
           _fullInfoMemberCount ?? enumerableTotal ?? (_offset + raw.length);
@@ -329,11 +330,10 @@ class _ChatMembersViewState extends State<ChatMembersView> {
         _total = displayTotal;
         _offset = nextOffset;
         _hasMore =
-            raw.length == _pageSize &&
-            (initial || addedUnique) &&
-            (enumerableTotal == null ||
-                enumerableTotal <= 0 ||
-                nextOffset < enumerableTotal);
+            raw.isNotEmpty &&
+            (enumerableTotal != null && enumerableTotal > 0
+                ? nextOffset < enumerableTotal
+                : raw.length == _pageSize && (initial || addedUnique));
         _loading = false;
         _loadingMore = false;
       });

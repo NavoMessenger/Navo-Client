@@ -434,7 +434,7 @@ Only use ids from the corpus. No preamble.
         ),
       );
     }
-    if (rows.isEmpty) {
+    if (rows.isEmpty && !_vm.canLoadMore(_tab)) {
       return _empty(
         emptyQuery
             ? AppStringKeys.chatsSearchPlaceholder
@@ -1746,36 +1746,25 @@ class _SearchViewModel extends ChangeNotifier {
     }
   }
 
-  /// Title-match archived chats that `searchChats` may miss when the archive
-  /// list is not fully loaded yet. Never filters by private/group/channel.
-  Future<void> _appendArchivedTitleMatches({
+  /// Include existing chats outside the locally loaded main and archive lists.
+  Future<void> _appendServerChatMatches({
     required String query,
     required List<_SearchHit> chats,
     required Set<int> seenChats,
     required Set<int> seenUsers,
   }) async {
-    final q = query.trim().toLowerCase();
-    if (q.isEmpty) return;
+    if (!_currentAccount || query.isEmpty) return;
     try {
-      try {
-        await TdClient.shared.query({
-          '@type': 'loadChats',
-          'chat_list': {'@type': 'chatListArchive'},
-          'limit': 100,
-        });
-      } catch (_) {
-        // 404 = fully loaded; ignore other soft failures.
-      }
       final res = await TdClient.shared.query({
-        '@type': 'getChats',
-        'chat_list': {'@type': 'chatListArchive'},
-        'limit': 200,
+        '@type': 'searchChatsOnServer',
+        'query': query,
+        'limit': 100,
       });
       for (final id in res.int64Array('chat_ids') ?? const <int>[]) {
         if (seenChats.contains(id)) continue;
         final hit = await _chatHit(id);
         if (hit == null) continue;
-        if (!hit.title.toLowerCase().contains(q)) continue;
+
         seenChats.add(id);
         chats.add(hit);
         final uid = hit.chat?.peerUserId;
@@ -1873,14 +1862,13 @@ class _SearchViewModel extends ChangeNotifier {
       final seenChats = <int>{};
       final seenUsers = <int>{};
 
+      final term = trimmed.replaceFirst(RegExp(r'^@+'), '');
       final local = await TdClient.shared.query({
         '@type': 'searchChats',
-        'query': trimmed,
-        'limit': 50,
+        'query': term.isEmpty ? trimmed : term,
+        'limit': 100,
       });
-      for (final id in (local.int64Array('chat_ids') ?? const <int>[]).take(
-        50,
-      )) {
+      for (final id in (local.int64Array('chat_ids') ?? const <int>[])) {
         if (!seenChats.add(id)) continue;
         final hit = await _chatHit(id);
         if (hit == null) continue;
@@ -1890,8 +1878,9 @@ class _SearchViewModel extends ChangeNotifier {
         if (uid != null) seenUsers.add(uid);
       }
 
-      await _appendArchivedTitleMatches(
-        query: trimmed,
+      if (_isStale(_SearchTab.chats, runId, trimmed)) return;
+      await _appendServerChatMatches(
+        query: term,
         chats: chats,
         seenChats: seenChats,
         seenUsers: seenUsers,
@@ -1900,8 +1889,8 @@ class _SearchViewModel extends ChangeNotifier {
       try {
         final contactRes = await TdClient.shared.query({
           '@type': 'searchContacts',
-          'query': trimmed,
-          'limit': 50,
+          'query': term.isEmpty ? trimmed : term,
+          'limit': 100,
         });
         for (final id in contactRes.int64Array('user_ids') ?? const <int>[]) {
           if (!seenUsers.add(id)) continue;
@@ -1924,11 +1913,9 @@ class _SearchViewModel extends ChangeNotifier {
       try {
         final public = await TdClient.shared.query({
           '@type': 'searchPublicChats',
-          'query': trimmed,
+          'query': term.isEmpty ? trimmed : term,
         });
-        for (final id in (public.int64Array('chat_ids') ?? const <int>[]).take(
-          30,
-        )) {
+        for (final id in (public.int64Array('chat_ids') ?? const <int>[])) {
           if (!seenChats.add(id)) continue;
           final hit = await _chatHit(
             id,
@@ -2046,7 +2033,10 @@ class _SearchViewModel extends ChangeNotifier {
           out.isNotEmpty &&
           trimmed.isNotEmpty) {
         try {
-          results = await smartEnricher!(trimmed, out.take(20).toList());
+          results = [
+            ...await smartEnricher!(trimmed, out.take(20).toList()),
+            ...out.skip(20),
+          ];
         } catch (_) {
           results = out;
         }
@@ -2186,11 +2176,15 @@ class _SearchViewModel extends ChangeNotifier {
           ),
         );
       }
+      if (_isStale(tab, runId, query)) return;
       _results[tab] = [...existing, ...appended]
         ..sort((a, b) => b.date.compareTo(a.date));
-      _messageOffsets[tab] = appended.isEmpty
-          ? (main: '', archive: '')
-          : (main: main.nextOffset, archive: archive.nextOffset);
+      _messageOffsets[tab] = (
+        main: main.nextOffset == offsets.main ? '' : main.nextOffset,
+        archive: archive.nextOffset == offsets.archive
+            ? ''
+            : archive.nextOffset,
+      );
     } catch (_) {
       if (!_isStale(tab, runId, query)) _loadMoreFailed.add(tab);
     } finally {

@@ -1423,11 +1423,11 @@ class DesktopAuxWindowHost extends ChangeNotifier {
         contacts.add(meUserId);
       }
       if (query.isEmpty) {
-        final limit = (map['limit'] as int? ?? 80).clamp(1, 10000);
+        final limit = (map['limit'] as int? ?? 80).clamp(1, 0x7fffffff);
         for (final type in ['chatListMain', 'chatListArchive']) {
           final page = await pickerChatPage(read, type, limit);
           ids.addAll(page.ids);
-          more = more || (page.more && limit < 10000);
+          more = more || (page.more && limit < 0x7fffffff);
         }
         if (!more) {
           final users =

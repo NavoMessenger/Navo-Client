@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
+import '../tdlib/message_search_pages.dart';
 import '../components/navo_glass_components.dart';
 import '../components/search_field.dart';
 import '../components/app_icons.dart';
@@ -66,6 +67,7 @@ class _AudioSearchViewState extends State<AudioSearchView> {
   bool _loading = false;
   bool _loadingMore = false;
   bool _loadMoreFailed = false;
+  int _revision = 0;
   String _nextOffset = '';
   int? _sendingMessageId;
   List<_AudioResult> _results = [];
@@ -94,7 +96,13 @@ class _AudioSearchViewState extends State<AudioSearchView> {
   }
 
   void _onChanged(String value) {
-    setState(() => _query = value);
+    _revision++;
+    setState(() {
+      _query = value;
+      _nextOffset = "";
+      _loadingMore = false;
+      _loadMoreFailed = false;
+    });
     _debounce?.cancel();
     final q = value.trim();
     if (q.isEmpty) {
@@ -111,6 +119,7 @@ class _AudioSearchViewState extends State<AudioSearchView> {
 
   Future<void> _search(String q, {bool loadMore = false}) async {
     if (loadMore && (_loadingMore || _nextOffset.isEmpty)) return;
+    final revision = ++_revision;
     setState(() {
       if (loadMore) {
         _loadingMore = true;
@@ -122,36 +131,14 @@ class _AudioSearchViewState extends State<AudioSearchView> {
       _loadMoreFailed = false;
     });
     try {
-      List<Map<String, dynamic>> raw;
-      var nextOffset = '';
-      try {
-        final res = await _client.query({
-          '@type': 'searchMessages',
-          'query': q,
-          'offset': loadMore ? _nextOffset : '',
-          'limit': 50,
-          'filter': {'@type': 'searchMessagesFilterAudio'},
-          'min_date': 0,
-          'max_date': 0,
-        });
-        raw = res.objects('messages') ?? const <Map<String, dynamic>>[];
-        nextOffset = res.str('next_offset') ?? '';
-      } catch (_) {
-        // Retry the first page with an explicit chat list.
-        if (loadMore) rethrow;
-        final res = await _client.query({
-          '@type': 'searchMessages',
-          'chat_list': {'@type': 'chatListMain'},
-          'query': q,
-          'offset': '',
-          'limit': 50,
-          'filter': {'@type': 'searchMessagesFilterAudio'},
-          'min_date': 0,
-          'max_date': 0,
-        });
-        raw = res.objects('messages') ?? const <Map<String, dynamic>>[];
-        nextOffset = res.str('next_offset') ?? '';
-      }
+      final page = await searchMessageLists(
+        query: _client.query,
+        term: q,
+        filter: 'searchMessagesFilterAudio',
+        limit: 50,
+        offset: loadMore ? _nextOffset : '',
+      );
+      final raw = page.messages;
       final results = <_AudioResult>[];
       for (final object in raw) {
         final sourceChatId = object.int64('chat_id');
@@ -164,7 +151,7 @@ class _AudioSearchViewState extends State<AudioSearchView> {
       for (final r in results.take(12)) {
         unawaited(_resolveSource(r.sourceChatId));
       }
-      if (!mounted || q != _query.trim()) return;
+      if (!mounted || revision != _revision || q != _query.trim()) return;
       setState(() {
         final seen = {
           for (final result in _results)
@@ -175,13 +162,13 @@ class _AudioSearchViewState extends State<AudioSearchView> {
             if (seen.add('${result.sourceChatId}:${result.message.id}')) result,
         ];
         _results = loadMore ? [..._results, ...unique] : results;
-        _nextOffset = loadMore && unique.isEmpty ? '' : nextOffset;
+        _nextOffset = page.nextOffset;
         _loading = false;
         _loadingMore = false;
-        _loadMoreFailed = false;
+        _loadMoreFailed = page.failed;
       });
     } catch (_) {
-      if (!mounted || q != _query.trim()) return;
+      if (!mounted || revision != _revision || q != _query.trim()) return;
       setState(() {
         _loading = false;
         _loadingMore = false;
@@ -295,7 +282,7 @@ class _AudioSearchViewState extends State<AudioSearchView> {
         ),
       );
     }
-    if (_results.isEmpty) {
+    if (_results.isEmpty && _nextOffset.isEmpty) {
       return Center(
         child: EmptyState(
           title: AppStrings.t(AppStringKeys.audioSearchNoResults),

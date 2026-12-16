@@ -6,6 +6,8 @@
 //  lists. Opened from the chat-info screen.
 //
 
+import '../tdlib/message_search_pages.dart';
+import '../tdlib/chat_search_cursor.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -162,7 +164,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
   final Set<int> _errors = {};
   final Map<int, bool> _hasMore = {};
   final Map<int, String> _globalOffsets = {};
-  final Map<int, int> _autoLoadMoreAttempts = {};
+  final Map<int, int> _cursors = {};
   final Map<int, _SharedFileState> _files = {};
   final Map<int, String> _sourceTitles = {};
   List<ChatMessage> _recentGlobalVideos = const [];
@@ -179,7 +181,6 @@ class _SharedMediaViewState extends State<SharedMediaView> {
   /// Global / chat search must not hang the files UI forever (no storage
   /// permission involved — TDLib query can stall on poor networks).
   static const _searchTimeout = Duration(seconds: 20);
-  static const _maxAutoLoadMoreAttempts = 5;
 
   @override
   void initState() {
@@ -207,15 +208,13 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     } else {
       if (_cache.containsKey(tab) || _loading.contains(tab)) return;
       _loading.add(tab);
-      _autoLoadMoreAttempts.remove(tab);
+      _cursors.remove(tab);
     }
     _errors.remove(tab);
     final query = _query.trim();
     final version = _requestVersion;
     final existing = _cache[tab] ?? const <ChatMessage>[];
-    final fromMessageId = loadMore && existing.isNotEmpty
-        ? existing.last.id
-        : 0;
+    final fromMessageId = loadMore ? (_cursors[tab] ?? 0) : 0;
     if (mounted) setState(() {});
     try {
       if (_usesGlobalSearch(tab)) {
@@ -252,11 +251,8 @@ class _SharedMediaViewState extends State<SharedMediaView> {
         _loading.remove(tab);
         _loadingMore.remove(tab);
         _errors.remove(tab);
-        _hasMore[tab] =
-            parsed.length >= _pageSize &&
-            parsed.isNotEmpty &&
-            parsed.last.id != fromMessageId &&
-            (!loadMore || combined.length > existing.length);
+        _cursors[tab] = chatSearchCursor(res, fromMessageId, _pageSize);
+        _hasMore[tab] = _cursors[tab] != 0;
       });
       _primeFileStates(parsed);
     } catch (_) {
@@ -273,11 +269,13 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     List<ChatMessage> existing,
     List<ChatMessage> incoming,
   ) {
-    final seen = existing.map((message) => message.id).toSet();
+    final seen = existing
+        .map((message) => (message.chatId, message.id))
+        .toSet();
     return [
       ...existing,
       for (final message in incoming)
-        if (seen.add(message.id)) message,
+        if (seen.add((message.chatId, message.id))) message,
     ];
   }
 
@@ -312,7 +310,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
         _errors.clear();
         _hasMore.clear();
         _globalOffsets.clear();
-        _autoLoadMoreAttempts.clear();
+        _cursors.clear();
       });
       _load(_tab);
     });
@@ -338,8 +336,10 @@ class _SharedMediaViewState extends State<SharedMediaView> {
       return;
     }
 
-    final found = await _searchGlobalMessages(
-      query: query,
+    final found = await searchMessageLists(
+      query: (request) => _client.query(request).timeout(_searchTimeout),
+      limit: _pageSize,
+      term: query,
       filter: filter,
       offset: offset,
     );
@@ -350,7 +350,9 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     parsed = _applyTabMediaFilter(tab, parsed);
     if (_tabs[tab].videoOnly && query.isEmpty && !loadMore) {
       _recentGlobalVideos = parsed;
-    } else if (_tabs[tab].videoOnly && _recentGlobalVideos.isNotEmpty) {
+    } else if (_tabs[tab].videoOnly &&
+        query.isEmpty &&
+        _recentGlobalVideos.isNotEmpty) {
       final seen = parsed.map((m) => '${m.chatId}:${m.id}').toSet();
       parsed = [
         ...parsed,
@@ -368,118 +370,15 @@ class _SharedMediaViewState extends State<SharedMediaView> {
       _cache[tab] = combined;
       _loading.remove(tab);
       _loadingMore.remove(tab);
-      _errors.remove(tab);
+      if (found.failed) {
+        _errors.add(tab);
+      } else {
+        _errors.remove(tab);
+      }
       _globalOffsets[tab] = found.nextOffset;
-      _hasMore[tab] = found.nextOffset.isNotEmpty && found.messages.isNotEmpty;
+      _hasMore[tab] = found.nextOffset.isNotEmpty;
     });
     _primeFileStates(parsed);
-  }
-
-  /// Aligns with [search_view]: search Main (+ Archive on first page) with an
-  /// explicit `chat_list`, never an unbounded all-lists query that can stall.
-  Future<({List<Map<String, dynamic>> messages, String nextOffset})>
-  _searchGlobalMessages({
-    required String query,
-    required String filter,
-    required String offset,
-  }) async {
-    if (offset.isNotEmpty) {
-      final page = await _searchMessagesInChatList(
-        query: query,
-        filter: filter,
-        chatList: const {'@type': 'chatListMain'},
-        offset: offset,
-      );
-      return (messages: page.messages, nextOffset: page.nextOffset);
-    }
-
-    final main = await _searchMessagesInChatList(
-      query: query,
-      filter: filter,
-      chatList: const {'@type': 'chatListMain'},
-      offset: '',
-    );
-    final archive = await _searchMessagesInChatList(
-      query: query,
-      filter: filter,
-      chatList: const {'@type': 'chatListArchive'},
-      offset: '',
-    );
-    if (!main.ok && !archive.ok) {
-      throw TimeoutException('searchMessages');
-    }
-    final seen = <String>{};
-    final messages = <Map<String, dynamic>>[];
-    for (final object in [...main.messages, ...archive.messages]) {
-      final chatId = object.int64('chat_id');
-      final id = object.int64('id');
-      final key = '$chatId:$id';
-      if (seen.add(key)) messages.add(object);
-    }
-    return (messages: messages, nextOffset: main.nextOffset);
-  }
-
-  Future<({List<Map<String, dynamic>> messages, String nextOffset, bool ok})>
-  _searchMessagesInChatList({
-    required String query,
-    required String filter,
-    required Map<String, dynamic> chatList,
-    required String offset,
-  }) async {
-    try {
-      // TDLib 1.8.20+: opaque string `offset` / `next_offset`.
-      final res = await _client
-          .query({
-            '@type': 'searchMessages',
-            'chat_list': chatList,
-            'query': query,
-            'offset': offset,
-            'limit': _pageSize,
-            'filter': {'@type': filter},
-            'min_date': 0,
-            'max_date': 0,
-          })
-          .timeout(_searchTimeout);
-      return (
-        messages: res.objects('messages') ?? const <Map<String, dynamic>>[],
-        nextOffset: res.str('next_offset') ?? '',
-        ok: true,
-      );
-    } catch (_) {
-      if (offset.isNotEmpty) {
-        return (
-          messages: const <Map<String, dynamic>>[],
-          nextOffset: '',
-          ok: false,
-        );
-      }
-      // Retry the first page with an explicit chat list.
-      try {
-        final res = await _client
-            .query({
-              '@type': 'searchMessages',
-              'chat_list': chatList,
-              'query': query,
-              'offset': '',
-              'limit': _pageSize,
-              'filter': {'@type': filter},
-              'min_date': 0,
-              'max_date': 0,
-            })
-            .timeout(_searchTimeout);
-        return (
-          messages: res.objects('messages') ?? const <Map<String, dynamic>>[],
-          nextOffset: res.str('next_offset') ?? '',
-          ok: true,
-        );
-      } catch (_) {
-        return (
-          messages: const <Map<String, dynamic>>[],
-          nextOffset: '',
-          ok: false,
-        );
-      }
-    }
   }
 
   List<ChatMessage> _applyTabMediaFilter(int tab, List<ChatMessage> messages) {
@@ -518,7 +417,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
         _errors.clear();
         _hasMore.clear();
         _globalOffsets.clear();
-        _autoLoadMoreAttempts.clear();
+        _cursors.clear();
       });
       _load(_tab);
     });
@@ -528,7 +427,6 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     if (_fileFilter == filter) return;
     setState(() {
       _fileFilter = filter;
-      _autoLoadMoreAttempts.remove(_tab);
     });
   }
 
@@ -896,7 +794,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
         ),
       );
     }
-    if (items.isEmpty) {
+    if (items.isEmpty && _hasMore[_tab] != true) {
       return Center(
         child: Text(
           AppStringKeys.sharedMediaEmpty.l10n(context),
@@ -907,28 +805,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
     final filtered = _filteredItems(items);
     if (filtered.isEmpty) {
       if (_hasMore[_tab] == true) {
-        final attempts = _autoLoadMoreAttempts[_tab] ?? 0;
-        if (attempts < _maxAutoLoadMoreAttempts &&
-            !_loadingMore.contains(_tab) &&
-            !_errors.contains(_tab)) {
-          _autoLoadMoreAttempts[_tab] = attempts + 1;
-          scheduleMicrotask(() => _load(_tab, loadMore: true));
-        }
-        if (_errors.contains(_tab)) {
-          return _loadError(() => _load(_tab, loadMore: true));
-        }
-        // Still paging for filter matches — show spinner only while a request
-        // is in flight; otherwise fall through to "no matches".
-        if (_loadingMore.contains(_tab) &&
-            attempts < _maxAutoLoadMoreAttempts) {
-          return const Center(
-            child: SizedBox(
-              width: 24,
-              height: 24,
-              child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-            ),
-          );
-        }
+        return ListView(children: [_paginationTrigger(items)]);
       }
       return Center(
         child: Text(
@@ -1195,7 +1072,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
   Widget _paginationTrigger(List<ChatMessage> items) {
     final pageKey = _usesGlobalSearch(_tab)
         ? (_globalOffsets[_tab] ?? '')
-        : ((_cache[_tab]?.isEmpty ?? true) ? 0 : _cache[_tab]!.last.id);
+        : (_cursors[_tab] ?? 0);
     return AutoPaginationTrigger(
       hasMore: _hasMore[_tab] == true,
       loading: _loadingMore.contains(_tab),

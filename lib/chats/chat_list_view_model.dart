@@ -307,8 +307,9 @@ class ChatListViewModel extends ChangeNotifier {
   static const _backgroundHydrateConcurrency = 3;
   bool _archiveStartupScheduled = false;
 
-  /// Safety ceiling for an explicit UI projection or mark-all-read action.
-  static const _maxHydrateLimit = 10000;
+  /// TDLib accepts an int32. Normal viewport demand grows one page at a time.
+  static const _maxHydrateLimit = 0x7fffffff;
+  static const _markReadLimit = 10000;
 
   void onAppear({int? initialFolderId}) {
     if (_listening) return;
@@ -783,20 +784,22 @@ class ChatListViewModel extends ChangeNotifier {
 
   // A picker displays main and archive together. Neither the short archive
   // preview nor a TDLib 404 means that every cached row is materialized.
-  bool _pickerHasMore(String key) {
+  bool _listHasMore(String key) {
     final session = _loadSession(key);
     return session.projectionLimit < _maxHydrateLimit &&
         !(session.projectionExhausted && _exhaustedChatLists.contains(key));
   }
 
-  bool get pickerHasMore => _pickerHasMore('main') || _pickerHasMore('archive');
+  bool get pickerHasMore => _listHasMore('main') || _listHasMore('archive');
 
-  Future<void> loadPickerPage() async {
+  bool get archiveHasMore => _listHasMore('archive');
+
+  Future<void> loadPickerPage({bool archiveOnly = false}) async {
     _archiveStartupScheduled = true;
     _archivePreviewTimer?.cancel();
     await Future.wait([
-      for (final key in ['main', 'archive'])
-        if (_pickerHasMore(key)) _loadPickerList(key),
+      for (final key in [if (!archiveOnly) 'main', 'archive'])
+        if (_listHasMore(key)) _loadPickerList(key),
     ]);
   }
 
@@ -821,7 +824,7 @@ class ChatListViewModel extends ChangeNotifier {
   void loadMoreIfNeeded() {
     final key = _chatListKey(_activeChatList);
     final session = _loadSession(key);
-    if (session.projectionExhausted || session.foregroundHydrations > 0) {
+    if (!_listHasMore(key) || session.foregroundHydrations > 0) {
       return;
     }
     if (session.requestInFlight) return;
@@ -829,7 +832,7 @@ class ChatListViewModel extends ChangeNotifier {
   }
 
   bool get isActiveListExhausted =>
-      _exhaustedChatLists.contains(_chatListKey(_activeChatList));
+      !_listHasMore(_chatListKey(_activeChatList));
 
   Future<void> refresh() async {
     if (!isUserReadRefresh) return runUserReadRefresh(refresh);
@@ -1562,7 +1565,7 @@ class ChatListViewModel extends ChangeNotifier {
       }
     }
     if (_listening) {
-      await _hydrateChatList(list, limit: _maxHydrateLimit, awaitBatch: true);
+      await _hydrateChatList(list, limit: _markReadLimit, awaitBatch: true);
       _resort();
     }
   }

@@ -428,7 +428,7 @@ class _ChatBoostViewState extends State<ChatBoostView> {
         ];
         _adminBoosts = [..._adminBoosts, ...unique];
         final nextOffset = result.str('next_offset') ?? '';
-        _boostOffset = unique.isEmpty ? '' : nextOffset;
+        _boostOffset = nextOffset == _boostOffset ? '' : nextOffset;
         _boostLoadingMore = false;
         _boostLoadMoreFailed = false;
       });

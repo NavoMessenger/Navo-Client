@@ -42,6 +42,7 @@ class _MyAlbumViewState extends State<MyAlbumView> {
   List<ProfilePhotoItem> _photos = [];
   bool _loading = true;
   bool _loadingMore = false;
+  int _offset = 0;
   bool _hasMore = true;
   bool _loadMoreFailed = false;
   static const _pageSize = 50;
@@ -68,7 +69,7 @@ class _MyAlbumViewState extends State<MyAlbumView> {
       final res = await _client.query({
         '@type': 'getUserProfilePhotos',
         'user_id': widget.userId,
-        'offset': reset ? 0 : _photos.length,
+        'offset': reset ? 0 : _offset,
         'limit': _pageSize,
       });
       final page = TDParse.profilePhotoItems(res);
@@ -83,9 +84,11 @@ class _MyAlbumViewState extends State<MyAlbumView> {
                 for (final photo in page)
                   if (known.add(photo.image.id)) photo,
               ];
+        final count = (res['photos'] as List?)?.length ?? 0;
+        _offset = (reset ? 0 : _offset) + count;
         _hasMore =
-            page.length == _pageSize &&
-            (total is! num || _photos.length < total.toInt());
+            count > 0 &&
+            (total is num && total > 0 ? _offset < total : count == _pageSize);
         _loading = false;
         _loadingMore = false;
         _loadMoreFailed = false;
@@ -95,7 +98,10 @@ class _MyAlbumViewState extends State<MyAlbumView> {
       setState(() {
         _loading = false;
         _loadingMore = false;
-        if (!reset) _loadMoreFailed = true;
+        if (reset)
+          _hasMore = false;
+        else
+          _loadMoreFailed = true;
       });
     }
   }
@@ -142,7 +148,7 @@ class _MyAlbumViewState extends State<MyAlbumView> {
         ),
       );
     }
-    if (_photos.isEmpty) {
+    if (_photos.isEmpty && !_hasMore) {
       return Center(
         child: EmptyState(
           title: AppStrings.t(AppStringKeys.myAlbumNoPhotos),
@@ -166,7 +172,7 @@ class _MyAlbumViewState extends State<MyAlbumView> {
               hasMore: _hasMore,
               loading: _loadingMore,
               failed: _loadMoreFailed,
-              pageKey: _photos.length,
+              pageKey: _offset,
               onLoadMore: () => _load(reset: false),
               onRetry: () => unawaited(_load(reset: false)),
             )

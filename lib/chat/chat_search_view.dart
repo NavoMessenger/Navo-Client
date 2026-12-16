@@ -6,6 +6,7 @@
 //  the chat-info screen.
 //
 
+import '../tdlib/chat_search_cursor.dart';
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
@@ -83,6 +84,7 @@ class _ChatSearchViewState extends State<ChatSearchView> {
   _ChatSearchFilter _filter = _ChatSearchFilter.all;
   bool _loading = false;
   bool _loadingMore = false;
+  int _cursor = 0;
   bool _hasMore = false;
   bool _loadFailed = false;
   int _generation = 0;
@@ -170,7 +172,10 @@ class _ChatSearchViewState extends State<ChatSearchView> {
     required int generation,
     bool loadMore = false,
   }) async {
-    if (generation != _generation || q.trim().isEmpty) return;
+    if (generation != _generation ||
+        q.trim().isEmpty ||
+        (loadMore && _loadingMore))
+      return;
     setState(() {
       if (loadMore) {
         _loadingMore = true;
@@ -179,9 +184,7 @@ class _ChatSearchViewState extends State<ChatSearchView> {
       }
       _loadFailed = false;
     });
-    final fromMessageId = loadMore && _results.isNotEmpty
-        ? _results.last.id
-        : 0;
+    final fromMessageId = loadMore ? _cursor : 0;
     try {
       final res = await _client.query({
         '@type': 'searchChatMessages',
@@ -208,9 +211,8 @@ class _ChatSearchViewState extends State<ChatSearchView> {
         _results = byId.values.toList();
         _loading = false;
         _loadingMore = false;
-        _hasMore =
-            parsed.length == 50 &&
-            (!loadMore || parsed.any((message) => message.id != fromMessageId));
+        _cursor = chatSearchCursor(res, fromMessageId, 50);
+        _hasMore = _cursor != 0;
       });
     } catch (_) {
       if (!mounted || generation != _generation || q != _query) return;
@@ -368,7 +370,7 @@ class _ChatSearchViewState extends State<ChatSearchView> {
         ),
       );
     }
-    if (_results.isEmpty) {
+    if (_results.isEmpty && !_hasMore) {
       return Center(
         child: Text(
           AppStrings.t(AppStringKeys.chatSearchNoMessagesFound),
@@ -387,7 +389,7 @@ class _ChatSearchViewState extends State<ChatSearchView> {
             hasMore: _hasMore,
             loading: _loadingMore,
             failed: _loadFailed,
-            pageKey: _results.isEmpty ? 0 : _results.last.id,
+            pageKey: _cursor,
             scopeKey: _generation,
             onLoadMore: () =>
                 _run(_query, generation: _generation, loadMore: true),

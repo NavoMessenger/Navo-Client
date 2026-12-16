@@ -220,8 +220,8 @@ class _MonetizationViewState extends State<MonetizationView> {
         );
         if (!page.success) throw StateError('incoming transactions failed');
         _transactions.addAll(page.items);
+        _inHasMore = page.nextOffset.isNotEmpty && page.nextOffset != _inOffset;
         _inOffset = page.nextOffset;
-        _inHasMore = page.nextOffset.isNotEmpty;
       }
       if (_outHasMore) {
         final page = await _fetchStarTx(
@@ -230,8 +230,9 @@ class _MonetizationViewState extends State<MonetizationView> {
         );
         if (!page.success) throw StateError('outgoing transactions failed');
         _transactions.addAll(page.items);
+        _outHasMore =
+            page.nextOffset.isNotEmpty && page.nextOffset != _outOffset;
         _outOffset = page.nextOffset;
-        _outHasMore = page.nextOffset.isNotEmpty;
       }
       _sortTransactions();
     } catch (_) {
@@ -799,7 +800,7 @@ class _MonetizationViewState extends State<MonetizationView> {
             ),
           )
         else
-          for (final tx in visible.take(200)) _txTile(tx),
+          for (final tx in visible) _txTile(tx),
       ],
     );
   }

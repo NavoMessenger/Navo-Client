@@ -39,8 +39,10 @@ class ChatPickerView extends StatefulWidget {
     this.hasCaption = true,
     this.alwaysReturnPickerResult = false,
     this.chatFilter,
+    this.initiallySelected,
   });
   final String title;
+  final Set<int>? initiallySelected;
   final TdClient? client;
   final int? forwardFrom;
   final List<int> forwardIds;
@@ -66,6 +68,7 @@ class _ChatPickerViewState extends State<ChatPickerView> {
 
   final _scroll = ScrollController();
   final _comment = TextEditingController();
+  late final _checked = <int>{...?widget.initiallySelected};
   final _selected = <int, ChatSummary>{};
   final _contacts = <int, Contact>{};
   final _found = <int, ChatSummary>{};
@@ -89,8 +92,8 @@ class _ChatPickerViewState extends State<ChatPickerView> {
       mounted && _client.isClientActiveForSlot(_slot, _clientId);
   bool get _hasMore =>
       _vm.pickerHasMore ||
-      _contactIds == null ||
-      _contactOffset < _contactIds!.length;
+      (widget.initiallySelected == null &&
+          (_contactIds == null || _contactOffset < _contactIds!.length));
 
   @override
   void initState() {
@@ -255,6 +258,7 @@ class _ChatPickerViewState extends State<ChatPickerView> {
         await searchPickerTargets(
           text,
           query: _read,
+          existingChatsOnly: widget.initiallySelected != null,
           current: current,
           append: (ids, contacts) =>
               _resolve(ids, contacts, current, _matchedContacts),
@@ -338,6 +342,12 @@ class _ChatPickerViewState extends State<ChatPickerView> {
 
   Future<void> _pick(_PickerEntry entry) async {
     if (!_current || _busy) return;
+    if (widget.initiallySelected != null) {
+      setState(() {
+        if (!_checked.remove(entry.id)) _checked.add(entry.id);
+      });
+      return;
+    }
     if (_selected.containsKey(entry.id)) {
       setState(() => _selected.remove(entry.id));
       return;
@@ -623,7 +633,20 @@ class _ChatPickerViewState extends State<ChatPickerView> {
   Widget _header(double availableHeight) {
     return Column(
       children: [
-        if (availableHeight > 240) NavHeader(title: widget.title),
+        if (availableHeight > 240 || widget.initiallySelected != null)
+          NavHeader(
+            title: widget.title,
+            trailing: widget.initiallySelected == null
+                ? null
+                : TextButton(
+                    onPressed: () {
+                      if (_current) Navigator.of(context).pop(_checked);
+                    },
+                    child: Text(
+                      '${AppStrings.t(AppStringKeys.addMembersDone)} (${_checked.length})',
+                    ),
+                  ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
           child: _searchPill(),
@@ -771,7 +794,8 @@ class _ChatPickerViewState extends State<ChatPickerView> {
     final title = entry.title;
     final saved = entry.chat?.isSavedMessages == true;
     return Semantics(
-      selected: _selected.containsKey(entry.id),
+      selected:
+          (_selected.containsKey(entry.id) || _checked.contains(entry.id)),
       button: true,
       child: InkWell(
         onTap: _busy ? null : () => _pick(entry),
@@ -831,12 +855,15 @@ class _ChatPickerViewState extends State<ChatPickerView> {
                   ],
                 ),
               ),
-              if (widget.showForwardOptions)
+              if (widget.showForwardOptions || widget.initiallySelected != null)
                 Icon(
-                  _selected.containsKey(entry.id)
+                  (_selected.containsKey(entry.id) ||
+                          _checked.contains(entry.id))
                       ? Icons.check_circle
                       : Icons.radio_button_unchecked,
-                  color: _selected.containsKey(entry.id)
+                  color:
+                      (_selected.containsKey(entry.id) ||
+                          _checked.contains(entry.id))
                       ? c.linkBlue
                       : c.textTertiary,
                 ),

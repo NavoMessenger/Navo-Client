@@ -14,7 +14,6 @@ import 'package:flutter/services.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../components/page_layout.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
@@ -267,7 +266,12 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
     final byLink = <String, _InviteLinkRow>{};
     var offsetDate = 0;
     var offsetLink = '';
-    for (var page = 0; page < 20; page++) {
+    final visited = <(int, String)>{};
+    final slot = _client.activeSlot;
+    final owner = _client.requestClientId;
+    while (mounted &&
+        _client.isClientActiveForSlot(slot, owner) &&
+        visited.add((offsetDate, offsetLink))) {
       final active = await _client.query({
         '@type': 'getChatInviteLinks',
         'chat_id': widget.chatId,
@@ -279,19 +283,15 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
       });
       final batch = _parseInviteLinks(active);
       final total = active.integer('total_count');
-      debugPrint(
-        '[invite] page=$page batch=${batch.length} total=$total '
-        'creator=$creatorUserId',
-      );
-      if (batch.isEmpty) break;
+      final raw =
+          active.objects('invite_links') ?? const <Map<String, dynamic>>[];
+      if (raw.isEmpty) break;
       for (final row in batch) {
         byLink[row.link] = row;
       }
-      if (total != null && byLink.length >= total) break;
-      if (batch.length < 50) break;
-      final last = batch.last;
-      offsetDate = last.date;
-      offsetLink = last.link;
+      if (total != null && total > 0 && byLink.length >= total) break;
+      offsetDate = raw.last.integer('date') ?? 0;
+      offsetLink = raw.last.str('invite_link') ?? '';
       if (offsetDate == 0 && offsetLink.isEmpty) break;
     }
     final list = byLink.values.toList()

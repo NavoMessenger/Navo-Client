@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:navo/components/fixed_page_chrome.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../chats/chat_list_page_footer.dart';
 import '../chats/chat_list_view_model.dart';
 import '../components/app_icons.dart';
 import '../components/auto_pagination_trigger.dart';
@@ -184,13 +185,14 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
           if (known.add(post.message.id)) post,
       ];
       _postsByChat[chat.id] = [...existing, ...unique];
-      _topicCursors[chat.id] = append && unique.isEmpty
+      final next = (
+        date: response.integer('next_offset_date') ?? 0,
+        messageId: response.int64('next_offset_message_id') ?? 0,
+        topicId: response.int64('next_offset_forum_topic_id') ?? 0,
+      );
+      _topicCursors[chat.id] = next == cursor
           ? (date: 0, messageId: 0, topicId: 0)
-          : (
-              date: response.integer('next_offset_date') ?? 0,
-              messageId: response.int64('next_offset_message_id') ?? 0,
-              topicId: response.int64('next_offset_forum_topic_id') ?? 0,
-            );
+          : next;
       _pagingFailedChats.remove(chat.id);
       unawaited(_saveCachedPosts());
     } catch (_) {
@@ -494,7 +496,10 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
             ],
           ),
         ),
-        body: posts.isEmpty
+        body:
+            posts.isEmpty &&
+                !_model.pickerHasMore &&
+                !_topicCursors.values.any(_cursorHasMore)
             ? _empty()
             : ListView.separated(
                 padding: EdgeInsets.only(
@@ -502,23 +507,26 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
                 ),
                 itemCount:
                     posts.length +
-                    ((_topicCursors.values.any(_cursorHasMore) ||
+                    ((_model.pickerHasMore ||
+                            _topicCursors.values.any(_cursorHasMore) ||
                             _pagingChats.isNotEmpty ||
                             _pagingFailedChats.isNotEmpty)
                         ? 1
                         : 0),
                 separatorBuilder: (_, _) => const InsetDivider(leadingInset: 0),
                 itemBuilder: (context, index) => index >= posts.length
-                    ? AutoPaginationTrigger(
-                        hasMore: _topicCursors.values.any(_cursorHasMore),
-                        loading: _pagingChats.isNotEmpty,
-                        failed: _pagingFailedChats.isNotEmpty,
-                        pageKey: _topicCursors.entries
-                            .map((entry) => '${entry.key}:${entry.value}')
-                            .join('|'),
-                        onLoadMore: _loadMoreTopics,
-                        onRetry: _retryTopicPaging,
-                      )
+                    ? _model.pickerHasMore
+                          ? ChatListPageFooter(model: _model)
+                          : AutoPaginationTrigger(
+                              hasMore: _topicCursors.values.any(_cursorHasMore),
+                              loading: _pagingChats.isNotEmpty,
+                              failed: _pagingFailedChats.isNotEmpty,
+                              pageKey: _topicCursors.entries
+                                  .map((entry) => '${entry.key}:${entry.value}')
+                                  .join('|'),
+                              onLoadMore: _loadMoreTopics,
+                              onRetry: _retryTopicPaging,
+                            )
                     : _TopicPostRow(
                         post: posts[index],
                         onOpenDetail: widget.onOpenDetail,

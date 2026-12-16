@@ -778,7 +778,8 @@ class DownloadManagerController extends ChangeNotifier {
   }) async {
     final clearGeneration = _recentClearGeneration[accountSlot] ?? 0;
     var offset = '';
-    for (var page = 0; page < 20; page++) {
+    final visited = <String>{};
+    while (visited.add(offset)) {
       final request = {
         '@type': 'searchFileDownloads',
         'query': '',
@@ -801,7 +802,7 @@ class DownloadManagerController extends ChangeNotifier {
         _ingestFileDownload(raw, accountSlot: accountSlot);
       }
       offset = res.str('next_offset') ?? '';
-      if (offset.isEmpty || files.isEmpty) break;
+      if (offset.isEmpty) break;
     }
   }
 

@@ -13,6 +13,9 @@ import 'package:navo/components/fixed_page_chrome.dart';
 import 'package:navo/components/scroll_under_chrome.dart';
 import 'package:provider/provider.dart';
 
+import '../components/auto_pagination_trigger.dart';
+import '../tdlib/chat_search_cursor.dart';
+import '../tdlib/forum_topic_pages.dart';
 import '../app/navo_router.dart';
 import '../chat/chat_members_view.dart';
 import '../auth/account_store.dart';
@@ -186,18 +189,12 @@ class _TopicChatViewState extends State<TopicChatView> {
       _loadError = null;
     });
     try {
-      final response = await _query({
-        '@type': 'getForumTopics',
-        'chat_id': widget.chat.id,
-        'query': '',
-        'offset_date': 0,
-        'offset_message_id': 0,
-        'offset_forum_topic_id': 0,
-        'limit': 80,
-      });
+      final rawTopics = await readForumTopics(
+        widget.chat.id,
+        _query,
+        () => mounted && requestVersion == _requestVersion,
+      );
       if (!mounted || requestVersion != _requestVersion) return;
-      final rawTopics =
-          response.objects('topics') ?? const <Map<String, dynamic>>[];
       final next = <_ForumTopic>[];
       for (final topic in rawTopics) {
         final info = topic.obj('info') ?? topic;
@@ -1210,6 +1207,8 @@ class _TopicSearchViewState extends State<_TopicSearchView> {
   final _controller = TextEditingController();
   Timer? _debounce;
   List<ChatMessage> _results = const [];
+  int _cursor = 0, _revision = 0;
+  bool _failed = false;
   bool _loading = false;
 
   @override
@@ -1220,7 +1219,13 @@ class _TopicSearchViewState extends State<_TopicSearchView> {
   }
 
   void _changed(String value) {
-    setState(() {});
+    setState(() {
+      _revision++;
+      _cursor = 0;
+      _failed = false;
+      _loading = false;
+      _results = const [];
+    });
     _debounce?.cancel();
     if (value.trim().isEmpty) {
       setState(() => _results = const []);
@@ -1230,14 +1235,20 @@ class _TopicSearchViewState extends State<_TopicSearchView> {
   }
 
   Future<void> _run(String query) async {
-    setState(() => _loading = true);
+    if (_loading) return;
+    final version = _revision;
+    final from = _cursor;
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
     try {
       final response = await TdClient.shared.query({
         '@type': 'searchChatMessages',
         'chat_id': widget.chat.id,
         'query': query,
         'sender_id': null,
-        'from_message_id': 0,
+        'from_message_id': from,
         'offset': 0,
         'limit': 50,
         'filter': {'@type': 'searchMessagesFilterEmpty'},
@@ -1248,13 +1259,20 @@ class _TopicSearchViewState extends State<_TopicSearchView> {
               .whereType<ChatMessage>()
               .where((message) => !message.isService)
               .toList();
-      if (!mounted || query != _controller.text) return;
+      if (!mounted || version != _revision || query != _controller.text) return;
       setState(() {
-        _results = results;
+        _cursor = chatSearchCursor(response, from, 50);
+        _results = <int, ChatMessage>{
+          for (final m in [..._results, ...results]) m.id: m,
+        }.values.toList();
         _loading = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && version == _revision)
+        setState(() {
+          _loading = false;
+          _failed = true;
+        });
     }
   }
 
@@ -1347,14 +1365,26 @@ class _TopicSearchViewState extends State<_TopicSearchView> {
                 ),
               ),
               Expanded(
-                child: _loading
+                child: _loading && _results.isEmpty
                     ? const Center(child: CircularProgressIndicator())
                     : ListView.separated(
                         padding: const EdgeInsets.symmetric(horizontal: 18),
-                        itemCount: _results.length,
+                        itemCount:
+                            _results.length +
+                            ((_cursor != 0 || _failed) ? 1 : 0),
                         separatorBuilder: (_, _) => Divider(color: c.divider),
                         itemBuilder: (context, index) =>
-                            _SearchResultRow(message: _results[index]),
+                            index == _results.length
+                            ? AutoPaginationTrigger(
+                                hasMore: _cursor != 0 || _failed,
+                                loading: _loading,
+                                failed: _failed,
+                                pageKey: _cursor,
+                                scopeKey: _revision,
+                                onLoadMore: () => _run(_controller.text),
+                                onRetry: () => _run(_controller.text),
+                              )
+                            : _SearchResultRow(message: _results[index]),
                       ),
               ),
             ],

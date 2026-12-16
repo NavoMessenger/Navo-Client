@@ -113,13 +113,14 @@ class _ContactPickerViewState extends State<ContactPickerView> {
       final res = await _client.query({'@type': 'getContacts'});
       final ids = res.int64Array('user_ids') ?? const <int>[];
       final loaded = <Contact>[];
-      for (final id in ids) {
-        final c = await _fetchContact(id);
-        if (c != null) loaded.add(c);
-      }
-      for (final id in widget.initiallySelected) {
-        final c = await _fetchContact(id);
-        if (c != null && !loaded.any((e) => e.id == id)) loaded.add(c);
+      final all = {...widget.initiallySelected, ...ids}.toList();
+      for (var i = 0; i < all.length; i += 16) {
+        if (!mounted) return;
+        loaded.addAll(
+          (await Future.wait(
+            all.skip(i).take(16).map(_fetchContact),
+          )).whereType<Contact>(),
+        );
       }
       loaded.sort(
         (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
@@ -136,9 +137,9 @@ class _ContactPickerViewState extends State<ContactPickerView> {
   }
 
   void _onSearchChanged(String raw) {
-    _query = raw.trim();
+    _query = raw.trim().replaceFirst(RegExp(r'^@+'), '');
     _searchDebounce?.cancel();
-    _applyFilter();
+    setState(_applyFilter);
     if (_query.isEmpty) return;
     _searchDebounce = Timer(const Duration(milliseconds: 320), () {
       unawaited(_searchRemote(_query));

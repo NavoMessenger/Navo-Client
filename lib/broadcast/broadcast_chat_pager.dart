@@ -100,6 +100,7 @@ class BroadcastChatPager extends ChangeNotifier {
         }
         if (!_valid(generation)) return;
         ids = await _ids(list, limit);
+        if (ids.length >= limit) exhausted = false;
         await _hydrate(ids, generation);
         if (!_valid(generation)) return;
         _project(ids);

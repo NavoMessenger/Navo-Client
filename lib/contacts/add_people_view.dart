@@ -172,7 +172,7 @@ class _AddPeopleViewState extends State<AddPeopleView>
         '@type': 'searchPublicChats',
         'query': q,
       });
-      for (final id in (res.int64Array('chat_ids') ?? const <int>[]).take(30)) {
+      for (final id in (res.int64Array('chat_ids') ?? const <int>[])) {
         try {
           final chat = await _client.query({'@type': 'getChat', 'chat_id': id});
           final kind = TDParse.chatKind(chat);

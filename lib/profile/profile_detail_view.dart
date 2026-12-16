@@ -472,6 +472,37 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     }
   }
 
+  Future<Map<String, dynamic>?> _profilePhotoHistory(
+    bool Function() current,
+  ) async {
+    final photos = <Map<String, dynamic>>[];
+    final seen = <int>{};
+    var offset = 0;
+    while (current()) {
+      final result = await _safeQuery({
+        '@type': 'getUserProfilePhotos',
+        'user_id': widget.userId,
+        'offset': offset,
+        'limit': 100,
+      });
+      if (!current()) return null;
+      if (result == null && offset == 0) return null;
+      final batch = result?.objects('photos') ?? const <Map<String, dynamic>>[];
+      if (batch.isEmpty) break;
+      final before = photos.length;
+      for (final photo in batch) {
+        final id = photo.int64('id');
+        if (id == null || seen.add(id)) photos.add(photo);
+      }
+      offset += batch.length;
+      final total = result?.integer('total_count') ?? 0;
+      if (photos.length == before ||
+          (total > 0 ? offset >= total : batch.length < 100))
+        break;
+    }
+    return {'@type': 'chatPhotos', 'photos': photos};
+  }
+
   Future<void> _load() {
     final generation = ++_loadGeneration;
     bool current() => _work.isCurrent && generation == _loadGeneration;
@@ -486,12 +517,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         ProfileLoadPart.me: () => _safeQuery({'@type': 'getMe'}),
       },
       supplementary: {
-        ProfileLoadPart.photos: () => _safeQuery({
-          '@type': 'getUserProfilePhotos',
-          'user_id': widget.userId,
-          'offset': 0,
-          'limit': 100,
-        }),
+        ProfileLoadPart.photos: () => _profilePhotoHistory(current),
         ProfileLoadPart.chat: () async {
           final chat = await _safeQuery({
             '@type': 'createPrivateChat',

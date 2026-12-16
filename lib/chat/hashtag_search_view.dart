@@ -10,6 +10,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
+import '../tdlib/message_search_pages.dart';
+import '../tdlib/chat_search_cursor.dart';
 import '../app/navo_router.dart';
 import '../components/modern_ui.dart';
 import '../components/search_field.dart';
@@ -74,9 +76,6 @@ class _HashtagSearchViewState extends State<HashtagSearchView> {
     _HashtagTab.publicPosts,
   ];
 
-  bool get _supportsPaging =>
-      _tab == _HashtagTab.myMessages || _tab == _HashtagTab.publicPosts;
-
   @override
   void initState() {
     super.initState();
@@ -104,7 +103,7 @@ class _HashtagSearchViewState extends State<HashtagSearchView> {
   }
 
   void _onScroll() {
-    if (_loadingMore || _loading || _loadMoreFailed || !_supportsPaging) return;
+    if (_loadingMore || _loading || _loadMoreFailed) return;
     if (_pageOffset.isEmpty) return;
     if (!_scroll.hasClients) return;
     final pos = _scroll.position;
@@ -148,6 +147,8 @@ class _HashtagSearchViewState extends State<HashtagSearchView> {
 
   Future<void> _search({required bool reset}) async {
     final q = _query.trim();
+    if (!reset && (_loading || _loadingMore)) return;
+    final generation = ++_generation;
     if (q.isEmpty) {
       setState(() {
         _loading = false;
@@ -160,7 +161,6 @@ class _HashtagSearchViewState extends State<HashtagSearchView> {
       return;
     }
 
-    final generation = ++_generation;
     if (reset) {
       setState(() {
         _loading = true;
@@ -168,6 +168,7 @@ class _HashtagSearchViewState extends State<HashtagSearchView> {
         _results.clear();
         _pageOffset = '';
         _totalCount = null;
+        _loadMoreFailed = false;
       });
     } else {
       if (_pageOffset.isEmpty) return;
@@ -177,6 +178,7 @@ class _HashtagSearchViewState extends State<HashtagSearchView> {
       });
     }
 
+    final previous = _pageOffset;
     try {
       final hits = switch (_tab) {
         _HashtagTab.thisChat => await _searchThisChat(),
@@ -190,21 +192,18 @@ class _HashtagSearchViewState extends State<HashtagSearchView> {
             ..clear()
             ..addAll(hits);
         } else {
-          var added = false;
           final seen = {
             for (final h in _results) '${h.chatId}:${h.message.id}',
           };
           for (final hit in hits) {
             if (seen.add('${hit.chatId}:${hit.message.id}')) {
               _results.add(hit);
-              added = true;
             }
           }
-          if (!added) _pageOffset = '';
+          if (_pageOffset == previous && !_loadMoreFailed) _pageOffset = '';
         }
         _loading = false;
         _loadingMore = false;
-        _loadMoreFailed = false;
       });
     } catch (_) {
       if (!mounted || generation != _generation) return;
@@ -218,20 +217,24 @@ class _HashtagSearchViewState extends State<HashtagSearchView> {
   }
 
   Future<List<_HashtagHit>> _searchThisChat() async {
+    final version = _generation;
+    final from = int.tryParse(_pageOffset) ?? 0;
     final chatId = widget.chatId;
     if (chatId == null) return const [];
     final res = await _client.query({
       '@type': 'searchChatMessages',
       'chat_id': chatId,
       'query': _query,
-      'from_message_id': 0,
+      'from_message_id': from,
       'offset': 0,
       'limit': 50,
       'filter': {'@type': 'searchMessagesFilterEmpty'},
     });
+    if (version != _generation) return const [];
     final total = res.integer('total_count');
     if (total != null && total >= 0) _totalCount = total;
-    _pageOffset = '';
+    final next = chatSearchCursor(res, from, 50);
+    _pageOffset = next == 0 ? '' : '$next';
     final out = <_HashtagHit>[];
     for (final raw
         in res.objects('messages') ?? const <Map<String, dynamic>>[]) {
@@ -249,81 +252,31 @@ class _HashtagSearchViewState extends State<HashtagSearchView> {
   }
 
   Future<List<_HashtagHit>> _searchMyMessages({required bool reset}) async {
-    try {
-      final res = await _client.query({
-        '@type': 'searchMessages',
-        'query': _query,
-        'offset': reset ? '' : _pageOffset,
-        'limit': 50,
-        'filter': {'@type': 'searchMessagesFilterEmpty'},
-        'min_date': 0,
-        'max_date': 0,
-      });
-      _pageOffset = res.str('next_offset') ?? '';
-      final total = res.integer('total_count');
-      if (total != null && total >= 0) _totalCount = total;
-      return await _hitsFromFound(res);
-    } catch (_) {
-      // Retry the first page separately for each chat list.
-      if (!reset) {
-        _pageOffset = '';
-        return const [];
-      }
-      final raw = <Map<String, dynamic>>[
-        ...await _searchMessagesByChatList({'@type': 'chatListMain'}),
-        ...await _searchMessagesByChatList({'@type': 'chatListArchive'}),
-      ];
-      final seen = <String>{};
-      final out = <_HashtagHit>[];
-      for (final object in raw) {
-        final chatId = object.int64('chat_id');
-        final message = TDParse.message(object);
-        if (chatId == null || message == null) continue;
-        if (!seen.add('$chatId:${message.id}')) continue;
-        final source = await _chatMeta(chatId);
-        out.add(
-          _HashtagHit(
-            chatId: chatId,
-            chatTitle: source.$1,
-            chatPhoto: source.$2,
-            message: message,
-          ),
-        );
-      }
-      out.sort((a, b) => b.message.date.compareTo(a.message.date));
-      _pageOffset = '';
-      _totalCount = out.length;
-      return out;
+    final version = _generation;
+    final page = await searchMessageLists(
+      query: _client.query,
+      term: _query,
+      filter: 'searchMessagesFilterEmpty',
+      limit: 50,
+      offset: reset ? '' : _pageOffset,
+    );
+    final hits = await _hitsFromFound({'messages': page.messages});
+    if (version == _generation) {
+      _pageOffset = page.nextOffset;
+      _loadMoreFailed = page.failed;
     }
-  }
-
-  Future<List<Map<String, dynamic>>> _searchMessagesByChatList(
-    Map<String, dynamic> chatList,
-  ) async {
-    try {
-      final res = await _client.query({
-        '@type': 'searchMessages',
-        'chat_list': chatList,
-        'query': _query,
-        'offset': '',
-        'limit': 50,
-        'filter': {'@type': 'searchMessagesFilterEmpty'},
-        'min_date': 0,
-        'max_date': 0,
-      });
-      return res.objects('messages') ?? const <Map<String, dynamic>>[];
-    } catch (_) {
-      return const [];
-    }
+    return hits;
   }
 
   Future<List<_HashtagHit>> _searchPublicPosts({required bool reset}) async {
+    final version = _generation;
     final res = await _client.query({
       '@type': 'searchPublicMessagesByTag',
       'tag': _apiTag,
       'offset': reset ? '' : _pageOffset,
       'limit': 30,
     });
+    if (version != _generation) return const [];
     _pageOffset = res.str('next_offset') ?? '';
     final total = res.integer('total_count');
     if (total != null && total >= 0) _totalCount = total;
@@ -511,7 +464,7 @@ class _HashtagSearchViewState extends State<HashtagSearchView> {
     if (_loading && _results.isEmpty) {
       return const Center(child: CupertinoActivityIndicator());
     }
-    if (_results.isEmpty) {
+    if (_results.isEmpty && _pageOffset.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),

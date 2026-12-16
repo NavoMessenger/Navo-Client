@@ -132,7 +132,10 @@ class _ChannelBannedUsersViewState extends State<ChannelBannedUsersView> {
         ];
         _users = reset ? batch : [..._users, ...unique];
         _offset = (reset ? 0 : _offset) + raw.length;
-        _hasMore = raw.length >= _pageSize && (reset || unique.isNotEmpty);
+        _hasMore =
+            raw.isNotEmpty &&
+            (raw.length >= _pageSize ||
+                _offset < (result.int64('total_count') ?? 0));
         _loading = false;
         _loadingMore = false;
         _failed = false;
@@ -225,7 +228,7 @@ class _ChannelBannedUsersViewState extends State<ChannelBannedUsersView> {
         ),
       );
     }
-    if (_users.isEmpty) {
+    if (_users.isEmpty && !_hasMore) {
       return Center(
         child: Text(
           AppStrings.t(AppStringKeys.channelManagementRemovedEmpty),

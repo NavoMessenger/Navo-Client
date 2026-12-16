@@ -17,6 +17,8 @@ import 'package:navo/components/fixed_page_chrome.dart';
 import 'package:navo/components/scroll_under_chrome.dart';
 import 'package:navo/theme/glass_surface_style.dart';
 
+import '../tdlib/chat_search_cursor.dart';
+import '../chats/chat_list_page_footer.dart';
 import '../app/branch_motion.dart';
 import '../app/independent_window_coordinator.dart';
 import '../app/navo_router.dart';
@@ -515,7 +517,6 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
   int _feedLoadGeneration = 0;
   static const _perChannelPageSize = 30;
   static const _metadataHydrationLimit = 60;
-  static const _feedLimit = 500;
 
   @override
   void initState() {
@@ -548,7 +549,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
 
   void _onScroll() {
     if (!_scroll.hasClients) return;
-    if (_pagingFailedChannels.isNotEmpty) return;
+    if (_model.pickerHasMore || _pagingFailedChannels.isNotEmpty) return;
     if (_scroll.position.extentAfter < 600) _loadChannelPosts(loadOlder: true);
   }
 
@@ -689,7 +690,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
     if (cached != null) return cached;
     final posts = _postsByChannel.values.expand((items) => items).toList()
       ..sort((a, b) => b.message.date.compareTo(a.message.date));
-    return _postsCache = _groupPostAlbums(posts).take(_feedLimit).toList();
+    return _postsCache = _groupPostAlbums(posts);
   }
 
   static Key _postKey(ChannelPost post) =>
@@ -852,23 +853,24 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
         'limit': _perChannelPageSize,
         'only_local': false,
       });
-      final messages =
-          (response.objects('messages') ?? const <Map<String, dynamic>>[])
-              .map(TDParse.message)
-              .whereType<ChatMessage>()
-              .where((message) => !message.isService)
-              .map((message) => ChannelPost(channel: channel, message: message))
-              .toList();
+      final raw =
+          response.objects('messages') ?? const <Map<String, dynamic>>[];
+      final messages = raw
+          .map(TDParse.message)
+          .whereType<ChatMessage>()
+          .where((message) => !message.isService)
+          .map((message) => ChannelPost(channel: channel, message: message))
+          .toList();
       if (generation != null && generation != _feedLoadGeneration) return;
-      final known = {
-        for (final post in _postsByChannel[channel.id] ?? const <ChannelPost>[])
-          post.message.id,
-      };
-      final hasUnique = messages.any(
-        (post) => !known.contains(post.message.id),
-      );
-      if (messages.isEmpty || (fromMessageId != 0 && !hasUnique)) {
-        _exhaustedChannels.add(channel.id);
+      final next = raw.isEmpty ? null : raw.last.int64('id');
+      if (next == null ||
+          next <= 0 ||
+          (fromMessageId != 0 && next >= fromMessageId)) {
+        if (fromMessageId != 0 ||
+            !_oldestMessageByChannel.containsKey(channel.id))
+          _exhaustedChannels.add(channel.id);
+      } else if (next < (_oldestMessageByChannel[channel.id] ?? next + 1)) {
+        _oldestMessageByChannel[channel.id] = next;
       }
       _pagingFailedChannels.remove(channel.id);
       _appendPosts(channel.id, messages);
@@ -877,7 +879,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
       if (generation != null && generation != _feedLoadGeneration) return;
       _postsByChannel.putIfAbsent(channel.id, () => const []);
       _invalidateFeed();
-      if (fromMessageId != 0) _pagingFailedChannels.add(channel.id);
+      _pagingFailedChannels.add(channel.id);
     } finally {
       if (generation == null || generation == _feedLoadGeneration) {
         _loadingChannels.remove(channel.id);
@@ -1155,11 +1157,6 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
       ..sort((a, b) => b.message.date.compareTo(a.message.date));
     _postsByChannel[channelId] = merged;
     _invalidateFeed();
-    if (merged.isNotEmpty) {
-      _oldestMessageByChannel[channelId] = merged
-          .map((post) => post.message.id)
-          .reduce((a, b) => a < b ? a : b);
-    }
   }
 
   void _loadLikeNames(List<ChannelPost> posts) {
@@ -1437,6 +1434,8 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
       context,
       ChannelMomentsSearchView(
         channels: _channels,
+        sources: () => _channels,
+        model: _model,
         meName: _meName,
         mePhoto: _mePhoto,
       ),
@@ -1540,13 +1539,14 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
                   ),
                 );
               }
-              if (posts.isEmpty) {
-                return SizedBox(height: 260, child: _empty());
-              }
               if (i > posts.length) {
+                if (_model.pickerHasMore)
+                  return ChatListPageFooter(model: _model);
                 final hasMore = _channels.any(
                   (channel) => !_exhaustedChannels.contains(channel.id),
                 );
+                if (posts.isEmpty && !hasMore)
+                  return SizedBox(height: 260, child: _empty());
                 return AutoPaginationTrigger(
                   hasMore: hasMore,
                   loading: _loadingChannels.isNotEmpty,
@@ -1816,11 +1816,15 @@ class ChannelMomentsSearchView extends StatefulWidget {
   const ChannelMomentsSearchView({
     super.key,
     required this.channels,
+    this.sources,
+    this.model,
     required this.meName,
     this.mePhoto,
   });
 
   final List<ChatSummary> channels;
+  final List<ChatSummary> Function()? sources;
+  final ChatListViewModel? model;
   final String meName;
   final TdFileRef? mePhoto;
 
@@ -1837,8 +1841,9 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
   bool _loading = false;
   List<ChannelPost> _results = const [];
 
-  List<ChatSummary> get _channels =>
-      widget.channels.where((chat) => chat.kind == ChatKind.channel).toList();
+  List<ChatSummary> get _channels => (widget.sources?.call() ?? widget.channels)
+      .where((chat) => chat.kind == ChatKind.channel)
+      .toList();
 
   @override
   void initState() {
@@ -1854,77 +1859,100 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
     super.dispose();
   }
 
+  final _cursors = <int, int>{};
+  int _revision = 0, _page = 0;
+  bool _failed = false;
+  bool get _more =>
+      (widget.model?.pickerHasMore ?? false) ||
+      _channels.any((channel) => _cursors[channel.id] != 0);
+
   void _onChanged(String value) {
-    setState(() => _query = value);
     _debounce?.cancel();
-    final query = value.trim();
-    if (query.isEmpty) {
-      setState(() {
-        _loading = false;
-        _results = const [];
-      });
-      return;
-    }
-    _debounce = Timer(const Duration(milliseconds: 350), () => _run(query));
+    setState(() {
+      _revision++;
+      _query = value;
+      _results = const [];
+      _loading = value.trim().isNotEmpty;
+      _failed = false;
+      _cursors.clear();
+    });
+    if (_loading)
+      _debounce = Timer(
+        const Duration(milliseconds: 350),
+        () => _run(value.trim()),
+      );
   }
 
   Future<void> _run(String query) async {
-    final channels = _channels;
-    if (channels.isEmpty) {
-      setState(() {
-        _loading = false;
-        _results = const [];
-      });
-      return;
-    }
-    setState(() => _loading = true);
-    final currentQuery = query;
+    _debounce?.cancel();
+    if (query.isEmpty || query != _query.trim()) return;
+    final version = ++_revision;
+    bool current() => mounted && version == _revision;
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    final pending = <ChannelPost>[];
+    var failed = false;
     try {
-      final batches = await Future.wait(
-        channels.map((channel) => _searchChannel(channel, currentQuery)),
-      );
-      final results = batches.expand((items) => items).toList()
-        ..sort((a, b) => b.message.date.compareTo(a.message.date));
-      if (!mounted || _query.trim() != currentQuery) return;
-      setState(() {
-        _results = results.take(120).toList();
-        _loading = false;
-      });
-      _hydrateAuthors(_results);
-    } catch (_) {
-      if (mounted && _query.trim() == currentQuery) {
-        setState(() => _loading = false);
+      final model = widget.model;
+      if (model != null &&
+          model.pickerHasMore &&
+          !_channels.any((c) => !_cursors.containsKey(c.id))) {
+        await model.loadPickerPage();
+        if (!current()) return;
       }
-    }
-  }
-
-  Future<List<ChannelPost>> _searchChannel(
-    ChatSummary channel,
-    String query,
-  ) async {
-    try {
-      final response = await TdClient.shared.query({
-        '@type': 'searchChatMessages',
-        'chat_id': channel.id,
-        'query': query,
-        'sender_id': null,
-        'from_message_id': 0,
-        'offset': 0,
-        'limit': 30,
-        'filter': {'@type': 'searchMessagesFilterEmpty'},
-      });
-      final rawMessages =
-          response.objects('messages') ?? const <Map<String, dynamic>>[];
-      return [
-        for (final raw in rawMessages)
-          if ((raw.int64('chat_id') ?? channel.id) == channel.id)
-            if (TDParse.message(raw) case final message?)
-              if (!message.isService)
-                ChannelPost(channel: channel, message: message),
-      ];
+      final channels = _channels;
+      final fresh = channels.where((c) => !_cursors.containsKey(c.id)).toList();
+      final batch = fresh.isNotEmpty
+          ? fresh
+          : channels.where((c) => _cursors[c.id] != 0).toList();
+      for (var i = 0; i < batch.length; i += 6) {
+        if (!current()) return;
+        await Future.wait(
+          batch.skip(i).take(6).map((channel) async {
+            final from = _cursors[channel.id] ?? 0;
+            try {
+              final response = await TdClient.shared.query({
+                '@type': 'searchChatMessages',
+                'chat_id': channel.id,
+                'query': query,
+                'from_message_id': from,
+                'offset': 0,
+                'limit': 30,
+                'filter': {'@type': 'searchMessagesFilterEmpty'},
+              });
+              if (!current()) return;
+              for (final raw
+                  in response.objects('messages') ??
+                      const <Map<String, dynamic>>[]) {
+                if ((raw.int64('chat_id') ?? channel.id) != channel.id)
+                  continue;
+                final message = TDParse.message(raw);
+                if (message != null && !message.isService)
+                  pending.add(ChannelPost(channel: channel, message: message));
+              }
+              _cursors[channel.id] = chatSearchCursor(response, from, 30);
+            } catch (_) {
+              failed = true;
+            }
+          }),
+        );
+      }
     } catch (_) {
-      return const [];
+      failed = true;
     }
+    if (!current()) return;
+    final seen = {for (final p in _results) (p.channel.id, p.message.id)};
+    pending.removeWhere((p) => !seen.add((p.channel.id, p.message.id)));
+    setState(() {
+      _results = [..._results, ...pending]
+        ..sort((a, b) => b.message.date.compareTo(a.message.date));
+      _page++;
+      _failed = failed;
+      _loading = false;
+    });
+    _hydrateAuthors(pending);
   }
 
   void _hydrateAuthors(List<ChannelPost> posts) {
@@ -2013,7 +2041,7 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
 
   Widget _body(EdgeInsets insets) {
     final c = context.colors;
-    if (_channels.isEmpty) {
+    if (_channels.isEmpty && !_more) {
       return Center(
         child: Text(
           AppStringKeys.momentsNoSearchableChannels.l10n(context),
@@ -2038,7 +2066,7 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
         ),
       );
     }
-    if (_results.isEmpty) {
+    if (_results.isEmpty && !_more && !_failed) {
       return Center(
         child: Text(
           (_loading
@@ -2051,8 +2079,18 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
     }
     return ListView.builder(
       padding: insets,
-      itemCount: _results.length,
+      itemCount: _results.length + ((_more || _failed) ? 1 : 0),
       itemBuilder: (context, index) {
+        if (index == _results.length)
+          return AutoPaginationTrigger(
+            hasMore: _more,
+            loading: _loading,
+            failed: _failed,
+            pageKey: _page,
+            scopeKey: _query,
+            onLoadMore: () => _run(_query.trim()),
+            onRetry: () => _run(_query.trim()),
+          );
         final post = _results[index];
         return Column(
           mainAxisSize: MainAxisSize.min,
@@ -4266,9 +4304,10 @@ class _PostActionsState extends State<_PostActions> {
       ),
     );
     if (result == null || !context.mounted) return;
-    showToast(context, AppStrings.t(AppStringKeys.chatForwardedToName, {
-      'value1': result,
-    }));
+    showToast(
+      context,
+      AppStrings.t(AppStringKeys.chatForwardedToName, {'value1': result}),
+    );
   }
 }
 
@@ -4465,7 +4504,12 @@ class MomentsViewModel extends ChangeNotifier {
   // ignore: cancel_subscriptions
   StreamSubscription<Map<String, dynamic>>? _subscription;
 
-  bool _isCurrent(int generation) => !_disposed && generation == _generation;
+  late final _ownerSlot = TdClient.shared.activeSlot;
+  late final _ownerClient = TdClient.shared.requestClientId;
+  bool _isCurrent(int generation) =>
+      !_disposed &&
+      generation == _generation &&
+      TdClient.shared.isClientActiveForSlot(_ownerSlot, _ownerClient);
 
   void start() {
     if (_started || _disposed) return;
@@ -4484,10 +4528,9 @@ class MomentsViewModel extends ChangeNotifier {
   /// TDLib paginates active stories: each loadActiveStories pulls the next batch
   /// of friends with active stories (surfaced via updateChatActiveStories) and
   /// returns a 404 once the list is exhausted. A single call only ever shows the
-  /// first few friends, so loop until done (capped) to surface everyone.
+  /// first few friends, so continue while this account owns the view.
   Future<void> _loadAll(int generation) async {
-    for (var i = 0; i < 15; i++) {
-      if (!_isCurrent(generation)) return;
+    while (_isCurrent(generation)) {
       var more = true;
       try {
         await TdClient.shared
@@ -4510,6 +4553,7 @@ class MomentsViewModel extends ChangeNotifier {
         notifyListeners();
       }
       if (!more) break;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
     }
   }
 

@@ -92,6 +92,7 @@ class _ChatAdminsViewState extends State<ChatAdminsView> {
   bool _loading = true;
   bool _loadFailed = false;
   int? _supergroupId;
+  int _adminOffset = 0;
   bool _hasMore = false;
   bool _loadingMore = false;
   bool _loadMoreFailed = false;
@@ -145,7 +146,11 @@ class _ChatAdminsViewState extends State<ChatAdminsView> {
           });
           final raw = res.objects('members') ?? const <Map<String, dynamic>>[];
           admins = await _resolveAdmins(raw);
-          _hasMore = raw.length == _pageSize;
+          _adminOffset = raw.length;
+          _hasMore =
+              raw.isNotEmpty &&
+              (raw.length == _pageSize ||
+                  _adminOffset < (res.int64('total_count') ?? 0));
         }
       }
       if (!mounted) return;
@@ -174,7 +179,7 @@ class _ChatAdminsViewState extends State<ChatAdminsView> {
         '@type': 'getSupergroupMembers',
         'supergroup_id': sgid,
         'filter': {'@type': 'supergroupMembersFilterAdministrators'},
-        'offset': _admins.length,
+        'offset': _adminOffset,
         'limit': _pageSize,
       });
       final raw = res.objects('members') ?? const <Map<String, dynamic>>[];
@@ -187,7 +192,11 @@ class _ChatAdminsViewState extends State<ChatAdminsView> {
           for (final admin in page)
             if (known.add(admin.id)) admin,
         ];
-        _hasMore = raw.length == _pageSize && page.isNotEmpty;
+        _adminOffset += raw.length;
+        _hasMore =
+            raw.isNotEmpty &&
+            (raw.length == _pageSize ||
+                _adminOffset < (res.int64('total_count') ?? 0));
         _loadingMore = false;
         _loadMoreFailed = false;
       });
@@ -445,7 +454,7 @@ class _ChatAdminsViewState extends State<ChatAdminsView> {
             hasMore: _hasMore,
             loading: _loadingMore,
             failed: _loadMoreFailed,
-            pageKey: _admins.length,
+            pageKey: _adminOffset,
             onLoadMore: _loadMore,
             onRetry: () => unawaited(_loadMore()),
           );

@@ -34,6 +34,7 @@ class _GroupsInCommonTabState extends State<GroupsInCommonTab> {
   final List<_CommonChat> _chats = [];
   bool _loading = true;
   bool _loadingMore = false;
+  int _cursor = 0;
   bool _hasMore = true;
   String? _error;
   bool _loadMoreFailed = false;
@@ -72,6 +73,7 @@ class _GroupsInCommonTabState extends State<GroupsInCommonTab> {
         _loading = true;
         _error = null;
         _chats.clear();
+        _cursor = 0;
         _hasMore = true;
         _loadMoreFailed = false;
       });
@@ -85,7 +87,7 @@ class _GroupsInCommonTabState extends State<GroupsInCommonTab> {
       final result = await TdClient.shared.query({
         '@type': 'getGroupsInCommon',
         'user_id': widget.userId,
-        'offset_chat_id': reset ? 0 : (_chats.isEmpty ? 0 : _chats.last.id),
+        'offset_chat_id': _cursor,
         'limit': _pageSize,
       });
       final rawIds = result['chat_ids'];
@@ -129,7 +131,8 @@ class _GroupsInCommonTabState extends State<GroupsInCommonTab> {
         } else {
           _chats.addAll(unique);
         }
-        _hasMore = ids.length >= _pageSize && (reset || unique.isNotEmpty);
+        _hasMore = ids.isNotEmpty && ids.last != _cursor;
+        if (ids.isNotEmpty) _cursor = ids.last;
         _loading = false;
         _loadingMore = false;
         _error = null;
@@ -163,7 +166,7 @@ class _GroupsInCommonTabState extends State<GroupsInCommonTab> {
         ),
       );
     }
-    if (_chats.isEmpty) {
+    if (_chats.isEmpty && !_hasMore) {
       return Center(
         child: Text(
           AppStrings.t(AppStringKeys.peerProfileGroupsInCommonEmpty),
@@ -189,7 +192,7 @@ class _GroupsInCommonTabState extends State<GroupsInCommonTab> {
             hasMore: _hasMore,
             loading: _loadingMore,
             failed: _loadMoreFailed,
-            pageKey: _chats.isEmpty ? 0 : _chats.last.id,
+            pageKey: _cursor,
             onLoadMore: () => _load(reset: false),
             onRetry: () => unawaited(_load(reset: false)),
           );

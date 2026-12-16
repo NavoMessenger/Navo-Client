@@ -247,7 +247,7 @@ class _InAppGalleryPageState extends State<InAppGalleryPage> {
         ];
         _assets.addAll(unique);
         _page += 1;
-        _hasMore = batch.length >= _pageSize && unique.isNotEmpty;
+        _hasMore = batch.length >= _pageSize;
         _loadingMore = false;
         _loadMoreFailed = false;
       });

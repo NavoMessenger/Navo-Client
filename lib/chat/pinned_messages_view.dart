@@ -5,6 +5,7 @@
 //  TDLib's searchMessagesFilterPinned and can jump back to the original message.
 //
 
+import '../tdlib/chat_search_cursor.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -57,6 +58,7 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
   StreamSubscription<Map<String, dynamic>>? _updates;
   bool _loading = true;
   bool _loadingMore = false;
+  int _cursor = 0;
   bool _hasMore = true;
   bool _loadFailed = false;
   bool _failedLoadingMore = false;
@@ -124,7 +126,7 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
     }
     final version = _requestVersion;
     final existing = loadMore ? _items : const <ChatMessage>[];
-    final fromMessageId = existing.isEmpty ? 0 : existing.last.id;
+    final fromMessageId = loadMore ? _cursor : 0;
     ChatMessage? serverNewest;
     final isForumTopic = widget.messageThreadId != null;
     if (!loadMore && !isForumTopic) {
@@ -185,10 +187,8 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
         _loadingMore = false;
         _loadFailed = false;
         _failedLoadingMore = false;
-        _hasMore =
-            parsed.length >= _pageSize &&
-            parsed.isNotEmpty &&
-            parsed.last.id != fromMessageId;
+        _cursor = chatSearchCursor(res, fromMessageId, _pageSize);
+        _hasMore = _cursor != 0;
       });
     } catch (_) {
       if (mounted && version == _requestVersion) {
@@ -250,7 +250,7 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
     if (_loadFailed && _items.isEmpty) {
       return _loadError();
     }
-    if (_items.isEmpty) {
+    if (_items.isEmpty && !_hasMore) {
       return Center(
         child: EmptyState(
           title: telegramText(AppStringKeys.pinnedMessagesEmpty),
@@ -285,7 +285,7 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
               hasMore: _hasMore,
               loading: _loadingMore,
               failed: _failedLoadingMore,
-              pageKey: _items.isEmpty ? 0 : _items.last.id,
+              pageKey: _cursor,
               onLoadMore: () => _load(loadMore: true),
               onRetry: () => unawaited(_load(loadMore: true)),
             );

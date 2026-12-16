@@ -1074,18 +1074,7 @@ class _DiscussionGroupPickerPageState extends State<DiscussionGroupPickerPage> {
     try {
       final me = await _client.query({'@type': 'getMe'});
       final uid = me.int64('id');
-      try {
-        await _client.query({
-          '@type': 'loadChats',
-          'chat_list': {'@type': 'chatListMain'},
-          'limit': 100,
-        });
-      } catch (_) {}
-      final res = await _client.query({
-        '@type': 'getChats',
-        'chat_list': {'@type': 'chatListMain'},
-        'limit': 200,
-      });
+      final res = await _client.query({'@type': 'getSuitableDiscussionChats'});
       final ids = res.int64Array('chat_ids') ?? const <int>[];
       for (final id in ids) {
         if (id == widget.channelId) continue;

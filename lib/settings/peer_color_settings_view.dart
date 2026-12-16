@@ -237,8 +237,8 @@ class _PeerColorSettingsViewState extends State<PeerColorSettingsView>
             if (known.add('${gift.name}:${gift.number}')) gift,
         ];
         _ownedGifts = [..._ownedGifts, ...unique];
+        _ownedHasMore = next.isNotEmpty && next != _ownedOffset;
         _ownedOffset = next;
-        _ownedHasMore = next.isNotEmpty && unique.isNotEmpty;
         _ownedLoadingMore = false;
         _ownedLoadMoreFailed = false;
       });

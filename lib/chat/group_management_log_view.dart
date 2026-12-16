@@ -187,8 +187,9 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
                   if (known.add(event.int64('id'))) event,
               ];
         _hasMore =
-            events.length == 100 &&
-            events.any((event) => event.int64('id') != fromId);
+            events.isNotEmpty &&
+            (_events.last.int64('id') ?? 0) != 0 &&
+            _events.last.int64('id') != fromId;
         _loading = false;
         _loadingMore = false;
         _loadMoreFailed = false;

@@ -1,3 +1,4 @@
+import '../tdlib/forum_topic_pages.dart';
 import '../theme/conversation_appearance.dart';
 import '../tdlib/user_read_refresh.dart';
 import '../tdlib/td_reports.dart';
@@ -6712,17 +6713,12 @@ class ChatViewModel extends ChangeNotifier {
     forumTopicsLoading = true;
     notifyListeners();
     try {
-      final response = await _queryTo({
-        '@type': 'getForumTopics',
-        'chat_id': chatId,
-        'query': '',
-        'offset_date': 0,
-        'offset_message_id': 0,
-        'offset_forum_topic_id': 0,
-        'limit': 80,
-      }, owner.clientId);
+      final raw = await readForumTopics(
+        chatId,
+        (request) => _queryTo(request, owner.clientId),
+        () => _isLifecycleCurrent(owner),
+      );
       if (!_isLifecycleCurrent(owner)) return;
-      final raw = response.objects('topics') ?? const <Map<String, dynamic>>[];
       final topics = <ForumTopicOption>[];
       for (final topic in raw) {
         final info = topic.obj('info') ?? topic;
