@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart';
@@ -39,6 +42,7 @@ import 'community_badge_models.dart';
 import 'community_badge_navigation.dart';
 import 'community_badge_palette.dart';
 import 'community_badge_reference.dart';
+import 'community_badge_studio.dart';
 import 'community_badge_wear.dart';
 import 'community_passport_api.dart';
 
@@ -70,7 +74,7 @@ class CommunityPassportPromotionCard extends StatelessWidget {
           BoxShadow(
             color: AppTheme.brand.withValues(alpha: .2),
             blurRadius: 24,
-            offset: Offset(0, 10),
+            offset: const Offset(0, 10),
           ),
         ],
       ),
@@ -213,7 +217,9 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
   String _mood = 'auto';
   String _material = 'auto';
   String _world = 'auto';
-  int _step = 0;
+  final _edits = BadgeStudioEdits();
+  bool get _ready => _selection != null || _seriesSource != null;
+  bool get _busy => _creating || _generatingArtwork || _pickingCommunityImage;
   int _draftRevision = 0;
   bool _showMoreMood = false;
   bool _showMoreMaterial = false;
@@ -241,8 +247,25 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
   String? _metricsLoading;
   String _joinLink = '';
   List<CommunityBadgeCampaign> _campaigns = const [];
-  CommunityBadgeArtworkJob? _artworkJob;
-  CommunityBadgeArtworkDraft? _selectedArtwork;
+  BadgeArtworkSelection? _selection;
+  CommunityBadgeArtworkDraft? get _selectedArtwork => _selection?.selected;
+
+  String get _artworkSignature => sha256
+      .convert(
+        utf8.encode(
+          jsonEncode([
+            _generationBrief,
+            _communityImage?.digest,
+            _mood,
+            _material,
+            _world,
+            if (_mood == 'custom') _customMood.text.trim(),
+            if (_material == 'custom') _customMaterial.text.trim(),
+            if (_world == 'custom') _customWorld.text.trim(),
+          ]),
+        ),
+      )
+      .toString();
 
   Future<void> _showMetrics(CommunityBadgeCampaign campaign) async {
     if (_metricsLoading != null) return;
@@ -476,13 +499,13 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
 
   Future<void> _generateArtwork() async {
     final ownerId = _ownerId;
-    if (_generatingArtwork ||
-        _creating ||
-        _pickingCommunityImage ||
+    if (_busy ||
+        _title.text.trim().isEmpty ||
         ownerId == null ||
         !_isCreativeBriefValid) {
       return;
     }
+    FocusScope.of(context).unfocus();
     setState(() => _generatingArtwork = true);
     final operation = ++_operation;
     final slot = TdClient.shared.activeSlot;
@@ -503,6 +526,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
           !TdClient.shared.isClientActiveForSlot(slot, clientId)) {
         return;
       }
+      final signature = _artworkSignature;
       final job = await CommunityPassportApi.generateArtwork(
         chatId: widget.chatId,
         ownerTgUserId: ownerId,
@@ -524,16 +548,18 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
           !TdClient.shared.isClientActiveForSlot(slot, clientId)) {
         return;
       }
-      setState(() {
-        _artworkJob = job;
-        _selectedArtwork = job.drafts.isEmpty ? null : job.drafts.first;
-        _showCreativeControls = false;
-      });
-      if (_selectedArtwork != null && _step == 0) {
-        _setStep(1);
-      } else {
-        _scheduleDraftSave();
+      final result = BadgeArtworkSelection.fromJob(job, signature);
+      if (result == null) {
+        throw const CommunityPassportException('generation_failed');
       }
+      setState(() {
+        _selection = result;
+        _showCreativeControls = false;
+        _showArtworkOptions = false;
+        _showIssueOptions = false;
+      });
+      if (_studioScroll.hasClients) _studioScroll.jumpTo(0);
+      _scheduleDraftSave();
     } catch (error) {
       if (mounted) showToast(context, _friendlyError(error));
     } finally {
@@ -664,7 +690,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
   void _restoreDraft(CommunityBadgeStudioDraft draft) {
     final value = draft.payload;
     _draftRevision = draft.revision;
-    _step = draft.step.clamp(0, 1);
+    _edits.restore(value['edited_fields']);
     _creativeBrief.text = '${value['brief'] ?? ''}';
     _purpose = CommunityBadgePurpose.values.firstWhere(
       (v) => v.name == value['purpose'],
@@ -701,25 +727,26 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
               Map<String, dynamic>.from(item),
             ),
       ];
-      _artworkJob = CommunityBadgeArtworkJob(
+      final job = CommunityBadgeArtworkJob(
         id: jobId,
         status: 'completed',
         drafts: drafts,
       );
       final selectedId = '${value['selected_artwork_id'] ?? ''}';
-      _selectedArtwork = drafts.cast<CommunityBadgeArtworkDraft?>().firstWhere(
-        (item) => item?.id == selectedId,
-        orElse: () => drafts.isEmpty ? null : drafts.first,
-      );
+      if (value['classic_artwork'] != true && _seriesSource == null) {
+        _selection = BadgeArtworkSelection.fromJob(
+          job,
+          value['artwork_signature'] as String? ?? _artworkSignature,
+          selectedId: selectedId,
+        );
+      }
     }
-    if (value['classic_artwork'] == true) {
-      _step = 0;
-      _artworkJob = null;
-      _selectedArtwork = null;
-    }
+    _showArtworkOptions = !_isCreativeBriefValid;
   }
 
   Map<String, dynamic> _draftPayload() => {
+    'edited_fields': _edits.toJson(),
+    'artwork_signature': _selection?.signature,
     'brief': _creativeBrief.text,
     'purpose': _purpose.name,
     'distribution': _isTargeted ? 'targeted' : 'public',
@@ -737,7 +764,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
     'supply': _supply,
     'expires_days': _expiresDays,
     'card_theme': _theme.toJson(),
-    'artwork_job_id': _artworkJob?.id,
+    'artwork_job_id': _selection?.job.id,
     'selected_artwork_id': _selectedArtwork?.id,
   };
 
@@ -765,7 +792,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         chatId: widget.chatId,
         ownerTgUserId: ownerId,
         expectedRevision: _draftRevision,
-        step: _step,
+        step: _ready ? 1 : 0, // Older clients still display two steps.
         payload: _draftPayload(),
       );
       if (mounted) _draftRevision = saved.revision;
@@ -824,12 +851,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
 
   Future<void> _create() async {
     final ownerId = _ownerId;
-    if (_creating ||
-        ownerId == null ||
-        _generatingArtwork ||
-        _title.text.trim().isEmpty ||
-        (_seriesSource == null &&
-            (_selectedArtwork == null || _artworkJob == null))) {
+    if (_busy || ownerId == null || _title.text.trim().isEmpty || !_ready) {
       if (mounted && _selectedArtwork == null && _seriesSource == null) {
         showToast(
           context,
@@ -839,6 +861,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       return;
     }
     // Drain an earlier draft write before the server deletes it.
+    FocusScope.of(context).unfocus();
     final issue = (
       title: _title.text.trim(),
       tagline: _tagline.text.trim(),
@@ -847,7 +870,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       purpose: _purpose,
       targeted: _isTargeted,
       source: _seriesSource?.id,
-      job: _selectedArtwork == null ? null : _artworkJob?.id,
+      job: _selection?.job.id,
       asset: _selectedArtwork?.id,
       expires: _expiresDays == 0
           ? null
@@ -895,10 +918,8 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       CommunityBadgeCatalog.changed(widget.chatId);
       _draftRevision = 0;
       setState(() {
-        _artworkJob = null;
-        _selectedArtwork = null;
+        _selection = null;
         _seriesSource = null;
-        _step = 0;
         _showIssueOptions = false;
       });
       await _distribute(campaign, justPublished: true);
@@ -917,18 +938,23 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
   }
 
   void _applyPurpose(CommunityBadgePurpose purpose) {
+    if (purpose == _purpose) return;
     setState(() => _setPurposeTemplate(purpose));
     _scheduleDraftSave();
   }
 
   void _setPurposeTemplate(CommunityBadgePurpose purpose) {
     _purpose = purpose;
-    if (purpose == CommunityBadgePurpose.custom) return;
-    final template = badgePurposeTemplate(purpose, widget.title);
-    _title.text = template.title;
-    _tagline.text = template.tagline;
-    _creativeBrief.text = template.brief;
-    _isTargeted = purpose == CommunityBadgePurpose.contribution;
+    final template = _edits.template(
+      purpose,
+      widget.title,
+      targeted: _isTargeted,
+    );
+    if (template.title != null) _title.text = template.title!;
+    if (template.tagline != null) _tagline.text = template.tagline!;
+    if (template.brief != null) _creativeBrief.text = template.brief!;
+    _isTargeted = template.targeted;
+    _showArtworkOptions = !_isCreativeBriefValid;
   }
 
   Future<void> _nextEdition(CommunityBadgeCampaign source) async {
@@ -954,9 +980,8 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
             : badgePurposeTemplate(source.purpose, widget.title).brief;
         _title.text = source.badgeTitle;
         _tagline.text = source.tagline;
-        _artworkJob = null;
-        _selectedArtwork = null;
-        _step = 1;
+        _selection = null;
+        _edits.restore(null);
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _studioScroll.hasClients) _studioScroll.jumpTo(0);
@@ -1117,13 +1142,17 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         spacing: 8,
         runSpacing: 8,
         children: [
-          for (final purpose in CommunityBadgePurpose.values)
+          for (final purpose in const [
+            CommunityBadgePurpose.event,
+            CommunityBadgePurpose.founding,
+            CommunityBadgePurpose.anniversary,
+            CommunityBadgePurpose.contribution,
+            CommunityBadgePurpose.custom,
+          ])
             ChoiceChip(
               label: Text(badgePurposeLabel(purpose)),
               selected: _purpose == purpose,
-              onSelected: _generatingArtwork || _creating
-                  ? null
-                  : (_) => _applyPurpose(purpose),
+              onSelected: _busy ? null : (_) => _applyPurpose(purpose),
             ),
         ],
       ),
@@ -1133,8 +1162,6 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
   Widget _distributionControls() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      _label(AppStrings.t('badgeDistributionTitle')),
-      const SizedBox(height: 8),
       Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -1150,18 +1177,13 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
               ),
               selected: _isTargeted == targeted,
               onSelected: (_) {
+                _edits.mark(BadgeStudioField.distribution);
                 setState(() => _isTargeted = targeted);
                 _scheduleDraftSave();
               },
             ),
         ],
       ),
-      const SizedBox(height: 6),
-      Text(
-        AppStrings.t('badgeDistributionHelp'),
-        style: AppTextStyle.footnote(context.colors.textSecondary),
-      ),
-      const SizedBox(height: 16),
       if (_seriesSource != null) ...[
         Text(
           AppStrings.t('badgeSeriesReusing', {
@@ -1172,20 +1194,6 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       ],
     ],
   );
-
-  void _setStep(int value) {
-    if (value == 1 && _selectedArtwork == null && _seriesSource == null) {
-      showToast(
-        context,
-        AppStrings.t(AppStringKeys.communityBadgeArtworkRequired),
-      );
-      return;
-    }
-    if (_creating || _step == value) return;
-    setState(() => _step = value.clamp(0, 1));
-    if (_studioScroll.hasClients) _studioScroll.jumpTo(0);
-    _scheduleDraftSave();
-  }
 
   Future<void> _editCustomDimension(
     TextEditingController controller,
@@ -1361,8 +1369,584 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         : DateTime.now().add(Duration(days: _expiresDays)),
   );
 
+  Widget _generationButton() => SizedBox(
+    width: double.infinity,
+    child: NavoGlassButton(
+      onPressed: _busy || _title.text.trim().isEmpty || !_isCreativeBriefValid
+          ? null
+          : _generateArtwork,
+      prominent: !_ready,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          AppStrings.t(
+            _generatingArtwork
+                ? AppStringKeys.communityPassportAiGenerating
+                : _ready
+                ? 'badgeRetryCost'
+                : 'badgeGenerateCost',
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _designControls(BuildContext context, bool changed) {
+    final c = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_seriesSource == null) ...[
+          _purposeControls(),
+          const SizedBox(height: 16),
+        ],
+        _label(AppStrings.t(AppStringKeys.communityPassportBadgeName)),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _title,
+          onChanged: (_) => setState(() => _edits.mark(BadgeStudioField.title)),
+          maxLength: 32,
+          decoration: _inputDecoration(context).copyWith(
+            errorText: _title.text.trim().isEmpty
+                ? AppStrings.t('badgeNameRequired')
+                : null,
+          ),
+        ),
+
+        if (_ready) ...[
+          const SizedBox(height: 12),
+          _label(AppStrings.t(AppStringKeys.communityPassportTagline)),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _tagline,
+            onChanged: (_) =>
+                setState(() => _edits.mark(BadgeStudioField.tagline)),
+            maxLength: 80,
+            decoration: _inputDecoration(context),
+          ),
+        ],
+
+        if (_seriesSource == null) ...[
+          const SizedBox(height: 14),
+          TextField(
+            controller: _communityElements,
+            maxLength: 60,
+            onChanged: (_) => setState(() {}),
+            decoration: _inputDecoration(context).copyWith(
+              labelText: AppStrings.t('badgeDetails'),
+              hintText: AppStrings.t('badgeDetailsHint'),
+            ),
+          ),
+          NavigationRow(
+            showChevron: false,
+            padding: EdgeInsets.zero,
+            leading: const Icon(Icons.tune_rounded),
+            title: Text(AppStrings.t('badgeArtworkOptions')),
+            trailing: Icon(
+              _showArtworkOptions || _purpose == CommunityBadgePurpose.custom
+                  ? Icons.expand_less_rounded
+                  : Icons.expand_more_rounded,
+            ),
+            onTap:
+                !_isCreativeBriefValid ||
+                    _purpose == CommunityBadgePurpose.custom
+                ? null
+                : () => setState(
+                    () => _showArtworkOptions = !_showArtworkOptions,
+                  ),
+          ),
+          if (_showArtworkOptions ||
+              !_isCreativeBriefValid ||
+              _purpose == CommunityBadgePurpose.custom) ...[
+            _communityImageControls(),
+            const SizedBox(height: 16),
+            _label(AppStrings.t(AppStringKeys.communityPassportAiPromptTitle)),
+            const SizedBox(height: 6),
+            Text(
+              AppStrings.t(AppStringKeys.communityPassportAiPromptHelp),
+              style: AppTextStyle.footnote(c.textSecondary),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _creativeBrief,
+              minLines: 2,
+              maxLines: 4,
+              maxLength: 400,
+              onChanged: (_) =>
+                  setState(() => _edits.mark(BadgeStudioField.brief)),
+              decoration: _inputDecoration(context).copyWith(
+                hintText: AppStrings.t(AppStringKeys.communityPassportAiHint),
+              ),
+            ),
+            if (!_isCreativeBriefValid) ...[
+              const SizedBox(height: 6),
+              Text(
+                AppStrings.t(AppStringKeys.communityPassportAiBriefRequired),
+                style: AppTextStyle.caption(const Color(0xFFFF3B30)),
+              ),
+            ],
+            const SizedBox(height: 10),
+            Text(
+              AppStrings.t(AppStringKeys.communityPassportAiInspiration),
+              style: AppTextStyle.caption(c.textSecondary),
+            ),
+            const SizedBox(height: 7),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final key in const [
+                  AppStringKeys.communityPassportAiIdeaGuardian,
+                  AppStringKeys.communityPassportAiIdeaConnection,
+                  AppStringKeys.communityPassportAiIdeaGrowth,
+                  AppStringKeys.communityPassportAiIdeaKnowledge,
+                ])
+                  ActionChip(
+                    avatar: const Icon(Icons.auto_awesome_rounded, size: 16),
+                    label: Text(AppStrings.t(key)),
+                    onPressed: () {
+                      _edits.mark(BadgeStudioField.brief);
+                      _creativeBrief.text = AppStrings.t('${key}Prompt');
+                      setState(() {});
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            NavigationRow(
+              showChevron: false,
+              padding: EdgeInsets.zero,
+              minHeight: 64,
+              leading: const Icon(Icons.tune_rounded),
+              title: Text(
+                AppStrings.t(AppStringKeys.communityPassportAiArtwork),
+              ),
+              subtitle: Text(
+                AppStrings.t(AppStringKeys.communityPassportAiSummary, {
+                  'value1': _mood == 'custom'
+                      ? _customMood.text
+                      : _aiOptionLabel(_mood),
+                  'value2': _material == 'custom'
+                      ? _customMaterial.text
+                      : _aiOptionLabel(_material),
+                  'value3': _world == 'custom'
+                      ? _customWorld.text
+                      : _aiOptionLabel(_world),
+                }),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: Icon(
+                _showCreativeControls
+                    ? Icons.expand_less_rounded
+                    : Icons.expand_more_rounded,
+              ),
+              onTap: () => setState(
+                () => _showCreativeControls = !_showCreativeControls,
+              ),
+            ),
+            if (_showCreativeControls) ...[
+              const SizedBox(height: 14),
+              _aiSectionHeader(
+                context,
+                AppStrings.t(AppStringKeys.communityPassportAiMoodTitle),
+                AppStrings.t(AppStringKeys.communityPassportAiMoodHelp),
+              ),
+              _CreativeChoiceGroup(
+                values: const [
+                  'mysterious',
+                  'bold',
+                  'friendly',
+                  'calm',
+                  'elegant',
+                  'playful',
+                  'solemn',
+                  'futuristic',
+                  'nostalgic',
+                ],
+                selected: _mood,
+                customValue: _customMood.text,
+                expanded: _showMoreMood,
+                label: _aiOptionLabel,
+                onSelected: (value) {
+                  setState(() => _mood = value);
+                  _scheduleDraftSave();
+                },
+                onMore: () => setState(() => _showMoreMood = !_showMoreMood),
+                onCustom: () =>
+                    _editCustomDimension(_customMood, (value) => _mood = value),
+              ),
+              const SizedBox(height: 8),
+              _aiSectionHeader(
+                context,
+                AppStrings.t(AppStringKeys.communityPassportAiMaterialTitle),
+                AppStrings.t(AppStringKeys.communityPassportAiMaterialHelp),
+              ),
+              _CreativeChoiceGroup(
+                values: const [
+                  'enamel',
+                  'metal',
+                  'glass',
+                  'ceramic',
+                  'jade',
+                  'woodcut',
+                  'paper-cut',
+                  'holographic',
+                  'pixel',
+                ],
+                selected: _material,
+                customValue: _customMaterial.text,
+                expanded: _showMoreMaterial,
+                label: _aiOptionLabel,
+                onSelected: (value) {
+                  setState(() => _material = value);
+                  _scheduleDraftSave();
+                },
+                onMore: () =>
+                    setState(() => _showMoreMaterial = !_showMoreMaterial),
+                onCustom: () => _editCustomDimension(
+                  _customMaterial,
+                  (value) => _material = value,
+                ),
+              ),
+              const SizedBox(height: 8),
+              _aiSectionHeader(
+                context,
+                AppStrings.t(AppStringKeys.communityPassportAiWorldTitle),
+                AppStrings.t(AppStringKeys.communityPassportAiWorldHelp),
+              ),
+              _CreativeChoiceGroup(
+                values: const [
+                  'space',
+                  'eastern-fantasy',
+                  'nature',
+                  'cyberpunk',
+                  'retro-web',
+                  'ocean',
+                  'ancient-myth',
+                  'urban-night',
+                  'academy-library',
+                  'steampunk',
+                  'dreamscape',
+                  'arena',
+                ],
+                selected: _world,
+                customValue: _customWorld.text,
+                expanded: _showMoreWorld,
+                label: _aiOptionLabel,
+                onSelected: (value) {
+                  setState(() => _world = value);
+                  _scheduleDraftSave();
+                },
+                onMore: () => setState(() => _showMoreWorld = !_showMoreWorld),
+                onCustom: () => _editCustomDimension(
+                  _customWorld,
+                  (value) => _world = value,
+                ),
+              ),
+            ],
+          ],
+
+          if (!_ready || changed) ...[
+            const SizedBox(height: 12),
+            _generationButton(),
+          ],
+        ],
+      ],
+    );
+  }
+
+  Widget _issueControls(BuildContext context) {
+    final c = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _distributionControls(),
+        NavigationRow(
+          showChevron: false,
+          padding: EdgeInsets.zero,
+          leading: const Icon(Icons.tune_rounded),
+          title: Text(AppStrings.t('badgeIssueOptions')),
+          subtitle: Text(
+            AppStrings.t('badgeIssueSummary', {
+              'distribution': AppStrings.t(
+                _isTargeted
+                    ? 'badgeDistribution_targeted'
+                    : 'badgeDistribution_public',
+              ),
+              'supply': _supply,
+              'expiry': _expiresDays == 0
+                  ? AppStrings.t(AppStringKeys.communityPassportNever)
+                  : AppStrings.t(AppStringKeys.communityPassportDays, {
+                      'value1': _expiresDays,
+                    }),
+            }),
+          ),
+          trailing: Icon(
+            _showIssueOptions
+                ? Icons.expand_less_rounded
+                : Icons.expand_more_rounded,
+          ),
+          onTap: () => setState(() => _showIssueOptions = !_showIssueOptions),
+        ),
+        if (_showIssueOptions) ...[
+          const SizedBox(height: 18),
+          _label(AppStrings.t(AppStringKeys.communityPassportSupply)),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final value in const [100, 500, 1000, 5000])
+                ChoiceChip(
+                  label: Text('$value'),
+                  selected: _supply == value,
+                  onSelected: (_) {
+                    setState(() => _supply = value);
+                    _scheduleDraftSave();
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          _label(AppStrings.t(AppStringKeys.communityPassportExpiry)),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final option in const [7, 30, 0])
+                ChoiceChip(
+                  label: Text(
+                    option == 0
+                        ? AppStrings.t(AppStringKeys.communityPassportNever)
+                        : AppStrings.t(AppStringKeys.communityPassportDays, {
+                            'value1': option,
+                          }),
+                  ),
+                  selected: _expiresDays == option,
+                  onSelected: (_) {
+                    setState(() => _expiresDays = option);
+                    _scheduleDraftSave();
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          _label(AppStrings.t(AppStringKeys.communityPassportStyle)),
+          const SizedBox(height: 4),
+          Text(
+            AppStrings.t(AppStringKeys.communityPassportStyleHelp),
+            style: AppTextStyle.footnote(c.textSecondary),
+          ),
+          const SizedBox(height: 10),
+          _ThemePresetGrid(
+            selected: _theme.presetId,
+            onSelected: (theme) {
+              setState(() => _theme = theme);
+              _scheduleDraftSave();
+            },
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ActionChip(
+                avatar: const Icon(Icons.colorize_rounded, size: 17),
+                label: Text(
+                  AppStrings.t(AppStringKeys.communityPassportThemeFromArtwork),
+                ),
+                onPressed: _selectedArtwork == null
+                    ? null
+                    : _extractThemeFromArtwork,
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.palette_outlined, size: 17),
+                label: Text(
+                  AppStrings.t(AppStringKeys.communityPassportThemeCustom),
+                ),
+                onPressed: _editThemeColors,
+              ),
+              ActionChip(
+                avatar: const Icon(Icons.casino_outlined, size: 17),
+                label: Text(
+                  AppStrings.t(AppStringKeys.communityPassportThemeSurprise),
+                ),
+                onPressed: _surpriseTheme,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          NavigationRow(
+            showChevron: false,
+            padding: EdgeInsets.zero,
+            leading: const Icon(Icons.tune_rounded),
+            title: Text(
+              AppStrings.t(AppStringKeys.communityPassportThemeCustom),
+            ),
+            subtitle: Text(
+              '${_theme.angle.round()}° · ${_patternLabel(_theme.pattern)}',
+            ),
+            trailing: Icon(
+              _showThemeControls
+                  ? Icons.expand_less_rounded
+                  : Icons.expand_more_rounded,
+            ),
+            onTap: () =>
+                setState(() => _showThemeControls = !_showThemeControls),
+          ),
+          if (_showThemeControls) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Text(AppStrings.t(AppStringKeys.communityPassportThemeAngle)),
+                Expanded(
+                  child: NavoGlassSlider(
+                    value: _theme.angle,
+                    max: 360,
+                    divisions: 24,
+                    label: '${_theme.angle.round()}°',
+                    onChanged: (value) => setState(() {
+                      _theme = _theme.copyWith(
+                        presetId: 'custom',
+                        angle: value,
+                      );
+                    }),
+                    onChangeEnd: (_) => _scheduleDraftSave(),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            _label(AppStrings.t(AppStringKeys.communityPassportThemePattern)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 7,
+              runSpacing: 7,
+              children: [
+                for (final pattern in CommunityBadgePattern.values)
+                  ChoiceChip(
+                    label: Text(_patternLabel(pattern)),
+                    selected: _theme.pattern == pattern,
+                    onSelected: (_) {
+                      setState(
+                        () => _theme = _theme.copyWith(
+                          presetId: 'custom',
+                          pattern: pattern,
+                        ),
+                      );
+                      _scheduleDraftSave();
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Text(
+                  AppStrings.t(AppStringKeys.communityPassportThemeIntensity),
+                ),
+                Expanded(
+                  child: NavoGlassSlider(
+                    value: _theme.intensity,
+                    max: .35,
+                    divisions: 7,
+                    onChanged: (value) => setState(() {
+                      _theme = _theme.copyWith(
+                        presetId: 'custom',
+                        intensity: value,
+                      );
+                    }),
+                    onChangeEnd: (_) => _scheduleDraftSave(),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+
+  Widget _result(BuildContext context, bool changed) {
+    final c = context.colors;
+    final selection = _selection;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Center(
+          child: SizedBox(
+            width: 248,
+            child: FittedBox(
+              child: CommunityBadgeCard(campaign: _previewCampaign),
+            ),
+          ),
+        ),
+        if (selection != null) ...[
+          const SizedBox(height: 16),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 380),
+              child: BadgeArtworkPicker(
+                selection: selection,
+                onSelected: (chosen) {
+                  setState(() => _selection = chosen);
+                  _scheduleDraftSave();
+                },
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (changed)
+            Text(
+              AppStrings.t('badgeUnapplied'),
+              style: AppTextStyle.footnote(c.textSecondary),
+            )
+          else
+            _generationButton(),
+        ],
+        const SizedBox(height: 12),
+        _issueControls(context),
+        const SizedBox(height: 12),
+        Text(
+          AppStrings.t(_isTargeted ? 'badgeLockTargeted' : 'badgeLockPublic'),
+          textAlign: TextAlign.center,
+          style: AppTextStyle.footnote(c.textSecondary),
+        ),
+        const SizedBox(height: 8),
+        NavoGlassButton(
+          height: 50,
+          prominent: true,
+          onPressed:
+              _creating || _generatingArtwork || _title.text.trim().isEmpty
+              ? null
+              : _create,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              AppStrings.t(
+                _creating
+                    ? AppStringKeys.communityPassportCreating
+                    : _isTargeted
+                    ? 'badgePublishTargeted'
+                    : 'badgePublish',
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 16),
+        const Divider(),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final changed =
+        _selection != null && _selection!.signature != _artworkSignature;
     final c = context.colors;
     return Scaffold(
       backgroundColor: opaqueSurfaceColor(context),
@@ -1421,806 +2005,55 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
                         controller: _studioScroll,
                         padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
                         children: [
-                          Text(
-                            AppStrings.t(
-                              AppStringKeys.communityPassportCreateHeadline,
+                          if (!_ready) ...[
+                            Text(
+                              widget.title,
+                              style: AppTextStyle.display(
+                                c.textPrimary,
+                                weight: AppTextWeight.bold,
+                              ).copyWith(fontSize: 24),
                             ),
-                            style: AppTextStyle.display(
-                              c.textPrimary,
-                              weight: AppTextWeight.bold,
-                            ).copyWith(fontSize: 27),
-                          ),
-                          const SizedBox(height: 7),
-                          Text(
-                            AppStrings.t(
-                              AppStringKeys.communityPassportCreateBody,
-                            ),
-                            style: AppTextStyle.body(c.textSecondary),
-                          ),
-                          const SizedBox(height: 20),
+                            const SizedBox(height: 16),
+                          ],
                           SettingsCard(
                             children: [
                               Padding(
                                 padding: const EdgeInsets.all(16),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    _StudioSteps(
-                                      step: _step,
-                                      onSelected: _setStep,
-                                    ),
-                                    const SizedBox(height: 20),
-                                    if (_step == 1) ...[
-                                      _label(
-                                        AppStrings.t(
-                                          AppStringKeys
-                                              .communityPassportBadgeName,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      TextField(
-                                        controller: _title,
-                                        onChanged: (_) => setState(() {}),
-                                        maxLength: 32,
-                                        decoration: _inputDecoration(context),
-                                      ),
-                                      _label(
-                                        AppStrings.t(
-                                          AppStringKeys
-                                              .communityPassportTagline,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      TextField(
-                                        controller: _tagline,
-                                        onChanged: (_) => setState(() {}),
-                                        maxLength: 80,
-                                        decoration: _inputDecoration(context),
-                                      ),
-                                    ],
-                                    if (_step == 0) ...[
-                                      _purposeControls(),
-                                      NavigationRow(
-                                        leading: const Icon(Icons.tune_rounded),
-                                        title: Text(
-                                          AppStrings.t('badgeArtworkOptions'),
-                                        ),
-                                        trailing: Icon(
-                                          _showArtworkOptions ||
-                                                  _purpose ==
-                                                      CommunityBadgePurpose
-                                                          .custom
-                                              ? Icons.expand_less_rounded
-                                              : Icons.expand_more_rounded,
-                                        ),
-                                        onTap:
-                                            _purpose ==
-                                                CommunityBadgePurpose.custom
-                                            ? null
-                                            : () => setState(
-                                                () => _showArtworkOptions =
-                                                    !_showArtworkOptions,
-                                              ),
-                                      ),
-                                      if (_showArtworkOptions ||
-                                          _purpose ==
-                                              CommunityBadgePurpose.custom) ...[
-                                        const SizedBox(height: 14),
-                                        TextField(
-                                          controller: _communityElements,
-                                          maxLength: 60,
-                                          decoration: _inputDecoration(context)
-                                              .copyWith(
-                                                labelText: AppStrings.t(
-                                                  'badgeCommunityElements',
-                                                ),
-                                                helperText: AppStrings.t(
-                                                  'badgeCommunityElementsHelp',
-                                                ),
-                                                helperMaxLines: 4,
-                                              ),
-                                        ),
-                                        _communityImageControls(),
+                                child: AbsorbPointer(
+                                  absorbing: _busy,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      if (_ready) _result(context, changed),
+                                      _designControls(context, changed),
+                                      if (_ready) ...[
                                         const SizedBox(height: 16),
-                                        _label(
-                                          AppStrings.t(
-                                            AppStringKeys
-                                                .communityPassportAiPromptTitle,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 6),
                                         Text(
                                           AppStrings.t(
                                             AppStringKeys
-                                                .communityPassportAiPromptHelp,
+                                                .communityPassportPrivacyNote,
                                           ),
+                                          textAlign: TextAlign.center,
                                           style: AppTextStyle.footnote(
-                                            c.textSecondary,
+                                            c.textTertiary,
                                           ),
                                         ),
-                                        const SizedBox(height: 10),
-                                        TextField(
-                                          controller: _creativeBrief,
-                                          minLines: 2,
-                                          maxLines: 4,
-                                          maxLength: 400,
-                                          onChanged: (_) => setState(() {}),
-                                          decoration: _inputDecoration(context)
-                                              .copyWith(
-                                                hintText: AppStrings.t(
-                                                  AppStringKeys
-                                                      .communityPassportAiHint,
-                                                ),
+                                        const SizedBox(height: 8),
+                                        Center(
+                                          child: TextButton(
+                                            onPressed: _discardDraft,
+                                            child: Text(
+                                              AppStrings.t(
+                                                AppStringKeys
+                                                    .communityPassportDiscardDraft,
                                               ),
-                                        ),
-                                        if (_creativeBrief.text.isNotEmpty &&
-                                            !_isCreativeBriefValid) ...[
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            AppStrings.t(
-                                              AppStringKeys
-                                                  .communityPassportAiBriefRequired,
-                                            ),
-                                            style: AppTextStyle.caption(
-                                              const Color(0xFFFF3B30),
                                             ),
                                           ),
-                                        ],
-                                        const SizedBox(height: 10),
-                                        Text(
-                                          AppStrings.t(
-                                            AppStringKeys
-                                                .communityPassportAiInspiration,
-                                          ),
-                                          style: AppTextStyle.caption(
-                                            c.textSecondary,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 7),
-                                        Wrap(
-                                          spacing: 8,
-                                          runSpacing: 8,
-                                          children: [
-                                            for (final key in const [
-                                              AppStringKeys
-                                                  .communityPassportAiIdeaGuardian,
-                                              AppStringKeys
-                                                  .communityPassportAiIdeaConnection,
-                                              AppStringKeys
-                                                  .communityPassportAiIdeaGrowth,
-                                              AppStringKeys
-                                                  .communityPassportAiIdeaKnowledge,
-                                            ])
-                                              ActionChip(
-                                                avatar: const Icon(
-                                                  Icons.auto_awesome_rounded,
-                                                  size: 16,
-                                                ),
-                                                label: Text(AppStrings.t(key)),
-                                                onPressed: () {
-                                                  _creativeBrief.text =
-                                                      AppStrings.t(
-                                                        '${key}Prompt',
-                                                      );
-                                                  setState(() {});
-                                                },
-                                              ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 14),
-                                        NavigationRow(
-                                          minHeight: 64,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                          ),
-                                          leading: const Icon(
-                                            Icons.tune_rounded,
-                                          ),
-                                          title: Text(
-                                            AppStrings.t(
-                                              AppStringKeys
-                                                  .communityPassportAiArtwork,
-                                            ),
-                                          ),
-                                          subtitle: Text(
-                                            AppStrings.t(
-                                              AppStringKeys
-                                                  .communityPassportAiSummary,
-                                              {
-                                                'value1': _mood == 'custom'
-                                                    ? _customMood.text
-                                                    : _aiOptionLabel(_mood),
-                                                'value2': _material == 'custom'
-                                                    ? _customMaterial.text
-                                                    : _aiOptionLabel(_material),
-                                                'value3': _world == 'custom'
-                                                    ? _customWorld.text
-                                                    : _aiOptionLabel(_world),
-                                              },
-                                            ),
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          trailing: Icon(
-                                            _showCreativeControls
-                                                ? Icons.expand_less_rounded
-                                                : Icons.expand_more_rounded,
-                                          ),
-                                          onTap: () => setState(
-                                            () => _showCreativeControls =
-                                                !_showCreativeControls,
-                                          ),
-                                        ),
-                                        if (_showCreativeControls) ...[
-                                          const SizedBox(height: 14),
-                                          _aiSectionHeader(
-                                            context,
-                                            AppStrings.t(
-                                              AppStringKeys
-                                                  .communityPassportAiMoodTitle,
-                                            ),
-                                            AppStrings.t(
-                                              AppStringKeys
-                                                  .communityPassportAiMoodHelp,
-                                            ),
-                                          ),
-                                          _CreativeChoiceGroup(
-                                            values: const [
-                                              'mysterious',
-                                              'bold',
-                                              'friendly',
-                                              'calm',
-                                              'elegant',
-                                              'playful',
-                                              'solemn',
-                                              'futuristic',
-                                              'nostalgic',
-                                            ],
-                                            selected: _mood,
-                                            customValue: _customMood.text,
-                                            expanded: _showMoreMood,
-                                            label: _aiOptionLabel,
-                                            onSelected: (value) {
-                                              setState(() => _mood = value);
-                                              _scheduleDraftSave();
-                                            },
-                                            onMore: () => setState(
-                                              () => _showMoreMood =
-                                                  !_showMoreMood,
-                                            ),
-                                            onCustom: () =>
-                                                _editCustomDimension(
-                                                  _customMood,
-                                                  (value) => _mood = value,
-                                                ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          _aiSectionHeader(
-                                            context,
-                                            AppStrings.t(
-                                              AppStringKeys
-                                                  .communityPassportAiMaterialTitle,
-                                            ),
-                                            AppStrings.t(
-                                              AppStringKeys
-                                                  .communityPassportAiMaterialHelp,
-                                            ),
-                                          ),
-                                          _CreativeChoiceGroup(
-                                            values: const [
-                                              'enamel',
-                                              'metal',
-                                              'glass',
-                                              'ceramic',
-                                              'jade',
-                                              'woodcut',
-                                              'paper-cut',
-                                              'holographic',
-                                              'pixel',
-                                            ],
-                                            selected: _material,
-                                            customValue: _customMaterial.text,
-                                            expanded: _showMoreMaterial,
-                                            label: _aiOptionLabel,
-                                            onSelected: (value) {
-                                              setState(() => _material = value);
-                                              _scheduleDraftSave();
-                                            },
-                                            onMore: () => setState(
-                                              () => _showMoreMaterial =
-                                                  !_showMoreMaterial,
-                                            ),
-                                            onCustom: () =>
-                                                _editCustomDimension(
-                                                  _customMaterial,
-                                                  (value) => _material = value,
-                                                ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          _aiSectionHeader(
-                                            context,
-                                            AppStrings.t(
-                                              AppStringKeys
-                                                  .communityPassportAiWorldTitle,
-                                            ),
-                                            AppStrings.t(
-                                              AppStringKeys
-                                                  .communityPassportAiWorldHelp,
-                                            ),
-                                          ),
-                                          _CreativeChoiceGroup(
-                                            values: const [
-                                              'space',
-                                              'eastern-fantasy',
-                                              'nature',
-                                              'cyberpunk',
-                                              'retro-web',
-                                              'ocean',
-                                              'ancient-myth',
-                                              'urban-night',
-                                              'academy-library',
-                                              'steampunk',
-                                              'dreamscape',
-                                              'arena',
-                                            ],
-                                            selected: _world,
-                                            customValue: _customWorld.text,
-                                            expanded: _showMoreWorld,
-                                            label: _aiOptionLabel,
-                                            onSelected: (value) {
-                                              setState(() => _world = value);
-                                              _scheduleDraftSave();
-                                            },
-                                            onMore: () => setState(
-                                              () => _showMoreWorld =
-                                                  !_showMoreWorld,
-                                            ),
-                                            onCustom: () =>
-                                                _editCustomDimension(
-                                                  _customWorld,
-                                                  (value) => _world = value,
-                                                ),
-                                          ),
-                                        ],
-                                      ],
-                                      const SizedBox(height: 12),
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: NavoGlassButton(
-                                          onPressed:
-                                              _generatingArtwork ||
-                                                  _pickingCommunityImage ||
-                                                  !_isCreativeBriefValid
-                                              ? null
-                                              : _generateArtwork,
-                                          prominent: _artworkJob == null,
-                                          label: AppStrings.t(
-                                            _generatingArtwork
-                                                ? AppStringKeys
-                                                      .communityPassportAiGenerating
-                                                : _artworkJob == null
-                                                ? AppStringKeys
-                                                      .communityPassportAiGenerate
-                                                : AppStringKeys
-                                                      .communityPassportAiRegenerate,
-                                          ),
-                                        ),
-                                      ),
-                                      if (_artworkJob?.drafts.isNotEmpty ==
-                                          true) ...[
-                                        const SizedBox(height: 14),
-                                        LayoutBuilder(
-                                          builder: (context, constraints) {
-                                            final columns =
-                                                constraints.maxWidth >= 620
-                                                ? 3
-                                                : 1;
-                                            final itemWidth =
-                                                (constraints.maxWidth -
-                                                    (columns - 1) * 8) /
-                                                columns;
-                                            return Wrap(
-                                              spacing: 8,
-                                              runSpacing: 10,
-                                              children: [
-                                                for (final draft
-                                                    in _artworkJob!.drafts)
-                                                  SizedBox(
-                                                    width: itemWidth,
-                                                    child: _ArtworkDraftOption(
-                                                      draft: draft,
-                                                      selected:
-                                                          draft.id ==
-                                                          _selectedArtwork?.id,
-                                                      onTap: () {
-                                                        setState(() {
-                                                          _selectedArtwork =
-                                                              draft;
-                                                        });
-                                                        _scheduleDraftSave();
-                                                      },
-                                                    ),
-                                                  ),
-                                              ],
-                                            );
-                                          },
                                         ),
                                       ],
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        AppStrings.t(
-                                          AppStringKeys
-                                              .communityPassportAiGenerateHelp,
-                                        ),
-                                        style: AppTextStyle.caption(
-                                          c.textTertiary,
-                                        ),
-                                        textAlign: TextAlign.center,
-                                      ),
-                                      const SizedBox(height: 10),
-                                      SizedBox(
-                                        width: double.infinity,
-                                        child: NavoGlassButton(
-                                          onPressed:
-                                              _selectedArtwork == null &&
-                                                  _seriesSource == null
-                                              ? null
-                                              : () => _setStep(1),
-                                          prominent: true,
-                                          label: AppStrings.t(
-                                            AppStringKeys
-                                                .communityPassportNextIssue,
-                                          ),
-                                        ),
-                                      ),
                                     ],
-                                    if (_step == 1) ...[
-                                      NavigationRow(
-                                        leading: const Icon(Icons.tune_rounded),
-                                        title: Text(
-                                          AppStrings.t('badgeIssueOptions'),
-                                        ),
-                                        trailing: Icon(
-                                          _showIssueOptions
-                                              ? Icons.expand_less_rounded
-                                              : Icons.expand_more_rounded,
-                                        ),
-                                        onTap: () => setState(
-                                          () => _showIssueOptions =
-                                              !_showIssueOptions,
-                                        ),
-                                      ),
-                                      if (_showIssueOptions) ...[
-                                        _distributionControls(),
-                                        const SizedBox(height: 18),
-                                        _label(
-                                          AppStrings.t(
-                                            AppStringKeys
-                                                .communityPassportSupply,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 10),
-                                        Wrap(
-                                          spacing: 8,
-                                          runSpacing: 8,
-                                          children: [
-                                            for (final value in const [
-                                              100,
-                                              500,
-                                              1000,
-                                              5000,
-                                            ])
-                                              ChoiceChip(
-                                                label: Text('$value'),
-                                                selected: _supply == value,
-                                                onSelected: (_) {
-                                                  setState(
-                                                    () => _supply = value,
-                                                  );
-                                                  _scheduleDraftSave();
-                                                },
-                                              ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 18),
-                                        _label(
-                                          AppStrings.t(
-                                            AppStringKeys
-                                                .communityPassportExpiry,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 10),
-                                        Wrap(
-                                          spacing: 8,
-                                          runSpacing: 8,
-                                          children: [
-                                            for (final option in const [
-                                              7,
-                                              30,
-                                              0,
-                                            ])
-                                              ChoiceChip(
-                                                label: Text(
-                                                  option == 0
-                                                      ? AppStrings.t(
-                                                          AppStringKeys
-                                                              .communityPassportNever,
-                                                        )
-                                                      : AppStrings.t(
-                                                          AppStringKeys
-                                                              .communityPassportDays,
-                                                          {'value1': option},
-                                                        ),
-                                                ),
-                                                selected:
-                                                    _expiresDays == option,
-                                                onSelected: (_) {
-                                                  setState(
-                                                    () => _expiresDays = option,
-                                                  );
-                                                  _scheduleDraftSave();
-                                                },
-                                              ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 18),
-                                        _label(
-                                          AppStrings.t(
-                                            AppStringKeys
-                                                .communityPassportStyle,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          AppStrings.t(
-                                            AppStringKeys
-                                                .communityPassportStyleHelp,
-                                          ),
-                                          style: AppTextStyle.footnote(
-                                            c.textSecondary,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 10),
-                                        _ThemePresetGrid(
-                                          selected: _theme.presetId,
-                                          onSelected: (theme) {
-                                            setState(() => _theme = theme);
-                                            _scheduleDraftSave();
-                                          },
-                                        ),
-                                        const SizedBox(height: 12),
-                                        Wrap(
-                                          spacing: 8,
-                                          runSpacing: 8,
-                                          children: [
-                                            ActionChip(
-                                              avatar: const Icon(
-                                                Icons.colorize_rounded,
-                                                size: 17,
-                                              ),
-                                              label: Text(
-                                                AppStrings.t(
-                                                  AppStringKeys
-                                                      .communityPassportThemeFromArtwork,
-                                                ),
-                                              ),
-                                              onPressed:
-                                                  _selectedArtwork == null
-                                                  ? null
-                                                  : _extractThemeFromArtwork,
-                                            ),
-                                            ActionChip(
-                                              avatar: const Icon(
-                                                Icons.palette_outlined,
-                                                size: 17,
-                                              ),
-                                              label: Text(
-                                                AppStrings.t(
-                                                  AppStringKeys
-                                                      .communityPassportThemeCustom,
-                                                ),
-                                              ),
-                                              onPressed: _editThemeColors,
-                                            ),
-                                            ActionChip(
-                                              avatar: const Icon(
-                                                Icons.casino_outlined,
-                                                size: 17,
-                                              ),
-                                              label: Text(
-                                                AppStrings.t(
-                                                  AppStringKeys
-                                                      .communityPassportThemeSurprise,
-                                                ),
-                                              ),
-                                              onPressed: _surpriseTheme,
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 12),
-                                        NavigationRow(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                          ),
-                                          leading: const Icon(
-                                            Icons.tune_rounded,
-                                          ),
-                                          title: Text(
-                                            AppStrings.t(
-                                              AppStringKeys
-                                                  .communityPassportThemeCustom,
-                                            ),
-                                          ),
-                                          subtitle: Text(
-                                            '${_theme.angle.round()}° · ${_patternLabel(_theme.pattern)}',
-                                          ),
-                                          trailing: Icon(
-                                            _showThemeControls
-                                                ? Icons.expand_less_rounded
-                                                : Icons.expand_more_rounded,
-                                          ),
-                                          onTap: () => setState(
-                                            () => _showThemeControls =
-                                                !_showThemeControls,
-                                          ),
-                                        ),
-                                        if (_showThemeControls) ...[
-                                          const SizedBox(height: 8),
-                                          Row(
-                                            children: [
-                                              Text(
-                                                AppStrings.t(
-                                                  AppStringKeys
-                                                      .communityPassportThemeAngle,
-                                                ),
-                                              ),
-                                              Expanded(
-                                                child: NavoGlassSlider(
-                                                  value: _theme.angle,
-                                                  max: 360,
-                                                  divisions: 24,
-                                                  label:
-                                                      '${_theme.angle.round()}°',
-                                                  onChanged: (value) =>
-                                                      setState(() {
-                                                        _theme = _theme
-                                                            .copyWith(
-                                                              presetId:
-                                                                  'custom',
-                                                              angle: value,
-                                                            );
-                                                      }),
-                                                  onChangeEnd: (_) =>
-                                                      _scheduleDraftSave(),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 4),
-                                          _label(
-                                            AppStrings.t(
-                                              AppStringKeys
-                                                  .communityPassportThemePattern,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          Wrap(
-                                            spacing: 7,
-                                            runSpacing: 7,
-                                            children: [
-                                              for (final pattern
-                                                  in CommunityBadgePattern
-                                                      .values)
-                                                ChoiceChip(
-                                                  label: Text(
-                                                    _patternLabel(pattern),
-                                                  ),
-                                                  selected:
-                                                      _theme.pattern == pattern,
-                                                  onSelected: (_) {
-                                                    setState(
-                                                      () => _theme = _theme
-                                                          .copyWith(
-                                                            presetId: 'custom',
-                                                            pattern: pattern,
-                                                          ),
-                                                    );
-                                                    _scheduleDraftSave();
-                                                  },
-                                                ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 12),
-                                          Row(
-                                            children: [
-                                              Text(
-                                                AppStrings.t(
-                                                  AppStringKeys
-                                                      .communityPassportThemeIntensity,
-                                                ),
-                                              ),
-                                              Expanded(
-                                                child: NavoGlassSlider(
-                                                  value: _theme.intensity,
-                                                  max: .35,
-                                                  divisions: 7,
-                                                  onChanged: (value) =>
-                                                      setState(() {
-                                                        _theme = _theme
-                                                            .copyWith(
-                                                              presetId:
-                                                                  'custom',
-                                                              intensity: value,
-                                                            );
-                                                      }),
-                                                  onChangeEnd: (_) =>
-                                                      _scheduleDraftSave(),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ],
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        AppStrings.t('badgeIssueSummary', {
-                                          'distribution': AppStrings.t(
-                                            _isTargeted
-                                                ? 'badgeDistribution_targeted'
-                                                : 'badgeDistribution_public',
-                                          ),
-                                          'supply': _supply,
-                                          'expiry': _expiresDays == 0
-                                              ? AppStrings.t(
-                                                  AppStringKeys
-                                                      .communityPassportNever,
-                                                )
-                                              : AppStrings.t(
-                                                  AppStringKeys
-                                                      .communityPassportDays,
-                                                  {'value1': _expiresDays},
-                                                ),
-                                        }),
-                                        style: AppTextStyle.footnote(
-                                          c.textSecondary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 16),
-                                      Center(
-                                        child: ConstrainedBox(
-                                          constraints: const BoxConstraints(
-                                            maxWidth: 380,
-                                          ),
-                                          child: CommunityBadgeCard(
-                                            campaign: _previewCampaign,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 16),
-                                      Text(
-                                        AppStrings.t(
-                                          AppStringKeys
-                                              .communityPassportPrivacyNote,
-                                        ),
-                                        textAlign: TextAlign.center,
-                                        style: AppTextStyle.footnote(
-                                          c.textTertiary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Center(
-                                        child: TextButton(
-                                          onPressed: _discardDraft,
-                                          child: Text(
-                                            AppStrings.t(
-                                              AppStringKeys
-                                                  .communityPassportDiscardDraft,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ],
+                                  ),
                                 ),
                               ),
                             ],
@@ -2277,43 +2110,6 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
                       ),
                     ),
             ),
-            if (!_loading &&
-                !_needsIdentity &&
-                _loadError == null &&
-                _step == 1)
-              SafeArea(
-                top: false,
-                minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (!_isTargeted) ...[
-                      Text(
-                        AppStrings.t('badgePromotionPublishNotice'),
-                        textAlign: TextAlign.center,
-                        style: AppTextStyle.footnote(c.textSecondary),
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                    NavoGlassButton(
-                      height: 50,
-                      prominent: true,
-                      onPressed:
-                          _creating ||
-                              _generatingArtwork ||
-                              _title.text.trim().isEmpty
-                          ? null
-                          : _create,
-                      label: AppStrings.t(
-                        _creating
-                            ? AppStringKeys.communityPassportCreating
-                            : 'badgePublish',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
           ],
         ),
       ),
@@ -2404,53 +2200,6 @@ class _CreativeChoiceGroup extends StatelessWidget {
           selected: selected == 'custom',
           onSelected: (_) => onCustom(),
         ),
-      ],
-    );
-  }
-}
-
-class _StudioSteps extends StatelessWidget {
-  const _StudioSteps({required this.step, required this.onSelected});
-  final int step;
-  final ValueChanged<int> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (var index = 0; index < 2; index++) ...[
-          Expanded(
-            child: Semantics(
-              button: true,
-              selected: step == index,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () => onSelected(index),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  decoration: BoxDecoration(
-                    color: step == index
-                        ? context.colors.linkBlue.withValues(alpha: .14)
-                        : context.colors.groupedBackground,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Text(
-                    '${index + 1}  ${AppStrings.t(index == 0 ? AppStringKeys.communityPassportDesignStep : AppStringKeys.communityPassportIssueStep)}',
-                    textAlign: TextAlign.center,
-                    style: AppTextStyle.footnote(
-                      step == index
-                          ? context.colors.linkBlue
-                          : context.colors.textSecondary,
-                      weight: AppTextWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          if (index == 0) const SizedBox(width: 8),
-        ],
       ],
     );
   }
@@ -2901,6 +2650,33 @@ Widget _aiSectionHeader(BuildContext context, String title, String help) {
   );
 }
 
+class BadgeArtworkPicker extends StatelessWidget {
+  const BadgeArtworkPicker({
+    super.key,
+    required this.selection,
+    required this.onSelected,
+  });
+  final BadgeArtworkSelection selection;
+  final ValueChanged<BadgeArtworkSelection> onSelected;
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final draft in selection.job.drafts)
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: _ArtworkDraftOption(
+              draft: draft,
+              selected: draft.id == selection.selected.id,
+              onTap: () => onSelected(selection.choose(draft.id)),
+            ),
+          ),
+        ),
+    ],
+  );
+}
+
 class _ArtworkDraftOption extends StatelessWidget {
   const _ArtworkDraftOption({
     required this.draft,
@@ -2918,70 +2694,66 @@ class _ArtworkDraftOption extends StatelessWidget {
       button: true,
       selected: selected,
       label: _aiOptionLabel(draft.id),
-      child: GestureDetector(
-        onTap: onTap,
-        child: Column(
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              height: 126,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: selected
-                      ? context.colors.linkBlue
-                      : Colors.transparent,
-                  width: 3,
-                ),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  DisplayImage.network(
-                    draft.url,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => Container(
-                      color: context.colors.card,
-                      child: const Icon(Icons.broken_image_outlined),
+      child: Tooltip(
+        message: _aiDirectionDescription(draft.id),
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            children: [
+              AspectRatio(
+                aspectRatio: 1,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: selected
+                          ? context.colors.linkBlue
+                          : Colors.transparent,
+                      width: 3,
                     ),
                   ),
-                  if (selected)
-                    Positioned(
-                      right: 8,
-                      top: 8,
-                      child: CircleAvatar(
-                        radius: 13,
-                        backgroundColor: Colors.white,
-                        child: Icon(
-                          Icons.check_rounded,
-                          size: 18,
-                          color: context.colors.linkBlue,
+                  clipBehavior: Clip.antiAlias,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      DisplayImage.network(
+                        draft.url,
+                        errorBuilder: (_, _, _) => Container(
+                          color: context.colors.card,
+                          child: const Icon(Icons.broken_image_outlined),
                         ),
                       ),
-                    ),
-                ],
+                      if (selected)
+                        Positioned(
+                          right: 8,
+                          top: 8,
+                          child: CircleAvatar(
+                            radius: 13,
+                            backgroundColor: Colors.white,
+                            child: Icon(
+                              Icons.check_rounded,
+                              size: 18,
+                              color: context.colors.linkBlue,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              _aiOptionLabel(draft.id),
-              textAlign: TextAlign.center,
-              style: AppTextStyle.caption(
-                selected
-                    ? context.colors.linkBlue
-                    : context.colors.textSecondary,
+              const SizedBox(height: 6),
+              Text(
+                _aiOptionLabel(draft.id),
+                textAlign: TextAlign.center,
+                style: AppTextStyle.caption(
+                  selected
+                      ? context.colors.linkBlue
+                      : context.colors.textSecondary,
+                ),
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              _aiDirectionDescription(draft.id),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: AppTextStyle.caption(context.colors.textTertiary),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

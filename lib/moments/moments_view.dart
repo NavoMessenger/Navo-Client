@@ -23,7 +23,6 @@ import '../app/navo_router.dart';
 import '../chat/chat_picker_view.dart';
 import '../chat/comment_message_body.dart';
 import '../chat/composer_local_media.dart';
-import '../chat/forward_options.dart';
 import '../chat/full_image_viewer.dart';
 import '../chat/media_album_layout.dart';
 import '../chat/media_send_prepare.dart';
@@ -4257,41 +4256,19 @@ class _PostActionsState extends State<_PostActions> {
   }
 
   Future<void> _forward(BuildContext context) async {
-    final result = await NavoRouter.pushPage<ChatPickerResult>(
+    final result = await NavoRouter.pushPage<String>(
       context,
-      const ChatPickerView(
+      ChatPickerView(
         title: AppStringKeys.chatForwardToTitle,
-        showForwardOptions: true,
+        forwardFrom: channel.id,
+        forwardIds: [message.id],
+        hasCaption: message.mediaCaption?.isNotEmpty ?? false,
       ),
     );
     if (result == null || !context.mounted) return;
-    final target = result.chat;
-    try {
-      await forwardMessagesWithOptions(
-        client: TdClient.shared,
-        targetChatId: target.id,
-        fromChatId: channel.id,
-        messageIds: [message.id],
-        options: result.forwardOptions,
-      );
-      if (context.mounted) {
-        showToast(
-          context,
-          AppStrings.t(AppStringKeys.chatForwardedToName, {
-            'value1': target.title,
-          }),
-        );
-      }
-    } catch (e) {
-      if (context.mounted) {
-        showToast(
-          context,
-          isForwardProtectedError(e)
-              ? AppStringKeys.chatForwardProtected
-              : AppStrings.t(AppStringKeys.chatForwardFailed, {'value1': e}),
-        );
-      }
-    }
+    showToast(context, AppStrings.t(AppStringKeys.chatForwardedToName, {
+      'value1': result,
+    }));
   }
 }
 

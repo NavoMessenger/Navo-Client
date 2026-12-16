@@ -135,7 +135,6 @@ import 'desktop_chat_paste.dart';
 import 'custom_emoji.dart';
 import 'document_file_row.dart';
 import 'emoji_store.dart';
-import 'forward_options.dart';
 import 'full_image_viewer.dart';
 import 'inline_query_store.dart';
 import 'link_handler.dart';
@@ -1451,29 +1450,27 @@ class _ChatViewState extends State<ChatView>
   Future<void> _forwardSelected() async {
     final ids = _orderedSelectedIds();
     if (ids.isEmpty) return;
-    final result = await NavoRouter.pushPage<ChatPickerResult>(
+    if (await _forwardToChats(ids) && mounted) _exitSelection();
+  }
+
+  Future<bool> _forwardToChats(List<int> ids) async {
+    final selected = ids.toSet();
+    final hasCaption = _vm.allMessagesForJump.any((m) =>
+        selected.contains(m.id) && (m.mediaCaption?.isNotEmpty ?? false));
+    final result = await NavoRouter.pushPage<String>(
       context,
-      const ChatPickerView(
+      ChatPickerView(
         title: AppStringKeys.chatForwardToTitle,
-        showForwardOptions: true,
+        forwardFrom: _vm.chatId,
+        forwardIds: ids,
+        hasCaption: hasCaption,
       ),
     );
-    if (result == null || !mounted) return;
-    final target = result.chat;
-    try {
-      await _vm.forwardMany(ids, target.id, options: result.forwardOptions);
-      if (!mounted) return;
-      showToast(
-        context,
-        AppStrings.t(AppStringKeys.chatMessagesForwardedCount, {
-          'value1': ids.length,
-        }),
-      );
-      _exitSelection();
-    } catch (e) {
-      if (!mounted) return;
-      _showForwardFailure(e);
-    }
+    if (result == null || !mounted) return false;
+    showToast(context, AppStrings.t(AppStringKeys.chatForwardedToName, {
+      'value1': result,
+    }));
+    return true;
   }
 
   Future<void> _saveSelected() async {
@@ -3005,31 +3002,7 @@ class _ChatViewState extends State<ChatView>
   }
 
   Future<void> _forwardMessage(ChatMessage message) async {
-    final result = await NavoRouter.pushPage<ChatPickerResult>(
-      context,
-      const ChatPickerView(
-        title: AppStringKeys.chatForwardToTitle,
-        showForwardOptions: true,
-      ),
-    );
-    if (result == null || !mounted) return;
-    final target = result.chat;
-    try {
-      // 相册（媒体组）长按菜单的 message 只是组内一条（caption 承载者），
-      // 转发必须带上整组 message_ids，否则 TDLib 只转出一条媒体+说明。
-      final ids = _albumForwardIds(message);
-      await _vm.forwardMany(ids, target.id, options: result.forwardOptions);
-      if (!mounted) return;
-      showToast(
-        context,
-        AppStrings.t(AppStringKeys.chatForwardedToName, {
-          'value1': target.title,
-        }),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      _showForwardFailure(e);
-    }
+    await _forwardToChats(_albumForwardIds(message));
   }
 
   /// 转发/收藏相册时收集整组成员 id；非相册消息退化为单条。
@@ -3048,15 +3021,6 @@ class _ChatViewState extends State<ChatView>
     }
     if (ids.isEmpty) return [message.id];
     return ids.toList()..sort();
-  }
-
-  void _showForwardFailure(Object error) {
-    showToast(
-      context,
-      isForwardProtectedError(error)
-          ? AppStringKeys.chatForwardProtected
-          : AppStrings.t(AppStringKeys.chatForwardFailed, {'value1': error}),
-    );
   }
 
   Widget _decoyEmptyChat(AppColors c) {

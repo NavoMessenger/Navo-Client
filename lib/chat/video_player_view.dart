@@ -48,7 +48,6 @@ import '../tdlib/td_image_loader.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import 'chat_picker_view.dart';
-import 'forward_options.dart';
 import 'media_save.dart';
 import 'video_player_orientation.dart';
 
@@ -3869,44 +3868,21 @@ class _VideoPlayerViewState extends State<VideoPlayerView> {
       showToast(context, AppStringKeys.videoPlayerForwardUnsupported);
       return;
     }
-    final result = await showFullscreenMediaPage<ChatPickerResult>(
+    final result = await showFullscreenMediaPage<String>(
       context: context,
-      builder: (_) => const glass.GlassPage(
+      builder: (_) => glass.GlassPage(
         enableBackgroundSampling: false,
         child: ChatPickerView(
           title: AppStringKeys.chatForwardToTitle,
-          showForwardOptions: true,
+          forwardFrom: sourceChatId,
+          forwardIds: [messageId],
         ),
       ),
     );
     if (result == null || !mounted) return;
-    final target = result.chat;
-    try {
-      await forwardMessagesWithOptions(
-        client: TdClient.shared,
-        targetChatId: target.id,
-        fromChatId: sourceChatId,
-        messageIds: [messageId],
-        options: result.forwardOptions,
-      );
-      if (mounted) {
-        showToast(
-          context,
-          AppStrings.t(AppStringKeys.chatForwardedToName, {
-            'value1': target.title,
-          }),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        showToast(
-          context,
-          isForwardProtectedError(e)
-              ? AppStringKeys.chatForwardProtected
-              : AppStrings.t(AppStringKeys.chatForwardFailed, {'value1': e}),
-        );
-      }
-    }
+    showToast(context, AppStrings.t(AppStringKeys.chatForwardedToName, {
+      'value1': result,
+    }));
   }
 
   static String _fmt(Duration d) {

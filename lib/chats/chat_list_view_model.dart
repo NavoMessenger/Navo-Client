@@ -779,6 +779,42 @@ class ChatListViewModel extends ChangeNotifier {
     );
   }
 
+  ChatSummary? get savedMessages => _map[_meUserId];
+
+  // A picker displays main and archive together. Neither the short archive
+  // preview nor a TDLib 404 means that every cached row is materialized.
+  bool _pickerHasMore(String key) {
+    final session = _loadSession(key);
+    return session.projectionLimit < _maxHydrateLimit &&
+        !(session.projectionExhausted && _exhaustedChatLists.contains(key));
+  }
+
+  bool get pickerHasMore => _pickerHasMore('main') || _pickerHasMore('archive');
+
+  Future<void> loadPickerPage() async {
+    _archiveStartupScheduled = true;
+    _archivePreviewTimer?.cancel();
+    await Future.wait([
+      for (final key in ['main', 'archive'])
+        if (_pickerHasMore(key)) _loadPickerList(key),
+    ]);
+  }
+
+  Future<void> _loadPickerList(String key) async {
+    final session = _loadSession(key);
+    if (session.foregroundHydrations > 0 || session.requestInFlight) {
+      await session.foregroundIdle?.future;
+      return;
+    }
+    await _loadAndHydrateChatList({
+      '@type': key == 'main' ? 'chatListMain' : 'chatListArchive',
+    }, _pageSize);
+    if (session.projectionReadFailed ||
+        session.phase == _ChatListLoadPhase.retrying) {
+      throw StateError('Chat list unavailable');
+    }
+  }
+
   void loadMore() => _loadChats(_pageSize);
 
   /// Scroll / short-list helper: load another page unless already exhausted.

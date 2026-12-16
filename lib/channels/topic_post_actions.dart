@@ -10,7 +10,6 @@ import 'package:flutter/material.dart';
 
 import '../chat/available_reactions.dart';
 import '../chat/chat_picker_view.dart';
-import '../chat/forward_options.dart';
 import '../chat/message_optimistic.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
@@ -221,33 +220,18 @@ class TopicPostActions {
     required int chatId,
     required int messageId,
   }) async {
-    final result = await NavoRouter.pushPage<ChatPickerResult>(context, const ChatPickerView(title: AppStringKeys.chatForwardToTitle, showForwardOptions: true));
+    final result = await NavoRouter.pushPage<String>(
+      context,
+      ChatPickerView(
+        title: AppStringKeys.chatForwardToTitle,
+        forwardFrom: chatId,
+        forwardIds: [messageId],
+      ),
+    );
     if (result == null || !context.mounted) return;
-    final target = result.chat;
-    try {
-      await forwardMessagesWithOptions(
-        client: TdClient.shared,
-        targetChatId: target.id,
-        fromChatId: chatId,
-        messageIds: [messageId],
-        options: result.forwardOptions,
-      );
-      if (!context.mounted) return;
-      showToast(
-        context,
-        AppStrings.t(AppStringKeys.chatForwardedToName, {
-          'value1': target.title,
-        }),
-      );
-    } catch (e) {
-      if (!context.mounted) return;
-      showToast(
-        context,
-        isForwardProtectedError(e)
-            ? AppStringKeys.chatForwardProtected
-            : AppStrings.t(AppStringKeys.chatForwardFailed, {'value1': e}),
-      );
-    }
+    showToast(context, AppStrings.t(AppStringKeys.chatForwardedToName, {
+      'value1': result,
+    }));
   }
 
   static void openComments(

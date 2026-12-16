@@ -677,9 +677,15 @@ class _DesktopAuxClient extends ChangeNotifier {
     return const <String, dynamic>{'ok': false};
   }
 
-  Future<Map<String, dynamic>> forwardTargets({String query = ''}) async {
+  Future<Map<String, dynamic>> forwardTargets({
+    required String query,
+    required int limit,
+    required List<int> known,
+  }) async {
     final raw = await _peer.invokeMethod<Object?>('forwardTargets', {
       'generation': generation,
+      'limit': limit,
+      'known': known,
       'query': query,
     });
     if (raw is Map) {
@@ -1444,6 +1450,9 @@ class _DesktopForwardPickerState extends State<_DesktopForwardPicker> {
   DesktopForwardTargetKind? _filter;
   Timer? _searchDebounce;
   int _searchRevision = 0;
+  int _limit = 80;
+  bool _more = false;
+  final _known = <int>{};
   bool _loading = true;
   bool _sending = false;
   bool _removeCaption = false;
@@ -1470,14 +1479,23 @@ class _DesktopForwardPickerState extends State<_DesktopForwardPicker> {
     return _targets.where((target) => target.kind == filter).toList();
   }
 
-  Future<void> _loadTargets() async {
+  Future<void> _loadTargets({bool more = false}) async {
+    if (more && _loading) return;
+    if (!more) {
+      _known.clear();
+      _limit = 80;
+    }
     final revision = ++_searchRevision;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final result = await widget.client.forwardTargets(query: _search.text);
+      final result = await widget.client.forwardTargets(
+        query: _search.text,
+        limit: _limit,
+        known: _known.toList(),
+      );
       if (!mounted || revision != _searchRevision) return;
       final parsed = <DesktopForwardTarget>[];
       for (final raw in result['targets'] as List? ?? const []) {
@@ -1487,7 +1505,12 @@ class _DesktopForwardPickerState extends State<_DesktopForwardPicker> {
       setState(() {
         _loading = false;
         if (result['ok'] == true) {
-          _targets = parsed;
+          _targets = more ? [..._targets, ...parsed] : parsed;
+          _known.addAll(
+            (result['scanned'] as List? ?? const []).whereType<int>(),
+          );
+          _more = result['more'] == true;
+          _limit += 80;
         } else {
           _error =
               result['message']?.toString() ??
@@ -1506,6 +1529,12 @@ class _DesktopForwardPickerState extends State<_DesktopForwardPicker> {
   }
 
   void _queryChanged(String _) {
+    _searchRevision++;
+    setState(() {
+      _targets = const [];
+      _more = false;
+      _loading = true;
+    });
     _searchDebounce?.cancel();
     _searchDebounce = Timer(
       const Duration(milliseconds: 250),
@@ -1534,6 +1563,9 @@ class _DesktopForwardPickerState extends State<_DesktopForwardPicker> {
       }
       setState(() {
         _sending = false;
+        _selected.removeAll(
+          (result['completed'] as List? ?? const []).whereType<int>(),
+        );
         _error =
             result['message']?.toString() ??
             AppStrings.t(AppStringKeys.chatForwardFailed, {'value1': ''});
@@ -1609,7 +1641,10 @@ class _DesktopForwardPickerState extends State<_DesktopForwardPicker> {
             controller: _search,
             autofocus: true,
             onChanged: _queryChanged,
-            onSubmitted: (_) => unawaited(_loadTargets()),
+            onSubmitted: (_) {
+              _searchDebounce?.cancel();
+              unawaited(_loadTargets());
+            },
             placeholder: AppStrings.t(AppStringKeys.chatForwardToTitle),
           ),
         ),
@@ -1663,10 +1698,10 @@ class _DesktopForwardPickerState extends State<_DesktopForwardPicker> {
       return const Center(child: CircularProgressIndicator());
     }
     final targets = _visibleTargets;
-    if (targets.isEmpty) {
+    if (targets.isEmpty && !_more) {
       return Center(
         child: Text(
-          AppStrings.t(AppStringKeys.chatPickerChooseChat),
+          AppStrings.t(AppStringKeys.chatsSearchNoResults),
           style: TextStyle(color: colors.onSurfaceVariant),
         ),
       );
@@ -1675,9 +1710,19 @@ class _DesktopForwardPickerState extends State<_DesktopForwardPicker> {
       children: [
         ListView.separated(
           padding: EdgeInsets.zero,
-          itemCount: targets.length,
+          itemCount: targets.length + (_more ? 1 : 0),
           separatorBuilder: (_, _) => const Divider(height: 1, indent: 76),
           itemBuilder: (_, index) {
+            if (index == targets.length) {
+              return AutoPaginationTrigger(
+                hasMore: _more,
+                loading: _loading,
+                failed: _error != null,
+                pageKey: _limit,
+                scopeKey: (_search.text, _filter),
+                onLoadMore: () => _loadTargets(more: true),
+              );
+            }
             final target = targets[index];
             final selected = _selected.contains(target.chatId);
             return ListTile(
@@ -1807,7 +1852,7 @@ class _DesktopForwardPickerState extends State<_DesktopForwardPicker> {
             minLines: 1,
             maxLines: 3,
             decoration: InputDecoration(
-              hintText: AppStrings.t(AppStringKeys.chatMessageInputPlaceholder),
+              hintText: AppStrings.t('forwardComment'),
               filled: true,
               fillColor: glassFieldFill(context),
               border: OutlineInputBorder(

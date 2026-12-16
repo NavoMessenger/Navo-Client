@@ -12,6 +12,7 @@ import '../app/app_navigator.dart';
 import '../app/independent_surface_owner.dart';
 
 import '../call/call_session_coordinator.dart';
+import '../chat/chat_picker_search.dart';
 import '../chat/forward_options.dart';
 import '../chat/media_save.dart';
 import '../platform/download_file_name.dart';
@@ -1397,61 +1398,65 @@ class DesktopAuxWindowHost extends ChangeNotifier {
     }
     final query = map['query']?.toString().trim() ?? '';
     try {
-      final ids = <int>[];
-      final seen = <int>{};
-      void appendIds(Map<String, dynamic> response) {
-        for (final id in response.int64Array('chat_ids') ?? const <int>[]) {
-          if (id != 0 && seen.add(id)) {
-            ids.add(id);
-          }
-        }
+      bool current() => _owns(window) && requestGeneration == _mediaGeneration;
+      Future<Map<String, dynamic>> read(Map<String, dynamic> request) {
+        if (!current()) throw StateError('stale');
+        return TdClient.shared.queryTo(request, window.clientId);
       }
 
-      if (query.isEmpty) {
-        final results = await Future.wait<Map<String, dynamic>>([
-          TdClient.shared.queryTo({
-            '@type': 'getChats',
-            'chat_list': {'@type': 'chatListMain'},
-            'limit': 160,
-          }, window.clientId),
-          TdClient.shared
-              .queryTo({
-                '@type': 'getChats',
-                'chat_list': {'@type': 'chatListArchive'},
-                'limit': 40,
-              }, window.clientId)
-              .catchError((_) => <String, dynamic>{}),
-        ]);
-        for (final result in results) appendIds(result);
-      } else {
-        final local = await TdClient.shared.queryTo({
-          '@type': 'searchChats',
-          'query': query,
-          'limit': 100,
-        }, window.clientId);
-        appendIds(local);
-        try {
-          final remote = await TdClient.shared.queryTo({
-            '@type': 'searchChatsOnServer',
-            'query': query,
-            'limit': 50,
-          }, window.clientId);
-          appendIds(remote);
-        } catch (_) {}
-      }
-      if (!_owns(window) || requestGeneration != _mediaGeneration) {
-        _staleResults++;
-        return const {'ok': false, 'code': 'stale'};
-      }
-
+      final known = (map['known'] as List? ?? const [])
+          .whereType<int>()
+          .toSet();
+      final ids = <int>{};
+      final contacts = <int>{};
+      var more = false;
       var meUserId = 0;
       try {
-        final me = await TdClient.shared.queryTo({
-          '@type': 'getMe',
-        }, window.clientId);
-        meUserId = me.int64('id') ?? 0;
+        meUserId = (await read({'@type': 'getMe'})).int64('id') ?? 0;
       } catch (_) {}
-
+      final savedTitle = AppStrings.t(AppStringKeys.savedMessagesTitle);
+      if (meUserId != 0 &&
+          (query.isEmpty ||
+              savedTitle.toLowerCase().contains(query.toLowerCase()) ||
+              'saved messages'.contains(query.toLowerCase()))) {
+        ids.add(meUserId);
+        contacts.add(meUserId);
+      }
+      if (query.isEmpty) {
+        final limit = (map['limit'] as int? ?? 80).clamp(1, 10000);
+        for (final type in ['chatListMain', 'chatListArchive']) {
+          final page = await pickerChatPage(read, type, limit);
+          ids.addAll(page.ids);
+          more = more || (page.more && limit < 10000);
+        }
+        if (!more) {
+          final users =
+              (await read({'@type': 'getContacts'})).int64Array('user_ids') ??
+              const [];
+          final unseen = users
+              .where((id) => !ids.contains(id) && !known.contains(id))
+              .take(81)
+              .toList();
+          contacts.addAll(unseen.take(80));
+          more = unseen.length > 80;
+        }
+      } else {
+        try {
+          await searchPickerTargets(
+            query,
+            query: read,
+            current: current,
+            append: (values, users) async =>
+                (users ? contacts : ids).addAll(values),
+          );
+        } catch (_) {
+          if (ids.isEmpty && contacts.isEmpty) rethrow;
+        }
+      }
+      ids.addAll(contacts);
+      ids.removeAll(known);
+      ids.remove(0);
+      final ordered = ids.toList();
       final targets = <DesktopForwardTarget>[];
       const batchSize = 12;
       for (var offset = 0; offset < ids.length; offset += batchSize) {
@@ -1459,19 +1464,23 @@ class DesktopAuxWindowHost extends ChangeNotifier {
           _staleResults++;
           return const {'ok': false, 'code': 'stale'};
         }
-        final batch = ids.skip(offset).take(batchSize);
+        final batch = ordered.skip(offset).take(batchSize);
         final resolved = await Future.wait<DesktopForwardTarget?>([
           for (final chatId in batch)
-            _forwardTargetForChat(window, chatId: chatId, meUserId: meUserId),
+            _forwardTargetForChat(
+              window,
+              chatId: chatId,
+              meUserId: meUserId,
+              contact: contacts.contains(chatId),
+            ),
         ]);
         targets.addAll(resolved.whereType<DesktopForwardTarget>());
       }
-      targets.sort((a, b) {
-        if (a.isSaved != b.isSaved) return a.isSaved ? -1 : 1;
-        return ids.indexOf(a.chatId).compareTo(ids.indexOf(b.chatId));
-      });
+      if (!current()) return const {'ok': false, 'code': 'stale'};
       return {
         'ok': true,
+        'more': more,
+        'scanned': ordered,
         'targets': targets.map((target) => target.toJson()).toList(),
       };
     } catch (error) {
@@ -1488,8 +1497,27 @@ class DesktopAuxWindowHost extends ChangeNotifier {
     _AuxWindow window, {
     required int chatId,
     required int meUserId,
+    required bool contact,
   }) async {
     try {
+      if (contact) {
+        final user = await TdClient.shared.queryTo({
+          '@type': 'getUser',
+          'user_id': chatId,
+        }, window.clientId);
+        if (user.obj('type')?.type == 'userTypeDeleted') return null;
+        final saved = chatId == meUserId;
+        return DesktopForwardTarget(
+          chatId: chatId,
+          title: saved
+              ? AppStrings.t(AppStringKeys.savedMessagesTitle)
+              : TDParse.userName(user),
+          kind: saved
+              ? DesktopForwardTargetKind.saved
+              : DesktopForwardTargetKind.privateChat,
+          photoFileId: TDParse.smallPhoto(user.obj('profile_photo'))?.id,
+        );
+      }
       final chat = await TdClient.shared.queryTo({
         '@type': 'getChat',
         'chat_id': chatId,
@@ -1521,9 +1549,10 @@ class DesktopAuxWindowHost extends ChangeNotifier {
           }
         } catch (_) {}
       }
-      final permissions = chat.obj('permissions');
-      if (targetKind != DesktopForwardTargetKind.saved &&
-          permissions?.boolean('can_send_basic_messages') == false) {
+      if (!await canForwardToChat(
+        chat,
+        (request) => TdClient.shared.queryTo(request, window.clientId),
+      )) {
         return null;
       }
       final photo = TDParse.smallPhoto(chat.obj('photo'));
@@ -1569,7 +1598,6 @@ class DesktopAuxWindowHost extends ChangeNotifier {
         .map((value) => value.toInt())
         .where((value) => value != 0)
         .toSet()
-        .take(20)
         .toList(growable: false);
     if (targetIds.isEmpty) return const {'ok': false, 'code': 'empty'};
     final options = ForwardOptions(
@@ -1577,52 +1605,72 @@ class DesktopAuxWindowHost extends ChangeNotifier {
       removeSender: map['removeSender'] == true,
     );
     final comment = map['comment']?.toString().trim() ?? '';
-    var forwarded = 0;
-    Object? firstError;
+    final completed = <int>[];
+    bool current() => _owns(window) && requestGeneration == _mediaGeneration;
+    Future<Map<String, dynamic>> read(Map<String, dynamic> request) {
+      if (!current()) throw StateError('stale');
+      return TdClient.shared.queryTo(request, window.clientId);
+    }
+
     for (final targetChatId in targetIds) {
-      if (!_owns(window) || requestGeneration != _mediaGeneration) {
-        _staleResults++;
-        return const {'ok': false, 'code': 'stale'};
-      }
       try {
-        await forwardMessagesWithOptions(
-          client: TdClient.shared,
+        final target = await read(
+          targetChatId > 0
+              ? {
+                  '@type': 'createPrivateChat',
+                  'user_id': targetChatId,
+                  'force': false,
+                }
+              : {'@type': 'getChat', 'chat_id': targetChatId},
+        );
+        if (target.int64('id') != targetChatId) {
+          throw StateError('Invalid chat');
+        }
+        await submitForward(
+          query: read,
           targetChatId: targetChatId,
           fromChatId: item.sourceChatId!,
           messageIds: item.effectiveForwardMessageIds,
+          secret: TDParse.chatKind(target) == ChatKind.secret,
           options: options,
         );
+        completed.add(targetChatId);
         if (comment.isNotEmpty) {
-          await TdClient.shared.queryTo({
+          await read({
             '@type': 'sendMessage',
             'chat_id': targetChatId,
             'input_message_content': {
               '@type': 'inputMessageText',
               'text': {'@type': 'formattedText', 'text': comment},
             },
-          }, window.clientId);
+          });
         }
-        forwarded++;
       } catch (error) {
-        firstError ??= error;
+        final commentFailed = completed.contains(targetChatId);
+        if (error is ForwardIncomplete && error.sent > 0) {
+          completed.add(targetChatId);
+        }
+        return {
+          'ok': false,
+          'completed': completed,
+          'message': commentFailed
+              ? AppStrings.t('forwardCommentFailed')
+              : AppStrings.t(
+                  isForwardProtectedError(error)
+                      ? AppStringKeys.chatForwardProtected
+                      : AppStringKeys.chatForwardFailed,
+                  {'value1': error},
+                ),
+        };
       }
-    }
-    if (forwarded == 0) {
-      final error = firstError ?? StateError('forward failed');
-      return {
-        'ok': false,
-        'message': AppStrings.t(
-          isForwardProtectedError(error)
-              ? AppStringKeys.chatForwardProtected
-              : AppStringKeys.chatForwardFailed,
-          {'value1': error},
-        ),
-      };
     }
     return {
       'ok': true,
-      'forwardedCount': forwarded,
-      'failedCount': targetIds.length - forwarded,
+      'forwardedCount': completed.length,
+      'failedCount': 0,
+      'message': AppStrings.t(AppStringKeys.chatMessagesForwardedCount, {
+        'value1': item.effectiveForwardMessageIds.length,
+      }),
     };
   }
 

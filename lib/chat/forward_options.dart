@@ -37,6 +37,7 @@ Future<void> forwardMessagesWithOptions({
   required int fromChatId,
   required List<int> messageIds,
   ForwardOptions options = const ForwardOptions(),
+  bool secret = false,
 }) async {
   if (messageIds.isEmpty) return;
   final accountSlot = client.activeSlot;
@@ -44,47 +45,99 @@ Future<void> forwardMessagesWithOptions({
   if (clientId == null) {
     throw StateError('forward account unavailable');
   }
-  await _assertForwardAllowed(
-    client: client,
-    clientId: clientId,
+  await submitForward(
+    query: (request) {
+      if (!client.isClientActiveForSlot(accountSlot, clientId)) {
+        throw StateError('forward account unavailable');
+      }
+      return client.queryTo(request, clientId);
+    },
+    targetChatId: targetChatId,
     fromChatId: fromChatId,
     messageIds: messageIds,
     options: options,
+    secret: secret,
   );
-  await client.queryTo({
-    '@type': 'forwardMessages',
-    'chat_id': targetChatId,
-    'from_chat_id': fromChatId,
-    'message_ids': messageIds,
-    'options': {'@type': 'messageSendOptions'},
-    'send_copy': options.sendCopy,
-    'remove_caption': options.removeCaption,
-  }, clientId);
 }
 
-Future<void> _assertForwardAllowed({
-  required TdClient client,
-  required int clientId,
+class ForwardIncomplete implements Exception {
+  const ForwardIncomplete(this.sent, this.total);
+  final int sent;
+  final int total;
+  @override
+  String toString() => '$sent/$total';
+}
+
+typedef ForwardQuery =
+    Future<Map<String, dynamic>> Function(Map<String, dynamic>);
+
+Future<void> submitForward({
+  required ForwardQuery query,
+  required int targetChatId,
   required int fromChatId,
   required List<int> messageIds,
-  required ForwardOptions options,
+  ForwardOptions options = const ForwardOptions(),
+  bool secret = false,
+  Map<String, dynamic>? topicId,
 }) async {
-  try {
-    for (final messageId in messageIds) {
-      final properties = await client.queryTo({
+  final ids = messageIds.toSet().toList()..sort();
+  if (ids.isEmpty) return;
+  final copy = secret || options.sendCopy;
+  for (final id in ids) {
+    Map<String, dynamic> properties;
+    try {
+      properties = await query({
         '@type': 'getMessageProperties',
         'chat_id': fromChatId,
-        'message_id': messageId,
-      }, clientId);
-      final allowed = options.sendCopy
-          ? properties.boolean('can_be_copied') == true
-          : properties.boolean('can_be_forwarded') == true;
-      if (!allowed) throw const ForwardBlockedException();
+        'message_id': id,
+      });
+    } on TdError catch (e) {
+      // Old TDLib builds without messageProperties still enforce rights at send.
+      if (e.code == 400 &&
+          e.message.toLowerCase().contains('unknown function')) {
+        continue;
+      }
+      rethrow;
     }
-  } on ForwardBlockedException {
-    rethrow;
-  } catch (_) {
-    // Older/local TDLib states can fail to provide properties. Let the actual
-    // forward request decide and normalize the server error in the caller.
+    final key = secret
+        ? 'can_be_copied_to_secret_chat'
+        : copy
+        ? 'can_be_copied'
+        : 'can_be_forwarded';
+    if (properties.boolean(key) != true) throw const ForwardBlockedException();
+  }
+  var sent = 0;
+  for (var offset = 0; offset < ids.length; offset += 100) {
+    final batch = ids.skip(offset).take(100).toList();
+    try {
+      final result = await query({
+        '@type': 'forwardMessages',
+        'chat_id': targetChatId,
+        'topic_id': ?topicId,
+        'from_chat_id': fromChatId,
+        'message_ids': batch,
+        'options': {'@type': 'messageSendOptions'},
+        'send_copy': copy,
+        'remove_caption': options.removeCaption,
+      });
+      final messages = result['messages'];
+      final accepted = messages is List
+          ? messages
+                .take(batch.length)
+                .whereType<Map>()
+                .where(
+                  (m) =>
+                      m['id'] != null &&
+                      (m['sending_state'] as Map?)?['@type'] !=
+                          'messageSendingStateFailed',
+                )
+                .length
+          : 0;
+      sent += accepted;
+      if (accepted != batch.length) throw ForwardIncomplete(sent, ids.length);
+    } catch (_) {
+      if (sent > 0) throw ForwardIncomplete(sent, ids.length);
+      rethrow;
+    }
   }
 }

@@ -2,12 +2,15 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:crypto/crypto.dart';
+
 /// A small PNG keeps transparent community icons intact and fits in the
 /// encrypted studio draft. The provider receives pixels, never a local path.
 class CommunityBadgeReference {
   CommunityBadgeReference._(this.bytes);
 
   final Uint8List bytes;
+  late final String digest = sha256.convert(bytes).toString();
   static const maxSourceBytes = 10 * 1024 * 1024;
   static const maxBytes = 512 * 1024;
   static const maxDimension = 511;

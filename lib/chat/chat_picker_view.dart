@@ -1,26 +1,25 @@
-//
-//  chat_picker_view.dart
-//
-//  A searchable chat chooser. Pushed when the user forwards a message or shares
-//  content; returns the picked `ChatSummary` via Navigator.pop. Reuses
-//  `ChatListViewModel` so it shows the same live, sorted chat list as 消息.
-//
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 
+import '../channels/forum_topic_controller.dart';
 import '../chats/chat_list_view_model.dart';
 import '../components/app_icons.dart';
-import 'package:navo/theme/glass_surface_style.dart';
+import '../components/auto_pagination_trigger.dart';
+import '../components/confirm_dialog.dart';
 import '../components/photo_avatar.dart';
+import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
+import '../theme/glass_surface_style.dart';
 import '../theme/theme_controller.dart';
+import 'chat_picker_search.dart';
 import 'forward_options.dart';
 
 class ChatPickerResult {
@@ -34,12 +33,19 @@ class ChatPickerView extends StatefulWidget {
   const ChatPickerView({
     super.key,
     this.title = AppStringKeys.chatPickerChooseChat,
-    this.showForwardOptions = false,
+    this.client,
+    this.forwardFrom,
+    this.forwardIds = const [],
+    this.hasCaption = true,
     this.alwaysReturnPickerResult = false,
     this.chatFilter,
   });
   final String title;
-  final bool showForwardOptions;
+  final TdClient? client;
+  final int? forwardFrom;
+  final List<int> forwardIds;
+  final bool hasCaption;
+  bool get showForwardOptions => forwardFrom != null;
 
   /// 不显示转发选项，但仍以 ChatPickerResult 返回（如“添加 Bot 到聊天”场景）。
   final bool alwaysReturnPickerResult;
@@ -52,184 +58,578 @@ class ChatPickerView extends StatefulWidget {
 }
 
 class _ChatPickerViewState extends State<ChatPickerView> {
-  final ChatListViewModel _vm = ChatListViewModel();
-  final TdClient _client = TdClient.shared;
+  late final TdClient _client = widget.client ?? TdClient.shared;
+  late final ChatListViewModel _vm = ChatListViewModel(client: _client);
+  final _topics = <int, ForumTopicItem>{};
+  bool _sending = false;
   final _controller = TextEditingController();
-  final List<Contact> _contacts = [];
-  bool _contactsLoading = false;
+
+  final _scroll = ScrollController();
+  final _comment = TextEditingController();
+  final _selected = <int, ChatSummary>{};
+  final _contacts = <int, Contact>{};
+  final _found = <int, ChatSummary>{};
+  final _matchedContacts = <int, Contact>{};
+  final _usernames = <int, String>{};
+  final _excluded = <int>{};
+  late final int _slot;
+  late final int _clientId;
+  late final StreamSubscription<int> _accountChanges;
+  Timer? _debounce;
+  List<int>? _contactIds;
+  int _contactOffset = 0;
+  int _page = 0;
+  int _revision = 0;
+  bool _loading = false, _searching = false, _busy = false;
+  bool _loadError = false, _searchError = false;
   String _query = '';
-  bool _removeCaption = false;
-  bool _removeSender = false;
+  bool _removeCaption = false, _removeSender = false;
+
+  bool get _current =>
+      mounted && _client.isClientActiveForSlot(_slot, _clientId);
+  bool get _hasMore =>
+      _vm.pickerHasMore ||
+      _contactIds == null ||
+      _contactOffset < _contactIds!.length;
 
   @override
   void initState() {
     super.initState();
+    _slot = _client.activeSlot;
+    _clientId = _client.requestClientId;
+    _accountChanges = _client.onActiveClientChanged.listen((_) {
+      if (mounted && !_current && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+      }
+    });
     _vm.addListener(_onModel);
     _vm.onAppear();
-    _loadContacts();
+  }
+
+  Future<Map<String, dynamic>> _read(Map<String, dynamic> request) async {
+    if (!_current) throw StateError('Account changed');
+    return _client.queryTo(
+      request,
+      _clientId,
+      timeout: request.type?.startsWith('search') == true
+          ? const Duration(seconds: 10)
+          : const Duration(seconds: 45),
+    );
   }
 
   void _onModel() {
-    if (mounted) setState(() {});
+    if (!_current) return;
+    setState(() {});
+  }
+
+  Future<void> _nextPage() async {
+    if (_loading || !_current || _query.isNotEmpty || !_hasMore) return;
+    setState(() {
+      _loading = true;
+      _loadError = false;
+    });
+    try {
+      if (_vm.pickerHasMore) {
+        await _vm.loadPickerPage();
+      } else {
+        _contactIds ??=
+            (await _read({'@type': 'getContacts'})).int64Array('user_ids') ??
+            [];
+        final ids = _contactIds!.skip(_contactOffset).take(60).toList();
+        await _resolve(
+          ids.where((id) {
+            final chat = _vm.chatById(id);
+            return chat == null ||
+                (chat.order == 0 &&
+                    chat.archiveOrder == 0 &&
+                    !chat.isSavedMessages);
+          }).toList(),
+          true,
+          () => _current,
+          _contacts,
+        );
+        _contactOffset += ids.length;
+      }
+    } catch (_) {
+      _loadError = true;
+    } finally {
+      if (_current) {
+        setState(() {
+          _loading = false;
+          _page++;
+        });
+      }
+    }
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
+    _accountChanges.cancel();
     _vm.removeListener(_onModel);
     _vm.dispose();
     _controller.dispose();
+    _scroll.dispose();
+    _comment.dispose();
     super.dispose();
   }
 
+  bool _accept(ChatSummary chat) =>
+      (!widget.showForwardOptions ||
+          (!chat.peerIsDeleted &&
+              !chat.isMtprotoProxySponsored &&
+              !_excluded.contains(chat.id))) &&
+      (widget.chatFilter?.call(chat) ?? true);
+
   List<_PickerEntry> get _filtered {
-    final chats = [..._vm.chats, ..._vm.archived];
-    final chatPeerUserIds = chats
-        .map((chat) => chat.peerUserId)
-        .whereType<int>()
-        .toSet();
-    final all = <_PickerEntry>[
-      for (final chat in chats)
-        if (widget.chatFilter == null || widget.chatFilter!(chat))
-          _PickerEntry.chat(chat),
-      for (final contact in _contacts)
-        if (!chatPeerUserIds.contains(contact.id) &&
-            (widget.chatFilter == null ||
-                widget.chatFilter!(
-                  ChatSummary(
-                    id: contact.id,
-                    title: contact.name,
-                    lastMessage: '',
-                    lastMessageId: 0,
-                    date: 0,
-                    unreadCount: 0,
-                    order: 0,
-                    isMuted: false,
-                    kind: ChatKind.privateChat,
-                    peerUserId: contact.id,
-                    peerIsBot: false,
-                  ),
-                )))
-          _PickerEntry.contact(contact),
-    ];
-    // Pin Saved Messages (收藏夹) at the top like official Telegram.
-    final saved = <_PickerEntry>[];
-    final rest = <_PickerEntry>[];
-    for (final entry in all) {
-      if (entry.chat?.isSavedMessages == true) {
-        saved.add(entry);
-      } else {
-        rest.add(entry);
-      }
-    }
-    final ordered = [...saved, ...rest];
-    if (_query.trim().isEmpty) return ordered;
     final q = _query.toLowerCase();
-    return ordered.where((entry) => entry.matches(q)).toList();
+    final result = <int, _PickerEntry>{};
+    void add(ChatSummary chat, {bool hit = false}) {
+      if (result.containsKey(chat.id) || !_accept(chat)) return;
+      final entry = _PickerEntry.chat(chat, _usernames[chat.id]);
+      if (hit || q.isEmpty || entry.matches(q)) result[chat.id] = entry;
+    }
+
+    final saved = _vm.savedMessages;
+    if (saved != null) add(saved);
+    for (final chat in _vm.chats.followedBy(_vm.archived)) {
+      add(chat);
+    }
+    for (final chat in _found.values) {
+      add(chat, hit: true);
+    }
+    final entries = result.values.toList();
+    final savedIndex = entries.indexWhere(
+      (e) => e.chat?.isSavedMessages == true,
+    );
+    if (savedIndex > 0) entries.insert(0, entries.removeAt(savedIndex));
+    for (final contact in {..._contacts, ..._matchedContacts}.values) {
+      if (result.containsKey(contact.id)) continue;
+      final entry = _PickerEntry.contact(contact);
+      if (q.isNotEmpty &&
+          !_matchedContacts.containsKey(contact.id) &&
+          !entry.matches(q)) {
+        continue;
+      }
+      if (widget.chatFilter != null &&
+          !widget.chatFilter!(
+            ChatSummary(
+              id: contact.id,
+              title: contact.name,
+              lastMessage: '',
+              lastMessageId: 0,
+              date: 0,
+              unreadCount: 0,
+              order: 0,
+              isMuted: false,
+              kind: ChatKind.privateChat,
+              peerUserId: contact.id,
+            ),
+          )) {
+        continue;
+      }
+      entries.add(entry);
+    }
+    return entries;
   }
 
-  Future<void> _loadContacts() async {
-    if (_contactsLoading) return;
-    setState(() => _contactsLoading = true);
-    try {
-      final result = await _client.query({'@type': 'getContacts'});
-      final ids = result.int64Array('user_ids') ?? const <int>[];
-      final loaded = <Contact>[];
-      for (final id in ids.take(500)) {
-        try {
-          final user = await _client.query({'@type': 'getUser', 'user_id': id});
-          loaded.add(
-            Contact(
-              id: id,
-              name: TDParse.userName(user),
-              username: user.obj('usernames')?.str('editable_username'),
-              statusText: TDParse.userStatus(user),
-              photo: TDParse.smallPhoto(user.obj('profile_photo')),
-              isOnline: TDParse.isUserOnline(user),
-            ),
-          );
-        } catch (_) {}
-      }
-      loaded.sort(
-        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-      );
-      if (!mounted) return;
-      setState(() {
-        _contacts
-          ..clear()
-          ..addAll(loaded);
-        _contactsLoading = false;
-      });
-    } catch (_) {
-      if (mounted) setState(() => _contactsLoading = false);
+  void _changed(String text) {
+    _debounce?.cancel();
+    final revision = ++_revision;
+    final term = pickerQuery(text);
+    setState(() {
+      _query = term;
+      _found.clear();
+      _matchedContacts.clear();
+      _searchError = false;
+      _searching = term.isNotEmpty;
+    });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    if (term.isEmpty) {
+      return;
     }
+    _debounce = Timer(const Duration(milliseconds: 250), () async {
+      bool current() => _current && revision == _revision;
+      if (!current()) return;
+      try {
+        await searchPickerTargets(
+          text,
+          query: _read,
+          current: current,
+          append: (ids, contacts) =>
+              _resolve(ids, contacts, current, _matchedContacts),
+        );
+      } catch (_) {
+        if (current()) _searchError = true;
+      } finally {
+        if (current()) setState(() => _searching = false);
+      }
+    });
+  }
+
+  Future<void> _resolve(
+    List<int> ids,
+    bool contacts,
+    bool Function() current,
+    Map<int, Contact> users,
+  ) async {
+    for (var start = 0; start < ids.length && current(); start += 8) {
+      await Future.wait(
+        ids.skip(start).take(8).map((id) async {
+          if (id == 0 ||
+              (contacts ? users.containsKey(id) : _found.containsKey(id))) {
+            return;
+          }
+          try {
+            if (contacts) {
+              final user = await _read({'@type': 'getUser', 'user_id': id});
+              if (!current() || user.obj('type')?.type == 'userTypeDeleted') {
+                return;
+              }
+              users[id] = Contact(
+                id: id,
+                name: TDParse.userName(user),
+                username: _username(user),
+                statusText: TDParse.userStatus(user),
+                photo: TDParse.smallPhoto(user.obj('profile_photo')),
+                isOnline: TDParse.isUserOnline(user),
+              );
+              return;
+            }
+            final raw = await _read({'@type': 'getChat', 'chat_id': id});
+            final chat = TDParse.chat(raw);
+            if (!current() || chat == null) return;
+            if (widget.showForwardOptions &&
+                !await canForwardToChat(raw, _read)) {
+              if (current()) _excluded.add(id);
+              return;
+            }
+            if (!current()) return;
+            chat.isSavedMessages = _vm.savedMessages?.id == id;
+            if (chat.peerUserId != null && chat.kind != ChatKind.secret) {
+              final user = await _read({
+                '@type': 'getUser',
+                'user_id': chat.peerUserId,
+              });
+              if (!current()) return;
+              chat.peerIsDeleted = user.obj('type')?.type == 'userTypeDeleted';
+              chat.peerIsBot = user.obj('type')?.type == 'userTypeBot';
+              if (chat.peerIsBot) chat.kind = ChatKind.bot;
+              final handle = _username(user);
+              if (handle != null) _usernames[id] = handle;
+            }
+            _found[id] = chat;
+          } catch (_) {
+            if (current() && _query.isNotEmpty) _searchError = true;
+          }
+        }),
+      );
+      if (current()) setState(() {});
+    }
+  }
+
+  String? _username(Map<String, dynamic> user) {
+    final names = user.obj('usernames');
+    final active = names?['active_usernames'];
+    return active is List && active.isNotEmpty
+        ? active.first.toString()
+        : names?.str('editable_username');
   }
 
   Future<void> _pick(_PickerEntry entry) async {
-    final chat = entry.chat;
-    if (chat != null) {
-      _popPickedChat(chat);
+    if (!_current || _busy) return;
+    if (_selected.containsKey(entry.id)) {
+      setState(() => _selected.remove(entry.id));
       return;
     }
-    final contact = entry.contact;
-    if (contact == null) return;
+    setState(() => _busy = true);
     try {
-      final raw = await _client.query({
-        '@type': 'createPrivateChat',
-        'user_id': contact.id,
-        'force': false,
-      });
-      final summary = TDParse.chat(raw);
-      if (!mounted || summary == null) return;
-      _popPickedChat(summary);
-    } catch (_) {}
+      var chat = entry.chat;
+      if (chat == null) {
+        final raw = await _read({
+          '@type': 'createPrivateChat',
+          'user_id': entry.id,
+          'force': false,
+        });
+        chat = TDParse.chat(raw);
+      }
+      if (!mounted || !_current || ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      if (chat == null || !_accept(chat)) throw StateError('Unavailable chat');
+      if (widget.showForwardOptions) {
+        if (chat.kind == ChatKind.group || chat.kind == ChatKind.channel) {
+          final raw = await _read({'@type': 'getChat', 'chat_id': chat.id});
+          final groupId = raw.obj('type')?.int64('supergroup_id');
+          if (groupId != null && chat.kind == ChatKind.group) {
+            final group = await _read({
+              '@type': 'getSupergroup',
+              'supergroup_id': groupId,
+            });
+            chat.isForum = group.boolean('is_forum') ?? chat.isForum;
+          }
+          if (!await canForwardToChat(raw, _read)) {
+            if (mounted && _current) {
+              _excluded.add(chat.id);
+              showToast(context, AppStrings.t('forwardNoPermission'));
+            }
+            return;
+          }
+        }
+        if (!mounted || !_current) return;
+        final target = chat;
+        _topics.remove(target.id);
+        if (target.isForum && target.kind == ChatKind.group) {
+          FocusScope.of(context).unfocus();
+          final topic = await showGlassModalPanel<ForumTopicItem>(
+            context: context,
+            maxWidth: 520,
+            builder: (_) => _ForwardTopics(chatId: target.id),
+          );
+          if (!mounted || !_current || topic == null) return;
+          _topics[target.id] = topic;
+        }
+        setState(() => _selected[target.id] = target);
+        if (_controller.text.isNotEmpty) {
+          _controller.clear();
+          _changed('');
+          FocusScope.of(context).unfocus();
+        }
+      } else if (widget.alwaysReturnPickerResult) {
+        Navigator.of(context).pop(
+          ChatPickerResult(chat: chat, forwardOptions: const ForwardOptions()),
+        );
+      } else {
+        Navigator.of(context).pop(chat);
+      }
+    } catch (error) {
+      if (mounted && _current) {
+        showToast(context, AppStrings.t('broadcastoperationFailed'));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
-  void _popPickedChat(ChatSummary chat) {
-    if (widget.showForwardOptions || widget.alwaysReturnPickerResult) {
+  Future<void> _send() async {
+    if (_busy || !_current || _selected.isEmpty || widget.forwardIds.isEmpty) {
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _sending = true;
+    });
+    final targets = _selected.values.toList();
+    final comment = _comment.text.trim();
+    final options = ForwardOptions(
+      removeCaption: _removeCaption,
+      removeSender: _removeSender,
+    );
+    for (final target in targets) {
+      if (!_current) return;
+      try {
+        final topic = _topics[target.id];
+        final topicId = topic == null
+            ? null
+            : {'@type': 'messageTopicForum', 'forum_topic_id': topic.id};
+        await submitForward(
+          query: _read,
+          topicId: topicId,
+          targetChatId: target.id,
+          fromChatId: widget.forwardFrom!,
+          messageIds: widget.forwardIds,
+          options: options,
+          secret: target.kind == ChatKind.secret,
+        );
+        if (!_current) return;
+        _selected.remove(target.id);
+        if (comment.isNotEmpty) {
+          await _read({
+            '@type': 'sendMessage',
+            'chat_id': target.id,
+            'topic_id': ?topicId,
+            'input_message_content': {
+              '@type': 'inputMessageText',
+              'text': {'@type': 'formattedText', 'text': comment},
+            },
+          });
+        }
+      } catch (error) {
+        if (!mounted || !_current) return;
+        final commentFailed = !_selected.containsKey(target.id);
+        if (error is ForwardIncomplete && error.sent > 0) {
+          _selected.remove(target.id);
+        }
+        setState(() {
+          _busy = false;
+          _sending = false;
+        });
+        showToast(
+          context,
+          commentFailed
+              ? AppStrings.t('forwardCommentFailed')
+              : isForwardProtectedError(error)
+              ? AppStringKeys.chatForwardProtected
+              : AppStrings.t(AppStringKeys.chatForwardFailed, {
+                  'value1': '${target.title} · $error',
+                }),
+        );
+        return;
+      }
+    }
+    if (mounted && _current && ModalRoute.of(context)?.isCurrent == true) {
       Navigator.of(context).pop(
-        ChatPickerResult(
-          chat: chat,
-          forwardOptions: ForwardOptions(
-            removeCaption: _removeCaption,
-            removeSender: _removeSender,
-          ),
-        ),
+        targets
+            .map(
+              (chat) => chat.isSavedMessages
+                  ? AppStrings.t(AppStringKeys.savedMessagesTitle)
+                  : chat.title,
+            )
+            .join(', '),
       );
-    } else {
-      Navigator.of(context).pop(chat);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final availableHeight =
+        MediaQuery.sizeOf(context).height -
+        MediaQuery.viewInsetsOf(context).bottom;
+    final rows = _filtered;
+    final loading = _query.isEmpty ? _loading : _searching;
+    final error = _query.isEmpty ? _loadError : _searchError;
     return Scaffold(
       backgroundColor: opaqueSurfaceColor(context),
       body: ChatWallpaperLayer(
         child: Column(
           children: [
-            _header(),
+            _header(availableHeight),
             Expanded(
               child: ListView.builder(
+                controller: _scroll,
                 padding: EdgeInsets.zero,
-                itemCount: _filtered.length,
-                itemBuilder: (context, i) => _row(_filtered[i]),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                itemCount: rows.length + 1,
+                itemBuilder: (context, i) {
+                  if (i < rows.length) return _row(rows[i]);
+                  if (loading || error || (_query.isEmpty && _hasMore)) {
+                    return AutoPaginationTrigger(
+                      hasMore: _query.isEmpty && _hasMore,
+                      loading: loading,
+                      failed: error,
+                      pageKey: _page,
+                      scopeKey: _revision,
+                      onLoadMore: _nextPage,
+                      onRetry: () {
+                        if (_query.isEmpty) {
+                          unawaited(_nextPage());
+                        } else {
+                          _changed(_controller.text);
+                        }
+                      },
+                    );
+                  }
+                  if (rows.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Center(
+                        child: Text(
+                          AppStrings.t(AppStringKeys.chatsSearchNoResults),
+                        ),
+                      ),
+                    );
+                  }
+                  return const SizedBox.shrink();
+                },
               ),
             ),
+            if (_selected.isNotEmpty)
+              SafeArea(
+                top: false,
+                minimum: const EdgeInsets.all(10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (availableHeight > 300)
+                      SizedBox(
+                        height: 42,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            for (final chat in _selected.values)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: InputChip(
+                                  label: Text(
+                                    chat.isSavedMessages
+                                        ? AppStrings.t(
+                                            AppStringKeys.savedMessagesTitle,
+                                          )
+                                        : _topics.containsKey(chat.id)
+                                        ? '${chat.title} · ${_topics[chat.id]!.name}'
+                                        : chat.title,
+                                  ),
+                                  onDeleted: _busy
+                                      ? null
+                                      : () => setState(
+                                          () => _selected.remove(chat.id),
+                                        ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _comment,
+                            enabled: !_busy,
+                            minLines: 1,
+                            maxLines: availableHeight > 420 ? 3 : 1,
+                            decoration: InputDecoration(
+                              hintText: AppStrings.t('forwardComment'),
+                              border: InputBorder.none,
+                            ),
+                          ),
+                        ),
+                        FilledButton.icon(
+                          onPressed: _busy ? null : _send,
+                          icon: _sending
+                              ? const SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator.adaptive(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.send_rounded),
+                          label: Text(
+                            '${AppStrings.t(AppStringKeys.composerSend)} (${_selected.length})',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
     );
   }
 
-  Widget _header() {
+  Widget _header(double availableHeight) {
     return Column(
       children: [
-        NavHeader(title: widget.title),
+        if (availableHeight > 240) NavHeader(title: widget.title),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
           child: _searchPill(),
         ),
-        if (widget.showForwardOptions) _forwardOptions(),
+        if (widget.showForwardOptions && availableHeight > 360)
+          _forwardOptions(),
       ],
     );
   }
@@ -261,9 +661,18 @@ class _ChatPickerViewState extends State<ChatPickerView> {
                   border: InputBorder.none,
                   isCollapsed: true,
                 ),
-                onChanged: (q) => setState(() => _query = q),
+                onChanged: _changed,
+                enabled: !_busy,
               ),
             ),
+            if (_controller.text.isNotEmpty)
+              IconButton(
+                onPressed: () {
+                  _controller.clear();
+                  _changed('');
+                },
+                icon: const Icon(Icons.cancel_rounded),
+              ),
           ],
         ),
       ),
@@ -274,25 +683,25 @@ class _ChatPickerViewState extends State<ChatPickerView> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
       child: glassSurface(
-        semantic: GlassSemantic.card,
         enableBlur: false,
         borderRadius: BorderRadius.circular(10),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         child: Row(
           children: [
-            Expanded(
-              child: _forwardOption(
-                label: AppStringKeys.chatForwardRemoveCaption,
-                selected: _removeCaption,
-                onTap: () {
-                  setState(() {
-                    _removeCaption = !_removeCaption;
-                    if (_removeCaption) _removeSender = true;
-                  });
-                },
+            if (widget.hasCaption)
+              Expanded(
+                child: _forwardOption(
+                  label: AppStringKeys.chatForwardRemoveCaption,
+                  selected: _removeCaption,
+                  onTap: () {
+                    setState(() {
+                      _removeCaption = !_removeCaption;
+                      if (_removeCaption) _removeSender = true;
+                    });
+                  },
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
+            if (widget.hasCaption) const SizedBox(width: 10),
             Expanded(
               child: _forwardOption(
                 label: AppStringKeys.chatForwardRemoveSender,
@@ -319,7 +728,7 @@ class _ChatPickerViewState extends State<ChatPickerView> {
     final c = context.colors;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
+      onTap: _busy ? null : onTap,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -361,66 +770,78 @@ class _ChatPickerViewState extends State<ChatPickerView> {
     final circleGroups = context.watch<ThemeController>().circularGroupAvatars;
     final title = entry.title;
     final saved = entry.chat?.isSavedMessages == true;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _pick(entry),
-      child: Container(
-        height: 60,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        child: Row(
-          children: [
-            if (saved)
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: AppTheme.brand,
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: AppIcon(
-                  HeroAppIcons.thumbtack,
-                  size: 20,
-                  color: AppTheme.brandForeground,
-                ),
-              )
-            else
-              PhotoAvatar(
-                title: title,
-                photo: entry.photo,
-                size: 44,
-                square: entry.squareAvatar && !circleGroups,
-              ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.bodyLarge(
-                      c.textPrimary,
-                      weight: saved
-                          ? AppTextWeight.semibold
-                          : AppTextWeight.medium,
-                    ),
+    return Semantics(
+      selected: _selected.containsKey(entry.id),
+      button: true,
+      child: InkWell(
+        onTap: _busy ? null : () => _pick(entry),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 60),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Row(
+            children: [
+              if (saved)
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: AppTheme.brand,
+                    shape: BoxShape.circle,
                   ),
-                  if (entry.subtitle.isNotEmpty) ...[
-                    const SizedBox(height: 2),
+                  alignment: Alignment.center,
+                  child: AppIcon(
+                    HeroAppIcons.thumbtack,
+                    size: 20,
+                    color: AppTheme.brandForeground,
+                  ),
+                )
+              else
+                PhotoAvatar(
+                  title: title,
+                  photo: entry.photo,
+                  size: 44,
+                  square: entry.squareAvatar && !circleGroups,
+                ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      entry.subtitle,
+                      title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.caption(c.textTertiary),
+                      style: AppTextStyle.bodyLarge(
+                        c.textPrimary,
+                        weight: saved
+                            ? AppTextWeight.semibold
+                            : AppTextWeight.medium,
+                      ),
                     ),
+                    if (entry.subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        entry.subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyle.caption(c.textTertiary),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-          ],
+              if (widget.showForwardOptions)
+                Icon(
+                  _selected.containsKey(entry.id)
+                      ? Icons.check_circle
+                      : Icons.radio_button_unchecked,
+                  color: _selected.containsKey(entry.id)
+                      ? c.linkBlue
+                      : c.textTertiary,
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -428,8 +849,10 @@ class _ChatPickerViewState extends State<ChatPickerView> {
 }
 
 class _PickerEntry {
-  const _PickerEntry.chat(this.chat) : contact = null;
-  const _PickerEntry.contact(this.contact) : chat = null;
+  const _PickerEntry.chat(this.chat, this.username) : contact = null;
+  const _PickerEntry.contact(this.contact) : chat = null, username = null;
+  final String? username;
+  int get id => chat?.id ?? contact!.id;
 
   final ChatSummary? chat;
   final Contact? contact;
@@ -446,22 +869,118 @@ class _PickerEntry {
 
   String get subtitle {
     final contact = this.contact;
-    if (contact == null) return chat?.lastMessage ?? '';
-    final username = contact.username;
-    return username == null || username.isEmpty
-        ? contact.statusText
-        : '@$username';
+    if (contact == null) {
+      return username?.isNotEmpty == true
+          ? '@$username'
+          : chat?.lastMessage ?? '';
+    }
+    final handle = contact.username;
+    return handle == null || handle.isEmpty ? contact.statusText : '@$handle';
   }
 
   bool matches(String query) {
     final contact = this.contact;
-    final fields = [
+    return [
       title,
-      subtitle,
-      chat?.lastMessage ?? '',
-      chat?.title ?? '',
-      contact?.username ?? '',
-    ].join(' ').toLowerCase();
-    return fields.contains(query);
+      chat?.title,
+      username,
+      contact?.username,
+      if (chat?.isSavedMessages == true) 'Saved Messages 收藏夹 我的收藏',
+    ].whereType<String>().any((value) => value.toLowerCase().contains(query));
+  }
+}
+
+class _ForwardTopics extends StatefulWidget {
+  const _ForwardTopics({required this.chatId});
+  final int chatId;
+  @override
+  State<_ForwardTopics> createState() => _ForwardTopicsState();
+}
+
+class _ForwardTopicsState extends State<_ForwardTopics> {
+  final controller = ForumTopicController.shared;
+  String filter = '';
+  @override
+  void initState() {
+    super.initState();
+    unawaited(controller.load(widget.chatId));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final id = widget.chatId;
+    return Material(
+      color: opaqueSurfaceColor(context),
+      child: Column(
+        children: [
+          NavHeader(title: AppStrings.t(AppStringKeys.forumTopicSelectHint)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: TextField(
+              decoration: InputDecoration(
+                hintText: AppStrings.t(AppStringKeys.topicChatSearch),
+              ),
+              onChanged: (text) =>
+                  setState(() => filter = text.trim().toLowerCase()),
+            ),
+          ),
+          Expanded(
+            child: ListenableBuilder(
+              listenable: controller,
+              builder: (context, _) {
+                final topics = controller
+                    .topicsOf(id)
+                    .where(
+                      (t) =>
+                          !t.isHidden && t.name.toLowerCase().contains(filter),
+                    )
+                    .toList();
+                return ListView.builder(
+                  itemCount: topics.length + 1,
+                  itemBuilder: (context, i) {
+                    if (i == topics.length) {
+                      if (controller.isLoading(id) ||
+                          controller.isLoadingMore(id)) {
+                        return const Center(
+                          child: CircularProgressIndicator.adaptive(),
+                        );
+                      }
+                      if (controller.canLoadMore(id)) {
+                        return AutoPaginationTrigger(
+                          hasMore: true,
+                          loading: controller.isLoadingMore(id),
+                          failed: controller.loadMoreFailed(id),
+                          pageKey: controller.paginationKey(id),
+                          scopeKey: filter,
+                          onLoadMore: () => controller.loadMore(id),
+                        );
+                      }
+                      if (topics.isEmpty) {
+                        return Center(
+                          child: TextButton(
+                            onPressed: () => controller.refresh(id),
+                            child: Text(AppStrings.t('mediaTaskRetry')),
+                          ),
+                        );
+                      }
+                      return const SizedBox.shrink();
+                    }
+                    final topic = topics[i];
+                    return ListTile(
+                      title: Text(topic.name),
+                      leading: Icon(
+                        topic.isClosed ? Icons.lock_outline : Icons.tag,
+                      ),
+                      enabled: !topic.isClosed,
+                      onTap: () => Navigator.of(context).pop(topic),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
