@@ -123,6 +123,12 @@ Choose the `release` branch and a platform. In the run’s Artifacts section, cl
 | `windows` | EXE |
 | `all` | Android + iOS + macOS DMG + Windows |
 
+**`publish_to_github_releases`**
+
+Off by default. Select `all` on `release` to publish both APKs, the AAB, IPA, DMG, DMG checksum and Windows EXE to this repository and `NavoMessenger/Navo`. Debug symbols and the optional store PKG stay in Actions. The IPA uses App Store signing. Windows signing follows `require_windows_signing`.
+
+Set repository secret `NAVO_RELEASES_TOKEN` to a fine-grained token limited to `NavoMessenger/Navo` with Contents read and write. This repository uses the workflow token. Both drafts are verified before publication. Tags use `v<version>-build.<UTC build number>`. Retry a failed publication by rerunning failed jobs in the same run. A new run cannot overwrite an existing release.
+
 **`upload_to_app_store_connect`**
 
 Uploading is off by default. Enable it to send the selected IPA or PKG to App Store Connect. With `all`, this also builds the PKG. Choose builds and submit for review separately in App Store Connect.

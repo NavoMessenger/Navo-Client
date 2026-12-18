@@ -8,6 +8,10 @@ on:
         type: choice
         options: [all, android, ios, macos, windows, apple-store, macos-store]
         default: all
+      publish_to_github_releases:
+        description: Publish all four platforms to Releases in this repository and NavoMessenger/Navo (requires all)
+        type: boolean
+        default: false
       upload_to_app_store_connect:
         description: Upload selected Apple store builds to App Store Connect
         type: boolean
@@ -44,6 +48,21 @@ jobs:
           build_stamp="$(date -u '+%y%m%d%H')"
           echo "build_stamp=$build_stamp" >> "$GITHUB_OUTPUT"
           echo "UTC build number: $build_stamp"
+
+      - name: Check dual-repository release configuration
+        if: inputs.publish_to_github_releases
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          HAS_MIRROR_TOKEN: ${{ secrets.NAVO_RELEASES_TOKEN != '' }}
+        run: |
+          if [[ "$PLATFORM" != all ]]; then
+            echo "::error::Select platform=all to publish four-platform GitHub Releases."
+            exit 1
+          fi
+          if [[ "$HAS_MIRROR_TOKEN" != true ]]; then
+            echo "::error::Set NAVO_RELEASES_TOKEN with Contents write access to NavoMessenger/Navo."
+            exit 1
+          fi
 
   android-native:
     name: Android native ${{ matrix.component }}
@@ -586,3 +605,31 @@ jobs:
       build_number: ${{ needs.prepare.outputs.build_stamp }}
       require_signing: ${{ inputs.require_windows_signing }}
     secrets: inherit
+
+  publish:
+    name: Publish four-platform GitHub Releases
+    needs: [prepare, android, apple, windows]
+    if: inputs.publish_to_github_releases && inputs.platform == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/release
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: 'navo-*+${{ needs.prepare.outputs.build_stamp }}-*.{apk,aab,ipa,dmg,sha256,exe}'
+          path: release-assets
+          merge-multiple: true
+          skip-decompress: true
+
+      - name: Verify assets and stage both releases before publishing
+        env:
+          BUILD_NUMBER: ${{ needs.prepare.outputs.build_stamp }}
+          GH_TOKEN: ${{ github.token }}
+          NAVO_RELEASES_TOKEN: ${{ secrets.NAVO_RELEASES_TOKEN }}
+        run: python3 scripts/release/publish-github.py

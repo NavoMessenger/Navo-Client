@@ -123,6 +123,12 @@ python scripts/release/credentials.py run windows -- --arch=amd64
 | `windows` | EXE |
 | `all` | Android + iOS + macOS DMG + Windows |
 
+**`publish_to_github_releases`**
+
+默认关闭。选择 `release` 分支和 `all` 后开启，将两个 APK、AAB、IPA、DMG、DMG 校验文件和 Windows EXE 同时发布到本仓库与 `NavoMessenger/Navo`。调试符号和可选的商店 PKG 仅保留在 Actions。IPA 使用 App Store 签名，Windows 签名沿用 `require_windows_signing` 设置。
+
+在本仓库的 Actions Secrets 中添加 `NAVO_RELEASES_TOKEN`，使用仅授权 `NavoMessenger/Navo` 的细粒度令牌，赋予 Contents 读写权限。本仓库使用工作流自带令牌。两个草稿均校验通过后再公开，标签为 `v<版本>-build.<UTC 构建号>`。发布中断时，在原运行中重新执行失败的任务即可。新运行不会覆盖同名版本。
+
 **`upload_to_app_store_connect`**
 
 默认只打包。打开上传开关后，工作流会将所选的 IPA 或 PKG 上传至 App Store Connect。选 `all` 并开启上传时还会生成 PKG。上传完成后，在 App Store Connect 里选包并手动送审。
