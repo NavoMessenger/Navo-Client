@@ -337,6 +337,38 @@ void main() {
       expect(await claim(one), isFalse);
     },
   );
+  test(
+    'a routed fallback blocks another delivery but allows its own silent upgrade',
+    () async {
+      await ledger.upsert(record(one));
+      await ledger.upsert(record(two));
+      expect(
+        await ledger.claimPresentation(
+          one,
+          owner: NotificationPresentationOwner.genericLocal,
+          channel: NotificationDeliveryChannel.pushGeneric,
+          systemId: 7,
+        ),
+        isTrue,
+      );
+      expect(await claim(two), isFalse);
+      await PushProcessingContext(
+        ledger: ledger,
+        deliveryId: one,
+      ).commitPresentation(alertEmitted: true);
+      expect(await claim(two), isFalse);
+      expect(
+        await ledger.claimPresentation(
+          one,
+          owner: NotificationPresentationOwner.detailedLocal,
+          channel: NotificationDeliveryChannel.messagesSilent,
+          systemId: 12,
+          replacement: true,
+        ),
+        isTrue,
+      );
+    },
+  );
   test('conflicting route does not fall back to a plausible payload', () async {
     await ledger.upsert(record(one));
     await ledger.bindRoute(

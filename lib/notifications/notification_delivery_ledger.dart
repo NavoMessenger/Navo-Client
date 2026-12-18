@@ -192,6 +192,15 @@ class NotificationDeliveryRecord {
   final bool alertAlreadyEmitted;
   final String? lastFailureStage;
 
+  bool get isTerminal => switch (status) {
+    NotificationDeliveryStatus.opened ||
+    NotificationDeliveryStatus.removed ||
+    NotificationDeliveryStatus.unavailable ||
+    NotificationDeliveryStatus.invalid ||
+    NotificationDeliveryStatus.cancelled => true,
+    _ => false,
+  };
+
   bool get isDeliveredAppleAlert =>
       owner == NotificationPresentationOwner.remoteSystem &&
       status == NotificationDeliveryStatus.presented &&
@@ -330,15 +339,20 @@ class NotificationDeliveryLedger {
         record.status != NotificationDeliveryStatus.presented) {
       return;
     }
-    if (record.owner != NotificationPresentationOwner.detailedLocal &&
-        record.owner != NotificationPresentationOwner.remoteSystem) {
+    if (record.owner == NotificationPresentationOwner.noVisual) {
       return;
     }
     final key = _messageKey(record);
     if (key == null) return;
     final current = tx.read('message_presentations', key);
+    // A fallback may acquire its route only after another engine posted detail.
+    if (record.owner == NotificationPresentationOwner.genericLocal &&
+        current != null &&
+        current['delivery_id'] != record.id) {
+      return;
+    }
     // A late local completion must not supersede an APNs banner.
-    if (record.owner == NotificationPresentationOwner.detailedLocal &&
+    if (record.owner != NotificationPresentationOwner.remoteSystem &&
         current?['remote'] == true &&
         current?['delivery_id'] != record.id) {
       return;
@@ -365,7 +379,7 @@ class NotificationDeliveryLedger {
     NotificationDeliveryRecord record,
     NotificationDeliveryRecord? existing,
   ) {
-    var value = existing == null
+    final value = existing == null
         ? record
         : record.copyWith(
             accountKey: record.accountKey ?? existing.accountKey,
@@ -420,40 +434,23 @@ class NotificationDeliveryLedger {
             lastFailureStage:
                 record.lastFailureStage ?? existing.lastFailureStage,
           );
-    if (existing != null &&
-        (existing.status == NotificationDeliveryStatus.opened ||
-            existing.status == NotificationDeliveryStatus.removed ||
-            existing.status == NotificationDeliveryStatus.unavailable ||
-            existing.status == NotificationDeliveryStatus.invalid ||
-            existing.status == NotificationDeliveryStatus.cancelled) &&
-        (record.status == NotificationDeliveryStatus.received ||
-            record.status == NotificationDeliveryStatus.processing ||
-            record.status == NotificationDeliveryStatus.presenting ||
-            record.status == NotificationDeliveryStatus.presented)) {
-      value = existing;
-    }
-    if (existing != null &&
-        (record.status == NotificationDeliveryStatus.received ||
+    if (existing == null) return value;
+    if (existing.isTerminal && !record.isTerminal) return existing;
+
+    // A wake carries routing hints, not permission to restart a presentation.
+    // A confirmed system banner can still take over via a presented ingress.
+    if ((record.status == NotificationDeliveryStatus.received ||
             record.status == NotificationDeliveryStatus.processing) &&
-        (existing.isDeliveredAppleAlert ||
-            (existing.owner == NotificationPresentationOwner.detailedLocal &&
-                existing.status == NotificationDeliveryStatus.presented &&
-                record.owner == NotificationPresentationOwner.noVisual))) {
+        (existing.status == NotificationDeliveryStatus.presenting ||
+            existing.status == NotificationDeliveryStatus.presented) &&
+        (existing.owner != NotificationPresentationOwner.noVisual ||
+            existing.owner == record.owner)) {
       return value.copyWith(
         owner: existing.owner,
         status: existing.status,
         channel: existing.channel,
-      );
-    }
-    if (existing != null &&
-        existing.owner == record.owner &&
-        (existing.status == NotificationDeliveryStatus.presenting ||
-            existing.status == NotificationDeliveryStatus.presented) &&
-        (record.status == NotificationDeliveryStatus.received ||
-            record.status == NotificationDeliveryStatus.processing)) {
-      value = value.copyWith(
-        status: existing.status,
-        channel: existing.channel,
+        systemNotificationId: existing.systemNotificationId,
+        remoteRequestId: existing.remoteRequestId,
       );
     }
     return value;
@@ -515,15 +512,14 @@ class NotificationDeliveryLedger {
     final raw = tx.read('deliveries', id);
     if (raw == null) return false;
     final record = NotificationDeliveryRecord.fromJson(raw);
-    if (record.status == NotificationDeliveryStatus.removed ||
-        record.status == NotificationDeliveryStatus.opened ||
-        record.status == NotificationDeliveryStatus.unavailable ||
-        record.status == NotificationDeliveryStatus.invalid ||
-        record.status == NotificationDeliveryStatus.cancelled ||
+    if (record.isTerminal ||
         record.status == NotificationDeliveryStatus.presenting ||
-        (record.status == NotificationDeliveryStatus.presented && !replacement))
+        (record.status == NotificationDeliveryStatus.presented &&
+            !replacement)) {
       return false;
-    if (owner == NotificationPresentationOwner.detailedLocal) {
+    }
+    if (owner == NotificationPresentationOwner.detailedLocal ||
+        owner == NotificationPresentationOwner.genericLocal) {
       if (record.owner == NotificationPresentationOwner.remoteSystem ||
           record.hasAmbiguousAccount ||
           record.hasAmbiguousChat ||
@@ -618,6 +614,10 @@ class NotificationDeliveryLedger {
     NotificationDeliveryChannel? channel,
     bool? alertAlreadyEmitted,
   }) => update(id, (record) {
+    if (record.isTerminal) return record;
+    final keepRemote =
+        record.isDeliveredAppleAlert &&
+        owner != NotificationPresentationOwner.remoteSystem;
     final conflictingTarget =
         record.notificationId != null &&
         (record.notificationGroupId != notificationGroupId ||
@@ -641,11 +641,12 @@ class NotificationDeliveryLedger {
           record.hasAmbiguousAccount ||
           (record.accountSlot != null && record.accountSlot != accountSlot),
       hasAmbiguousTarget: record.hasAmbiguousTarget || conflictingTarget,
-      owner: owner,
-      status: status,
+      owner: keepRemote ? record.owner : owner,
+      status: keepRemote ? record.status : status,
       systemNotificationId: systemNotificationId,
-      channel: channel,
-      alertAlreadyEmitted: alertAlreadyEmitted,
+      channel: keepRemote ? record.channel : channel,
+      alertAlreadyEmitted:
+          record.alertAlreadyEmitted || alertAlreadyEmitted == true,
     );
   });
 
@@ -711,14 +712,9 @@ class NotificationDeliveryLedger {
             group == null ||
             id == null ||
             isActive(group, id) ||
-            const {
-              NotificationDeliveryStatus.opened,
-              NotificationDeliveryStatus.removed,
-              NotificationDeliveryStatus.cancelled,
-              NotificationDeliveryStatus.unavailable,
-              NotificationDeliveryStatus.invalid,
-            }.contains(record.status))
+            record.isTerminal) {
           continue;
+        }
         tx.write(
           'deliveries',
           record.id,
@@ -843,18 +839,22 @@ class PushProcessingContext {
 
   Future<void> commitPresentation({bool alertEmitted = false}) => ledger.update(
     deliveryId,
-    (record) => record.copyWith(
-      status: NotificationDeliveryStatus.presented,
-      alertAlreadyEmitted: record.alertAlreadyEmitted || alertEmitted,
-    ),
+    (record) => record.status != NotificationDeliveryStatus.presenting
+        ? record
+        : record.copyWith(
+            status: NotificationDeliveryStatus.presented,
+            alertAlreadyEmitted: record.alertAlreadyEmitted || alertEmitted,
+          ),
   );
 
   Future<void> fail(String stage) => ledger.update(
     deliveryId,
-    (record) => record.copyWith(
-      status: NotificationDeliveryStatus.processing,
-      lastFailureStage: stage,
-    ),
+    (record) => record.status != NotificationDeliveryStatus.presenting
+        ? record
+        : record.copyWith(
+            status: NotificationDeliveryStatus.processing,
+            lastFailureStage: stage,
+          ),
   );
 
   Future<void> remove() => ledger.update(

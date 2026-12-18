@@ -4,13 +4,43 @@ import 'package:navo/notifications/android_notification_channels.dart';
 import 'package:navo/notifications/notification_controller.dart';
 
 void main() {
+  test(
+    'Apple updates stay in the original thread without another banner or sound',
+    () {
+      for (final ios in [true, false]) {
+        DarwinNotificationDetails details(bool replacement) =>
+            appleMessageDetails(
+              isIOS: ios,
+              slot: 2,
+              groupId: 7,
+              replacement: replacement,
+              playSound: true,
+              actionable: true,
+              canReply: true,
+            );
+        final first = details(false);
+        final update = details(true);
+        expect(first.presentBanner, isTrue);
+        expect(first.presentSound, isTrue);
+        expect(first.threadIdentifier, 'navo.2.7');
+        expect(
+          first.categoryIdentifier,
+          ios ? 'navo.message.reply' : 'navo.message',
+        );
+        expect(update.categoryIdentifier, first.categoryIdentifier);
+        expect(update.threadIdentifier, first.threadIdentifier);
+        expect(update.presentList, isTrue);
+        expect(update.presentAlert, isFalse);
+        expect(update.presentBanner, isFalse);
+        expect(update.presentSound, isFalse);
+        expect(update.interruptionLevel, InterruptionLevel.passive);
+      }
+    },
+  );
+
   test('Android sound follows each channel configured by the system', () {
     const channels = [
-      AndroidNotificationChannel(
-        'messages',
-        'Messages',
-        importance: Importance.defaultImportance,
-      ),
+      AndroidNotificationChannel('messages', 'Messages'),
       AndroidNotificationChannel(
         'push_generic',
         'Background',

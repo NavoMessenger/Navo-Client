@@ -795,7 +795,8 @@ class NavoFlutterViewController: FlutterViewController {
       return
     }
     Self.debugLogPushPayload(stage: "background_received", payload: payload)
-    deliverPushPayload(payload, completionHandler: completionHandler)
+    deliverPushPayload(payload, background: application.applicationState == .background,
+      completionHandler: completionHandler)
   }
 
   override func userNotificationCenter(
@@ -1155,7 +1156,7 @@ class NavoFlutterViewController: FlutterViewController {
 
   private func flushPendingPushPayloads() { flushNotificationEvents() }
 
-  private func deliverPushPayload(_ payload: String,
+  private func deliverPushPayload(_ payload: String, background: Bool,
     completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
     UNUserNotificationCenter.current().getDeliveredNotifications { [weak self] notifications in
       let identifier = notifications.first { notification in
@@ -1167,8 +1168,12 @@ class NavoFlutterViewController: FlutterViewController {
           completionHandler(.noData)
           return
         }
+        // A background fetch can precede insertion into Notification Center.
+        // Unknown lets Dart defer alert payloads to APNs and render data-only
+        // pushes locally. Foreground suppression is explicit in willPresent.
+        let presented: Bool? = identifier != nil ? true : (background ? nil : false)
         self.enqueueNotificationEvent("pushPayload", payload: payload,
-          presented: identifier != nil, requestId: identifier)
+          presented: presented, requestId: identifier)
         completionHandler(.newData)
       }
     }

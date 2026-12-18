@@ -500,8 +500,9 @@ class NotificationController with WidgetsBindingObserver {
       case 'updateScopeNotificationSettings':
         final scope = update.obj('scope')?.type;
         final settings = update.obj('notification_settings');
-        if (scope != null && settings != null)
+        if (scope != null && settings != null) {
           _scopeSettings['${event.clientId}:$scope'] = settings;
+        }
         return;
       case 'updateAuthorizationState':
         final state = update.obj('authorization_state')?.type;
@@ -559,8 +560,9 @@ class NotificationController with WidgetsBindingObserver {
     );
     for (final record in await _deliveryLedger.records()) {
       if (record.accountSlot != event.slot) continue;
-      if (record.systemNotificationId != null)
+      if (record.systemNotificationId != null) {
         await _cancelSystemId(record.systemNotificationId!);
+      }
       await _deliveryLedger.update(
         record.id,
         (r) => r.copyWith(status: NotificationDeliveryStatus.removed),
@@ -965,7 +967,9 @@ class NotificationController with WidgetsBindingObserver {
     final presentation = TelegramNotificationFormatter.format(
       notification: notification,
       chatTitle: chat?.str('title') ?? 'Navo',
-      senderName: await _senderName(event.clientId, notification),
+      senderName: showPreview
+          ? await _senderName(event.clientId, notification)
+          : '',
       isGroup: _isGroupChat(chat),
       isChannel: chat?.obj('type')?.boolean('is_channel') == true,
       showPreview: showPreview,
@@ -1316,33 +1320,26 @@ class NotificationController with WidgetsBindingObserver {
               playSound: shouldPlaySound,
               enableVibration: shouldPlaySound,
               onlyAlertOnce: isReplacement,
+              silent: !shouldPlaySound,
               when: date > 0 ? date * 1000 : null,
               visibility: NotificationVisibility.private,
               dismissIsolate: NotificationDismissedIsolate.background,
             ),
-            iOS: DarwinNotificationDetails(
-              presentBanner: !isReplacement,
-              presentList: true,
-              presentAlert: !isReplacement,
-              presentBadge: true,
-              presentSound: shouldPlaySound,
-              threadIdentifier: 'navo.${event.slot}.${group.id}',
-              categoryIdentifier: !actionable
-                  ? 'navo.message'
-                  : canReply
-                  ? replyCategory
-                  : readCategory,
-              dismissIsolate: NotificationDismissedIsolate.background,
+            iOS: appleMessageDetails(
+              isIOS: true,
+              slot: event.slot,
+              groupId: group.id,
+              replacement: isReplacement,
+              playSound: shouldPlaySound,
+              actionable: actionable,
+              canReply: canReply,
             ),
-            macOS: DarwinNotificationDetails(
-              presentAlert: !isReplacement,
-              presentBanner: !isReplacement,
-              presentList: true,
-              presentBadge: true,
-              presentSound: shouldPlaySound,
-              threadIdentifier: 'navo.${event.slot}.${group.id}',
-              categoryIdentifier: 'navo.message',
-              dismissIsolate: NotificationDismissedIsolate.main,
+            macOS: appleMessageDetails(
+              isIOS: false,
+              slot: event.slot,
+              groupId: group.id,
+              replacement: isReplacement,
+              playSound: shouldPlaySound,
             ),
             windows: WindowsNotificationDetails(
               bindings: windowsBindings,
@@ -1576,6 +1573,26 @@ class NotificationController with WidgetsBindingObserver {
       final systemId = local.systemNotificationId;
       final groupId = local.notificationGroupId;
       final notificationId = local.notificationId;
+      // A late APNs receipt can take over the very same delivery row.
+      // Check the local payload before cancelling a shared numeric identifier.
+      if (local.id == keep.id &&
+          systemId != null &&
+          NotificationAccounts.shared.isCurrent(slot, key)) {
+        try {
+          final active = await _plugin.getActiveNotifications();
+          if (active.any(
+                (item) =>
+                    item.id == systemId &&
+                    _decodePayload(item.payload ?? '')?['delivery_id'] ==
+                        keep.id,
+              ) &&
+              NotificationAccounts.shared.isCurrent(slot, key)) {
+            await _cancelSystemId(systemId);
+          }
+        } on PlatformException {
+          // Leave the remote owner intact for a later inventory refresh.
+        }
+      }
       if (local.owner != NotificationPresentationOwner.detailedLocal ||
           local.status != NotificationDeliveryStatus.presented ||
           local.accountKey != key ||
@@ -2089,6 +2106,34 @@ NotificationPresentationPolicy notificationPresentationPolicy({
       ? NotificationPresentationPolicy.detailedLocal
       : NotificationPresentationPolicy.suppressed;
 }
+
+@visibleForTesting
+DarwinNotificationDetails appleMessageDetails({
+  required bool isIOS,
+  required int slot,
+  required int groupId,
+  required bool replacement,
+  required bool playSound,
+  bool actionable = false,
+  bool canReply = false,
+}) => DarwinNotificationDetails(
+  presentAlert: !replacement,
+  presentBanner: !replacement,
+  presentList: true,
+  presentBadge: true,
+  presentSound: !replacement && playSound,
+  // Foreground presentation flags alone do not control background banners.
+  interruptionLevel: replacement ? InterruptionLevel.passive : null,
+  threadIdentifier: 'navo.$slot.$groupId',
+  categoryIdentifier: !isIOS || !actionable
+      ? 'navo.message'
+      : canReply
+      ? replyCategory
+      : readCategory,
+  dismissIsolate: isIOS
+      ? NotificationDismissedIsolate.background
+      : NotificationDismissedIsolate.main,
+);
 
 @visibleForTesting
 bool notificationShouldPlaySound({

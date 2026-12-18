@@ -3,6 +3,39 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'APNs text, hidden previews and media labels agree across Apple platforms',
+    () {
+      for (final locale in ['en', 'zh-Hans', 'zh-Hant']) {
+        String strings(String platform) => File(
+          '$platform/Runner/$locale.lproj/Localizable.strings',
+        ).readAsStringSync();
+        final ios = strings('ios');
+        expect(strings('macos'), ios);
+        final labels = {
+          for (final match in RegExp(
+            r'^"([^"]+)" = "([^"]+)";',
+            multiLine: true,
+          ).allMatches(ios))
+            match[1]!: match[2]!,
+        };
+        for (final prefix in ['', 'PUSH_']) {
+          expect(labels['${prefix}MESSAGE_TEXT'], r'%1$@: %2$@');
+          expect(labels['${prefix}CHAT_MESSAGE_TEXT'], r'%2$@ · %1$@: %3$@');
+          for (final peer in ['', 'CHAT_', 'CHANNEL_']) {
+            final key = '$prefix${peer}MESSAGE_';
+            expect(labels['${key}NOTEXT'], labels['LOCKED_MESSAGE']);
+            expect(labels['${key}NOTEXT'], isNot(contains('%')));
+            for (final kind in ['PHOTO', 'VIDEO', 'DOC', 'AUDIO', 'STICKER']) {
+              expect(labels['$key$kind'], isNotEmpty);
+              expect(labels['$key$kind'], labels['${peer}MESSAGE_$kind']);
+            }
+          }
+        }
+      }
+    },
+  );
+
   test('macOS uses the platform-specific APNs entitlement key', () {
     final debug = File(
       'macos/Runner/DebugProfile.entitlements',

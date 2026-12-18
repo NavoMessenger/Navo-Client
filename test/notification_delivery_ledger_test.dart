@@ -4,6 +4,109 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/notifications/notification_delivery_ledger.dart';
 
 void main() {
+  test('replayed wakes cannot reopen a local presentation claim', () async {
+    final directory = await Directory.systemTemp.createTemp('navo-claim-');
+    addTearDown(() => directory.delete(recursive: true));
+    final ledger = NotificationDeliveryLedger(directoryOverride: directory);
+    for (final owner in [
+      NotificationPresentationOwner.genericLocal,
+      NotificationPresentationOwner.detailedLocal,
+    ]) {
+      final wake = NotificationDeliveryRecord(
+        id: NotificationDeliveryLedger.idForPayload(owner.name),
+        receiverId: 1,
+        accountSlot: 1,
+        owner: NotificationPresentationOwner.noVisual,
+        status: NotificationDeliveryStatus.received,
+        receivedAt: DateTime.utc(2026),
+      );
+      await ledger.upsert(wake);
+      Future<bool> claim() => ledger.claimPresentation(
+        wake.id,
+        owner: owner,
+        channel: owner == NotificationPresentationOwner.genericLocal
+            ? NotificationDeliveryChannel.pushGeneric
+            : NotificationDeliveryChannel.messages,
+        systemId: 11,
+      );
+      expect(await claim(), isTrue);
+      await ledger.upsert(wake);
+      expect(await claim(), isFalse);
+      final context = PushProcessingContext(
+        ledger: ledger,
+        deliveryId: wake.id,
+      );
+      await context.commitPresentation(alertEmitted: true);
+      await ledger.upsert(
+        wake.copyWith(status: NotificationDeliveryStatus.processing),
+      );
+      expect(await claim(), isFalse);
+      await context.remove();
+      await context.fail('late_failure');
+      await context.commitPresentation();
+      expect(
+        (await ledger.find(wake.id))!.status,
+        NotificationDeliveryStatus.removed,
+      );
+    }
+  });
+
+  test(
+    'confirmed remote alert wins over late local completion and fallback',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('navo-remote-');
+      addTearDown(() => directory.delete(recursive: true));
+      final ledger = NotificationDeliveryLedger(directoryOverride: directory);
+      final remote = NotificationDeliveryRecord(
+        id: NotificationDeliveryLedger.idForPayload('remote'),
+        receiverId: 1,
+        accountSlot: 1,
+        accountKey: 'a',
+        chatId: 2,
+        messageId: 3,
+        owner: NotificationPresentationOwner.remoteSystem,
+        status: NotificationDeliveryStatus.presented,
+        remoteRequestId: 'apns',
+        alertAlreadyEmitted: true,
+        receivedAt: DateTime.utc(2026),
+      );
+      await ledger.upsert(remote);
+      await ledger.bindNotification(
+        remote.id,
+        accountSlot: 1,
+        chatId: 2,
+        notificationGroupId: 4,
+        notificationId: 5,
+        messageId: 3,
+        owner: NotificationPresentationOwner.detailedLocal,
+        status: NotificationDeliveryStatus.presented,
+        alertAlreadyEmitted: false,
+      );
+      expect((await ledger.find(remote.id))!.isDeliveredAppleAlert, isTrue);
+      final fallback = NotificationDeliveryRecord(
+        id: NotificationDeliveryLedger.idForPayload('fallback'),
+        receiverId: 1,
+        accountSlot: 1,
+        accountKey: 'a',
+        chatId: 2,
+        messageId: 3,
+        owner: NotificationPresentationOwner.noVisual,
+        status: NotificationDeliveryStatus.processing,
+        receivedAt: DateTime.utc(2026),
+      );
+      await ledger.upsert(fallback);
+      expect(
+        await ledger.claimPresentation(
+          fallback.id,
+          owner: NotificationPresentationOwner.genericLocal,
+          channel: NotificationDeliveryChannel.pushGeneric,
+          systemId: 12,
+        ),
+        isFalse,
+      );
+    },
+  );
+
   test('a push claim cannot own a different TDLib notification', () {
     final claim = NotificationDeliveryRecord(
       id: 'push',
@@ -158,7 +261,7 @@ void main() {
             accountKey: name == 'other-account' ? 'other' : 'current',
             owner: NotificationPresentationOwner.detailedLocal,
             status: NotificationDeliveryStatus.presented,
-            receivedAt: DateTime.utc(2025, 1, 1),
+            receivedAt: DateTime.utc(2025),
             notificationGroupId: 3,
             notificationId: name == 'live' ? 10 : 11,
           ),
