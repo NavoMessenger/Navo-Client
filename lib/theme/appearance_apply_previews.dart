@@ -286,7 +286,7 @@ class _FullscreenWallpaperPreviewState
   Future<void> _share(BuildContext context) async {
     final name = widget.shareName?.trim() ?? '';
     if (name.isEmpty) return;
-    final link = 'https://t.me/bg/$name';
+    final link = 'https://navo.social/bg/$name';
     await Clipboard.setData(ClipboardData(text: link));
     if (context.mounted) {
       showToast(context, AppStringKeys.createChannelCopied);

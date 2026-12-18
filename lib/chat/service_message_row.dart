@@ -506,7 +506,7 @@ class _ServiceMessageRowState extends State<ServiceMessageRow> {
                 ? _details
                 : () => openLink(
                     context,
-                    'https://t.me/bg/${Uri.encodeComponent(bg.name)}',
+                    'https://navo.social/bg/${Uri.encodeComponent(bg.name)}',
                   ),
             child: visible
                 ? TdBackgroundPreview(background: bg, compact: true)

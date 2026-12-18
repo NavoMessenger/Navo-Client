@@ -157,19 +157,17 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
     }
   }
 
+  String get _setLink =>
+      'navo.social/${_isCustomEmoji ? 'addemoji' : 'addstickers'}/$_name';
+
   String get _displayTitle {
-    if (_title.isNotEmpty && _name.isNotEmpty) return '$_title @$_name';
     if (_title.isNotEmpty) return _title;
-    if (_name.isNotEmpty) return '@$_name';
+    if (_name.isNotEmpty) return _setLink;
     return AppStrings.t(AppStringKeys.stickerSetDetailTitle);
   }
 
-  String get _displaySubtitle {
-    final label = _title.isNotEmpty ? _title : _name;
-    if (label.isEmpty) return '';
-    if (_name.isEmpty) return label.toUpperCase();
-    return '${label.toUpperCase()} @${_name.toUpperCase()}';
-  }
+  String get _displaySubtitle =>
+      _name.isNotEmpty && _title.isNotEmpty ? _setLink : '';
 
   @override
   Widget build(BuildContext context) {

@@ -13,6 +13,7 @@ import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'package:navo/theme/glass_surface_style.dart';
+import '../chat/navo_links.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
 import '../tdlib/json_helpers.dart';
@@ -63,7 +64,7 @@ class _QRCodeViewState extends State<QRCodeView> {
       final username = TDParse.primaryUsername(me);
       String? link;
       if (username.isNotEmpty) {
-        link = 'https://t.me/$username';
+        link = 'https://navo.social/$username';
       } else {
         try {
           final res = await TdClient.shared.query({'@type': 'getUserLink'});
@@ -76,7 +77,7 @@ class _QRCodeViewState extends State<QRCodeView> {
         if (parsed.isNotEmpty) _name = parsed;
         _username = username;
         _photo = TDParse.smallPhoto(me.obj('profile_photo'));
-        _link = link;
+        _link = link == null ? null : NavoLinks.share(link);
         _loadDone = true;
       });
     } catch (_) {
@@ -105,7 +106,7 @@ class _QRCodeViewState extends State<QRCodeView> {
         });
         final uname = TDParse.primaryUsername(sg);
         if (uname.isNotEmpty) {
-          link = 'https://t.me/$uname';
+          link = 'https://navo.social/$uname';
         } else {
           final full = await TdClient.shared.query({
             '@type': 'getSupergroupFullInfo',
@@ -131,7 +132,7 @@ class _QRCodeViewState extends State<QRCodeView> {
       final t = chat?.str('title');
       if (t != null && t.isNotEmpty) _name = t;
       _photo = TDParse.smallPhoto(chat?.obj('photo'));
-      _link = link;
+      _link = link == null ? null : NavoLinks.share(link);
       _loadDone = true;
     });
   }
@@ -246,7 +247,7 @@ class _QRCodeViewState extends State<QRCodeView> {
                 if ((_username ?? '').isNotEmpty) ...[
                   const SizedBox(height: 3),
                   Text(
-                    '@$_username',
+                    'navo.social/$_username',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.footnote(

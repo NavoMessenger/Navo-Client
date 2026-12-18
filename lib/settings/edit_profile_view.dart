@@ -583,7 +583,7 @@ class _EditProfileViewState extends State<EditProfileView> {
                                     AppStringKeys
                                         .editProfileUsernameUnsetHandle,
                                   )
-                                : '@$_username',
+                                : 'navo.social/$_username',
                             _editUsername,
                           ),
                           _field(

@@ -1,3 +1,5 @@
+import 'navo_links.dart';
+
 // Pure, shared parsing for Telegram usernames and deep links.
 
 enum TelegramLinkTargetKind {
@@ -52,6 +54,7 @@ class TelegramLinkTarget {
 abstract final class TelegramLinkParser {
   static final RegExp _username = RegExp(r'^[A-Za-z0-9_]{3,32}$');
   static const Set<String> _hosts = {
+    NavoLinks.host,
     't.me',
     'www.t.me',
     'telegram.me',
@@ -98,7 +101,13 @@ abstract final class TelegramLinkParser {
     if (uri.scheme.toLowerCase() == 'tg') return _parseTg(uri);
     if (!_hosts.contains(uri.host.toLowerCase())) return null;
 
-    final normalized = uri.replace(scheme: 'https').toString();
+    if (uri.userInfo.isNotEmpty || uri.hasPort) return null;
+    final social = uri.host == NavoLinks.host;
+    if (social && !NavoLinks.publicPath(uri.path)) return null;
+    // TDLib resolves Telegram's native link format only.
+    final normalized = uri
+        .replace(scheme: 'https', host: social ? 't.me' : uri.host)
+        .toString();
     final segments = uri.pathSegments.where((part) => part.isNotEmpty).toList();
     if (segments.isEmpty) {
       return TelegramLinkTarget(

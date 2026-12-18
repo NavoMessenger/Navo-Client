@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
+import '../../chat/navo_links.dart';
 import '../../chat/telegram_rich_text.dart';
 import '../../components/app_icons.dart';
 import '../../components/desktop.dart';
@@ -108,7 +109,7 @@ class ProfileInfoRow extends StatelessWidget {
     Future<void> copy() async {
       final copySource = (data.copyText ?? data.value).trim();
       final text = copySource.isNotEmpty ? copySource : data.title;
-      await Clipboard.setData(ClipboardData(text: text));
+      await Clipboard.setData(ClipboardData(text: NavoLinks.share(text)));
       if (context.mounted) {
         showToast(context, AppStringKeys.topicPostContentCopied);
       }

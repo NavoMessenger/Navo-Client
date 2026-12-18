@@ -1649,9 +1649,9 @@ class _ProxyViewState extends State<ProxyView> {
   }
 
   static const _promoBotUsername = 'OneTapLinkBot';
-  static const _promoBotHandle = '@$_promoBotUsername';
+  static const _promoBotHandle = 'navo.social/$_promoBotUsername';
   static const _promoBotUrl =
-      'https://t.me/$_promoBotUsername?start=invite_1985508121_socks';
+      'https://navo.social/$_promoBotUsername?start=invite_1985508121_socks';
 
   Widget _botPromoCard() {
     final c = context.colors;

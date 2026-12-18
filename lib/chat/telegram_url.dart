@@ -4,6 +4,7 @@
 //  Normalize / validate http(s) and tg:// URLs for composer link formatting.
 //
 
+import 'navo_links.dart';
 import 'telegram_link_parser.dart';
 
 /// Telegram text links and URL buttons accept only `http(s)://` and `tg://`.
@@ -11,7 +12,7 @@ import 'telegram_link_parser.dart';
 abstract final class TelegramUrl {
   static String? normalize(String raw) {
     final telegram = TelegramLinkParser.parse(raw);
-    if (telegram != null) return telegram.normalizedUrl;
+    if (telegram != null) return NavoLinks.share(telegram.normalizedUrl);
 
     var input = raw.trim();
     if (input.isEmpty) return null;

@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:navo/theme/glass_surface_style.dart';
 
+import '../chat/navo_links.dart';
 import '../chat/link_handler.dart';
 import '../components/confirm_dialog.dart';
 import '../components/navo_glass_components.dart';
@@ -337,7 +338,7 @@ class _OwnerBindingSheetState extends State<OwnerBindingSheet> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '@${_controller.boundUsername ?? ''}',
+                          'navo.social/${_controller.boundUsername ?? ''}',
                           style: AppTextStyle.body(
                             c.textPrimary,
                             weight: AppTextWeight.bold,
@@ -382,7 +383,7 @@ class _OwnerBindingSheetState extends State<OwnerBindingSheet> {
             icon: Icons.verified_rounded,
             color: AppTheme.onlineDot,
             title: ResourceL10n.bindingSuccess,
-            subtitle: '@${_controller.boundUsername ?? ''}',
+            subtitle: 'navo.social/${_controller.boundUsername ?? ''}',
           ),
           const SizedBox(height: 12),
           _actionButton(
@@ -461,7 +462,7 @@ class _OwnerBindingSheetState extends State<OwnerBindingSheet> {
                   onPressed: () async {
                     final url = _url;
                     if (url == null || url.isEmpty) return;
-                    await Clipboard.setData(ClipboardData(text: url));
+                    await Clipboard.setData(ClipboardData(text: NavoLinks.share(url)));
                     if (context.mounted) {
                       showToast(context, ResourceL10n.bindingCopied);
                     }

@@ -146,14 +146,21 @@ void main() {
   });
 
   group('owner ad links', () {
-    test('normalizeOwnerAdLink maps @username to t.me', () {
-      expect(normalizeOwnerAdLink('@navo_bot'), 'https://t.me/navo_bot');
-      expect(normalizeOwnerAdLink(' @Foo_Bar '), 'https://t.me/Foo_Bar');
+    test('normalizeOwnerAdLink maps @username to navo.social', () {
+      expect(
+        normalizeOwnerAdLink('navo.social/navo_bot'),
+        'https://navo.social/navo_bot',
+      );
+      expect(normalizeOwnerAdLink('@navo_bot'), 'https://navo.social/navo_bot');
+      expect(normalizeOwnerAdLink(' @Foo_Bar '), 'https://navo.social/Foo_Bar');
       expect(normalizeOwnerAdLink('@x'), '');
     });
 
     test('normalizeOwnerAdLink accepts http/https only', () {
-      expect(normalizeOwnerAdLink('https://t.me/navo'), 'https://t.me/navo');
+      expect(
+        normalizeOwnerAdLink('https://t.me/navo'),
+        'https://navo.social/navo',
+      );
       expect(normalizeOwnerAdLink('http://example.com'), 'http://example.com');
       expect(normalizeOwnerAdLink('javascript:alert(1)'), '');
       expect(normalizeOwnerAdLink('data:text/html,x'), '');

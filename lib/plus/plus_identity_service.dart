@@ -98,7 +98,7 @@ class PlusIdentityService extends ChangeNotifier {
         check();
         final link = Uri.parse(challenge.url);
         if (link.scheme != 'https' ||
-            link.host != 't.me' ||
+            !const {'t.me', 'navo.social'}.contains(link.host) ||
             link.pathSegments.length != 1 ||
             link.queryParameters['start'] != 'plus_${challenge.code}') {
           throw StateError('plusVerificationFailed');
@@ -189,7 +189,7 @@ class PlusIdentityService extends ChangeNotifier {
     final link = Uri.tryParse(url);
     if (link == null ||
         link.scheme != 'https' ||
-        link.host != 't.me' ||
+        !const {'t.me', 'navo.social'}.contains(link.host) ||
         link.pathSegments.length != 1 ||
         link.queryParameters['start'] != 'plusbuy_$token') {
       throw StateError('plusVerificationFailed');

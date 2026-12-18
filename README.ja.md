@@ -13,7 +13,7 @@
 | macOS · Apple Silicon | [DMG 4.3.3](https://github.com/NavoMessenger/Navo/releases/download/4.3.3/navo-4.3.3%2B26102605-macos-arm64.dmg) |
 | Windows · x64 | [インストーラー · EXE 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows-setup.exe) · [ZIP 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows.zip) |
 
-[全リリース](https://github.com/NavoMessenger/Navo/releases) · [公式サイト](https://www.navo.im/) · [Telegram](https://t.me/NavoMessenger)
+[全リリース](https://github.com/NavoMessenger/Navo/releases) · [公式サイト](https://www.navo.im/) · [Telegram](https://navo.social/NavoMessenger)
 
 ## スマートフォンと macOS
 

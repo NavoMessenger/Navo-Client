@@ -126,7 +126,7 @@ class ResourceEntry {
     return started == null || !started.isAfter(now);
   }
 
-  String get tmeLink => 'https://t.me/$username';
+  String get tmeLink => 'https://navo.social/$username';
 
   factory ResourceEntry.fromJson(Map<String, dynamic> json) {
     final kind = switch ((json['kind'] as String?)?.trim().toLowerCase()) {

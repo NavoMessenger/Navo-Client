@@ -28,6 +28,7 @@ import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
+import 'navo_links.dart';
 import 'package:navo/app/navo_router.dart';
 import 'package:navo/components/navo_glass_components.dart';
 
@@ -105,7 +106,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
     _load();
   }
 
-  String _displayLink(String link) => link
+  String _displayLink(String link) => NavoLinks.display(link)
       .replaceFirst(RegExp(r'^https?://'), '')
       .replaceFirst(RegExp(r'^www\.'), '');
 
@@ -137,7 +138,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
           });
           final uname = TDParse.primaryUsername(sg);
           if (uname.isNotEmpty) {
-            primary = 'https://t.me/$uname';
+            primary = 'https://navo.social/$uname';
             primaryIsPublic = true;
           }
         } catch (e) {
@@ -487,13 +488,13 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
   }
 
   Future<void> _copy(String link) async {
-    await Clipboard.setData(ClipboardData(text: link));
+    await Clipboard.setData(ClipboardData(text: NavoLinks.share(link)));
     if (!mounted) return;
     showToast(context, AppStringKeys.channelManagementInviteCopied);
   }
 
   Future<void> _share(String link) async {
-    await SharePlus.instance.share(ShareParams(text: link));
+    await SharePlus.instance.share(ShareParams(text: NavoLinks.share(link)));
   }
 
   void _openQr() {
@@ -1233,18 +1234,18 @@ class _InviteLinkDetailPage extends StatefulWidget {
 }
 
 class _InviteLinkDetailPageState extends State<_InviteLinkDetailPage> {
-  String _display(String link) => link
+  String _display(String link) => NavoLinks.display(link)
       .replaceFirst(RegExp(r'^https?://'), '')
       .replaceFirst(RegExp(r'^www\.'), '');
 
   Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: widget.row.link));
+    await Clipboard.setData(ClipboardData(text: NavoLinks.share(widget.row.link)));
     if (!mounted) return;
     showToast(context, AppStringKeys.channelManagementInviteCopied);
   }
 
   Future<void> _share() async {
-    await SharePlus.instance.share(ShareParams(text: widget.row.link));
+    await SharePlus.instance.share(ShareParams(text: NavoLinks.share(widget.row.link)));
   }
 
   Future<void> _revoke() async {
@@ -1468,7 +1469,7 @@ class _AdminInviteLinksPage extends StatelessWidget {
                     final row = links[i];
                     return ListTile(
                       shape: DesktopRowStyle.shape,
-                      title: Text(row.link),
+                      title: Text(NavoLinks.display(row.link)),
                       subtitle: Text(
                         row.memberCount > 0
                             ? AppStrings.t(

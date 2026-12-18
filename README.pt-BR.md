@@ -13,7 +13,7 @@ Veja o que ficou combinado no grupo com um resumo por IA. Ative a tradução aut
 | macOS · Apple Silicon | [DMG 4.3.3](https://github.com/NavoMessenger/Navo/releases/download/4.3.3/navo-4.3.3%2B26102605-macos-arm64.dmg) |
 | Windows · x64 | [Instalador · EXE 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows-setup.exe) · [ZIP 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows.zip) |
 
-[Todas as versões](https://github.com/NavoMessenger/Navo/releases) · [Site](https://www.navo.im/) · [Telegram](https://t.me/NavoMessenger)
+[Todas as versões](https://github.com/NavoMessenger/Navo/releases) · [Site](https://www.navo.im/) · [Telegram](https://navo.social/NavoMessenger)
 
 ## Celular e macOS
 

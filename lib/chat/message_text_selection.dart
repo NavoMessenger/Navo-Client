@@ -1,4 +1,5 @@
 import '../tdlib/td_models.dart';
+import 'navo_links.dart';
 
 /// The result of selecting a range in a message or caption.
 class MessageTextSelection {
@@ -29,7 +30,8 @@ MessageTextSelection messageTextSelection(
         entity.offset >= safeEnd) {
       continue;
     }
-    final target = _linkTarget(text, entity);
+    final raw = _linkTarget(text, entity);
+    final target = raw == null ? null : NavoLinks.share(raw);
     if (target == null || target.isEmpty || links.contains(target)) continue;
     links.add(target);
   }
@@ -41,7 +43,7 @@ MessageTextSelection messageTextSelection(
   );
   for (final match in autoLink.allMatches(text)) {
     if (match.end <= safeStart || match.start >= safeEnd) continue;
-    final target = _normaliseWebUrl(match.group(0)!);
+    final target = NavoLinks.share(_normaliseWebUrl(match.group(0)!));
     if (!links.contains(target)) links.add(target);
   }
   return MessageTextSelection(text: selected, linkTargets: links);
@@ -74,7 +76,7 @@ String? _linkTarget(String text, MessageTextEntity entity) {
       return _normaliseWebUrl(value);
     case 'textEntityTypeMention':
       return value.startsWith('@')
-          ? 'https://t.me/${value.substring(1)}'
+          ? 'https://navo.social/${value.substring(1)}'
           : null;
     case 'textEntityTypeMentionName':
       return entity.userId == null ? null : 'tg://user?id=${entity.userId}';

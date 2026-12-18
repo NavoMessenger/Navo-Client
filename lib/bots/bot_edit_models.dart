@@ -108,8 +108,8 @@ String? _botFatherLink(Map<String, dynamic>? link) {
   final start = link.str('start_parameter') ?? '';
   if (username.isEmpty) return null;
   return start.isEmpty
-      ? 'https://t.me/$username'
-      : 'https://t.me/$username?start=$start';
+      ? 'https://navo.social/$username'
+      : 'https://navo.social/$username?start=$start';
 }
 
 /// Canonical BotFather deep link (same shape as official Android:
@@ -119,8 +119,8 @@ String botFatherDeepLink(String? primaryUsername, [String? section]) {
       ? (primaryUsername ?? '')
       : '${primaryUsername ?? ''}-$section';
   return start.isEmpty
-      ? 'https://t.me/BotFather'
-      : 'https://t.me/BotFather?start=$start';
+      ? 'https://navo.social/BotFather'
+      : 'https://navo.social/BotFather?start=$start';
 }
 
 // ---------------------------------------------------------------------------

@@ -20,7 +20,7 @@ Future<void> openCommunityBadgeCommunity(
   final client = TdClient.shared.requestClientId;
   final username = campaign.chatUsername.trim().replaceFirst('@', '');
   if (username.isNotEmpty) {
-    await openLink(context, 'https://t.me/$username');
+    await openLink(context, 'https://navo.social/$username');
     return;
   }
   if (campaign.hasJoinLink) {

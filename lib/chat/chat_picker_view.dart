@@ -898,11 +898,11 @@ class _PickerEntry {
     final contact = this.contact;
     if (contact == null) {
       return username?.isNotEmpty == true
-          ? '@$username'
+          ? 'navo.social/$username'
           : chat?.lastMessage ?? '';
     }
     final handle = contact.username;
-    return handle == null || handle.isEmpty ? contact.statusText : '@$handle';
+    return handle == null || handle.isEmpty ? contact.statusText : 'navo.social/$handle';
   }
 
   bool matches(String query) {

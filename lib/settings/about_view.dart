@@ -106,7 +106,7 @@ class _AboutViewState extends State<AboutView> {
                           title: AppStrings.t(
                             AppStringKeys.aboutTelegramChannel,
                           ),
-                          value: 't.me/NavoMessenger',
+                          value: 'navo.social/NavoMessenger',
                           onTap: () =>
                               openLink(context, LegalUrls.telegramChannel),
                         ),

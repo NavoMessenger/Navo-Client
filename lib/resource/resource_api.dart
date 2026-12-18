@@ -829,10 +829,10 @@ String botSubmitLink([String username = '']) {
       ? 'submit_${Uri.encodeComponent(uname)}'
       : '';
   return prefill.isEmpty
-      ? 'https://t.me/${ResourceApi.promoBotUsername}'
-      : 'https://t.me/${ResourceApi.promoBotUsername}?start=$prefill';
+      ? 'https://navo.social/${ResourceApi.promoBotUsername}'
+      : 'https://navo.social/${ResourceApi.promoBotUsername}?start=$prefill';
 }
 
 /// Open an already listed chat's refresh flow; the Bot validates ownership.
 String botRefreshLink(int chatId) =>
-    'https://t.me/${ResourceApi.promoBotUsername}?start=refresh_$chatId';
+    'https://navo.social/${ResourceApi.promoBotUsername}?start=refresh_$chatId';

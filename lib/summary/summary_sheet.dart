@@ -5,6 +5,7 @@
 //
 
 import 'dart:async';
+import '../chat/navo_links.dart';
 import '../auth/local_account_scope.dart';
 
 import 'package:flutter/material.dart';
@@ -363,7 +364,7 @@ class _SummarySheetState extends State<_SummarySheet> {
   Future<void> _copy() async {
     final result = _result;
     if (result == null) return;
-    await Clipboard.setData(ClipboardData(text: _shareBody(result)));
+    await Clipboard.setData(ClipboardData(text: NavoLinks.share(_shareBody(result))));
     if (!_ownsAccount) return;
     showToast(context, AppStringKeys.summaryCopied);
   }

@@ -3108,7 +3108,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
     }
     // botMenuButton may point at a t.me Mini App deep link.
     final lower = menu.url.toLowerCase();
-    if (lower.contains('t.me/') || lower.startsWith('tg:')) {
+    if (lower.contains('navo.social/') || lower.contains('t.me/') || lower.startsWith('tg:')) {
       await openLink(context, menu.url);
       return;
     }
@@ -3313,7 +3313,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                           ? '…'
                           : (bot!.placeholder.isNotEmpty
                                 ? bot.placeholder
-                                : '@${bot.username}'),
+                                : 'navo.social/${bot.username}'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.caption(c.textTertiary),
@@ -3359,7 +3359,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                                           children: [
                                             Text(
                                               botItem.displayName.isEmpty
-                                                  ? '@${botItem.username}'
+                                                  ? 'navo.social/${botItem.username}'
                                                   : botItem.displayName,
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
@@ -3369,7 +3369,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                                               ),
                                             ),
                                             Text(
-                                              '@${botItem.username}',
+                                              'navo.social/${botItem.username}',
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: AppTextStyle.caption(
@@ -3647,7 +3647,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                                 ),
                                 if (username.isNotEmpty)
                                   Text(
-                                    '@$username',
+                                    'navo.social/$username',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: AppTextStyle.caption(c.textTertiary),

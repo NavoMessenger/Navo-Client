@@ -86,7 +86,7 @@ class OwnerAutoVerification {
         final link = Uri.tryParse(challenge.url);
         if (link == null ||
             link.scheme != 'https' ||
-            link.host != 't.me' ||
+            !const {'t.me', 'navo.social'}.contains(link.host) ||
             link.hasFragment ||
             link.userInfo.isNotEmpty ||
             link.hasPort ||

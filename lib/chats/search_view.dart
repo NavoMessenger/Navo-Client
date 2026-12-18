@@ -1951,7 +1951,7 @@ class _SearchViewModel extends ChangeNotifier {
           }
           final id = chat.int64('id');
           if (id != null && seenChats.add(id)) {
-            final hit = await _chatHit(id, subtitle: '@$handle');
+            final hit = await _chatHit(id, subtitle: 'navo.social/$handle');
             if (hit != null) chats.add(hit);
           }
         } catch (err) {
@@ -2221,7 +2221,7 @@ class _SearchViewModel extends ChangeNotifier {
   String? _usernameOf(String q) {
     var s = q.trim();
     final link = RegExp(
-      r'(?:https?://)?(?:t\.me|telegram\.me)/(@?[A-Za-z0-9_]+)',
+      r'(?:https?://)?(?:navo\.social|t\.me|telegram\.me)/(@?[A-Za-z0-9_]+)',
       caseSensitive: false,
     ).firstMatch(s);
     if (link != null) s = link.group(1)!;
@@ -2234,7 +2234,7 @@ class _SearchViewModel extends ChangeNotifier {
 String _contactSubtitle(Map<String, dynamic> user) {
   final username = user.obj('usernames')?.str('editable_username');
   return username != null && username.isNotEmpty
-      ? '@$username'
+      ? 'navo.social/$username'
       : TDParse.userStatus(user);
 }
 

@@ -1382,7 +1382,7 @@ const jaMessages = <String, String>{
   'resourceSourceSubmitted': 'オーナー投稿',
   'resourcePromoteGuideCollectedTitle': '収集掲載 · 所有者は申請してください',
   'resourcePromoteGuideCollectedHint':
-      'このリソースは {value1} から収集されました。所有者の方は下のボタンから @hisou_bot で認証・申請すると、収録後に宣伝報酬を受け取れます。',
+      'このリソースは {value1} から収集されました。所有者の方は下のボタンから navo.social/hisou_bot で認証・申請すると、収録後に宣伝報酬を受け取れます。',
   'resourcePromoteGuideBot': '🤖 Bot で認証・申請',
   'resourcePrepTitle': '提出前の準備',
   'resourcePrepBindDone': 'オーナー認証済み',
@@ -1415,7 +1415,7 @@ const jaMessages = <String, String>{
   'composerScheduledEmpty': "No scheduled messages",
 
   'resourceInviteLink': '招待リンク',
-  'resourceInviteLinkHint': 'プライベートチャット：招待リンクを貼り付け（例 t.me/+xxxx）。',
+  'resourceInviteLinkHint': 'プライベートチャット：招待リンクを貼り付け（例 navo.social/+xxxx）。',
 
   'resourceInviteInvalid': '招待リンクの有効期限が切れています。オーナーに問い合わせてください。',
   'resourceCaptchaTitle': 'セキュリティ確認',
@@ -1489,7 +1489,7 @@ const jaMessages = <String, String>{
   'ownerAdsAddToSlot': "この枠に追加",
   'ownerAdsLinkInvalid': "リンクの形式が正しくありません",
   'ownerAdsSaved': "保存しました",
-  'ownerAdsLinkPlaceholder': "https:// または @ユーザー名",
+  'ownerAdsLinkPlaceholder': "https:// または navo.social/username",
   'ownerAdsTitleRequired': "タイトルを入力してください",
   'resourceClaimReviewNote': "備考：{value1}",
   'resourceClaimedHint': "プロフィールから宣伝リンクを共有して露出とスコアを増やしましょう。",
@@ -1504,10 +1504,10 @@ const jaMessages = <String, String>{
   'resourceOpenRateLimited': "操作が多すぎます。しばらくしてからもう一度お試しください",
   'resourceBotInviteTitle': "Bot の管理者権限が必要です",
   'resourceBotInviteSubtitle':
-      "続行する前に、@hisou_bot を「{value1}」に追加し、管理者に昇格してください。",
-  'resourceBotInviteStep1': "@hisou_bot をグループ/チャンネルのメンバーに追加します。",
+      "続行する前に、navo.social/hisou_bot を「{value1}」に追加し、管理者に昇格してください。",
+  'resourceBotInviteStep1': "navo.social/hisou_bot をグループ/チャンネルのメンバーに追加します。",
   'resourceBotInviteStep1Channel':
-      "チャンネル設定 → 管理者で @hisou_bot を検索し、管理者として追加します。",
+      "チャンネル設定 → 管理者で navo.social/hisou_bot を検索し、管理者として追加します。",
   'resourceBotInviteStep2': "メンバー一覧で「管理者」に昇格させます。",
   'resourceBotInviteStep3': "このページに戻って検証をタップ（2 秒ごとに自動チェック）。",
   'resourceBotInviteCopy': "Bot リンクをコピー",
@@ -2039,7 +2039,7 @@ const jaMessages = <String, String>{
   'summaryRange7d': "7 days",
   'summaryRangeRecent': "Recent",
   'summarySetupHint': "Add an OpenAI-compatible base URL and API key. Example:",
-  'summaryShareFooter': "—— Summarized with Navo · @navoapp",
+  'summaryShareFooter': "—— Summarized with Navo · navo.social/navoapp",
   'summaryShareImage': "Image",
   'summaryShareImageFailed': "Could not share image",
   'summaryShareImageSaved': "Share image saved",
@@ -2892,7 +2892,7 @@ const jaMessages = <String, String>{
   'wallpaperOfficial': "Chat wallpaper",
   'wallpaperOfficialTitle': "Chat Wallpaper",
   'wallpaperOfficialEmpty':
-      "No installed wallpapers yet. Pick from Photos or open a t.me/bg/ link to add one.",
+      "No installed wallpapers yet. Pick from Photos or open a navo.social/bg/ link to add one.",
   'wallpaperCustom': "Custom",
   'wallpaperApplyTitle': "Apply wallpaper?",
   'wallpaperApplyMessage':
@@ -2906,7 +2906,7 @@ const jaMessages = <String, String>{
   'wallpaperPreviewOutgoing': "Pinch me, I'm dreaming!",
   'wallpaperApplied': "Wallpaper applied",
   'wallpaperImportFailed': "Could not load wallpaper",
-  'wallpaperPasteBgLink': "Paste t.me/bg/ link",
+  'wallpaperPasteBgLink': "Paste navo.social/bg/ link",
   'wallpaperDelete': "Delete custom wallpaper",
   'wallpaperDeleteConfirm':
       "Delete this custom wallpaper? This can't be undone.",

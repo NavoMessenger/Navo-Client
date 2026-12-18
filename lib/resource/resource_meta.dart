@@ -8,6 +8,7 @@
 
 import 'package:flutter/foundation.dart';
 
+import '../chat/telegram_link_parser.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
@@ -124,7 +125,7 @@ class ResourceMetaStore extends ChangeNotifier {
     if (invite.isNotEmpty) {
       final info = await TdClient.shared.query({
         '@type': 'checkChatInviteLink',
-        'invite_link': invite,
+        'invite_link': TelegramLinkParser.parse(invite)?.normalizedUrl ?? invite,
       });
       return ResourceEntryMeta(
         photo: TDParse.smallPhoto(info.obj('photo')),

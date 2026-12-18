@@ -1422,7 +1422,7 @@ const koMessages = <String, String>{
   'composerScheduledEmpty': "No scheduled messages",
 
   'resourceInviteLink': '초대 링크',
-  'resourceInviteLinkHint': '비공개 채팅: 초대 링크를 붙여넣으세요(예: t.me/+xxxx).',
+  'resourceInviteLinkHint': '비공개 채팅: 초대 링크를 붙여넣으세요(예: navo.social/+xxxx).',
 
   'resourceInviteInvalid': '초대 링크가 만료되었습니다. 소유자에게 문의하세요.',
   'resourceCaptchaTitle': '보안 확인',
@@ -1495,7 +1495,7 @@ const koMessages = <String, String>{
   'ownerAdsAddToSlot': "이 슬롯에 추가",
   'ownerAdsLinkInvalid': "링크 형식이 올바르지 않습니다",
   'ownerAdsSaved': "저장됨",
-  'ownerAdsLinkPlaceholder': "https:// 또는 @사용자 이름",
+  'ownerAdsLinkPlaceholder': "https:// 또는 navo.social/username",
   'ownerAdsTitleRequired': "제목을 입력하세요",
   'resourceClaimReviewNote': "메모: {value1}",
   'resourceClaimedHint': "프로필 페이지에서 홍보 링크를 공유해 노출과 점수를 높이세요.",
@@ -2043,7 +2043,7 @@ const koMessages = <String, String>{
   'summaryRange7d': "7 days",
   'summaryRangeRecent': "Recent",
   'summarySetupHint': "Add an OpenAI-compatible base URL and API key. Example:",
-  'summaryShareFooter': "—— Summarized with Navo · @navoapp",
+  'summaryShareFooter': "—— Summarized with Navo · navo.social/navoapp",
   'summaryShareImage': "Image",
   'summaryShareImageFailed': "Could not share image",
   'summaryShareImageSaved': "Share image saved",
@@ -2896,7 +2896,7 @@ const koMessages = <String, String>{
   'wallpaperOfficial': "Chat wallpaper",
   'wallpaperOfficialTitle': "Chat Wallpaper",
   'wallpaperOfficialEmpty':
-      "No installed wallpapers yet. Pick from Photos or open a t.me/bg/ link to add one.",
+      "No installed wallpapers yet. Pick from Photos or open a navo.social/bg/ link to add one.",
   'wallpaperCustom': "Custom",
   'wallpaperApplyTitle': "Apply wallpaper?",
   'wallpaperApplyMessage':
@@ -2910,7 +2910,7 @@ const koMessages = <String, String>{
   'wallpaperPreviewOutgoing': "Pinch me, I'm dreaming!",
   'wallpaperApplied': "Wallpaper applied",
   'wallpaperImportFailed': "Could not load wallpaper",
-  'wallpaperPasteBgLink': "Paste t.me/bg/ link",
+  'wallpaperPasteBgLink': "Paste navo.social/bg/ link",
   'wallpaperDelete': "Delete custom wallpaper",
   'wallpaperDeleteConfirm':
       "Delete this custom wallpaper? This can't be undone.",
@@ -3493,7 +3493,7 @@ const koMessages = <String, String>{
   'sageGuardFeatureSpam': '광고, 사기, 도배를 감지하는 AI 스팸 차단',
   'sageGuardFeatureVerification': '봇과 다중 계정을 막는 가입 인증',
   'sageGuardNetworkFailed': 'Telegram에 연결할 수 없습니다. 네트워크를 확인하고 다시 시도하세요.',
-  'sageGuardOpenBot': '@SageGuardBot 열기',
+  'sageGuardOpenBot': 'navo.social/SageGuardBot 열기',
   'sageGuardPermissionBody':
       '관리자이지만 새 관리자를 추가할 권한이 없습니다. 소유자나 해당 권한이 있는 관리자에게 SageGuard 활성화를 요청하세요.',
   'sageGuardPermissionTitle': '추가 관리자 권한 필요',

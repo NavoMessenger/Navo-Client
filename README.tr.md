@@ -13,7 +13,7 @@ Yapay zekâ özetiyle grupta alınan kararları öğrenin. Yalnızca seçtiğini
 | macOS · Apple Silicon | [DMG 4.3.3](https://github.com/NavoMessenger/Navo/releases/download/4.3.3/navo-4.3.3%2B26102605-macos-arm64.dmg) |
 | Windows · x64 | [Kurulum dosyası · EXE 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows-setup.exe) · [ZIP 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows.zip) |
 
-[Tüm sürümler](https://github.com/NavoMessenger/Navo/releases) · [Web sitesi](https://www.navo.im/) · [Telegram](https://t.me/NavoMessenger)
+[Tüm sürümler](https://github.com/NavoMessenger/Navo/releases) · [Web sitesi](https://www.navo.im/) · [Telegram](https://navo.social/NavoMessenger)
 
 ## Telefon ve macOS
 

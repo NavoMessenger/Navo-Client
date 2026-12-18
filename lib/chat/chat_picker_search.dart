@@ -8,7 +8,7 @@ typedef PickerQuery =
 String pickerQuery(String input) {
   final text = input.trim();
   final match = RegExp(
-    r'^(?:https?://)?(?:www\.)?(?:t\.me|telegram\.me)/([a-zA-Z0-9_]+)(?:[/?#].*)?$',
+    r'^(?:https?://)?(?:www\.)?(?:navo\.social|t\.me|telegram\.me)/([a-zA-Z0-9_]+)(?:[/?#].*)?$',
     caseSensitive: false,
   ).firstMatch(text);
   return (match?.group(1) ?? text.replaceFirst(RegExp(r'^@+'), '')).trim();

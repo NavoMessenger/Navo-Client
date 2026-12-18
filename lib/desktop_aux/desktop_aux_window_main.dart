@@ -13,6 +13,7 @@ import 'package:intl/intl.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:video_player/video_player.dart';
+import '../chat/navo_links.dart';
 import '../call/call_media_devices.dart';
 import '../call/call_duration_text.dart';
 import '../call/call_session_coordinator.dart';
@@ -3597,7 +3598,7 @@ class _DesktopGroupCallWindowState extends State<_DesktopGroupCallWindow> {
     switch (action) {
       case 'copyLink':
         final link = await widget.client.callCommand<String>('copyLink');
-        if (link != null) await Clipboard.setData(ClipboardData(text: link));
+        if (link != null) await Clipboard.setData(ClipboardData(text: NavoLinks.share(link)));
       case 'invite':
         await command('openMain');
         await widget.client.close();

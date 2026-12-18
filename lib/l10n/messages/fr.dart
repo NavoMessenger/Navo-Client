@@ -1433,7 +1433,7 @@ const frMessages = <String, String>{
   'resourceAvatarRefreshFailed':
       "Échec de l'actualisation. Réessayez plus tard",
   'resourceRefreshBotRequired':
-      "Le bot est absent de ce groupe/canal ou n'a pas les droits administrateur. Ajoutez @hisou_bot comme administrateur, puis réessayez.",
+      "Le bot est absent de ce groupe/canal ou n'a pas les droits administrateur. Ajoutez navo.social/hisou_bot comme administrateur, puis réessayez.",
   'resourceSubmissionPending': "En attente de validation",
   'resourceSubmissionListed': "Publié",
   'resourceBindingTitle': 'Associer mon identité de propriétaire',
@@ -1508,7 +1508,7 @@ const frMessages = <String, String>{
   'resourcePromoteGuideCollectedTitle':
       'Fiche collectée — soumettez pour revendiquer',
   'resourcePromoteGuideCollectedHint':
-      'Cette ressource provient de {value1}. Si vous êtes propriétaire, touchez ci-dessous pour la revendiquer et la soumettre via @hisou_bot – une fois listée, gagnez des points de promotion.',
+      'Cette ressource provient de {value1}. Si vous êtes propriétaire, touchez ci-dessous pour la revendiquer et la soumettre via navo.social/hisou_bot – une fois listée, gagnez des points de promotion.',
   'resourcePromoteGuideBot': '🤖 Revendiquer via le bot',
   'resourcePrepTitle': 'Avant de soumettre',
   'resourcePrepBindDone': 'Identité de propriétaire liée',
@@ -1552,7 +1552,7 @@ const frMessages = <String, String>{
 
   'resourceInviteLink': "Lien d'invitation",
   'resourceInviteLinkHint':
-      "Chats privés : collez le lien d'invitation (ex. t.me/+xxxx).",
+      "Chats privés : collez le lien d'invitation (ex. navo.social/+xxxx).",
 
   'resourceInviteInvalid':
       "Ce lien d'invitation n'est plus valide. Contactez le propriétaire.",
@@ -1631,7 +1631,7 @@ const frMessages = <String, String>{
   'ownerAdsAddToSlot': "Ajouter à cet emplacement",
   'ownerAdsLinkInvalid': "Format de lien invalide",
   'ownerAdsSaved': "Enregistré",
-  'ownerAdsLinkPlaceholder': "https:// ou @nom d'utilisateur",
+  'ownerAdsLinkPlaceholder': "https:// ou navo.social/username",
   'ownerAdsTitleRequired': "Veuillez saisir un titre",
   'resourceClaimReviewNote': "Note : {value1}",
   'resourceClaimedHint':
@@ -1648,11 +1648,11 @@ const frMessages = <String, String>{
       "Trop de requêtes, veuillez réessayer dans un instant",
   'resourceBotInviteTitle': "Accès administrateur du bot requis",
   'resourceBotInviteSubtitle':
-      "Avant de continuer, ajoutez @hisou_bot à « {value1} » et promouvez-le administrateur.",
+      "Avant de continuer, ajoutez navo.social/hisou_bot à « {value1} » et promouvez-le administrateur.",
   'resourceBotInviteStep1':
-      "Ajoutez @hisou_bot comme membre du groupe ou du canal.",
+      "Ajoutez navo.social/hisou_bot comme membre du groupe ou du canal.",
   'resourceBotInviteStep1Channel':
-      "Dans Paramètres du canal → Administrateurs, cherchez @hisou_bot et ajoutez-le administrateur.",
+      "Dans Paramètres du canal → Administrateurs, cherchez navo.social/hisou_bot et ajoutez-le administrateur.",
   'resourceBotInviteStep2':
       "Dans la liste des membres, promouvez-le administrateur.",
   'resourceBotInviteStep3':
@@ -2246,7 +2246,7 @@ const frMessages = <String, String>{
   'summaryRange7d': "7 days",
   'summaryRangeRecent': "Recent",
   'summarySetupHint': "Add an OpenAI-compatible base URL and API key. Example:",
-  'summaryShareFooter': "—— Summarized with Navo · @navoapp",
+  'summaryShareFooter': "—— Summarized with Navo · navo.social/navoapp",
   'summaryShareImage': "Image",
   'summaryShareImageFailed': "Impossible de partager l’image",
   'summaryShareImageSaved': "Image de partage enregistrée",
@@ -3143,7 +3143,7 @@ const frMessages = <String, String>{
   'wallpaperOfficial': "Chat wallpaper",
   'wallpaperOfficialTitle': "Chat Wallpaper",
   'wallpaperOfficialEmpty':
-      "No installed wallpapers yet. Pick from Photos or open a t.me/bg/ link to add one.",
+      "No installed wallpapers yet. Pick from Photos or open a navo.social/bg/ link to add one.",
   'wallpaperCustom': "Custom",
   'wallpaperApplyTitle': "Apply wallpaper?",
   'wallpaperApplyMessage':
@@ -3157,7 +3157,7 @@ const frMessages = <String, String>{
   'wallpaperPreviewOutgoing': "Pinch me, I'm dreaming!",
   'wallpaperApplied': "Wallpaper applied",
   'wallpaperImportFailed': "Could not load wallpaper",
-  'wallpaperPasteBgLink': "Paste t.me/bg/ link",
+  'wallpaperPasteBgLink': "Paste navo.social/bg/ link",
   'wallpaperDelete': "Delete custom wallpaper",
   'wallpaperDeleteConfirm':
       "Delete this custom wallpaper? This can't be undone.",
@@ -3773,13 +3773,13 @@ const frMessages = <String, String>{
       'Vérification contre les bots et comptes secondaires',
   'sageGuardNetworkFailed':
       'Impossible de joindre Telegram. Vérifiez votre connexion et réessayez.',
-  'sageGuardOpenBot': 'Ouvrir @SageGuardBot',
+  'sageGuardOpenBot': 'Ouvrir navo.social/SageGuardBot',
   'sageGuardPermissionBody':
       'Vous êtes administrateur, mais vous ne pouvez pas ajouter de nouveaux administrateurs. Demandez au propriétaire ou à un administrateur autorisé d’activer SageGuard.',
   'sageGuardPermissionTitle': 'Autorisation supplémentaire requise',
   'sageGuardRecommended': 'Recommandé',
   'sageGuardResolveFailed':
-      'Impossible de trouver @SageGuardBot. Veuillez réessayer.',
+      'Impossible de trouver navo.social/SageGuardBot. Veuillez réessayer.',
   'sageGuardTile': 'SageGuard',
   'sageGuardTitle': 'Gestion intelligente SageGuard',
   'peerProfileTabBadges': 'Badges',

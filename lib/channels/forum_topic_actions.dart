@@ -12,6 +12,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../chat/navo_links.dart';
 import '../components/app_icons.dart';
 import '../components/adaptive_anchored_surface.dart';
 import '../components/confirm_dialog.dart';
@@ -188,7 +189,7 @@ Future<void> showForumTopicMenu(
         showToast(context, AppStringKeys.forumTopicEditFailed);
         return;
       }
-      await Clipboard.setData(ClipboardData(text: link));
+      await Clipboard.setData(ClipboardData(text: NavoLinks.share(link)));
       if (context.mounted) {
         showToast(context, AppStringKeys.forumTopicLinkCopied);
       }

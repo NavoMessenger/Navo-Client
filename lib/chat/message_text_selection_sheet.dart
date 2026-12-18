@@ -5,6 +5,7 @@ import '../l10n/app_localizations.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import 'composer_format_menu.dart';
+import 'navo_links.dart';
 import 'package:navo/components/navo_glass_components.dart';
 
 /// Mobile text selection surface opened from the message action menu.
@@ -47,7 +48,7 @@ class _MessageTextSelectionSheetState extends State<MessageTextSelectionSheet> {
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.message.text);
+    _controller = TextEditingController(text: NavoLinks.project(widget.message.text, widget.message.textEntities).$1);
     _focusNode = FocusNode();
   }
 

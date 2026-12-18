@@ -1,3 +1,4 @@
+import '../chat/navo_links.dart';
 import '../tdlib/user_read_refresh.dart';
 //
 //  chat_list_view_model.dart
@@ -2315,7 +2316,7 @@ class ChatListViewModel extends ChangeNotifier {
   String _previewText(String text) {
     return KeywordBlocker.shared.matches(text)
         ? AppStringKeys.chatListBlockedPlaceholder
-        : text;
+        : NavoLinks.display(text);
   }
 
   // MARK: - Sorting

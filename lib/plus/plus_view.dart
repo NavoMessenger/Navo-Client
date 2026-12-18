@@ -153,7 +153,7 @@ class _PlusViewState extends State<PlusView> {
                             if (entitlement.subscriptionStore == 'external') {
                               await openLink(
                                 context,
-                                'https://t.me/hisou_bot?start=plusmanage',
+                                'https://navo.social/hisou_bot?start=plusmanage',
                               );
                               return;
                             }

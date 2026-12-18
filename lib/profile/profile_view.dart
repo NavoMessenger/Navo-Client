@@ -402,7 +402,7 @@ class _ProfileViewState extends State<ProfileView> {
     final user = _vm.user;
     final hidePhone = context.watch<ThemeController>().hideSidebarPhone;
     final username = (user?.username?.isNotEmpty ?? false)
-        ? '@${user!.username}'
+        ? 'navo.social/${user!.username}'
         : (hidePhone ? '' : (user?.phoneNumber ?? ''));
     final c = context.colors;
     return Padding(

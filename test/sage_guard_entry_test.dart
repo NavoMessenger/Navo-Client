@@ -128,7 +128,7 @@ void main() {
     test('keeps a negative Telegram chat id in the settings deep link', () {
       expect(
         sageGuardSettingsUrl(-1001234567890),
-        'https://t.me/SageGuardBot?start=settings_-1001234567890',
+        'https://navo.social/SageGuardBot?start=settings_-1001234567890',
       );
     });
 
@@ -188,7 +188,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('@SageGuardBot'), findsOneWidget);
+      expect(find.text('navo.social/SageGuardBot'), findsOneWidget);
       expect(find.byType(NavoGlassButton), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

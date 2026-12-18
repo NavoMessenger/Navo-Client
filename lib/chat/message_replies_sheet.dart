@@ -31,6 +31,7 @@ import 'full_image_viewer.dart';
 import 'link_handler.dart';
 import 'login_url_handler.dart';
 import 'message_optimistic.dart';
+import 'navo_links.dart';
 import 'outgoing_send_context.dart';
 import 'reply_quote_resolver.dart';
 import 'reply_quote_updates.dart';
@@ -476,7 +477,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
         return;
       }
       final lower = url.toLowerCase();
-      if (lower.contains('t.me/') || lower.startsWith('tg:')) {
+      if (lower.contains('navo.social/') || lower.contains('t.me/') || lower.startsWith('tg:')) {
         await openLink(context, url);
         return;
       }
@@ -516,7 +517,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
     }
     final copyText = button.copyText;
     if (copyText != null && copyText.isNotEmpty) {
-      await Clipboard.setData(ClipboardData(text: copyText));
+      await Clipboard.setData(ClipboardData(text: NavoLinks.share(copyText)));
       if (mounted) {
         showToast(context, AppStringKeys.topicPostContentCopied);
       }

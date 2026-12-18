@@ -982,7 +982,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   void _shareCard() {
     final firstUsername = _usernames.isNotEmpty ? _usernames.first : null;
     final link = (firstUsername?.isNotEmpty ?? false)
-        ? 'https://t.me/$firstUsername'
+        ? 'https://navo.social/$firstUsername'
         : 'tg://user?id=${widget.userId}';
     unawaited(shareTextLink(context, link));
   }
@@ -1403,16 +1403,18 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     }
     if (_usernames.isNotEmpty) {
       final primary = _usernames.first;
-      final primaryValue = '@$primary';
-      final others = _usernames.skip(1).map((u) => '@$u').join(' ');
+      final primaryValue = 'navo.social/$primary';
+      final others = _usernames.skip(1).map((u) => 'navo.social/$u').join(' ');
       rows.add(
         ProfileInfoRowData(
           title: AppStrings.t(AppStringKeys.editProfileUsername),
           value: others.isEmpty ? primaryValue : '$primaryValue, $others',
           accentValue: true,
           copyable: true,
-          // 复制只取主用户名（含 @），与显示的多用户名列表区分。
+          // 复制只取主用户名链接，与显示的多用户名列表区分。
           copyText: primaryValue,
+          multiline: true,
+          onTap: () => unawaited(openLink(context, primaryValue)),
         ),
       );
     }

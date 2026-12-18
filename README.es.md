@@ -13,7 +13,7 @@ Ponte al día con un resumen de IA, activa la traducción automática solo en lo
 | macOS · Apple Silicon | [DMG 4.3.3](https://github.com/NavoMessenger/Navo/releases/download/4.3.3/navo-4.3.3%2B26102605-macos-arm64.dmg) |
 | Windows · x64 | [Instalador · EXE 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows-setup.exe) · [ZIP 4.2.2](https://github.com/NavoMessenger/Navo/releases/download/4.2.1/navo-4.2.2%2B26092104-windows.zip) |
 
-[Todas las versiones](https://github.com/NavoMessenger/Navo/releases) · [Sitio web](https://www.navo.im/) · [Telegram](https://t.me/NavoMessenger)
+[Todas las versiones](https://github.com/NavoMessenger/Navo/releases) · [Sitio web](https://www.navo.im/) · [Telegram](https://navo.social/NavoMessenger)
 
 ## Móvil y macOS
 

@@ -240,7 +240,7 @@ class _AddPeopleViewState extends State<AddPeopleView>
   String? _usernameOf(String q) {
     var s = q.trim();
     final link = RegExp(
-      r'(?:https?://)?(?:t\.me|telegram\.me)/(@?[A-Za-z0-9_]+)',
+      r'(?:https?://)?(?:navo\.social|t\.me|telegram\.me)/(@?[A-Za-z0-9_]+)',
       caseSensitive: false,
     ).firstMatch(s);
     if (link != null) s = link.group(1)!;
@@ -543,7 +543,7 @@ class _AddPeopleViewState extends State<AddPeopleView>
     final theme = context.watch<ThemeController>();
     return _row(
       u.name,
-      (u.username ?? '').isNotEmpty ? '@${u.username}' : u.statusText,
+      (u.username ?? '').isNotEmpty ? 'navo.social/${u.username}' : u.statusText,
       PhotoAvatar(title: u.name, photo: u.photo, size: theme.avatarSize),
       () => _openUser(u),
     );

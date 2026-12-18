@@ -437,7 +437,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
     if (_vm.isBot) {
       return TDParse.botMonthlyActiveUsersLabelForCount(_vm.botActiveUserCount);
     }
-    if (_vm.username?.isNotEmpty ?? false) return '@${_vm.username}';
+    if (_vm.username?.isNotEmpty ?? false) return 'navo.social/${_vm.username}';
     return '';
   }
 
@@ -508,7 +508,8 @@ class _ChatInfoViewState extends State<ChatInfoView>
       rows.add(
         ProfileInfoRowData(
           title: AppStrings.t(AppStringKeys.chatInfoShareLink),
-          value: '@$username',
+          value: 'navo.social/$username',
+          onTap: () => unawaited(openLink(context, 'navo.social/$username')),
           accentValue: true,
           copyable: true,
         ),
@@ -822,7 +823,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
         );
         return;
       }
-      unawaited(openLink(context, 'https://t.me/BotFather'));
+      unawaited(openLink(context, 'https://navo.social/BotFather'));
     }
   }
 
@@ -1025,7 +1026,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
     await _vm.ensureActionDataResolved();
     if (!mounted) return;
     final link = (_vm.username?.isNotEmpty ?? false)
-        ? 'https://t.me/${_vm.username}'
+        ? 'https://navo.social/${_vm.username}'
         : _vm.inviteLink;
     if (link.isEmpty) {
       showToast(context, AppStringKeys.groupManagementLoadFailed);

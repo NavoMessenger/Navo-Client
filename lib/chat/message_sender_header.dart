@@ -127,7 +127,7 @@ class MessageViaBot extends StatelessWidget {
     behavior: HitTestBehavior.opaque,
     onTap: () => onTap?.call(username),
     child: Text(
-      'via @$username',
+      'via navo.social/$username',
       style: MessagePresentationStyle.auxiliary(context.colors.textTertiary),
     ),
   );

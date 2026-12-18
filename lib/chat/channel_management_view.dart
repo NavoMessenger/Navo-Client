@@ -320,7 +320,7 @@ class _ChannelManagementViewState extends State<ChannelManagementView> {
                                         ? AppStrings.t(
                                             AppStringKeys.groupManagementNotSet,
                                           )
-                                        : '@$_username',
+                                        : 'navo.social/$_username',
                                     onTap: _canChangeInfo
                                         ? _editUsername
                                         : null,

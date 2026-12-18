@@ -11,6 +11,7 @@ void main() {
 
       expect(manifest, contains('android:scheme="tg"'));
       for (final host in const <String>{
+        'navo.social',
         't.me',
         'www.t.me',
         'telegram.me',

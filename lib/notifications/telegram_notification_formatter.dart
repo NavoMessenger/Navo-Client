@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../chat/navo_links.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/telegram_language_controller.dart';
 import '../tdlib/json_helpers.dart';
@@ -143,7 +144,7 @@ abstract final class TelegramNotificationFormatter {
         : contentText;
     return TelegramNotificationPresentation(
       title: title.isEmpty ? appName : title,
-      body: body,
+      body: NavoLinks.display(body),
       messageId: messageId,
       isOutgoing: outgoing,
       threadId: threadId,

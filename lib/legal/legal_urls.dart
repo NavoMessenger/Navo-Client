@@ -18,7 +18,7 @@ abstract final class LegalUrls {
 
   /// Telegram channel for product updates.
   /// Keep in sync with the public channel once it is created under the Navo name.
-  static const telegramChannel = 'https://t.me/NavoMessenger';
+  static const telegramChannel = 'https://navo.social/NavoMessenger';
 
   /// Public client source and build workflows.
   static const github = 'https://github.com/NavoMessenger/Navo-Client';

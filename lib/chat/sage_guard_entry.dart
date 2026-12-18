@@ -15,7 +15,7 @@ import '../theme/app_theme.dart';
 import 'link_handler.dart';
 
 const sageGuardBotUsername = 'SageGuardBot';
-const sageGuardBotHandle = '@$sageGuardBotUsername';
+const sageGuardBotHandle = 'navo.social/$sageGuardBotUsername';
 
 enum SageGuardEntrySource { composer, management }
 
@@ -42,7 +42,7 @@ bool isSageGuardReady(Map<String, dynamic>? status, {required bool isChannel}) {
 }
 
 String sageGuardSettingsUrl(int chatId) =>
-    'https://t.me/$sageGuardBotUsername?start=settings_$chatId';
+    'https://navo.social/$sageGuardBotUsername?start=settings_$chatId';
 
 String sageGuardErrorMessage(Object error) {
   if (error is TimeoutException) return AppStringKeys.sageGuardNetworkFailed;
@@ -278,7 +278,7 @@ Future<void> _showPromotionPermissionRequired(
     ],
   );
   if (openBot == true && transaction.isCurrent && context.mounted) {
-    await openLink(context, 'https://t.me/$sageGuardBotUsername');
+    await openLink(context, 'https://navo.social/$sageGuardBotUsername');
   }
 }
 

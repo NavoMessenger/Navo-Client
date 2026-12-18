@@ -10,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
+import '../chat/chat_picker_search.dart';
 import '../components/app_icons.dart';
 import '../components/desktop.dart';
 import '../components/navo_feedback.dart';
@@ -137,7 +138,7 @@ class _ContactPickerViewState extends State<ContactPickerView> {
   }
 
   void _onSearchChanged(String raw) {
-    _query = raw.trim().replaceFirst(RegExp(r'^@+'), '');
+    _query = pickerQuery(raw);
     _searchDebounce?.cancel();
     setState(_applyFilter);
     if (_query.isEmpty) return;
@@ -411,7 +412,7 @@ class _ContactPickerViewState extends State<ContactPickerView> {
                   ),
                   if (username.isNotEmpty)
                     Text(
-                      '@$username',
+                      'navo.social/$username',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.footnote(c.textSecondary),

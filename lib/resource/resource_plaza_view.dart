@@ -18,6 +18,8 @@ import 'package:navo/l10n/app_localizations.dart';
 import 'package:navo/theme/glass_surface_style.dart';
 import 'package:provider/provider.dart';
 
+import '../chat/telegram_link_parser.dart';
+import '../chat/navo_links.dart';
 import '../app/navo_router.dart';
 import '../auth/account_store.dart';
 import '../chat/link_handler.dart';
@@ -783,7 +785,7 @@ class _ResourceTile extends StatelessWidget {
                     if (entry.username.trim().isNotEmpty &&
                         !entry.username.startsWith('entry-'))
                       Text(
-                        '@${entry.username}',
+                        'navo.social/${entry.username}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.tiny(
@@ -1031,7 +1033,7 @@ class _PromoCard extends StatelessWidget {
                       const SizedBox(height: 4),
                       if (entry.username.trim().isNotEmpty)
                         Text(
-                          '@${entry.username.trim()}',
+                          'navo.social/${entry.username.trim()}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyle.tiny(c.textSecondary),
@@ -1143,7 +1145,7 @@ class _ResourceDetailSheetState extends State<_ResourceDetailSheet> {
                             if (e.username.trim().isNotEmpty &&
                                 !e.username.startsWith('entry-'))
                               Text(
-                                '@${e.username}',
+                                'navo.social/${e.username}',
                                 style: AppTextStyle.footnote(c.textSecondary),
                               ),
                             const SizedBox(height: 6),
@@ -1469,13 +1471,13 @@ Future<_JoinResult> _joinOnce(
       try {
         final info = await TdClient.shared.query({
           '@type': 'checkChatInviteLink',
-          'invite_link': invite,
+          'invite_link': TelegramLinkParser.parse(invite)?.normalizedUrl ?? invite,
         });
         chatId = info.int64('chat_id') ?? 0;
         if (chatId == 0) throw StateError('resolve failed');
         await TdClient.shared.query({
           '@type': 'joinChatByInviteLink',
-          'invite_link': invite,
+          'invite_link': TelegramLinkParser.parse(invite)?.normalizedUrl ?? invite,
         });
         joinedNow = true;
       } catch (_) {
@@ -1639,8 +1641,8 @@ class _SubmissionDetailSheetState extends State<_SubmissionDetailSheet> {
       }
       // 直接复制 Bot 链接：用户按「开始」即记录 open + 待归因安装。
       final url =
-          'https://t.me/${ResourceApi.promoBotUsername}?start=navo_install_$token';
-      await Clipboard.setData(ClipboardData(text: url));
+          'https://navo.social/${ResourceApi.promoBotUsername}?start=navo_install_$token';
+      await Clipboard.setData(ClipboardData(text: NavoLinks.share(url)));
       if (mounted) showToast(context, ResourceL10n.referralCopied);
     } finally {
       if (mounted) setState(() => _referralBusy = false);
@@ -2053,7 +2055,7 @@ class _LinkRow extends StatelessWidget {
         const SizedBox(width: 8),
         DesktopClickable(
           onTap: () async {
-            await Clipboard.setData(ClipboardData(text: link));
+            await Clipboard.setData(ClipboardData(text: NavoLinks.share(link)));
             if (context.mounted) {
               showToast(context, AppStringKeys.resourcePromoCopied);
             }

@@ -66,11 +66,20 @@ class OsDeepLinkController extends ChangeNotifier {
     notifyListeners();
   }
 
+  static bool _isOpenLink(String url) {
+    final uri = Uri.tryParse(url);
+    return uri != null &&
+        uri.scheme == 'navo' &&
+        uri.host == 'open' &&
+        uri.userInfo.isEmpty &&
+        !uri.hasPort;
+  }
+
   static bool _isTelegramUrl(String url) {
     // Theme links are owned by ThemeLinkController; do not double-handle.
     if (ThemePack.tryParseLink(url) != null) return false;
     if (url.toLowerCase().startsWith('navo://passport')) return true;
-    if (url.toLowerCase().startsWith('navo://open')) return true;
+    if (_isOpenLink(url)) return true;
     return TelegramLinkParser.isTelegramLink(url);
   }
 
@@ -173,7 +182,7 @@ class _OsDeepLinkHostState extends State<OsDeepLinkHost> {
     if (normalized.startsWith('navo://passport')) {
       return _openCommunityPassport(context, url);
     }
-    if (normalized.startsWith('navo://open')) {
+    if (OsDeepLinkController._isOpenLink(url)) {
       return _openResourceEntry(context, url);
     }
     return openLink(context, url, origin: TelegramLinkOrigin.externalOs);
@@ -188,7 +197,16 @@ class _OsDeepLinkHostState extends State<OsDeepLinkHost> {
 
   /// Resolves `navo://open?entry=<slug>` to the resource chat and opens it.
   Future<void> _openResourceEntry(BuildContext context, String url) async {
-    final slug = Uri.tryParse(url)?.queryParameters['entry']?.trim() ?? '';
+    final params = Uri.tryParse(url)?.queryParameters;
+    final path = params?['path'];
+    if (path != null) {
+      final target = 'https://navo.social/$path';
+      if (TelegramLinkParser.isTelegramLink(target) && context.mounted) {
+        await openLink(context, target, origin: TelegramLinkOrigin.externalOs);
+      }
+      return;
+    }
+    final slug = params?['entry']?.trim() ?? '';
     if (slug.isEmpty) return;
     // Resolve only the requested entry, without loading the plaza catalog.
     await ResourceController.shared.ensureIdentityLoaded();
@@ -216,7 +234,7 @@ class _OsDeepLinkHostState extends State<OsDeepLinkHost> {
     }
     // Fallback: the slug itself looks like a public username.
     if (!slug.startsWith('entry-') && !RegExp(r'^\d+$').hasMatch(slug)) {
-      await openLink(context, 'https://t.me/$slug');
+      await openLink(context, 'https://navo.social/$slug');
     }
   }
 
