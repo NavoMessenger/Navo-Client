@@ -224,6 +224,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
                           _toggleSoundForAll,
                         ),
                       ]),
+                      _notificationOptions(),
                       _advancedDeliverySettings(),
                     ],
                   ),
@@ -390,6 +391,92 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
     }
   }
 
+  Widget _notificationOptions() {
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final preferences = NotificationDeliveryPreferences.shared;
+    Widget option(
+      NotificationOption key,
+      IconData icon,
+      String title,
+      String description,
+    ) => _deliveryToggle(
+      icon,
+      AppTheme.brand,
+      title,
+      description,
+      preferences.allows(key),
+      (value) => NotificationController.shared.setOption(key, value),
+    );
+    return ListenableBuilder(
+      listenable: preferences,
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _sectionTitle(zh ? '通知操作' : 'Notification actions'),
+          _card([
+            option(
+              NotificationOption.reply,
+              Icons.reply_rounded,
+              zh ? '快捷回复' : 'Quick reply',
+              zh ? '仅可发言的聊天' : 'Only in chats you can write to',
+            ),
+            const InsetDivider(leadingInset: 56),
+            option(
+              NotificationOption.read,
+              Icons.done_all_rounded,
+              AppStrings.t(AppStringKeys.chatListMarkRead),
+              zh ? '从通知直接标记已读' : 'Mark as read from the notification',
+            ),
+            const InsetDivider(leadingInset: 56),
+            option(
+              NotificationOption.group,
+              Icons.layers_outlined,
+              zh ? '合并连续消息' : 'Group consecutive messages',
+              zh
+                  ? '同一聊天或话题每 3 秒最多响一次'
+                  : 'One sound per chat or topic every 3 seconds',
+            ),
+          ]),
+          _sectionTitle(zh ? '本机通知内容' : 'Local notification content'),
+          _card([
+            option(
+              NotificationOption.sender,
+              Icons.person_outline_rounded,
+              zh ? '显示发送者' : 'Show sender',
+              zh ? '关闭后同时隐藏正文和图片' : 'Turn off to also hide text and images',
+            ),
+            const InsetDivider(leadingInset: 56),
+            option(
+              NotificationOption.media,
+              Icons.image_outlined,
+              zh ? '头像和缩略图' : 'Avatars and thumbnails',
+              zh
+                  ? '仅在允许预览时使用已缓存图片'
+                  : 'Use cached images when previews are allowed',
+            ),
+            const InsetDivider(leadingInset: 56),
+            option(
+              NotificationOption.account,
+              Icons.switch_account_outlined,
+              zh ? '显示所属账号' : 'Show receiving account',
+              zh ? '登录多个账号时显示' : 'When signed in to multiple accounts',
+            ),
+          ]),
+          if (Platform.isIOS || Platform.isMacOS)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+              child: Text(
+                zh
+                    ? '系统直接展示的远程通知可能使用不同的预览和分组方式。'
+                    : 'Remote alerts shown directly by the system can use different previews and grouping.',
+                style: AppTextStyle.body(context.colors.textSecondary),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _advancedDeliverySettings() {
     final zh = Localizations.localeOf(context).languageCode == 'zh';
     final preferences = NotificationDeliveryPreferences.shared;
@@ -400,6 +487,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
     return ListenableBuilder(
       listenable: Listenable.merge([
         preferences,
+        notifications.permissionStateRevision,
         push.remotePushCapabilityRevision,
         push.remotePushDeliveryState,
       ]),
@@ -412,7 +500,16 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
               HeroAppIcons.sliders.data,
               const Color(0xFF64748B),
               zh ? '通知送达方式' : 'Notification delivery',
-              zh ? '通常无需更改' : 'Most people can leave these unchanged',
+              !notifications.notificationsAvailable
+                  ? (zh ? '系统通知未授权' : 'System notifications unavailable')
+                  : remotePlatform
+                  ? _remotePushStatusText(
+                      push.remotePushDeliveryState.value,
+                      zh: zh,
+                    )
+                  : (zh
+                        ? 'Windows 仅支持本地通知'
+                        : 'Windows uses local notifications only'),
               _advancedExpanded,
               () => setState(() => _advancedExpanded = !_advancedExpanded),
             ),

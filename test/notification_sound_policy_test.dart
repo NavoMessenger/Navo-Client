@@ -23,10 +23,7 @@ void main() {
         expect(first.presentBanner, isTrue);
         expect(first.presentSound, isTrue);
         expect(first.threadIdentifier, 'navo.2.7');
-        expect(
-          first.categoryIdentifier,
-          ios ? 'navo.message.reply' : 'navo.message',
-        );
+        expect(first.categoryIdentifier, 'navo.message.reply');
         expect(update.categoryIdentifier, first.categoryIdentifier);
         expect(update.threadIdentifier, first.threadIdentifier);
         expect(update.presentList, isTrue);

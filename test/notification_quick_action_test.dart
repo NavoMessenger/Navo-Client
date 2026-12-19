@@ -2,9 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/notifications/notification_action_inbox.dart';
+import 'package:navo/notifications/notification_controller.dart';
 import 'package:navo/notifications/notification_delivery_ledger.dart';
 import 'package:navo/notifications/notification_quick_action.dart';
 import 'package:navo/notifications/notification_store.dart';
@@ -143,6 +145,132 @@ void main() {
       isTrue,
     );
   });
+  testWidgets('plugin sends visible inline input and both Apple actions', (
+    tester,
+  ) async {
+    const channel = MethodChannel('dexterous.com/flutter/local_notifications');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final requests = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      requests.add(call);
+      return call.method == 'initialize' ? true : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await AndroidFlutterLocalNotificationsPlugin().show(
+      id: 1,
+      notificationDetails: AndroidNotificationDetails(
+        'messages',
+        'Messages',
+        actions: androidMessageActions(canReply: true),
+      ),
+    );
+    final android =
+        requests.single.arguments['platformSpecifics']['actions'] as List;
+    expect(android.map((a) => a['id']), [replyActionId, readActionId]);
+    expect(
+      android.every((a) => a['invisible'] == false && a['title'].isNotEmpty),
+      isTrue,
+    );
+    expect(android.first['inputs'].single['allowFreeFormInput'], isTrue);
+    final ios = IOSFlutterLocalNotificationsPlugin();
+    await ios.initialize(
+      settings: DarwinInitializationSettings(
+        notificationCategories: iosMessageCategories(),
+      ),
+    );
+    final categories =
+        requests.last.arguments['notificationCategories'] as List;
+    for (final replacement in [false, true]) {
+      await ios.show(
+        id: 1,
+        notificationDetails: appleMessageDetails(
+          isIOS: true,
+          slot: 1,
+          groupId: 2,
+          replacement: replacement,
+          playSound: false,
+          actionable: true,
+          canReply: true,
+        ),
+      );
+      final category =
+          requests.last.arguments['platformSpecifics']['categoryIdentifier'];
+      final actions =
+          categories.singleWhere((c) => c['identifier'] == category)['actions']
+              as List;
+      expect(actions.map((a) => a['identifier']), [
+        replyActionId,
+        readActionId,
+      ]);
+      expect(actions.first['type'], 'text');
+    }
+  });
+
+  test(
+    'only the exact routed Android fallback can act before a silent upgrade',
+    () async {
+      await ledger.upsert(record(one));
+      await ledger.bindRoute(
+        one,
+        accountSlot: 1,
+        accountKey: 'a',
+        notificationGroupId: 22,
+        notificationId: 33,
+        chatId: -42,
+        messageId: 777,
+        replyAllowed: true,
+      );
+      expect(
+        await ledger.claimPresentation(
+          one,
+          owner: NotificationPresentationOwner.genericLocal,
+          channel: NotificationDeliveryChannel.pushGeneric,
+          systemId: 7,
+        ),
+        isTrue,
+      );
+      final routed = (await ledger.find(one))!;
+      expect(routed.replyAllowed, isTrue);
+      expect(hasRoutedAndroidFallback(routed), isTrue);
+      for (final invalid in [
+        routed.copyWith(hasAmbiguousTarget: true),
+        routed.copyWith(hasAmbiguousChat: true),
+        routed.copyWith(hasAmbiguousAccount: true),
+        routed.copyWith(messageId: 0),
+        routed.copyWith(accountKey: ''),
+        routed.copyWith(chatId: 0),
+      ]) {
+        expect(hasRoutedAndroidFallback(invalid), isFalse);
+      }
+      Future<NotificationDeliveryRecord?> target(String actionId) =>
+          localActionTarget(
+            jsonEncode({'push_inbox_id': one, 'action_delivery_id': actionId}),
+            ledger: ledger,
+          );
+      expect(await target(one), isNull);
+      await PushProcessingContext(
+        ledger: ledger,
+        deliveryId: one,
+      ).commitPresentation(alertEmitted: true);
+      expect(await target(two), isNull);
+      expect((await target(one))?.messageId, 777);
+      expect(
+        await ledger.claimPresentation(
+          one,
+          owner: NotificationPresentationOwner.detailedLocal,
+          channel: NotificationDeliveryChannel.messagesSilent,
+          systemId: 12,
+          replacement: true,
+        ),
+        isTrue,
+      );
+      await PushProcessingContext(
+        ledger: ledger,
+        deliveryId: one,
+      ).commitPresentation(alertEmitted: true);
+      expect(await target(one), isNull);
+    },
+  );
   test('unknown actions and empty or oversized replies are ignored', () {
     for (final text in [null, '  \n', 'x' * 4097]) {
       expect(NotificationQuickAction.parse(replyActionId, text), isNull);

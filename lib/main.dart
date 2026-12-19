@@ -492,6 +492,9 @@ class _NavoAppState extends State<NavoApp> {
   void _syncPlusAccounts() {
     if (!_accounts.startupSelectionResolved) return;
     final active = _accounts.activeSummary;
+    NotificationController.shared.accountNames = {
+      for (final account in _accounts.summaries) account.userId: account.name,
+    };
     unawaited(
       PlusRuntime.shared.updateDeviceAccounts({
         for (final account in _accounts.summaries)

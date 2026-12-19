@@ -4,6 +4,24 @@ import 'package:navo/notifications/notification_controller.dart';
 import 'package:navo/notifications/telegram_notification_formatter.dart';
 
 void main() {
+  test('local and remote voice durations match, albums show item count', () {
+    for (final type in ['messageVoiceNote', 'pushMessageContentVoiceNote']) {
+      expect(
+        TelegramNotificationFormatter.summaryForContent({
+          '@type': type,
+          'voice_note': {'duration': 64},
+        }),
+        endsWith('1:04'),
+      );
+    }
+    expect(
+      TelegramNotificationFormatter.summaryForContent({
+        '@type': 'pushMessageContentMediaAlbum',
+        'total_count': 4,
+      }),
+      endsWith('× 4'),
+    );
+  });
   Map<String, dynamic> notification(Map<String, dynamic> type) => {
     '@type': 'notification',
     'id': 7,
@@ -11,6 +29,30 @@ void main() {
     'is_silent': false,
     'type': type,
   };
+
+  test('secret and spoiler pushes hide content even with previews on', () {
+    for (final flag in ['is_secret', 'has_spoiler']) {
+      final value = TelegramNotificationFormatter.format(
+        notification: notification({
+          '@type': 'notificationTypeNewPushMessage',
+          'message_id': 42,
+          'content': {
+            '@type': 'pushMessageContentPhoto',
+            flag: true,
+            'caption': 'private',
+          },
+        }),
+        chatTitle: 'Friends',
+        senderName: 'Sam',
+        isGroup: true,
+        showPreview: true,
+      );
+      expect(value.contentHidden, isTrue);
+      expect(value.title, 'Navo');
+      expect(value.body, TelegramNotificationFormatter.genericMessageBody());
+      expect(value.messageId, 42);
+    }
+  });
 
   test('private text uses chat title and message text', () {
     final value = TelegramNotificationFormatter.format(

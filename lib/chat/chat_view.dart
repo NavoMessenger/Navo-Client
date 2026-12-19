@@ -682,6 +682,10 @@ class _ChatViewState extends State<ChatView>
           !AppLockController.shared.locked &&
           !AppLockController.shared.decoyMode,
       ready: () => _initialRevealed && !_inOpenPhase,
+      seesMessage: (id) =>
+          (_scrollLayoutReady && _isAtLoadedBottom()) ||
+          (_session.exposure?.messageIds.contains(id) == true &&
+              _session.owns(_session.exposure!.version)),
       cancel: () {
         if (mounted && _openPositioning) _session.userScrollStarted();
       },

@@ -76,3 +76,7 @@
 "PUSH_CHANNEL_MESSAGE_CONTACT" = "%1$@: [名片]";
 "PUSH_CHANNEL_MESSAGE_STICKER" = "%1$@: [貼圖]";
 "PUSH_CHANNEL_MESSAGE_GIF" = "%1$@: [動畫 emoji]";
+"NAVO_REPLY" = "回覆";
+"NAVO_SEND" = "傳送";
+"NAVO_MESSAGE" = "傳送訊息…";
+"NAVO_MARK_READ" = "標為已讀";

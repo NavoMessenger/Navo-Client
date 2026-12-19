@@ -10,6 +10,7 @@ class NotificationViewport {
     required this.threadId,
     required this.visible,
     required this.ready,
+    this.seesMessage,
     required this.locate,
     required this.cancel,
   });
@@ -18,6 +19,7 @@ class NotificationViewport {
   final int? Function() threadId;
   final bool Function() visible;
   final bool Function() ready;
+  final bool Function(int messageId)? seesMessage;
   final Future<NotificationOpenResult> Function(int messageId) locate;
   final void Function() cancel;
 }
@@ -64,6 +66,14 @@ class NotificationViewports {
       );
     }
     return const NotificationViewportMatch.absent();
+  }
+
+  static bool seesIncoming(int slot, int chat, int? thread, int? messageId) {
+    final view = visible(slot, chat, thread);
+    return view != null &&
+        messageId != null &&
+        messageId > 0 &&
+        (view.seesMessage?.call(messageId) ?? false);
   }
 
   static NotificationViewport? visible(int slot, int chat, int? thread) {

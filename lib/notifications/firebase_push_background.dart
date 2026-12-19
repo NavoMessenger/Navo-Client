@@ -99,7 +99,9 @@ Future<void> runAndroidNotificationAction(NotificationResponse response) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
     AppLockController.shared.initialize(prefs);
-    if (!notificationActionsUnlocked ||
+    NotificationDeliveryPreferences.shared.initialize(prefs);
+    if (!action.enabled ||
+        !notificationActionsUnlocked ||
         !await NotificationAccounts.shared.canRestore(slot, key)) {
       return;
     }
@@ -115,9 +117,13 @@ Future<void> runAndroidNotificationAction(NotificationResponse response) async {
               .start(initialSlots: {slot})
               .timeout(const Duration(seconds: 8));
           if (await action.runBound(target)) {
-            await FlutterLocalNotificationsPlugin().cancel(
-              id: target.systemNotificationId!,
-            );
+            if (target.owner == NotificationPresentationOwner.genericLocal) {
+              await finishAndroidFallbackAction(target);
+            } else {
+              await FlutterLocalNotificationsPlugin().cancel(
+                id: target.systemNotificationId!,
+              );
+            }
           }
           return true;
         },
@@ -240,8 +246,17 @@ Future<void> _showGenericBackgroundNotification(
         AndroidFlutterLocalNotificationsPlugin
       >()
       ?.createNotificationChannel(channel);
+  final systemId = backgroundNotificationIdForReceiver(item.receiverId);
+  final record = await const NotificationDeliveryLedger().find(item.id);
+  final actionable =
+      record != null &&
+      record.status == NotificationDeliveryStatus.presenting &&
+      record.receiverId == item.receiverId &&
+      record.systemNotificationId == systemId &&
+      hasRoutedAndroidFallback(record) &&
+      notificationActionsUnlocked;
   await notifications.show(
-    id: backgroundNotificationIdForReceiver(item.receiverId),
+    id: systemId,
     title: TelegramNotificationFormatter.appName,
     body: TelegramNotificationFormatter.genericMessageBody(),
     notificationDetails: NotificationDetails(
@@ -252,12 +267,18 @@ Future<void> _showGenericBackgroundNotification(
         importance: channel.importance,
         priority: Priority.high,
         category: AndroidNotificationCategory.message,
+        actions: actionable
+            ? androidMessageActions(canReply: record.replyAllowed)
+            : null,
         groupKey: androidGenericNotificationGroup(item.id),
         visibility: NotificationVisibility.private,
         when: item.receivedAt.millisecondsSinceEpoch,
       ),
     ),
-    payload: jsonEncode({'push_inbox_id': item.id}),
+    payload: jsonEncode({
+      'push_inbox_id': item.id,
+      if (actionable) 'action_delivery_id': item.id,
+    }),
   );
 }
 

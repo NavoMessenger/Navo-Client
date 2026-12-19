@@ -6,6 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'notification_store.dart';
 
+enum NotificationClaim { denied, normal, quiet }
+
 const notificationDeliveryLedgerTtl = Duration(hours: 24);
 
 enum NotificationPresentationOwner {
@@ -84,6 +86,7 @@ class NotificationDeliveryRecord {
     this.messageId,
     this.threadId,
     this.directMessagesTopic = false,
+    this.replyAllowed = false,
     this.hasAmbiguousChat = false,
     this.hasAmbiguousAccount = false,
     this.hasAmbiguousTarget = false,
@@ -152,6 +155,7 @@ class NotificationDeliveryRecord {
       messageId: integer('message_id'),
       threadId: integer('thread_id'),
       directMessagesTopic: json['direct_messages_topic'] == true,
+      replyAllowed: json['reply_allowed'] == true,
       hasAmbiguousChat: json['has_ambiguous_chat'] == true,
       hasAmbiguousAccount: json['has_ambiguous_account'] == true,
       hasAmbiguousTarget: json['has_ambiguous_target'] == true,
@@ -184,6 +188,8 @@ class NotificationDeliveryRecord {
   final int? messageId;
   final int? threadId;
   final bool directMessagesTopic;
+  // Presentation hint only. The action rechecks live chat permissions.
+  final bool replyAllowed;
   final bool hasAmbiguousChat;
   final bool hasAmbiguousAccount;
   final bool hasAmbiguousTarget;
@@ -229,6 +235,7 @@ class NotificationDeliveryRecord {
     if (messageId != null) 'message_id': messageId,
     if (threadId != null) 'thread_id': threadId,
     if (directMessagesTopic) 'direct_messages_topic': true,
+    if (replyAllowed) 'reply_allowed': true,
     if (hasAmbiguousChat) 'has_ambiguous_chat': true,
     if (hasAmbiguousAccount) 'has_ambiguous_account': true,
     if (hasAmbiguousTarget) 'has_ambiguous_target': true,
@@ -257,6 +264,7 @@ class NotificationDeliveryRecord {
     int? threadId,
     bool clearThread = false,
     bool? directMessagesTopic,
+    bool? replyAllowed,
     bool? hasAmbiguousChat,
     bool? hasAmbiguousAccount,
     bool? hasAmbiguousTarget,
@@ -284,6 +292,7 @@ class NotificationDeliveryRecord {
     messageId: messageId ?? this.messageId,
     threadId: clearThread ? null : threadId ?? this.threadId,
     directMessagesTopic: directMessagesTopic ?? this.directMessagesTopic,
+    replyAllowed: replyAllowed ?? this.replyAllowed,
     hasAmbiguousChat: hasAmbiguousChat ?? this.hasAmbiguousChat,
     hasAmbiguousAccount: hasAmbiguousAccount ?? this.hasAmbiguousAccount,
     hasAmbiguousTarget: hasAmbiguousTarget ?? this.hasAmbiguousTarget,
@@ -508,15 +517,34 @@ class NotificationDeliveryLedger {
     required NotificationDeliveryChannel channel,
     required int systemId,
     bool replacement = false,
+  }) async =>
+      await claimWithAlert(
+        id,
+        owner: owner,
+        channel: channel,
+        systemId: systemId,
+        replacement: replacement,
+      ) !=
+      NotificationClaim.denied;
+
+  Future<NotificationClaim> claimWithAlert(
+    String id, {
+    required NotificationPresentationOwner owner,
+    required NotificationDeliveryChannel channel,
+    required int systemId,
+    bool replacement = false,
+    bool groupMessages = false,
+    bool audible = false,
+    int albumId = 0,
   }) => store.transaction((tx) {
     final raw = tx.read('deliveries', id);
-    if (raw == null) return false;
+    if (raw == null) return NotificationClaim.denied;
     final record = NotificationDeliveryRecord.fromJson(raw);
     if (record.isTerminal ||
         record.status == NotificationDeliveryStatus.presenting ||
         (record.status == NotificationDeliveryStatus.presented &&
             !replacement)) {
-      return false;
+      return NotificationClaim.denied;
     }
     if (owner == NotificationPresentationOwner.detailedLocal ||
         owner == NotificationPresentationOwner.genericLocal) {
@@ -524,7 +552,7 @@ class NotificationDeliveryLedger {
           record.hasAmbiguousAccount ||
           record.hasAmbiguousChat ||
           record.hasAmbiguousTarget) {
-        return false;
+        return NotificationClaim.denied;
       }
       final key = _messageKey(record);
       if (key != null) {
@@ -540,23 +568,69 @@ class NotificationDeliveryLedger {
                   NotificationDeliveryStatus.opened,
                   NotificationDeliveryStatus.removed,
                 }.contains(other.status)) {
-              return false;
+              return NotificationClaim.denied;
             }
           }
           tx.remove('message_presentations', key);
         }
       }
     }
+    // Reserve the sound in the same SQLite transaction as visual ownership.
+    // No message content is retained, including for a cross-engine FCM wake.
+    var quiet = false;
+    if (!replacement &&
+        owner == NotificationPresentationOwner.detailedLocal &&
+        _messageKey(record) != null &&
+        (groupMessages || albumId != 0)) {
+      final now = (clock?.call() ?? DateTime.now()).toUtc();
+      final scope =
+          '${record.accountSlot}:${record.accountKey}:${record.chatId}:'
+          '${record.directMessagesTopic}:${record.threadId ?? 0}';
+      bool reserve(String suffix, Duration duration) {
+        final key = idForPayload('$scope:$suffix');
+        final last = tx.read('alert_windows', key);
+        final time = DateTime.tryParse(last?['received_at']?.toString() ?? '');
+        if (time != null &&
+            !now.isBefore(time) &&
+            now.difference(time) < duration) {
+          final previous = tx.read(
+            'deliveries',
+            last!['delivery_id'] as String,
+          );
+          if (previous != null &&
+              previous['status'] !=
+                  NotificationDeliveryStatus.processing.name &&
+              previous['status'] != NotificationDeliveryStatus.cancelled.name) {
+            return false;
+          }
+        }
+        tx.write('alert_windows', key, {
+          'id': key,
+          'received_at': now.toIso8601String(),
+          'delivery_id': id,
+        });
+        return true;
+      }
+
+      if (albumId != 0) {
+        quiet = !reserve('album:$albumId', notificationDeliveryLedgerTtl);
+      }
+      if (!quiet && audible && groupMessages) {
+        quiet = !reserve('sound', const Duration(seconds: 3));
+      }
+    }
     _write(
       tx,
       record.copyWith(
         owner: owner,
-        channel: channel,
+        channel: quiet && channel == NotificationDeliveryChannel.messages
+            ? NotificationDeliveryChannel.messagesSilent
+            : channel,
         systemNotificationId: systemId,
         status: NotificationDeliveryStatus.presenting,
       ),
     );
-    return true;
+    return quiet ? NotificationClaim.quiet : NotificationClaim.normal;
   });
 
   /// Route hydration is independent of winning a presentation claim. In
@@ -571,6 +645,7 @@ class NotificationDeliveryLedger {
     int? messageId,
     int? threadId,
     bool directMessagesTopic = false,
+    bool replyAllowed = false,
   }) => update(
     id,
     (record) => record.copyWith(
@@ -582,6 +657,7 @@ class NotificationDeliveryLedger {
       messageId: messageId,
       threadId: threadId,
       directMessagesTopic: directMessagesTopic,
+      replyAllowed: replyAllowed,
       hasAmbiguousTarget:
           record.hasAmbiguousTarget ||
           (record.messageId != null &&
@@ -751,7 +827,11 @@ class NotificationDeliveryLedger {
       notificationDeliveryLedgerTtl,
     );
     await store.transaction((tx) {
-      for (final namespace in ['quick_actions', 'open_results']) {
+      for (final namespace in [
+        'quick_actions',
+        'open_results',
+        'alert_windows',
+      ]) {
         for (final row in tx.all(namespace)) {
           final date = DateTime.tryParse(row['received_at']?.toString() ?? '');
           if (date != null && date.isBefore(cutoff)) {

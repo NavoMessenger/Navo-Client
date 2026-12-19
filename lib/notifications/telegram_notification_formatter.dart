@@ -20,6 +20,7 @@ class TelegramNotificationPresentation {
     this.targetKind = TelegramNotificationTargetKind.message,
     this.threadId,
     this.directMessagesTopic = false,
+    this.contentHidden = false,
   });
 
   final String title;
@@ -29,6 +30,7 @@ class TelegramNotificationPresentation {
   final TelegramNotificationTargetKind targetKind;
   final int? threadId;
   final bool directMessagesTopic;
+  final bool contentHidden;
 }
 
 /// Formats TDLib Notification API objects into one platform-independent
@@ -86,12 +88,14 @@ abstract final class TelegramNotificationFormatter {
               : genericMessageBody(),
           messageId: null,
           isOutgoing: false,
+          contentHidden: !showPreview,
           targetKind: TelegramNotificationTargetKind.call,
         );
       case 'notificationTypeNewSecretChat':
         return TelegramNotificationPresentation(
           title: appName,
           body: genericMessageBody(),
+          contentHidden: true,
           messageId: null,
           isOutgoing: false,
           targetKind: TelegramNotificationTargetKind.system,
@@ -104,6 +108,7 @@ abstract final class TelegramNotificationFormatter {
       return TelegramNotificationPresentation(
         title: appName,
         body: genericMessageBody(),
+        contentHidden: true,
         messageId: messageId,
         isOutgoing: outgoing,
         threadId: threadId,
@@ -210,6 +215,15 @@ abstract final class TelegramNotificationFormatter {
             : AppStringKeys.notificationMissedVoiceCall,
       );
     }
+    if (type == 'messageVoiceNote' || type == 'pushMessageContentVoiceNote') {
+      final caption = _firstText(content, const ['caption']);
+      if (caption.isNotEmpty) return caption;
+      final seconds = content.obj('voice_note')?.integer('duration') ?? 0;
+      final label = telegramText(AppStringKeys.composerVoicePreview);
+      return seconds > 0
+          ? '$label · ${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}'
+          : label;
+    }
     if (type.startsWith('message')) {
       final text =
           (isChannel && TDParse.isServiceContent(type)
@@ -287,7 +301,9 @@ abstract final class TelegramNotificationFormatter {
       return telegramText(AppStringKeys.tdMessageSubmission);
     }
     if (lower.contains('mediaalbum')) {
-      return telegramText(AppStringKeys.tdMessagePhotoVideo);
+      final count = content.integer('total_count') ?? 0;
+      final label = telegramText(AppStringKeys.tdMessagePhotoVideo);
+      return count > 1 ? '$label × $count' : label;
     }
     if (lower.contains('photo')) {
       return telegramText(AppStringKeys.composerImagePreview);
@@ -302,6 +318,8 @@ abstract final class TelegramNotificationFormatter {
       return telegramText(AppStringKeys.tdMessageMusic);
     }
     if (lower.contains('document')) {
+      final name = content.obj('document')?.str('file_name')?.trim();
+      if (name != null && name.isNotEmpty) return name;
       return telegramText(AppStringKeys.channelsFileAttachment);
     }
     if (lower.contains('sticker')) {
@@ -344,7 +362,10 @@ abstract final class TelegramNotificationFormatter {
 
   static bool _contentMustStayHidden(Map<String, dynamic>? content) {
     final type = content?.type?.toLowerCase() ?? '';
-    return type.contains('hidden') || type.contains('encrypted');
+    return content?.boolean('is_secret') == true ||
+        content?.boolean('has_spoiler') == true ||
+        type.contains('hidden') ||
+        type.contains('encrypted');
   }
 
   static String _firstText(Map<String, dynamic> object, List<String> keys) {
@@ -373,6 +394,7 @@ abstract final class TelegramNotificationFormatter {
   }) => TelegramNotificationPresentation(
     title: appName,
     body: genericMessageBody(),
+    contentHidden: true,
     messageId: null,
     isOutgoing: false,
     targetKind: TelegramNotificationTargetKind.system,

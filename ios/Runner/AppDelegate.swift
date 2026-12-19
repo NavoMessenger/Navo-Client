@@ -180,7 +180,9 @@ class NavoFlutterViewController: FlutterViewController {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    UNUserNotificationCenter.current().delegate = self
+    let center = UNUserNotificationCenter.current()
+    center.delegate = self
+    center.setNotificationCategories(Self.messageActionCategories())
     FlutterLocalNotificationsPlugin.setPluginRegistrantCallback { registry in
       GeneratedPluginRegistrant.register(with: registry)
     }
@@ -193,6 +195,36 @@ class NavoFlutterViewController: FlutterViewController {
       enqueueNotificationEvent("pushPayload", payload: encoded, presented: false)
     }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  // APNs may arrive before the first Flutter frame. The plugin registers the
+  // same identifiers again with the selected in-app language after startup.
+  private static func messageActionCategories() -> Set<UNNotificationCategory> {
+    let reply = UNTextInputNotificationAction(
+      identifier: "navo.reply",
+      title: NSLocalizedString("NAVO_REPLY", comment: "Reply to message"),
+      options: [.authenticationRequired],
+      textInputButtonTitle: NSLocalizedString("NAVO_SEND", comment: "Send reply"),
+      textInputPlaceholder: NSLocalizedString("NAVO_MESSAGE", comment: "Reply placeholder"))
+    let read = UNNotificationAction(
+      identifier: "navo.read",
+      title: NSLocalizedString("NAVO_MARK_READ", comment: "Mark as read"),
+      options: [.authenticationRequired])
+    let flags = UserDefaults.standard.dictionary(forKey: "navo.notificationActions") as? [String: Bool]
+    func category(_ id: String, _ actions: [UNNotificationAction]) -> UNNotificationCategory {
+      let allowed = actions.filter { flags?[$0.identifier == "navo.reply" ? "reply" : "read"] != false }
+      return UNNotificationCategory(identifier: id, actions: allowed,
+                             intentIdentifiers: [], options: [.customDismissAction])
+    }
+    var categories: Set<UNNotificationCategory> = [category("navo.message", [])]
+    categories.insert(category("navo.message.replyOnly", [reply]))
+    for id in ["navo.message.read", "c"] {
+      categories.insert(category(id, [read]))
+    }
+    for id in ["navo.message.reply", "r", "m", "gr", "gm"] {
+      categories.insert(category(id, [reply, read]))
+    }
+    return categories
   }
 
   private static func nativeIconName(_ name: String) -> String? {
@@ -590,6 +622,21 @@ class NavoFlutterViewController: FlutterViewController {
       }
       if call.method == "removeDeliveredNotification" {
         self?.removeDeliveredPushNotification(call.arguments, result: result)
+        return
+      }
+      if call.method == "notificationPresentationSettings" {
+        let group = "group.im.navo.app.notifications"
+        guard let flags = call.arguments as? [String: Bool] else {
+          result(false)
+          return
+        }
+        UserDefaults.standard.set(flags, forKey: "navo.notificationActions")
+        guard FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) != nil else {
+          result(false)
+          return
+        }
+        UserDefaults(suiteName: group)?.set(flags, forKey: "presentation")
+        result(true)
         return
       }
       if call.method == "notificationBridgeReady" {

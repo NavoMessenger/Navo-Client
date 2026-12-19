@@ -11,6 +11,7 @@ import 'package:window_manager/window_manager.dart';
 import '../ads/ads_bootstrap.dart';
 import '../app/navo_router.dart';
 import '../app/resource_recovery_coordinator.dart';
+import '../settings/app_lock_controller.dart';
 import '../settings/keyword_blocker.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/service_message_event.dart';
@@ -21,6 +22,7 @@ import 'notification_accounts.dart';
 import 'notification_action_inbox.dart';
 import 'notification_alert_filter.dart';
 import 'notification_announcement_history.dart';
+import 'notification_artwork.dart';
 import 'notification_delivery_ledger.dart';
 import 'notification_delivery_preferences.dart';
 import 'notification_delivery_work.dart';
@@ -63,6 +65,7 @@ class NotificationController with WidgetsBindingObserver {
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
+  Map<int, String> accountNames = const {};
   final TdClient _client = TdClient.shared;
   final Map<String, _NotificationGroupState> _groups = {};
   final Set<int> _shownSystemIds = {};
@@ -108,17 +111,46 @@ class NotificationController with WidgetsBindingObserver {
   bool get _bannerPlatform =>
       !kIsWeb && (Platform.isAndroid || Platform.isIOS || Platform.isMacOS);
 
-  Future<void> start({bool backgroundPush = false}) async {
-    if (_ready) return;
-    _backgroundPushMode = backgroundPush;
-    if (!backgroundPush) {
-      NotificationOpenCoordinator.shared.handler = _handleDurableOpen;
-      NotificationOpenCoordinator.shared.start();
+  bool? _registeredUnlocked;
+
+  Future<void> _syncApplePreferences() async {
+    final unlocked = notificationActionsUnlocked;
+    if (_registeredUnlocked != unlocked) {
+      _registeredUnlocked = unlocked;
+      if (_ready) await _initializePlugin();
     }
-    WidgetsBinding.instance.addObserver(this);
-    _state = backgroundPush
-        ? AppLifecycleState.paused
-        : WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
+    if (!Platform.isIOS) return;
+    final preferences = NotificationDeliveryPreferences.shared;
+    try {
+      await const MethodChannel(
+        'navo/push',
+      ).invokeMethod<bool>('notificationPresentationSettings', {
+        'reply': unlocked && preferences.allows(NotificationOption.reply),
+        'read': unlocked && preferences.allows(NotificationOption.read),
+        'preview': unlocked && preferences.allows(NotificationOption.sender),
+        'media': preferences.allows(NotificationOption.media),
+        'group': preferences.allows(NotificationOption.group),
+      });
+    } on MissingPluginException {
+      // Older hosts do not have the extension settings bridge.
+    } on PlatformException {
+      // The host may not have a provisioned app group.
+    }
+  }
+
+  Future<void> setOption(NotificationOption option, bool enabled) async {
+    await NotificationDeliveryPreferences.shared.setOption(option, enabled);
+    await _syncApplePreferences();
+    if (_ready &&
+        (Platform.isIOS || Platform.isMacOS) &&
+        (option == NotificationOption.read ||
+            option == NotificationOption.reply)) {
+      // APNs reuses its own fixed category identifiers across deliveries.
+      await _initializePlugin();
+    }
+  }
+
+  Future<void> _initializePlugin() async {
     await _plugin.initialize(
       settings: InitializationSettings(
         android: const AndroidInitializationSettings(androidNotificationIcon),
@@ -132,16 +164,11 @@ class NotificationController with WidgetsBindingObserver {
           defaultPresentBadge: false,
           notificationCategories: iosMessageCategories(),
         ),
-        macOS: const DarwinInitializationSettings(
+        macOS: DarwinInitializationSettings(
           requestAlertPermission: false,
           requestBadgePermission: false,
           requestSoundPermission: false,
-          notificationCategories: [
-            DarwinNotificationCategory(
-              'navo.message',
-              options: {DarwinNotificationCategoryOption.customDismissAction},
-            ),
-          ],
+          notificationCategories: iosMessageCategories(),
         ),
         windows: const WindowsInitializationSettings(
           appName: TelegramNotificationFormatter.appName,
@@ -153,6 +180,24 @@ class NotificationController with WidgetsBindingObserver {
       onDidReceiveBackgroundNotificationResponse:
           notificationBackgroundResponseHandler,
     );
+  }
+
+  Future<void> start({bool backgroundPush = false}) async {
+    if (_ready) return;
+    _backgroundPushMode = backgroundPush;
+    if (!backgroundPush) {
+      NotificationOpenCoordinator.shared.handler = _handleDurableOpen;
+      NotificationOpenCoordinator.shared.start();
+    }
+    WidgetsBinding.instance.addObserver(this);
+    _state = backgroundPush
+        ? AppLifecycleState.paused
+        : WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed;
+    if (Platform.isIOS || Platform.isMacOS) {
+      AppLockController.shared.addListener(_syncApplePreferences);
+      await _syncApplePreferences();
+    }
+    await _initializePlugin();
     _notificationsAvailable = await areNotificationsEnabled();
     await _loadActiveSystemNotifications();
     await _restoreDeliveryLedger();
@@ -179,12 +224,20 @@ class NotificationController with WidgetsBindingObserver {
             'updateScopeNotificationSettings',
             'updateAuthorizationState',
             'updateActiveNotifications',
+            'updateChatReadInbox',
+            'updateDeleteMessages',
             'updateNotificationGroup',
             'updateNotification',
             'updateHavePendingNotifications',
           },
         )
         .listen((event) {
+          if (event.update.type == 'updateChatReadInbox' ||
+              event.update.type == 'updateDeleteMessages') {
+            final work = _retireMessages(event);
+            if (work != null) deliveryWork.track(event.clientId, work);
+            return;
+          }
           final work = _handleScopedUpdate(event);
           if (const {
             'updateActiveNotifications',
@@ -553,6 +606,72 @@ class NotificationController with WidgetsBindingObserver {
     }
   }
 
+  // Invalidate pending presentations before the first await. TDLib's group
+  // removal can arrive later than the actual read or deletion.
+  Future<void>? _retireMessages(TdScopedUpdate event) {
+    final update = event.update;
+    final chatId = update.int64('chat_id');
+    if (chatId == null ||
+        chatId == 0 ||
+        !_ready ||
+        _client.clientId(event.slot) != event.clientId) {
+      return null;
+    }
+    final matches = notificationRetirementFilter(update);
+    if (matches == null) return null;
+    final removed = <(_NotificationGroupState, int, TdObject)>[];
+    for (final group in _groups.values) {
+      if (group.chatId != chatId || !_ownsNotificationGroup(event, group)) {
+        continue;
+      }
+      for (final entry in group.notifications.entries.toList()) {
+        if (!matches(entry.value)) continue;
+        group.notifications.remove(entry.key);
+        _awaitingRemoteInventory.remove((event.clientId, group.id, entry.key));
+        removed.add((group, entry.key, entry.value));
+      }
+    }
+    if (removed.isEmpty) return null;
+    return _cancelRetired(event, chatId, removed);
+  }
+
+  Future<void> _cancelRetired(
+    TdScopedUpdate event,
+    int chatId,
+    List<(_NotificationGroupState, int, TdObject)> removed,
+  ) async {
+    final key = await NotificationAccounts.shared.validate(event.slot);
+    if (key == null) return;
+    for (final (group, id, notification) in removed) {
+      bool current() =>
+          _client.clientId(event.slot) == event.clientId &&
+          NotificationAccounts.shared.isCurrent(event.slot, key);
+      if (!current()) return;
+      final systemId = systemNotificationId(event.slot, group.id, id);
+      final deliveryId = _deliveryIdBySystemId[systemId];
+      if (deliveryId != null) {
+        await _deliveryLedger.update(
+          deliveryId,
+          (r) =>
+              r.accountKey == key &&
+                  r.chatId == chatId &&
+                  r.messageId == _notificationMessageId(notification)
+              ? r.copyWith(status: NotificationDeliveryStatus.removed)
+              : r,
+        );
+      }
+      if (!current()) return;
+      await _cancelSystemId(systemId);
+      if (current()) {
+        await _removeRemoteDelivered(
+          accountSlot: event.slot,
+          group: group,
+          notification: notification,
+        );
+      }
+    }
+  }
+
   Future<void> _clearClientNotifications(TdScopedUpdate event) async {
     await PushDeviceRegistrar.shared.clearAccountNotifications(
       event.slot,
@@ -747,7 +866,9 @@ class NotificationController with WidgetsBindingObserver {
     // A push claim must never be assigned to historical entries brought
     // back by TDLib, or shared between several unrelated announcements.
     final singleClaim = newIds.length == 1 ? claim : null;
+    final albums = latestAlbumNotifications(newIds, group.notifications);
     for (final id in newIds) {
+      if (albums.contains(id)) continue;
       final notification = group.notifications[id];
       if (notification == null || !identical(_groups[key], group)) continue;
       if (_notificationsAvailable) {
@@ -928,6 +1049,7 @@ class NotificationController with WidgetsBindingObserver {
     final topic = notificationMessageTopic(
       notificationType?.obj('message') ?? notificationType,
     );
+    String? topicName;
     if (topic.$1 != null && !topic.$2) {
       try {
         final forum = await _client.queryTo(
@@ -939,6 +1061,7 @@ class NotificationController with WidgetsBindingObserver {
           event.clientId,
           timeout: const Duration(seconds: 2),
         );
+        topicName = forum.obj('info')?.str('name')?.trim();
         final topicSettings = forum.obj('notification_settings');
         if (topicSettings != null) {
           defaults = notificationInheritedDefaults(alertSettings, defaults);
@@ -963,7 +1086,15 @@ class NotificationController with WidgetsBindingObserver {
       await _cancelSystemId(systemNotificationId(event.slot, group.id, id));
       return;
     }
-    final showPreview = await _effectivePreview(event.clientId, settingsChat);
+    final preferences = NotificationDeliveryPreferences.shared;
+    final showPreview =
+        notificationActionsUnlocked &&
+        notificationType?.boolean('show_preview') != false &&
+        notificationType?.obj('message')?.obj('self_destruct_type') == null &&
+        notificationType?.obj('message')?.boolean('is_content_secret') !=
+            true &&
+        preferences.allows(NotificationOption.sender) &&
+        await _effectivePreview(event.clientId, settingsChat);
     final presentation = TelegramNotificationFormatter.format(
       notification: notification,
       chatTitle: chat?.str('title') ?? 'Navo',
@@ -1064,6 +1195,7 @@ class NotificationController with WidgetsBindingObserver {
       messageId: presentation.messageId,
       threadId: presentation.threadId,
       directMessagesTopic: presentation.directMessagesTopic,
+      replyAllowed: notificationReplyAllowed(chat),
     );
     final windowVisible = Platform.isMacOS
         ? ResourceRecoveryCoordinator.shared.isMainWindowVisibleAndKey
@@ -1076,12 +1208,12 @@ class NotificationController with WidgetsBindingObserver {
     final visibleConversation =
         _state == AppLifecycleState.resumed &&
         windowVisible &&
-        NotificationViewports.visible(
-              event.slot,
-              group.chatId,
-              presentation.threadId,
-            ) !=
-            null;
+        NotificationViewports.seesIncoming(
+          event.slot,
+          group.chatId,
+          presentation.threadId,
+          presentation.messageId,
+        );
     final localPresentationAllowed = localNotificationPresentationAllowed(
       isAndroid: Platform.isAndroid,
       isIOS: Platform.isIOS,
@@ -1092,15 +1224,13 @@ class NotificationController with WidgetsBindingObserver {
       processingUnpresentedPush:
           processingDecision != null &&
           processingDecision.owner != PushPresentationOwner.remoteSystem,
-      remoteDeliveryOperational:
-          PushDeviceRegistrar.shared.remotePushDeliveryState.value ==
-          RemotePushDeliveryState.enabled,
+      // Pending registration is not proof that APNs cannot deliver an alert.
+      remoteDeliveryOperational: preferences.remotePushEnabled,
     );
     final unpresentedPush =
         processingDecision != null &&
         processingDecision.owner != PushPresentationOwner.remoteSystem;
     if (!current()) return;
-    final preferences = NotificationDeliveryPreferences.shared;
     final policy = notificationPresentationPolicy(
       notificationsAvailable: _notificationsAvailable,
       localAlertsEnabled: notificationLocalAlertsEnabledForDelivery(
@@ -1178,12 +1308,20 @@ class NotificationController with WidgetsBindingObserver {
       return;
     }
     final actionable =
-        (Platform.isAndroid || Platform.isIOS) &&
         notificationActionsUnlocked &&
         presentation.targetKind == TelegramNotificationTargetKind.message &&
         (presentation.messageId ?? 0) > 0 &&
         group.chatId != 0;
-    final canReply = actionable && notificationReplyAllowed(chat);
+    final canReply =
+        actionable &&
+        preferences.allows(NotificationOption.reply) &&
+        notificationReplyAllowed(chat);
+    final canRead = actionable && preferences.allows(NotificationOption.read);
+    final windowsActions = windowsMessageActions(
+      deliveryId: deliveryId,
+      canReply: Platform.isWindows && canReply,
+      canRead: Platform.isWindows && canRead,
+    );
     final payload = jsonEncode({
       'td_notification': true,
       'account_key': accountKey,
@@ -1199,8 +1337,30 @@ class NotificationController with WidgetsBindingObserver {
       'direct_messages_topic': presentation.directMessagesTopic,
       'delivery_id': deliveryId,
     });
+    final visibleDetails = showPreview && !presentation.contentHidden;
+    final name =
+        visibleDetails &&
+            accountNames.length > 1 &&
+            preferences.allows(NotificationOption.account)
+        ? accountNames[await NotificationAccounts.shared.telegramUserIdForSlot(
+            event.slot,
+          )]
+        : null;
+    final notificationTitle = [
+      presentation.title,
+      if (visibleDetails && topicName != null && topicName.isNotEmpty)
+        topicName,
+      if (name != null && name.trim().isNotEmpty) name.trim(),
+    ].join(' · ');
+    final grouped = preferences.allows(NotificationOption.group);
+    final groupKey = androidDetailedNotificationGroup(
+      event.slot,
+      group.id,
+      threadId: presentation.threadId,
+      notificationId: grouped ? null : id,
+    );
     final windowsBindings = {
-      'navoTitle': presentation.title,
+      'navoTitle': notificationTitle,
       'navoBody': presentation.body,
     };
     if (Platform.isWindows && refresh) {
@@ -1227,19 +1387,16 @@ class NotificationController with WidgetsBindingObserver {
         genericMayHaveAlerted ||
         deliveryRecord?.alertAlreadyEmitted == true;
     final date = notification.integer('date') ?? 0;
-    final shouldPlaySound = notificationShouldPlaySound(
+    var shouldPlaySound = notificationShouldPlaySound(
       soundId: group.soundId,
       isSilentMessage: notification.boolean('is_silent') == true,
       isReplacement: isReplacement,
     );
-    final useSilentAndroidChannel =
+    var useSilentAndroidChannel =
         Platform.isAndroid &&
         (refresh
             ? deliveryRecord?.channel != NotificationDeliveryChannel.messages
             : !shouldPlaySound);
-    final androidChannel = useSilentAndroidChannel
-        ? androidSilentMessageChannel
-        : androidMessageChannel;
     final processingContext = PushProcessingContext(
       ledger: _deliveryLedger,
       deliveryId: deliveryId,
@@ -1267,8 +1424,15 @@ class NotificationController with WidgetsBindingObserver {
                   ? androidGenericNotificationGroup(
                       processingContext.deliveryId,
                     )
-                  : androidDetailedNotificationGroup(event.slot, group.id);
-              return item.tag == null && item.groupKey == visibleGroup;
+                  : item.groupKey;
+              return item.tag == null &&
+                  (androidFallback
+                      ? item.groupKey == visibleGroup
+                      : androidDetailedGroupMatches(
+                          item.groupKey,
+                          event.slot,
+                          group.id,
+                        ));
             }
             return _decodePayload(item.payload ?? '')?['delivery_id'] ==
                 processingContext.deliveryId;
@@ -1280,8 +1444,17 @@ class NotificationController with WidgetsBindingObserver {
         }
         if (!current()) return;
       }
-      final claimed = await _deliveryLedger.claimPresentation(
+      final artwork = await cachedNotificationArtwork(
+        chat: chat,
+        message: notificationType?.obj('message'),
+        preview: visibleDetails && preferences.allows(NotificationOption.media),
+      );
+      if (!current()) return;
+      final claimed = await _deliveryLedger.claimWithAlert(
         processingContext.deliveryId,
+        audible: shouldPlaySound,
+        groupMessages: preferences.allows(NotificationOption.group),
+        albumId: notificationType?.obj('message')?.int64('media_album_id') ?? 0,
         owner: NotificationPresentationOwner.detailedLocal,
         channel: useSilentAndroidChannel
             ? NotificationDeliveryChannel.messagesSilent
@@ -1289,7 +1462,15 @@ class NotificationController with WidgetsBindingObserver {
         systemId: systemId,
         replacement: wasAlreadyShown || genericMayHaveAlerted,
       );
-      if (!claimed) return;
+      if (claimed == NotificationClaim.denied) return;
+      final quiet = claimed == NotificationClaim.quiet;
+      if (quiet) {
+        shouldPlaySound = false;
+        useSilentAndroidChannel = Platform.isAndroid;
+      }
+      final androidChannel = useSilentAndroidChannel
+          ? androidSilentMessageChannel
+          : androidMessageChannel;
       if (!isActive()) {
         await _deliveryLedger.update(
           deliveryId!,
@@ -1298,10 +1479,17 @@ class NotificationController with WidgetsBindingObserver {
         );
         return;
       }
+      final attachment = Platform.isIOS || Platform.isMacOS
+          ? await copyNotificationAttachment(artwork)
+          : null;
       try {
+        if (!isActive() || (visibleDetails && !notificationActionsUnlocked)) {
+          await processingContext.fail('presentation_changed');
+          return;
+        }
         await _plugin.show(
           id: systemId,
-          title: Platform.isWindows ? '{navoTitle}' : presentation.title,
+          title: Platform.isWindows ? '{navoTitle}' : notificationTitle,
           body: Platform.isWindows ? '{navoBody}' : presentation.body,
           notificationDetails: NotificationDetails(
             android: AndroidNotificationDetails(
@@ -1313,13 +1501,16 @@ class NotificationController with WidgetsBindingObserver {
                   ? Priority.high
                   : Priority.defaultPriority,
               category: AndroidNotificationCategory.message,
-              actions: actionable
+              actions: (canReply || canRead)
                   ? androidMessageActions(canReply: canReply)
                   : null,
-              groupKey: androidDetailedNotificationGroup(event.slot, group.id),
+              groupKey: groupKey,
+              largeIcon: artwork == null
+                  ? null
+                  : FilePathAndroidBitmap(artwork),
               playSound: shouldPlaySound,
               enableVibration: shouldPlaySound,
-              onlyAlertOnce: isReplacement,
+              onlyAlertOnce: isReplacement || quiet,
               silent: !shouldPlaySound,
               when: date > 0 ? date * 1000 : null,
               visibility: NotificationVisibility.private,
@@ -1329,19 +1520,44 @@ class NotificationController with WidgetsBindingObserver {
               isIOS: true,
               slot: event.slot,
               groupId: group.id,
-              replacement: isReplacement,
+              thread: groupKey,
+              attachmentPath: attachment?.path,
+              replacement: isReplacement || quiet,
               playSound: shouldPlaySound,
-              actionable: actionable,
+              actionable: canReply || canRead,
+              canRead: canRead,
               canReply: canReply,
             ),
             macOS: appleMessageDetails(
               isIOS: false,
+              actionable: canReply || canRead,
+              canRead: canRead,
+              canReply: canReply,
               slot: event.slot,
               groupId: group.id,
-              replacement: isReplacement,
+              thread: groupKey,
+              attachmentPath: attachment?.path,
+              replacement: isReplacement || quiet,
               playSound: shouldPlaySound,
             ),
             windows: WindowsNotificationDetails(
+              header: grouped && visibleDetails
+                  ? WindowsHeader(
+                      id: groupKey,
+                      title: notificationTitle,
+                      arguments: payload,
+                    )
+                  : null,
+              images: [
+                if (artwork != null)
+                  WindowsImage(
+                    File(artwork).uri,
+                    altText: '',
+                    placement: WindowsImagePlacement.appLogoOverride,
+                  ),
+              ],
+              actions: windowsActions.actions,
+              inputs: windowsActions.inputs,
               bindings: windowsBindings,
               timestamp: date > 0
                   ? DateTime.fromMillisecondsSinceEpoch(date * 1000)
@@ -1409,7 +1625,9 @@ class NotificationController with WidgetsBindingObserver {
             showPermissionBanner.value = true;
           }
         }
-        debugPrint('Local notification display failed: $error');
+        debugPrint('Local notification display failed: ${error.code}');
+      } finally {
+        await removeNotificationAttachment(attachment?.parent);
       }
     });
   }
@@ -1695,14 +1913,17 @@ class NotificationController with WidgetsBindingObserver {
     String? id,
     String? input,
   ) async {
-    if (!(Platform.isAndroid || Platform.isIOS)) return false;
     try {
       final action = NotificationQuickAction.parse(id, input);
       if (action == null) return false;
       final record = await localActionTarget(payload);
       if (record == null || !await action.runBound(record)) return false;
       final systemId = record.systemNotificationId;
-      if (systemId != null) await _cancelSystemId(systemId);
+      if (record.owner == NotificationPresentationOwner.genericLocal) {
+        await finishAndroidFallbackAction(record);
+      } else if (systemId != null) {
+        await _cancelSystemId(systemId);
+      }
       return true;
     } catch (_) {
       // Never log inline reply text or send a second time after a timeout.
@@ -1712,6 +1933,22 @@ class NotificationController with WidgetsBindingObserver {
 
   Future<void> _openNotification(NotificationResponse? response) async {
     if (response == null || response.payload == null) return;
+    if (Platform.isWindows) {
+      try {
+        final handled = await handleWindowsMessageAction(
+          response,
+          run: (record, action) async {
+            if (!await action.runBound(record)) return false;
+            await _cancelSystemId(record.systemNotificationId!);
+            return true;
+          },
+        );
+        if (handled != null) return;
+      } catch (_) {
+        // An invalid action must never fall through to ordinary navigation.
+        return;
+      }
+    }
     if (response.notificationResponseType ==
         NotificationResponseType.selectedNotificationAction) {
       await handleLocalQuickAction(
@@ -1973,6 +2210,9 @@ class NotificationController with WidgetsBindingObserver {
   Future<void> _drainNotificationActions() => _actionRunner.schedule();
 
   Future<void> _processNotificationActions() async {
+    if (!_backgroundPushMode && _state == AppLifecycleState.resumed) {
+      await NotificationOpenCoordinator.shared.consumeActionFeedback();
+    }
     for (final action in await _actionInbox.pending()) {
       if (action.dismissed) {
         if (!await _handleDismissedPayload(_decodePayload(action.payload))) {
@@ -2005,6 +2245,9 @@ class NotificationController with WidgetsBindingObserver {
   }
 
   Future<void> stop() async {
+    if (Platform.isIOS || Platform.isMacOS) {
+      AppLockController.shared.removeListener(_syncApplePreferences);
+    }
     _ready = false;
     NotificationOpenCoordinator.shared.dispose();
     NotificationOpenCoordinator.shared.handler = null;
@@ -2067,7 +2310,11 @@ bool localNotificationPresentationAllowed({
   // presentation even when its activity is backgrounded. A known system-owned
   // delivery is still suppressed by notificationPresentationPolicy.
   if (isAndroid) return true;
-  if (isIOS) return appResumed || processingUnpresentedPush;
+  if (isIOS) {
+    return appResumed ||
+        processingUnpresentedPush ||
+        !remoteDeliveryOperational;
+  }
   return true;
 }
 
@@ -2116,6 +2363,9 @@ DarwinNotificationDetails appleMessageDetails({
   required bool playSound,
   bool actionable = false,
   bool canReply = false,
+  bool canRead = true,
+  String? thread,
+  String? attachmentPath,
 }) => DarwinNotificationDetails(
   presentAlert: !replacement,
   presentBanner: !replacement,
@@ -2124,11 +2374,14 @@ DarwinNotificationDetails appleMessageDetails({
   presentSound: !replacement && playSound,
   // Foreground presentation flags alone do not control background banners.
   interruptionLevel: replacement ? InterruptionLevel.passive : null,
-  threadIdentifier: 'navo.$slot.$groupId',
-  categoryIdentifier: !isIOS || !actionable
+  threadIdentifier: thread ?? 'navo.$slot.$groupId',
+  attachments: attachmentPath == null
+      ? null
+      : [DarwinNotificationAttachment(attachmentPath)],
+  categoryIdentifier: !actionable || (!canReply && !canRead)
       ? 'navo.message'
       : canReply
-      ? replyCategory
+      ? (canRead ? replyCategory : replyOnlyCategory)
       : readCategory,
   dismissIsolate: isIOS
       ? NotificationDismissedIsolate.background
@@ -2209,6 +2462,44 @@ List<int> _intList(Object? value) {
       else if (int.tryParse('$item') case final int parsed)
         parsed,
   ];
+}
+
+/// TDLib emits multiple album entries together. Keep the last incoming
+/// member as the exact reply/read target, independently for each topic.
+Set<int> latestAlbumNotifications(Iterable<int> ids, Map<int, TdObject> items) {
+  final latest = <(int, int?, bool), int>{};
+  final superseded = <int>{};
+  for (final id in ids) {
+    final message = items[id]?.obj('type')?.obj('message');
+    final album = message?.int64('media_album_id') ?? 0;
+    if (album == 0 || message?.boolean('is_outgoing') == true) continue;
+    final thread = notificationMessageTopic(message);
+    final key = (album, thread.$1, thread.$2);
+    if (latest[key] case final int previous) superseded.add(previous);
+    latest[key] = id;
+  }
+  return superseded;
+}
+
+bool Function(TdObject)? notificationRetirementFilter(TdObject update) {
+  if (update.type == 'updateDeleteMessages') {
+    if (update.boolean('is_permanent') != true ||
+        update.boolean('from_cache') == true) {
+      return null;
+    }
+    final deleted = _intList(update['message_ids']).toSet();
+    return (item) => deleted.contains(_notificationMessageId(item));
+  }
+  if (update.type != 'updateChatReadInbox') return null;
+  final through = update.int64('last_read_inbox_message_id') ?? 0;
+  if (through <= 0) return null;
+  return (item) {
+    final id = _notificationMessageId(item);
+    final type = item.obj('type');
+    // Topic-specific read receipts remain under TDLib's group authority.
+    final topic = notificationMessageTopic(type?.obj('message') ?? type);
+    return id != null && id > 0 && id <= through && topic.$1 == null;
+  };
 }
 
 int? _notificationMessageId(Map<String, dynamic> notification) {

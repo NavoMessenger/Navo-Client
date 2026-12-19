@@ -1101,7 +1101,9 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
   }
 
   Future<bool> _handleAppleAction(Object? args) async {
-    if (!Platform.isIOS || args is! Map || !notificationActionsUnlocked) {
+    if (!(Platform.isIOS || Platform.isMacOS) ||
+        args is! Map ||
+        !notificationActionsUnlocked) {
       return false;
     }
     final event = _NativePushEvent.fromArguments(args);
@@ -1110,7 +1112,7 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
       args['action'] as String?,
       args['input'] as String?,
     );
-    if (payload == null || action == null) return false;
+    if (payload == null || action == null || !action.enabled) return false;
     if (args['local'] == true) {
       return NotificationController.shared.handleLocalQuickAction(
         payload,

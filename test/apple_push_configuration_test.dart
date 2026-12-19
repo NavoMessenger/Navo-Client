@@ -92,7 +92,21 @@ void main() {
     expect(ios, contains('deliveredPushNotifications'));
     expect(macos, contains('deliveredPushNotifications'));
     expect(ios, contains('presented: false'));
-    expect(ios, contains('UNUserNotificationCenter.current().delegate = self'));
+    expect(ios, contains('let center = UNUserNotificationCenter.current()'));
+    expect(ios, contains('center.delegate = self'));
+    expect(
+      ios,
+      contains(
+        'center.setNotificationCategories(Self.messageActionCategories())',
+      ),
+    );
+    expect(ios, contains('["navo.message.reply", "r", "m", "gr", "gm"]'));
+    expect(ios, contains('["navo.message.read", "c"]'));
+    expect(ios, contains('category(id, [reply, read])'));
+    expect(ios, contains('category("navo.message.replyOnly", [reply])'));
+    expect(ios, contains('dictionary(forKey: "navo.notificationActions")'));
+    expect(ios, contains('set(flags, forKey: "navo.notificationActions")'));
+    expect(ios, contains('category(id, [read])'));
     expect(
       ios,
       contains('FlutterLocalNotificationsPlugin.setPluginRegistrantCallback'),
@@ -149,7 +163,7 @@ void main() {
       'lib/notifications/notification_controller.dart',
     ).readAsStringSync();
     expect(controller, contains('isMainWindowVisibleAndKey'));
-    expect(controller, contains('NotificationViewports.visible'));
+    expect(controller, contains('NotificationViewports.seesIncoming'));
     expect(macos, isNot(contains('NSApplication.shared.isActive')));
     expect(registrar, contains("tdlibResult: 'waiting_for_native'"));
     expect(registrar, contains("tdlibResult: 'registered'"));

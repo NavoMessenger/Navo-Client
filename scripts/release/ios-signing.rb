@@ -34,13 +34,18 @@ release.build_settings.merge!(
   'CODE_SIGN_IDENTITY[sdk=iphoneos*]' => 'Apple Distribution',
   'PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]' => uuid
 )
+profiles = { bundle_id => uuid }
+if ARGV[2]
+  require_relative 'ios-notification-service'
+  profiles.merge!(add_notification_service(project, runner, team, entitlements, ARGV[2]))
+end
 project.save
 
 export_options = Xcodeproj::Plist.read_from_path('ios/ExportOptions.app-store-connect.plist')
 export_options.merge!(
   'signingStyle' => 'manual',
   'signingCertificate' => 'Apple Distribution',
-  'provisioningProfiles' => { bundle_id => uuid }
+  'provisioningProfiles' => profiles
 )
 Xcodeproj::Plist.write_to_path(export_options, export_path)
 puts uuid

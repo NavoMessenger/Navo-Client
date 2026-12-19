@@ -459,6 +459,7 @@ jobs:
         if: matrix.platform == 'ios'
         env:
           IOS_PROVISIONING_PROFILE_B64: ${{ secrets.IOS_PROVISIONING_PROFILE_B64 }}
+          IOS_NOTIFICATION_PROFILE_B64: ${{ secrets.IOS_NOTIFICATION_PROFILE_B64 }}
         run: |
           : "${IOS_PROVISIONING_PROFILE_B64:?Missing iOS provisioning profile}"
           umask 077
@@ -467,9 +468,18 @@ jobs:
           options="$RUNNER_TEMP/navo-export.plist"
           printf '%s' "$IOS_PROVISIONING_PROFILE_B64" | base64 -D > "$profile"
           security cms -D -i "$profile" > "$decoded"
-          uuid="$(ruby scripts/release/ios-signing.rb "$decoded" "$options")"
           profiles="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
           mkdir -p "$profiles"
+          if [[ -n "$IOS_NOTIFICATION_PROFILE_B64" ]]; then
+            service="$RUNNER_TEMP/navo-service.mobileprovision"
+            printf '%s' "$IOS_NOTIFICATION_PROFILE_B64" | base64 -D > "$service"
+            security cms -D -i "$service" > "$service.plist"
+            uuid="$(ruby scripts/release/ios-signing.rb "$decoded" "$options" "$service.plist")"
+            service_uuid="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$service.plist")"
+            cp "$service" "$profiles/$service_uuid.mobileprovision"
+          else
+            uuid="$(ruby scripts/release/ios-signing.rb "$decoded" "$options")"
+          fi
           cp "$profile" "$profiles/$uuid.mobileprovision"
           echo "NAVO_IOS_EXPORT_OPTIONS=$options" >> "$GITHUB_ENV"
 

@@ -182,6 +182,35 @@ class AppDelegate: FlutterAppDelegate {
   func markNotificationBridgeReady() {
     notificationBridgeReady = true
     flushNotificationEvents()
+    flushNotificationActions()
+  }
+
+  // Never persist inline reply text in the notification event spool.
+  private var pendingNotificationActions = [UUID: (FlutterMethodChannel) -> Void]()
+
+  fileprivate func dispatchNotificationAction(_ args: [String: Any], completion: @escaping () -> Void) {
+    DispatchQueue.main.async {
+      let id = UUID()
+      var completed = false
+      let finish = { [weak self] in
+        guard !completed else { return }
+        completed = true
+        self?.pendingNotificationActions.removeValue(forKey: id)
+        completion()
+      }
+      self.pendingNotificationActions[id] = { channel in
+        channel.invokeMethod("notificationAction", arguments: args) { _ in finish() }
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 22, execute: finish)
+      self.flushNotificationActions()
+    }
+  }
+
+  private func flushNotificationActions() {
+    guard notificationBridgeReady, let pushChannel else { return }
+    let pending = pendingNotificationActions
+    pendingNotificationActions.removeAll()
+    for send in pending.values { send(pushChannel) }
   }
 
   private var notificationBridgeReady = false
@@ -365,7 +394,7 @@ class AppDelegate: FlutterAppDelegate {
     }
   }
 
-  private static func pushPayloadDigest(_ payload: String) -> String {
+  fileprivate static func pushPayloadDigest(_ payload: String) -> String {
     SHA256.hash(data: Data(payload.utf8)).map { String(format: "%02x", $0) }.joined()
   }
 
@@ -482,6 +511,23 @@ private final class MacNotificationCenterDelegateProxy: NSObject,
       } else {
         completionHandler()
       }
+      return
+    }
+    let action = response.actionIdentifier
+    if action == "navo.reply" || action == "navo.read" {
+      guard let appDelegate else {
+        completionHandler()
+        return
+      }
+      var args: [String: Any] = [
+        "action": action, "payload": payload, "local": false,
+        "payloadDigest": AppDelegate.pushPayloadDigest(payload),
+        "requestIdentifier": response.notification.request.identifier
+      ]
+      if let reply = response as? UNTextInputNotificationResponse {
+        args["input"] = reply.userText
+      }
+      appDelegate.dispatchNotificationAction(args, completion: completionHandler)
       return
     }
     if response.actionIdentifier == UNNotificationDismissActionIdentifier {

@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+enum NotificationOption { reply, read, group, sender, account, media }
+
 /// Device-level delivery choices. Telegram notification scopes stay in TDLib
 /// because they are account settings and must keep their per-chat exceptions.
 class NotificationDeliveryPreferences extends ChangeNotifier {
@@ -22,6 +24,23 @@ class NotificationDeliveryPreferences extends ChangeNotifier {
       'navo.notifications.invalidated_remote_push_retry_not_before_ms';
 
   SharedPreferences? _prefs;
+  final _disabled = <NotificationOption>{};
+  bool allows(NotificationOption option) => !_disabled.contains(option);
+
+  static String _optionKey(NotificationOption option) =>
+      'navo.notifications.option.${option.name}';
+
+  Future<void> setOption(NotificationOption option, bool enabled) async {
+    if (enabled == allows(option)) return;
+    if (enabled) {
+      _disabled.remove(option);
+    } else {
+      _disabled.add(option);
+    }
+    notifyListeners();
+    await _prefs?.setBool(_optionKey(option), enabled);
+  }
+
   var _localAlertsEnabled = true;
   var _remotePushEnabled = true;
   var _remoteUnregisterPending = false;
@@ -42,6 +61,13 @@ class NotificationDeliveryPreferences extends ChangeNotifier {
 
   void initialize(SharedPreferences prefs) {
     _prefs = prefs;
+    _disabled
+      ..clear()
+      ..addAll(
+        NotificationOption.values.where(
+          (o) => prefs.getBool(_optionKey(o)) == false,
+        ),
+      );
     _localAlertsEnabled = prefs.getBool(_localAlertsKey) ?? true;
     _remotePushEnabled = prefs.getBool(_remotePushKey) ?? true;
     _remoteUnregisterPending =

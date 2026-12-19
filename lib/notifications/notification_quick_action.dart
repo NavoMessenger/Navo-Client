@@ -7,14 +7,19 @@ import '../l10n/app_localizations.dart';
 import '../settings/app_lock_controller.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
+import 'android_notification_channels.dart';
+import 'android_push_inbox.dart';
 import 'notification_accounts.dart';
 import 'notification_delivery_ledger.dart';
+import 'notification_delivery_preferences.dart';
 import 'notification_message_target.dart';
+import 'notification_open_coordinator.dart';
 import 'notification_store.dart';
 
 const replyActionId = 'navo.reply';
 const readActionId = 'navo.read';
 const replyCategory = 'navo.message.reply';
+const replyOnlyCategory = 'navo.message.replyOnly';
 const readCategory = 'navo.message.read';
 
 bool get notificationActionsUnlocked {
@@ -41,7 +46,8 @@ bool notificationReplyAllowed(Map<String, dynamic>? chat) {
 List<AndroidNotificationAction> androidMessageActions({
   required bool canReply,
 }) => [
-  if (canReply)
+  if (canReply &&
+      NotificationDeliveryPreferences.shared.allows(NotificationOption.reply))
     AndroidNotificationAction(
       replyActionId,
       AppStrings.t('messageActionReplies'),
@@ -53,12 +59,13 @@ List<AndroidNotificationAction> androidMessageActions({
         ),
       ],
     ),
-  AndroidNotificationAction(
-    readActionId,
-    AppStrings.t('chatListMarkRead'),
-    semanticAction: SemanticAction.markAsRead,
-    cancelNotification: false,
-  ),
+  if (NotificationDeliveryPreferences.shared.allows(NotificationOption.read))
+    AndroidNotificationAction(
+      readActionId,
+      AppStrings.t('chatListMarkRead'),
+      semanticAction: SemanticAction.markAsRead,
+      cancelNotification: false,
+    ),
 ];
 
 List<DarwinNotificationCategory> iosMessageCategories() {
@@ -76,18 +83,99 @@ List<DarwinNotificationCategory> iosMessageCategories() {
     buttonTitle: AppStrings.t('composerSend'),
     placeholder: AppStrings.t('chatMessageInputPlaceholder'),
   );
+  final settings = NotificationDeliveryPreferences.shared;
+  final allowReply =
+      notificationActionsUnlocked && settings.allows(NotificationOption.reply);
+  final allowRead =
+      notificationActionsUnlocked && settings.allows(NotificationOption.read);
   return [
     const DarwinNotificationCategory('navo.message', options: options),
-    // Telegram's APNs text/media, group and channel identifiers.
     for (final category in [readCategory, 'c'])
-      DarwinNotificationCategory(category, actions: [read], options: options),
+      DarwinNotificationCategory(
+        category,
+        actions: [if (allowRead) read],
+        options: options,
+      ),
+    DarwinNotificationCategory(
+      replyOnlyCategory,
+      actions: [if (allowReply) reply],
+      options: options,
+    ),
     for (final category in [replyCategory, 'r', 'm', 'gr', 'gm'])
       DarwinNotificationCategory(
         category,
-        actions: [reply, read],
+        actions: [if (allowReply) reply, if (allowRead) read],
         options: options,
       ),
   ];
+}
+
+const windowsReplyInput = 'navo.text';
+
+/// Windows returns the button arguments as the payload, and form fields
+/// separately. Pass only an opaque delivery id, never a draft or chat label.
+({List<WindowsInput> inputs, List<WindowsAction> actions})
+windowsMessageActions({
+  required String deliveryId,
+  required bool canReply,
+  required bool canRead,
+}) => (
+  inputs: [
+    if (canReply)
+      WindowsTextInput(
+        id: windowsReplyInput,
+        placeHolderContent: AppStrings.t('chatMessageInputPlaceholder'),
+      ),
+  ],
+  actions: [
+    if (canReply)
+      WindowsAction(
+        content: AppStrings.t('messageActionReplies'),
+        arguments: '$replyActionId:$deliveryId',
+        inputId: windowsReplyInput,
+      ),
+    if (canRead)
+      WindowsAction(
+        content: AppStrings.t('chatListMarkRead'),
+        arguments: '$readActionId:$deliveryId',
+      ),
+  ],
+);
+
+final _windowsAction = RegExp(r'^(navo\.(?:reply|read)):([0-9a-f]{64})$');
+
+Future<bool?> handleWindowsMessageAction(
+  NotificationResponse response, {
+  NotificationDeliveryLedger ledger = const NotificationDeliveryLedger(),
+  required Future<bool> Function(
+    NotificationDeliveryRecord,
+    NotificationQuickAction,
+  )
+  run,
+}) async {
+  final raw = response.payload ?? response.actionId ?? '';
+  if (!raw.startsWith('navo.')) return null;
+  final match = _windowsAction.firstMatch(raw);
+  if (match == null || !notificationActionsUnlocked) return false;
+  final text = response.data[windowsReplyInput];
+  final action = NotificationQuickAction.parse(
+    match[1],
+    text is String ? text : null,
+  );
+  if (action == null || !action.enabled) return false;
+  final record = await ledger.find(match[2]!);
+  if (record == null ||
+      record.owner != NotificationPresentationOwner.detailedLocal ||
+      record.status != NotificationDeliveryStatus.presented ||
+      record.systemNotificationId == null ||
+      (response.id != null && response.id != record.systemNotificationId) ||
+      record.hasAmbiguousAccount ||
+      record.hasAmbiguousTarget ||
+      record.hasAmbiguousChat ||
+      (action.text != null && !record.replyAllowed)) {
+    return false;
+  }
+  return run(record, action);
 }
 
 /// User input is transient. Neither notification payloads nor the durable
@@ -96,6 +184,9 @@ class NotificationQuickAction {
   const NotificationQuickAction._(this.id, this.text);
   final String id;
   final String? text;
+  bool get enabled => NotificationDeliveryPreferences.shared.allows(
+    id == replyActionId ? NotificationOption.reply : NotificationOption.read,
+  );
 
   static NotificationQuickAction? parse(String? id, String? input) {
     if (id == readActionId) {
@@ -235,6 +326,7 @@ class NotificationQuickAction {
   }
 
   Future<bool> runBound(NotificationDeliveryRecord record) async {
+    if (!enabled) return false;
     final slot = record.accountSlot;
     final key = record.accountKey;
     final chat = record.chatId;
@@ -266,22 +358,36 @@ class NotificationQuickAction {
     final clientId = client.clientId(slot);
     if (clientId == null) return false;
     bool current() =>
+        enabled &&
         notificationActionsUnlocked &&
         accounts.isCurrent(slot, key) &&
         client.clientId(slot) == clientId;
-    final done = await execute(
-      accountKey: key,
-      chatId: chat,
-      messageId: message,
-      current: current,
-      delivery: record,
-      query: (request) => client.queryTo(
-        request,
-        clientId,
-        timeout: const Duration(seconds: 5),
-        refresh: true,
-      ),
-    );
+    var attempted = false;
+    var done = false;
+    try {
+      done = await execute(
+        accountKey: key,
+        chatId: chat,
+        messageId: message,
+        current: current,
+        delivery: record,
+        query: (request) {
+          if (request.type == 'sendMessage' || request.type == 'viewMessages') {
+            attempted = true;
+          }
+          return client.queryTo(
+            request,
+            clientId,
+            timeout: const Duration(seconds: 5),
+            refresh: true,
+          );
+        },
+      );
+    } finally {
+      if (attempted && !done && current()) {
+        await NotificationOpenCoordinator.shared.noteUnconfirmedAction();
+      }
+    }
     if (!done || !current()) return false;
     await const NotificationDeliveryLedger().update(
       record.id,
@@ -300,6 +406,41 @@ class NotificationQuickAction {
   }
 }
 
+/// A push can time out after TDLib bound an exact message but before it
+/// posted the detailed notification. Never infer a target from the receiver.
+bool hasRoutedAndroidFallback(NotificationDeliveryRecord record) =>
+    record.owner == NotificationPresentationOwner.genericLocal &&
+    record.channel == NotificationDeliveryChannel.pushGeneric &&
+    record.receiverId != 0 &&
+    record.systemNotificationId != null &&
+    !record.hasAmbiguousAccount &&
+    !record.hasAmbiguousChat &&
+    !record.hasAmbiguousTarget &&
+    record.accountSlot != null &&
+    (record.accountKey?.isNotEmpty ?? false) &&
+    (record.chatId ?? 0) != 0 &&
+    (record.messageId ?? 0) > 0 &&
+    record.notificationGroupId != null &&
+    record.notificationId != null;
+
+// Android reuses a single fallback notification ID per receiver. An inline
+// reply can complete after a newer notification has replaced the old one.
+Future<void> finishAndroidFallbackAction(
+  NotificationDeliveryRecord record,
+) async {
+  await const AndroidPushInbox().remove(record.id);
+  final plugin = FlutterLocalNotificationsPlugin();
+  final active = await plugin.getActiveNotifications();
+  if (active.any(
+    (item) =>
+        item.id == record.systemNotificationId &&
+        item.tag == null &&
+        item.groupKey == androidGenericNotificationGroup(record.id),
+  )) {
+    await plugin.cancel(id: record.systemNotificationId!);
+  }
+}
+
 Future<NotificationDeliveryRecord?> localActionTarget(
   String payload, {
   NotificationDeliveryLedger ledger = const NotificationDeliveryLedger(),
@@ -310,9 +451,18 @@ Future<NotificationDeliveryRecord?> localActionTarget(
   } on FormatException {
     return null;
   }
-  if (data is! Map<String, dynamic> ||
-      data['td_notification'] != true ||
-      data['target_kind'] != 'message') {
+  if (data is! Map<String, dynamic>) return null;
+  if (data['push_inbox_id'] case final String inboxId) {
+    if (data['action_delivery_id'] != inboxId || inboxId.isEmpty) return null;
+    final fallback = await ledger.find(inboxId);
+    if (fallback == null ||
+        fallback.status != NotificationDeliveryStatus.presented ||
+        !hasRoutedAndroidFallback(fallback)) {
+      return null;
+    }
+    return fallback;
+  }
+  if (data['td_notification'] != true || data['target_kind'] != 'message') {
     return null;
   }
   final id = data.str('delivery_id');

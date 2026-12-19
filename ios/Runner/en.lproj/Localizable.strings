@@ -76,3 +76,7 @@
 "PUSH_CHANNEL_MESSAGE_CONTACT" = "%1$@: [Contact Card]";
 "PUSH_CHANNEL_MESSAGE_STICKER" = "%1$@: [Sticker]";
 "PUSH_CHANNEL_MESSAGE_GIF" = "%1$@: [Animated emoji]";
+"NAVO_REPLY" = "Reply";
+"NAVO_SEND" = "Send";
+"NAVO_MESSAGE" = "Message…";
+"NAVO_MARK_READ" = "Mark as read";

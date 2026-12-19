@@ -52,6 +52,7 @@ class _NotificationAccountBannerState extends State<NotificationAccountBanner> {
       }
       final chinese = Localizations.localeOf(context).languageCode == 'zh';
       final terminal = feedback.result.isTerminal;
+      final action = feedback.stage == 'action_unconfirmed';
       final messenger = ScaffoldMessenger.maybeOf(context);
       if (messenger == null) {
         _retryFeedbackAfterScaffoldMounts();
@@ -70,25 +71,31 @@ class _NotificationAccountBannerState extends State<NotificationAccountBanner> {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(switch (feedback.result) {
-                    NotificationOpenResult.permanentlyUnavailable =>
-                      chinese
-                          ? '目标消息已删除或无法访问。'
-                          : 'The target message was deleted or is unavailable.',
-                    NotificationOpenResult.invalidTarget =>
-                      chinese
-                          ? '通知目标无效，未执行跳转。'
-                          : 'The notification target is invalid. Nothing was opened.',
-                    _ =>
-                      chinese
-                          ? '通知暂时无法打开，将在后台继续恢复。'
-                          : 'The notification could not be opened yet. Recovery will continue in the background.',
-                  }),
+                  child: Text(
+                    action
+                        ? (chinese
+                              ? '无法确认通知操作结果，请在聊天中核对。'
+                              : 'Could not confirm the notification action. Check the chat before trying again.')
+                        : switch (feedback.result) {
+                            NotificationOpenResult.permanentlyUnavailable =>
+                              chinese
+                                  ? '目标消息已删除或无法访问。'
+                                  : 'The target message was deleted or is unavailable.',
+                            NotificationOpenResult.invalidTarget =>
+                              chinese
+                                  ? '通知目标无效，未执行跳转。'
+                                  : 'The notification target is invalid. Nothing was opened.',
+                            _ =>
+                              chinese
+                                  ? '通知暂时无法打开，将在后台继续恢复。'
+                                  : 'The notification could not be opened yet. Recovery will continue in the background.',
+                          },
+                  ),
                 ),
               ],
             ),
             persist: false,
-            action: terminal
+            action: terminal || action
                 ? null
                 : SnackBarAction(
                     label: chinese ? '重试' : 'Retry',

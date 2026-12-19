@@ -39,10 +39,20 @@ bool? androidChannelSoundEnabled(
   return null;
 }
 
-String androidDetailedNotificationGroup(int slot, int groupId) =>
-    'navo.$slot.$groupId';
+String androidDetailedNotificationGroup(
+  int slot,
+  int groupId, {
+  int? threadId,
+  int? notificationId,
+}) =>
+    'navo.$slot.$groupId${threadId == null ? '' : '.t$threadId'}${notificationId == null ? '' : '.n$notificationId'}';
 
-final _detailedGroup = RegExp(r'^navo\.(\d+)\.\d+$');
+bool androidDetailedGroupMatches(String? key, int slot, int groupId) {
+  final match = _detailedGroup.firstMatch(key ?? '');
+  return match != null && match[1] == '$slot' && match[2] == '$groupId';
+}
+
+final _detailedGroup = RegExp(r'^navo\.(\d+)\.(\d+)(?:\.t\d+)?(?:\.n\d+)?$');
 
 int? androidDetailedNotificationSlot(String? groupKey) =>
     int.tryParse(_detailedGroup.firstMatch(groupKey ?? '')?.group(1) ?? '');

@@ -125,6 +125,43 @@ class NotificationOpenCoordinator with WidgetsBindingObserver {
     unawaited(_drain());
   }
 
+  // A headless action may outlive its UI. Persist only a timestamp, never
+  // the user's reply, peer or payload. This is feedback, not a send queue.
+  Future<void> noteUnconfirmedAction() async {
+    await store.transaction(
+      (tx) => tx.write('action_feedback', 'pending', {
+        'received_at': clock().toUtc().toIso8601String(),
+      }),
+    );
+    if (_started &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      await consumeActionFeedback();
+    }
+  }
+
+  Future<void> consumeActionFeedback() async {
+    if (AppLockController.shared.locked ||
+        AppLockController.shared.decoyMode ||
+        transientFeedback.value != null) {
+      return;
+    }
+    final pending = await store.transaction((tx) {
+      final row = tx.read('action_feedback', 'pending');
+      if (row == null) return false;
+      tx.remove('action_feedback', 'pending');
+      final at = DateTime.tryParse(row['received_at']?.toString() ?? '');
+      return at != null &&
+          clock().toUtc().difference(at) < const Duration(minutes: 15);
+    });
+    if (pending && transientFeedback.value == null) {
+      transientFeedback.value = NotificationOpenFeedback(
+        revision: ++_feedbackRevision,
+        stage: 'action_unconfirmed',
+        result: NotificationOpenResult.transientFailure,
+      );
+    }
+  }
+
   void _reportFailure(
     String stage,
     int generation,
