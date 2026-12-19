@@ -36,6 +36,7 @@ import 'reply_quote_resolver.dart';
 import 'reply_quote_updates.dart';
 import 'sticker_set_detail_view.dart';
 import 'sticker_viewer.dart';
+import 'telegram_link_parser.dart';
 import 'video_player_view.dart';
 
 Future<void> showMessageRepliesSheet({
@@ -470,14 +471,13 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
         showToast(context, AppStringKeys.chatButtonUnsupported);
         return;
       }
+      if (TelegramLinkParser.isTelegramLink(url)) {
+        await openLink(context, url);
+        return;
+      }
       final botUserId = message.senderId;
       if (botUserId == null || botUserId <= 0) {
         showToast(context, AppStringKeys.miniAppOpenFailed);
-        return;
-      }
-      final lower = url.toLowerCase();
-      if (lower.contains('navo.social/') || lower.contains('t.me/') || lower.startsWith('tg:')) {
-        await openLink(context, url);
         return;
       }
       await openMiniAppFromButton(

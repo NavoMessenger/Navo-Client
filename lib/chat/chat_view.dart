@@ -165,6 +165,7 @@ import 'sticker_set_detail_view.dart';
 import 'sticker_item.dart';
 import 'sticker_viewer.dart';
 import 'swipe_reply.dart';
+import 'telegram_link_parser.dart';
 import 'transcript_extent_cache.dart';
 import 'conversation_bottom_mode_host.dart';
 import 'conversation_session_controller.dart';
@@ -1963,6 +1964,10 @@ class _ChatViewState extends State<ChatView>
         showToast(context, AppStringKeys.chatButtonUnsupported);
         return;
       }
+      if (TelegramLinkParser.isTelegramLink(url)) {
+        await openLink(context, url, onSendSticker: _sendPreviewSticker);
+        return;
+      }
       // Private bot chats: peer is the bot. Groups: message sender is usually
       // the bot that owns the Web App button.
       final botUserId = _vm.peerIsBot
@@ -1970,11 +1975,6 @@ class _ChatViewState extends State<ChatView>
           : (message.senderId ?? _vm.peerUserId);
       if (botUserId == null || botUserId <= 0) {
         showToast(context, AppStringKeys.miniAppOpenFailed);
-        return;
-      }
-      final lower = url.toLowerCase();
-      if (lower.contains('navo.social/') || lower.contains('t.me/') || lower.startsWith('tg:')) {
-        await openLink(context, url, onSendSticker: _sendPreviewSticker);
         return;
       }
       await openMiniAppFromButton(
@@ -3204,6 +3204,7 @@ class _ChatViewState extends State<ChatView>
     if (_vm.shouldShowJoinPreview) {
       return ChatMessageNavigationScope(
         chatId: widget.chatId,
+        currentThreadId: () => _vm.messageThreadId,
         scrollToMessage: _scrollToMessage,
         child: Scaffold(
           backgroundColor: Colors.transparent,
@@ -3222,6 +3223,7 @@ class _ChatViewState extends State<ChatView>
     }
     final chatPage = ChatMessageNavigationScope(
       chatId: widget.chatId,
+      currentThreadId: () => _vm.messageThreadId,
       scrollToMessage: _scrollToMessage,
       child: Scaffold(
         backgroundColor: Colors.transparent,

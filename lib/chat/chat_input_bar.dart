@@ -84,6 +84,7 @@ import 'rich_text_composer_view.dart';
 import 'sage_guard_entry.dart';
 import 'schedule_composer_sheet.dart';
 import 'sticker_store.dart';
+import 'telegram_link_parser.dart';
 
 @visibleForTesting
 bool shouldCloseMobileComposerPanelOnBlur({
@@ -2793,6 +2794,10 @@ class _ChatInputBarState extends State<ChatInputBar> {
   Future<void> _pressReplyKeyboardButton(MessageButton button) async {
     if (button.isWebApp) {
       final url = button.url;
+      if (url != null && TelegramLinkParser.isTelegramLink(url)) {
+        await openLink(context, url);
+        return;
+      }
       final botUserId = vm.peerUserId;
       if (url == null || url.isEmpty || botUserId == null || botUserId <= 0) {
         showToast(context, AppStringKeys.miniAppOpenFailed);
@@ -3107,8 +3112,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
       return;
     }
     // botMenuButton may point at a t.me Mini App deep link.
-    final lower = menu.url.toLowerCase();
-    if (lower.contains('navo.social/') || lower.contains('t.me/') || lower.startsWith('tg:')) {
+    if (TelegramLinkParser.isTelegramLink(menu.url)) {
       await openLink(context, menu.url);
       return;
     }

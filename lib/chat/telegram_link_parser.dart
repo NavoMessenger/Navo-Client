@@ -56,6 +56,35 @@ class TelegramLinkTarget {
 
 abstract final class TelegramLinkParser {
   static final RegExp _username = RegExp(r'^[A-Za-z0-9_]{3,32}$');
+  static final _subdomain = RegExp(
+    r'^(?!www\.)([a-z][a-z0-9_]{2,30}[a-z0-9])\.t\.me$',
+  );
+  // Reserved by TDLib LinkManager::get_internal_link_type.
+  static const _reserved = {
+    'addemoji',
+    'addlist',
+    'addstickers',
+    'addstyle',
+    'addtheme',
+    'auction',
+    'auth',
+    'boost',
+    'call',
+    'confirmphone',
+    'contact',
+    'giftcode',
+    'invoice',
+    'joinchat',
+    'login',
+    'nft',
+    'proxy',
+    'setlanguage',
+    'share',
+    'socks',
+    'web',
+    'webproxy',
+    'oauth',
+  };
   static const Set<String> _hosts = {
     NavoLinks.host,
     't.me',
@@ -90,21 +119,20 @@ abstract final class TelegramLinkParser {
       return null;
     }
 
-    var candidate = input;
-    if (scheme == null) {
-      final lower = candidate.toLowerCase();
-      if (!_hosts.any((host) => lower == host || lower.startsWith('$host/'))) {
-        return null;
-      }
-      candidate = 'https://$candidate';
-    }
-
-    final uri = Uri.tryParse(candidate);
+    final candidate = scheme == null ? 'https://$input' : input;
+    var uri = Uri.tryParse(candidate);
     if (uri == null) return null;
     if (uri.scheme.toLowerCase() == 'tg') return _parseTg(uri);
-    if (!_hosts.contains(uri.host.toLowerCase())) return null;
-
     if (uri.userInfo.isNotEmpty || uri.hasPort) return null;
+    if (!_hosts.contains(uri.host)) {
+      // TDLib also accepts https://username.t.me[/post]. Never treat
+      // Telegram service subdomains or nested hosts as peer usernames.
+      final name = _subdomain.firstMatch(uri.host)?.group(1);
+      if (name == null || name.contains('__') || _reserved.contains(name)) {
+        return null;
+      }
+      uri = uri.replace(host: 't.me', path: '/$name${uri.path}');
+    }
     final social = uri.host == NavoLinks.host;
     if (social && !NavoLinks.publicPath(uri.path)) return null;
     // TDLib resolves Telegram's native link format only.
@@ -117,6 +145,12 @@ abstract final class TelegramLinkParser {
         kind: TelegramLinkTargetKind.telegramLink,
         normalizedUrl: normalized,
       );
+    }
+    if (segments.length > 1 && segments.first == 's') {
+      segments.removeAt(0);
+      if (social && !NavoLinks.publicPath('/${segments.join('/')}')) {
+        return null;
+      }
     }
     final first = segments.first;
     final lowerFirst = first.toLowerCase();
@@ -138,7 +172,9 @@ abstract final class TelegramLinkParser {
     if (lowerFirst == 'c') {
       // A bot's follow button may identify the channel without a post.
       // Leave boost, message and topic links to TDLib.
-      if (segments.length == 2 && !uri.hasQuery && !uri.path.contains('//')) {
+      if (segments.length == 2 &&
+          uri.queryParameters.keys.every(_isTrackingParameter) &&
+          !uri.path.contains('//')) {
         final id = parseChannelId(segments[1]);
         if (id != null) {
           return TelegramLinkTarget(
@@ -153,14 +189,6 @@ abstract final class TelegramLinkParser {
         normalizedUrl: normalized,
       );
     }
-    if (lowerFirst == 's' && segments.length > 1) {
-      return TelegramLinkTarget(
-        kind: TelegramLinkTargetKind.publicMessage,
-        normalizedUrl: normalized,
-        username: normalizeUsername(segments[1]),
-      );
-    }
-
     final username = normalizeUsername(first);
     if (username == null) {
       return TelegramLinkTarget(
@@ -178,6 +206,9 @@ abstract final class TelegramLinkParser {
       username: username,
     );
   }
+
+  static bool _isTrackingParameter(String key) =>
+      key.startsWith('utm_') || key == 'single';
 
   static int? parseChannelId(String value) {
     if (!RegExp(r'^[1-9][0-9]{0,11}$').hasMatch(value)) return null;
@@ -240,7 +271,28 @@ abstract final class TelegramLinkParser {
   }
 
   static TelegramLinkTarget _parseTg(Uri uri) {
+    if (!uri.hasAuthority &&
+        (uri.path == 'privatepost' || uri.path == 'resolve')) {
+      uri = uri.replace(host: uri.path, path: '');
+    }
     final host = uri.host.toLowerCase();
+    if (host == 'privatepost' &&
+        uri.userInfo.isEmpty &&
+        !uri.hasPort &&
+        (uri.path.isEmpty || uri.path == '/') &&
+        uri.queryParametersAll['channel']?.length == 1 &&
+        uri.queryParameters.keys.every(
+          (key) => key == 'channel' || _isTrackingParameter(key),
+        )) {
+      final id = parseChannelId(uri.queryParameters['channel']!);
+      if (id != null) {
+        return TelegramLinkTarget(
+          kind: TelegramLinkTargetKind.channel,
+          channelId: id,
+          normalizedUrl: uri.toString(),
+        );
+      }
+    }
     if (host == 'user') {
       final userId = int.tryParse(uri.queryParameters['id']?.trim() ?? '');
       if (userId != null && userId > 0) {

@@ -60,6 +60,7 @@ import 'chat_picker_view.dart';
 import 'oauth_link_handler.dart';
 import 'sticker_set_detail_view.dart';
 import 'telegram_link_parser.dart';
+import 'telegram_post_link.dart';
 
 int _linkOpenGeneration = 0;
 
@@ -299,60 +300,16 @@ Future<void> _openTelegramLink(
           );
         }
       case 'internalLinkTypeMessage':
-        // internalLinkTypeMessage only carries `url` — there is no message_id
-        // on the type. messageLinkInfo also has no top-level message_id; the
-        // TDLib id lives on `message` when available. When `message` is null
-        // (common before the chat is opened), parse the public post number
-        // from the URL and shift it for channels/supergroups.
-        //
-        // When the public chat is not in the local DB yet, chat_id is often 0
-        // — fall back to username resolve so t.me/channel/187 still opens.
-        final info = await TdClient.shared.query({
-          '@type': 'getMessageLinkInfo',
-          'url': link,
-        });
-        final message = info.obj('message');
-        final resolvedChatId =
-            info.int64('chat_id') ?? message?.int64('chat_id');
-        if (resolvedChatId == null || resolvedChatId == 0) {
-          final username =
-              _publicUsernameFromTelegramMessageUrl(link) ??
-              _publicUsernameFromTelegramMessageUrl(type.str('url'));
-          final post =
-              _postIdFromTelegramMessageUrl(link) ??
-              _postIdFromTelegramMessageUrl(type.str('url'));
-          if (username != null) {
-            await _openPublicChat(
-              context,
-              nav,
-              username,
-              initialMessageId: post,
-              transaction: transaction,
-            );
-            break;
-          }
-          if (!await _openTelegramFallback(context, nav, link) &&
-              transaction.isCurrent &&
-              context.mounted) {
-            showToast(
-              context,
-              AppStringKeys.linkHandlerUnsupportedTelegramLink,
-            );
-          }
-          break;
-        }
-        final messageId = await _resolveMessageIdFromLinkInfo(
-          chatId: resolvedChatId,
-          message: message,
-          url: link,
-          fallbackUrl: type.str('url'),
-        );
-        await _openChat(
+        final opened = await _openTelegramFallback(
           context,
           nav,
-          resolvedChatId,
-          initialMessageId: messageId,
+          link,
+          transaction,
+          canonicalUrl: type.str('url'),
         );
+        if (!opened && transaction.isCurrent && context.mounted) {
+          showToast(context, AppStringKeys.linkHandlerOpenTelegramLinkFailed);
+        }
       case 'internalLinkTypeUserPhoneNumber':
         final user = await TdClient.shared.query({
           '@type': 'searchUserByPhoneNumber',
@@ -368,7 +325,14 @@ Future<void> _openTelegramLink(
           await _openChat(context, nav, chat.int64('id'));
         }
       case 'internalLinkTypeChatInvite':
-        if (context.mounted) await _joinInvite(context, nav, link);
+        final invite = type.str('invite_link');
+        if (context.mounted) {
+          await _joinInvite(
+            context,
+            nav,
+            invite != null && invite.isNotEmpty ? invite : link,
+          );
+        }
       case 'internalLinkTypeChatBoost':
         if (!context.mounted) return;
         try {
@@ -699,23 +663,27 @@ Future<void> _openTelegramLink(
           showToast(context, AppStringKeys.linkHandlerOpenTelegramLinkFailed);
         }
       case 'internalLinkTypeUnknownDeepLink':
-        final opened = await _openTelegramFallback(context, nav, link);
+        final opened = await _openTelegramFallback(context, nav, link, transaction);
         if (opened) TelegramLinkDiagnostics.bump('fallback_opened');
         if (!opened) await _showDeepLinkInfo(link);
         if (!opened && transaction.isCurrent && context.mounted) {
           showToast(context, AppStringKeys.linkHandlerUnsupportedTelegramLink);
         }
       default:
-        final opened = await _openTelegramFallback(context, nav, link);
+        final opened = await _openTelegramFallback(context, nav, link, transaction);
         if (opened) TelegramLinkDiagnostics.bump('fallback_opened');
         if (!opened && transaction.isCurrent && context.mounted) {
           showToast(context, AppStringKeys.linkHandlerUnsupportedTelegramLink);
         }
     }
-  } catch (_) {
-    if (!transaction.isCurrent) return;
+  } catch (error) {
+    if (!transaction.isCurrent || !context.mounted) return;
+    if (error is TdError && isRateLimited(error)) {
+      showToast(context, AppStringKeys.resourceOpenRateLimited);
+      return;
+    }
     TelegramLinkDiagnostics.bump('tdlib_type_failed');
-    final opened = await _openTelegramFallback(context, nav, link);
+    final opened = await _openTelegramFallback(context, nav, link, transaction);
     if (opened) TelegramLinkDiagnostics.bump('fallback_opened');
     if (!opened && transaction.isCurrent && context.mounted) {
       showToast(context, AppStringKeys.linkHandlerOpenTelegramLinkFailed);
@@ -1104,83 +1072,98 @@ class _ProxyLinkButton extends StatelessWidget {
   }
 }
 
-String? _normalizeTelegramLink(String raw) {
-  return TelegramLinkParser.parse(raw)?.normalizedUrl;
-}
-
+/// Resolve message links and recover supported peer links when TDLib can't
+/// classify a URL. Never retry a failed lookup against a different account.
 Future<bool> _openTelegramFallback(
   BuildContext context,
   NavigatorState nav,
   String link,
-) async {
-  // Prefer TDLib's resolver so we get canonical message ids (not URL post
-  // numbers). Falls through to path parsing when the link is not a message.
-  try {
-    final info = await TdClient.shared.query({
-      '@type': 'getMessageLinkInfo',
-      'url': link,
-    });
-    final message = info.obj('message');
-    final chatId = info.int64('chat_id') ?? message?.int64('chat_id');
-    if (chatId != null && chatId != 0) {
-      final messageId = await _resolveMessageIdFromLinkInfo(
-        chatId: chatId,
-        message: message,
-        url: link,
-      );
-      await _openChat(context, nav, chatId, initialMessageId: messageId);
-      return true;
-    }
-  } catch (_) {}
-
-  final uri = Uri.tryParse(link);
-  if (uri == null) return false;
-
-  if (uri.scheme.toLowerCase() == 'tg') {
-    final host = uri.host.toLowerCase();
-    final params = uri.queryParameters;
-    final userId = int.tryParse(params['id'] ?? '');
-    if (host == 'user' && userId != null && userId > 0) {
-      return _openUser(context, nav, userId);
-    }
-    if (host == 'resolve') {
-      final username = params['domain'] ?? params['username'];
-      final post = int.tryParse(params['post'] ?? '');
-      if (username != null && username.trim().isNotEmpty) {
-        return _openPublicChat(
+  _LinkOpenTransaction transaction, {
+  String? canonicalUrl,
+}) async {
+  bool current() => transaction.isCurrent && context.mounted;
+  if (!current()) return false;
+  final url = canonicalUrl?.isNotEmpty == true ? canonicalUrl! : link;
+  final address = TelegramPostLink.parse(url) ?? TelegramPostLink.parse(link);
+  if (address != null || canonicalUrl != null) {
+    try {
+      final info = await TdClient.shared.queryTo({
+        '@type': 'getMessageLinkInfo',
+        'url': url,
+      }, transaction.clientId);
+      if (!current()) return false;
+      final id = info.int64('chat_id');
+      final chatId = id == null || id == 0
+          ? info.obj('message')?.int64('chat_id')
+          : id;
+      if (chatId != null && chatId != 0) {
+        final destination = telegramPostDestination(info, address);
+        final messageId =
+            destination.messageId ??
+            await _resolveMessageIdForChat(chatId, destination.fallbackPost);
+        if (!transaction.isCurrent || !context.mounted) return false;
+        await _openChat(
           context,
           nav,
-          username.trim(),
-          initialMessageId: post,
+          chatId,
+          initialMessageId: messageId,
+          threadId: destination.threadId,
+          forumTopicHint: address?.topic,
+          transaction: transaction,
         );
+        return true;
       }
+    } on TdError catch (error) {
+      if (!current() ||
+          error.code == 403 ||
+          isRateLimited(error) ||
+          error.message == 'CHANNEL_PRIVATE') {
+        return false;
+      }
+    } catch (_) {
+      return false;
     }
-    return false;
   }
 
-  final host = uri.host.toLowerCase();
-  final isTelegramHost =
-      host == 't.me' ||
-      host == 'telegram.me' ||
-      host == 'telegram.dog' ||
-      host == 'www.t.me' ||
-      host == 'www.telegram.me' ||
-      host == 'www.telegram.dog';
-  if (!isTelegramHost) return false;
-
-  final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
-  if (segments.isEmpty) return false;
-
-  final first = segments.first;
-  final lowerFirst = first.toLowerCase();
-  if (first.startsWith('+') || lowerFirst == 'joinchat') return false;
-  if (lowerFirst == 'c') {
-    return _openPrivateMessageLink(context, nav, segments);
+  if (!transaction.isCurrent || !context.mounted) return false;
+  final channelId = address?.channelId;
+  if (channelId != null) {
+    try {
+      final chat = await resolveChannelLink(
+        channelId,
+        query: (request) =>
+            TdClient.shared.queryTo(request, transaction.clientId),
+        current: current,
+      );
+      if (chat == null || !transaction.isCurrent || !context.mounted)
+        return false;
+      await _openChat(
+        context,
+        nav,
+        chat.int64('id'),
+        initialMessageId: address!.post << 20,
+        forumTopicHint: address.topic,
+        resolvedChat: chat,
+        transaction: transaction,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
-  if (!_isPublicUsername(first)) return false;
 
-  final post = segments.length > 1 ? int.tryParse(segments[1]) : null;
-  return _openPublicChat(context, nav, first, initialMessageId: post);
+  final target = TelegramLinkParser.parse(link);
+  if (canonicalUrl != null && address == null) return false;
+  final username = address?.username ?? target?.username;
+  if (username == null) return false;
+  return _openPublicChat(
+    context,
+    nav,
+    username,
+    initialMessageId: address?.post,
+    forumTopicHint: address?.topic,
+    transaction: transaction,
+  );
 }
 
 Future<bool> _openUser(
@@ -1206,6 +1189,7 @@ Future<bool> _openPublicChat(
   NavigatorState nav,
   String username, {
   int? initialMessageId,
+  int? forumTopicHint,
   String draftText = '',
   _LinkOpenTransaction? transaction,
   VoidCallback? onUsernameNotFound,
@@ -1226,7 +1210,13 @@ Future<bool> _openPublicChat(
     // 明确提示并兜底，避免“打开聊天没反应”。
     if (chatId == null) return false;
     final messageId = await _resolveMessageIdForChat(chatId, initialMessageId);
-    await _openChat(context, nav, chatId, initialMessageId: messageId);
+    if (transaction != null && !transaction.isCurrent) return false;
+    await _openChat(
+      context, nav, chatId,
+      initialMessageId: messageId,
+      forumTopicHint: forumTopicHint,
+      transaction: transaction,
+    );
     return true;
   } catch (err) {
     if (isTelegramUsernameNotFoundError(err)) {
@@ -1644,108 +1634,6 @@ Future<void> _showDeepLinkInfo(String link) async {
   } catch (_) {}
 }
 
-Future<bool> _openPrivateMessageLink(
-  BuildContext context,
-  NavigatorState nav,
-  List<String> segments,
-) async {
-  if (segments.length < 3) return false;
-  final internalId = TelegramLinkParser.parseChannelId(segments[1]);
-  final post = int.tryParse(segments[2]);
-  if (internalId == null || post == null || post <= 0) return false;
-  final chatId = channelChatId(internalId);
-  // t.me/c/<id>/<post> — channel/supergroup post numbers need TDLib shift.
-  final messageId = _tdlibMessageIdFromChannelPost(post);
-  await _openChat(context, nav, chatId, initialMessageId: messageId);
-  return true;
-}
-
-/// Channel / supergroup public post numbers map to TDLib message ids as
-/// `post << 20`. Leave already-shifted ids alone.
-int? _tdlibMessageIdFromChannelPost(int? post) {
-  if (post == null || post <= 0) return null;
-  const step = 1 << 20;
-  if (post >= step && (post & (step - 1)) == 0) return post;
-  return post << 20;
-}
-
-/// Prefer the message object from [getMessageLinkInfo]; otherwise parse the
-/// public post number from the URL and convert it for the chat type.
-Future<int?> _resolveMessageIdFromLinkInfo({
-  required int? chatId,
-  required Map<String, dynamic>? message,
-  required String url,
-  String? fallbackUrl,
-}) async {
-  final fromMessage = message?.int64('id');
-  if (fromMessage != null && fromMessage > 0) return fromMessage;
-  if (chatId == null || chatId == 0) return null;
-  final post =
-      _postIdFromTelegramMessageUrl(url) ??
-      _postIdFromTelegramMessageUrl(fallbackUrl);
-  return _resolveMessageIdForChat(chatId, post);
-}
-
-/// `t.me/username/187`, `t.me/c/123456/187`, `tg://resolve?domain=x&post=187`.
-int? _postIdFromTelegramMessageUrl(String? url) {
-  if (url == null || url.trim().isEmpty) return null;
-  final normalized = _normalizeTelegramLink(url.trim()) ?? url.trim();
-  final uri = Uri.tryParse(normalized);
-  if (uri == null) return null;
-
-  if (uri.scheme.toLowerCase() == 'tg') {
-    final post = int.tryParse(uri.queryParameters['post'] ?? '');
-    if (post != null && post > 0) return post;
-  }
-
-  final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
-  if (segments.isEmpty) return null;
-  if (segments.first.toLowerCase() == 'c') {
-    if (segments.length < 3) return null;
-    return int.tryParse(segments[2]);
-  }
-  if (segments.length < 2) return null;
-  // Skip optional s/ for some invite-style paths.
-  if (segments[0].toLowerCase() == 's' && segments.length >= 3) {
-    return int.tryParse(segments[2]);
-  }
-  return int.tryParse(segments[1]);
-}
-
-/// Public username from `t.me/username/187` / `tg://resolve?domain=…`.
-String? _publicUsernameFromTelegramMessageUrl(String? url) {
-  if (url == null || url.trim().isEmpty) return null;
-  final normalized = _normalizeTelegramLink(url.trim()) ?? url.trim();
-  final uri = Uri.tryParse(normalized);
-  if (uri == null) return null;
-
-  if (uri.scheme.toLowerCase() == 'tg') {
-    final host = uri.host.toLowerCase();
-    if (host == 'resolve') {
-      final username =
-          (uri.queryParameters['domain'] ??
-                  uri.queryParameters['username'] ??
-                  '')
-              .trim();
-      if (_isPublicUsername(username)) return username;
-    }
-    return null;
-  }
-
-  final segments = uri.pathSegments.where((s) => s.isNotEmpty).toList();
-  if (segments.isEmpty) return null;
-  final first = segments.first;
-  final lower = first.toLowerCase();
-  if (lower == 'c' ||
-      lower == 's' ||
-      first.startsWith('+') ||
-      lower == 'joinchat') {
-    return null;
-  }
-  if (!_isPublicUsername(first)) return null;
-  return first;
-}
-
 Future<int?> _resolveMessageIdForChat(int chatId, int? postOrId) async {
   if (postOrId == null) return null;
   try {
@@ -1754,24 +1642,24 @@ Future<int?> _resolveMessageIdForChat(int chatId, int? postOrId) async {
       'chat_id': chatId,
     });
     if (chat.obj('type')?.type == 'chatTypeSupergroup') {
-      return _tdlibMessageIdFromChannelPost(postOrId);
+      return postOrId << 20;
     }
   } catch (_) {
     // Prefer the channel post form when we cannot inspect the chat — public
     // t.me/username/N links are always supergroup/channel posts.
-    return _tdlibMessageIdFromChannelPost(postOrId);
+    return postOrId << 20;
   }
   return postOrId;
 }
-
-bool _isPublicUsername(String value) =>
-    RegExp(r'^[A-Za-z0-9_]{3,32}$').hasMatch(value);
 
 Future<void> _openChat(
   BuildContext context,
   NavigatorState nav,
   int? chatId, {
   int? initialMessageId,
+  int? threadId,
+  int? forumTopicHint,
+  _LinkOpenTransaction? transaction,
   Map<String, dynamic>? resolvedChat,
 }) async {
   if (chatId == null || !TdClient.shared.isRequestClientActive) return;
@@ -1787,7 +1675,7 @@ Future<void> _openChat(
     if (scope == null && nav.mounted) {
       scope = ChatMessageNavigationScope.maybeOf(nav.context);
     }
-    if (scope != null && scope.chatId == chatId) {
+    if (scope != null && scope.matches(chatId, threadId ?? forumTopicHint)) {
       await scope.scrollToMessage(initialMessageId);
       return;
     }
@@ -1806,6 +1694,9 @@ Future<void> _openChat(
     summary = TDParse.chat(chat);
   } catch (_) {}
 
+  if (!TdClient.shared.isRequestClientActive ||
+      (transaction != null && !transaction.isCurrent)) return;
+  final topic = threadId ?? (summary?.isForum == true ? forumTopicHint : null);
   if (context.mounted) {
     NavoRouter.openChatRequest(
       context,
@@ -1813,6 +1704,7 @@ Future<void> _openChat(
         chatId: chatId,
         title: title,
         targetMessageId: initialMessageId,
+        threadId: topic,
         chat: summary,
         source: ChatOpenSource.link,
       ),
@@ -1825,6 +1717,7 @@ Future<void> _openChat(
       chatId: chatId,
       title: title,
       messageId: initialMessageId,
+      threadId: topic,
       seedMessage: summary?.lastChatMessage,
       chat: summary,
     ),

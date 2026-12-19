@@ -4,6 +4,7 @@ import 'package:navo/l10n/app_localizations.dart';
 
 import '../chat/document_file_row.dart';
 import '../chat/link_handler.dart';
+import '../chat/telegram_link_parser.dart';
 import '../chat/login_url_handler.dart';
 import '../chat/message_text_content.dart';
 import '../chat/message_presentation.dart';
@@ -246,6 +247,10 @@ class _TopicButtonRows extends StatelessWidget {
   Future<void> _pressButton(BuildContext context, MessageButton button) async {
     if (button.isWebApp) {
       final url = button.url;
+      if (url != null && TelegramLinkParser.isTelegramLink(url)) {
+        await openLink(context, url);
+        return;
+      }
       final botUserId = message.senderId;
       if (url == null || url.isEmpty || botUserId == null || botUserId <= 0) {
         if (context.mounted) {
