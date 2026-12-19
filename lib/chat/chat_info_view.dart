@@ -506,7 +506,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
     }
     final username = _vm.username?.trim();
     if (username != null && username.isNotEmpty) {
-      final link = ChatInvite.public(username).original;
+      final link = ChatInvite.public(username).url;
       rows.add(
         ProfileInfoRowData(
           title: AppStrings.t(AppStringKeys.chatInfoShareLink),
@@ -1032,11 +1032,11 @@ class _ChatInfoViewState extends State<ChatInfoView>
     final invite = username != null && username.isNotEmpty
         ? ChatInvite.public(username)
         : ChatInvite.original(_vm.inviteLink);
-    if (invite.original.isEmpty) {
+    if (invite.url.isEmpty) {
       showToast(context, AppStringKeys.groupManagementLoadFailed);
       return;
     }
-    await shareTextLink(context, invite.share, clipboardFallback: invite.original);
+    await shareTextLink(context, invite.url);
   }
 
   Future<void> _openDiscuss() async {

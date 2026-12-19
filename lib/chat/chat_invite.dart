@@ -1,15 +1,12 @@
-/// Only a public username can generate a promotional share link.
-/// Invite tokens must stay on their original host, even when shared.
+/// Display, copy and share the same URL. Only public usernames generate
+/// Navo links. Never rewrite an existing invitation or its access token.
 class ChatInvite {
-  const ChatInvite.original(this.original) : username = null;
+  const ChatInvite.original(this.url) : isPublic = false;
 
-  ChatInvite.public(String name)
-    : username = name,
-      original = 'https://t.me/$name';
+  const ChatInvite.public(String username)
+    : url = 'https://navo.social/$username',
+      isPublic = true;
 
-  final String original;
-  final String? username;
-
-  String get share =>
-      username == null ? original : 'https://navo.social/$username';
+  final String url;
+  final bool isPublic;
 }

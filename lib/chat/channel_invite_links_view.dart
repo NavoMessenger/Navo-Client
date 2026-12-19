@@ -151,7 +151,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
           final inviteObj = full.obj('invite_link');
           final fullLink =
               inviteObj?.str('invite_link') ?? full.str('invite_link');
-          if (primary?.username == null && fullLink != null && fullLink.isNotEmpty) {
+          if (primary?.isPublic != true && fullLink != null && fullLink.isNotEmpty) {
             primary = ChatInvite.original(fullLink);
           }
         } catch (e) {
@@ -171,7 +171,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
           );
           for (final row in mine) {
             if (row.isPrimary) {
-              if (primary?.username == null) {
+              if (primary?.isPublic != true) {
                 // Private channel: primary invite is the top card.
                 primary = ChatInvite.original(row.link);
                 continue;
@@ -506,7 +506,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
   }
 
   Future<void> _revokePrimary() async {
-    if (_primaryLink?.username != null) {
+    if (_primaryLink?.isPublic == true) {
       showToast(context, AppStringKeys.channelManagementInvitePublicNoRevoke);
       return;
     }
@@ -547,7 +547,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
           label: AppStringKeys.groupManagementInviteLinkQr,
           value: 'qr',
         ),
-        if (link.username == null)
+        if (!link.isPublic)
           const NavoGlassAction(
             label: AppStringKeys.channelManagementInviteRevokePrimary,
             value: 'revoke',
@@ -558,9 +558,9 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
     if (!mounted || action == null) return;
     switch (action) {
       case 'copy':
-        await _copy(link.original);
+        await _copy(link.url);
       case 'share':
-        await _share(link.share);
+        await _share(link.url);
       case 'qr':
         _openQr();
       case 'revoke':
@@ -700,7 +700,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    _displayLink(link.original),
+                    _displayLink(link.url),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.body(c.textPrimary),
@@ -726,7 +726,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
                 child: _solidButton(
                   c,
                   AppStrings.t(AppStringKeys.channelManagementInviteCopy),
-                  () => _copy(link.original),
+                  () => _copy(link.url),
                 ),
               ),
               const SizedBox(width: 10),
@@ -734,7 +734,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
                 child: _solidButton(
                   c,
                   AppStrings.t(AppStringKeys.channelManagementInviteShare),
-                  () => _share(link.share),
+                  () => _share(link.url),
                 ),
               ),
             ],

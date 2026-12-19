@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:navo/chat/chat_invite.dart';
 import 'package:navo/components/share_text.dart';
 
 void main() {
@@ -107,18 +108,15 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 3));
   });
 
-  testWidgets('failed public invite share copies the original URL', (
+  testWidgets('failed public invite share copies the same Navo URL', (
     tester,
   ) async {
     final context = await mount(tester);
     fail = true;
-    await shareTextLink(
-      context,
-      'https://navo.social/Example',
-      clipboardFallback: 'https://t.me/Example',
-    );
+    const invite = ChatInvite.public('Example');
+    await shareTextLink(context, invite.url);
     expect(shares.single.arguments['text'], 'https://navo.social/Example');
-    expect(clipboardWrites.single, {'text': 'https://t.me/Example'});
+    expect(clipboardWrites.single, {'text': 'https://navo.social/Example'});
     await tester.pump();
     await tester.pumpAndSettle(const Duration(seconds: 3));
   });

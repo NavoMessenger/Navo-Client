@@ -2031,7 +2031,7 @@ class _LinkRow extends StatelessWidget {
         entry.username.trim().isNotEmpty &&
         !entry.username.startsWith('entry-');
     final link = isPublic
-        ? ChatInvite.public(entry.username.trim()).original
+        ? ChatInvite.public(entry.username.trim()).url
         : entry.inviteLink ?? '';
     if (link.isEmpty) return const SizedBox.shrink();
     return Row(

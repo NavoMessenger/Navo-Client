@@ -3,11 +3,10 @@ import 'package:navo/chat/chat_invite.dart';
 import 'package:navo/summary/summary_result.dart';
 
 void main() {
-  test('public invite uses Telegram except for explicit sharing', () {
+  test('public invite uses one Navo URL for display, copy and share', () {
     final link = ChatInvite.public('Example_Group');
-    expect(link.original, 'https://t.me/Example_Group');
-    expect(link.share, 'https://navo.social/Example_Group');
-    expect(link.original, 'https://t.me/Example_Group');
+    expect(link.isPublic, isTrue);
+    expect(link.url, 'https://navo.social/Example_Group');
   });
 
   test('private and additional invites preserve every byte', () {
@@ -17,8 +16,8 @@ void main() {
       'https://t.me/foo?start=abc%2B',
     ]) {
       final link = ChatInvite.original(url);
-      expect(link.original, url);
-      expect(link.share, url);
+      expect(link.isPublic, isFalse);
+      expect(link.url, url);
     }
   });
 
