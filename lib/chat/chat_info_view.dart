@@ -69,6 +69,7 @@ import 'channel_direct_messages.dart';
 import 'channel_management_view.dart';
 import 'chat_data_provider.dart';
 import 'chat_folder_membership_view.dart';
+import 'chat_invite.dart';
 import 'chat_state_store.dart';
 import 'group_management_view.dart';
 import 'link_handler.dart';
@@ -437,7 +438,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
     if (_vm.isBot) {
       return TDParse.botMonthlyActiveUsersLabelForCount(_vm.botActiveUserCount);
     }
-    if (_vm.username?.isNotEmpty ?? false) return 'navo.social/${_vm.username}';
+    if (_vm.username?.isNotEmpty ?? false) return '@${_vm.username}';
     return '';
   }
 
@@ -505,11 +506,13 @@ class _ChatInfoViewState extends State<ChatInfoView>
     }
     final username = _vm.username?.trim();
     if (username != null && username.isNotEmpty) {
+      final link = ChatInvite.public(username).original;
       rows.add(
         ProfileInfoRowData(
           title: AppStrings.t(AppStringKeys.chatInfoShareLink),
-          value: 'navo.social/$username',
-          onTap: () => unawaited(openLink(context, 'navo.social/$username')),
+          value: link.substring('https://'.length),
+          copyText: link,
+          onTap: () => unawaited(openLink(context, link)),
           accentValue: true,
           copyable: true,
         ),
@@ -823,7 +826,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
         );
         return;
       }
-      unawaited(openLink(context, 'https://navo.social/BotFather'));
+      unawaited(openLink(context, 'https://t.me/BotFather'));
     }
   }
 
@@ -1025,14 +1028,15 @@ class _ChatInfoViewState extends State<ChatInfoView>
     // 避免「分享」按钮静默失效；仍为空给用户明确提示。
     await _vm.ensureActionDataResolved();
     if (!mounted) return;
-    final link = (_vm.username?.isNotEmpty ?? false)
-        ? 'https://navo.social/${_vm.username}'
-        : _vm.inviteLink;
-    if (link.isEmpty) {
+    final username = _vm.username;
+    final invite = username != null && username.isNotEmpty
+        ? ChatInvite.public(username)
+        : ChatInvite.original(_vm.inviteLink);
+    if (invite.original.isEmpty) {
       showToast(context, AppStringKeys.groupManagementLoadFailed);
       return;
     }
-    await shareTextLink(context, link);
+    await shareTextLink(context, invite.share, clipboardFallback: invite.original);
   }
 
   Future<void> _openDiscuss() async {

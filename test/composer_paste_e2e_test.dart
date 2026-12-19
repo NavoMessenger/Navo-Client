@@ -141,7 +141,9 @@ void main() {
             return <String, dynamic>{'value': true};
           }
           if (call.method == 'Clipboard.getData') {
-            return <String, dynamic>{'text': 'pasted-from-clipboard'};
+            return <String, dynamic>{
+              'text': 't.me/Example/5 @Alice https://navo.social/Example',
+            };
           }
           return null;
         },
@@ -183,7 +185,10 @@ void main() {
       await tester.tap(find.text('Paste'));
       await tester.pumpAndSettle();
 
-      expect(controller.text, 'pasted-from-clipboard');
+      expect(
+        controller.text,
+        't.me/Example/5 @Alice https://navo.social/Example',
+      );
       debugDefaultTargetPlatformOverride = null;
     });
   }

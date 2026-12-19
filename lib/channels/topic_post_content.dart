@@ -8,7 +8,6 @@ import '../chat/login_url_handler.dart';
 import '../chat/message_text_content.dart';
 import '../chat/message_presentation.dart';
 import 'package:navo/theme/glass_surface_style.dart';
-import '../chat/navo_links.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../miniapp/mini_app_launcher.dart';
@@ -290,7 +289,7 @@ class _TopicButtonRows extends StatelessWidget {
     }
     final copyText = button.copyText;
     if (copyText != null && copyText.isNotEmpty) {
-      await Clipboard.setData(ClipboardData(text: NavoLinks.share(copyText)));
+      await Clipboard.setData(ClipboardData(text: copyText));
       if (context.mounted) {
         showToast(context, AppStrings.t(AppStringKeys.topicPostContentCopied));
       }

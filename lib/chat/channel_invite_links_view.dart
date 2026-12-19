@@ -28,7 +28,7 @@ import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
-import 'navo_links.dart';
+import 'chat_invite.dart';
 import 'package:navo/app/navo_router.dart';
 import 'package:navo/components/navo_glass_components.dart';
 
@@ -94,8 +94,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
 
   bool _loading = true;
   int? _meId;
-  String? _primaryLink;
-  bool _primaryIsPublicUsername = false;
+  ChatInvite? _primaryLink;
   List<_InviteLinkRow> _additional = const [];
   List<_AdminLinkCount> _otherAdmins = const [];
 
@@ -106,14 +105,13 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
     _load();
   }
 
-  String _displayLink(String link) => NavoLinks.display(link)
+  String _displayLink(String link) => link
       .replaceFirst(RegExp(r'^https?://'), '')
       .replaceFirst(RegExp(r'^www\.'), '');
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    String? primary;
-    var primaryIsPublic = false;
+    ChatInvite? primary;
     final additional = <_InviteLinkRow>[];
     final admins = <_AdminLinkCount>[];
     String? loadError;
@@ -138,8 +136,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
           });
           final uname = TDParse.primaryUsername(sg);
           if (uname.isNotEmpty) {
-            primary = 'https://navo.social/$uname';
-            primaryIsPublic = true;
+            primary = ChatInvite.public(uname);
           }
         } catch (e) {
           debugPrint('[invite] getSupergroup failed: $e');
@@ -154,8 +151,8 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
           final inviteObj = full.obj('invite_link');
           final fullLink =
               inviteObj?.str('invite_link') ?? full.str('invite_link');
-          if (!primaryIsPublic && fullLink != null && fullLink.isNotEmpty) {
-            primary = fullLink;
+          if (primary?.username == null && fullLink != null && fullLink.isNotEmpty) {
+            primary = ChatInvite.original(fullLink);
           }
         } catch (e) {
           debugPrint('[invite] getSupergroupFullInfo failed: $e');
@@ -174,9 +171,9 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
           );
           for (final row in mine) {
             if (row.isPrimary) {
-              if (!primaryIsPublic) {
+              if (primary?.username == null) {
                 // Private channel: primary invite is the top card.
-                primary = row.link;
+                primary = ChatInvite.original(row.link);
                 continue;
               }
               // Public username is already the top card — still list the
@@ -189,11 +186,11 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
           if (primary == null) {
             for (final row in mine) {
               if (row.isPrimary) {
-                primary = row.link;
+                primary = ChatInvite.original(row.link);
                 break;
               }
             }
-            primary ??= mine.isNotEmpty ? mine.first.link : null;
+            primary ??= mine.isNotEmpty ? ChatInvite.original(mine.first.link) : null;
           }
         } catch (e) {
           debugPrint('[invite] getChatInviteLinks(self) failed: $e');
@@ -250,7 +247,6 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
     if (!mounted) return;
     setState(() {
       _primaryLink = primary;
-      _primaryIsPublicUsername = primaryIsPublic;
       _additional = additional;
       _otherAdmins = admins;
       _loading = false;
@@ -488,13 +484,13 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
   }
 
   Future<void> _copy(String link) async {
-    await Clipboard.setData(ClipboardData(text: NavoLinks.share(link)));
+    await Clipboard.setData(ClipboardData(text: link));
     if (!mounted) return;
     showToast(context, AppStringKeys.channelManagementInviteCopied);
   }
 
   Future<void> _share(String link) async {
-    await SharePlus.instance.share(ShareParams(text: NavoLinks.share(link)));
+    await SharePlus.instance.share(ShareParams(text: link));
   }
 
   void _openQr() {
@@ -510,7 +506,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
   }
 
   Future<void> _revokePrimary() async {
-    if (_primaryIsPublicUsername) {
+    if (_primaryLink?.username != null) {
       showToast(context, AppStringKeys.channelManagementInvitePublicNoRevoke);
       return;
     }
@@ -535,7 +531,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
     }
   }
 
-  Future<void> _showPrimaryMenu(String link) async {
+  Future<void> _showPrimaryMenu(ChatInvite link) async {
     final action = await showNavoGlassActionSheet<String>(
       context: context,
       actions: [
@@ -551,7 +547,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
           label: AppStringKeys.groupManagementInviteLinkQr,
           value: 'qr',
         ),
-        if (!_primaryIsPublicUsername)
+        if (link.username == null)
           const NavoGlassAction(
             label: AppStringKeys.channelManagementInviteRevokePrimary,
             value: 'revoke',
@@ -562,9 +558,9 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
     if (!mounted || action == null) return;
     switch (action) {
       case 'copy':
-        await _copy(link);
+        await _copy(link.original);
       case 'share':
-        await _share(link);
+        await _share(link.share);
       case 'qr':
         _openQr();
       case 'revoke':
@@ -686,7 +682,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
     padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
   );
 
-  Widget _primaryCard(AppColors c, String link) {
+  Widget _primaryCard(AppColors c, ChatInvite link) {
     return SettingsCard(
       children: [
         Padding(
@@ -704,7 +700,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    _displayLink(link),
+                    _displayLink(link.original),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.body(c.textPrimary),
@@ -730,7 +726,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
                 child: _solidButton(
                   c,
                   AppStrings.t(AppStringKeys.channelManagementInviteCopy),
-                  () => _copy(link),
+                  () => _copy(link.original),
                 ),
               ),
               const SizedBox(width: 10),
@@ -738,7 +734,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
                 child: _solidButton(
                   c,
                   AppStrings.t(AppStringKeys.channelManagementInviteShare),
-                  () => _share(link),
+                  () => _share(link.share),
                 ),
               ),
             ],
@@ -1234,18 +1230,18 @@ class _InviteLinkDetailPage extends StatefulWidget {
 }
 
 class _InviteLinkDetailPageState extends State<_InviteLinkDetailPage> {
-  String _display(String link) => NavoLinks.display(link)
+  String _display(String link) => link
       .replaceFirst(RegExp(r'^https?://'), '')
       .replaceFirst(RegExp(r'^www\.'), '');
 
   Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: NavoLinks.share(widget.row.link)));
+    await Clipboard.setData(ClipboardData(text: widget.row.link));
     if (!mounted) return;
     showToast(context, AppStringKeys.channelManagementInviteCopied);
   }
 
   Future<void> _share() async {
-    await SharePlus.instance.share(ShareParams(text: NavoLinks.share(widget.row.link)));
+    await SharePlus.instance.share(ShareParams(text: widget.row.link));
   }
 
   Future<void> _revoke() async {
@@ -1469,7 +1465,7 @@ class _AdminInviteLinksPage extends StatelessWidget {
                     final row = links[i];
                     return ListTile(
                       shape: DesktopRowStyle.shape,
-                      title: Text(NavoLinks.display(row.link)),
+                      title: Text(row.link),
                       subtitle: Text(
                         row.memberCount > 0
                             ? AppStrings.t(

@@ -63,12 +63,13 @@ void main() {
     final context = await mount(tester);
     await shareTextLink(
       context,
-      'HTTP\nPassword: secret ',
+      '@Alice t.me/News/10\nhttps://t.me/Example?start=a%2Bb navo.social/News ',
       sharePositionOrigin: const Rect.fromLTWH(10, 20, 36, 36),
     );
     expect(shares.single.method, 'share');
     expect(shares.single.arguments, {
-      'text': 'HTTP\nPassword: secret ',
+      'text':
+          '@Alice t.me/News/10\nhttps://t.me/Example?start=a%2Bb navo.social/News ',
       'originX': 10.0,
       'originY': 20.0,
       'originWidth': 36.0,
@@ -91,12 +92,34 @@ void main() {
   testWidgets('failure copies exact content and shows a toast', (tester) async {
     final context = await mount(tester);
     fail = true;
-    await shareTextLink(context, 'HTTP\nPassword: secret ');
+    await shareTextLink(
+      context,
+      '@Alice t.me/News/10\nhttps://t.me/Example?start=a%2Bb navo.social/News ',
+    );
     expect(clipboardWrites, [
-      {'text': 'HTTP\nPassword: secret '},
+      {
+        'text':
+            '@Alice t.me/News/10\nhttps://t.me/Example?start=a%2Bb navo.social/News ',
+      },
     ]);
     await tester.pump();
     expect(find.byType(Text), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 3));
+  });
+
+  testWidgets('failed public invite share copies the original URL', (
+    tester,
+  ) async {
+    final context = await mount(tester);
+    fail = true;
+    await shareTextLink(
+      context,
+      'https://navo.social/Example',
+      clipboardFallback: 'https://t.me/Example',
+    );
+    expect(shares.single.arguments['text'], 'https://navo.social/Example');
+    expect(clipboardWrites.single, {'text': 'https://t.me/Example'});
+    await tester.pump();
     await tester.pumpAndSettle(const Duration(seconds: 3));
   });
 

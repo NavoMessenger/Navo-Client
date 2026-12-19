@@ -10,7 +10,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../chat/navo_links.dart';
 import '../l10n/app_localizations.dart';
 import 'toast.dart';
 
@@ -18,14 +17,15 @@ Future<void> shareTextLink(
   BuildContext context,
   String text, {
   Rect? sharePositionOrigin,
+  String? clipboardFallback,
 }) async {
   if (text.trim().isEmpty) return;
   try {
     await SharePlus.instance.share(
-      ShareParams(text: NavoLinks.share(text), sharePositionOrigin: sharePositionOrigin),
+      ShareParams(text: text, sharePositionOrigin: sharePositionOrigin),
     );
   } catch (_) {
-    await Clipboard.setData(ClipboardData(text: NavoLinks.share(text)));
+    await Clipboard.setData(ClipboardData(text: clipboardFallback ?? text));
     if (context.mounted) {
       showToast(context, AppStringKeys.topicPostContentCopied);
     }

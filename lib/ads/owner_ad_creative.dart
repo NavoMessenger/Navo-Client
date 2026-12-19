@@ -5,7 +5,6 @@
 //  Rendered by the Navo client in place of AdMob slots when enabled.
 //
 
-import '../chat/navo_links.dart';
 import '../tdlib/json_helpers.dart';
 
 /// 底部按钮数量上限。
@@ -14,23 +13,29 @@ const int ownerAdMaxBottomButtons = 5;
 /// 底部按钮标签输入长度上限（与服务端 cta_label 截断一致）。
 const int ownerAdMaxBottomLabelLength = 40;
 
-/// 链接归一化：`@xxx` → `https://navo.social/xxx`；其余仅接受 http/https；
+/// 链接归一化：`@xxx` → `https://t.me/xxx`；其余仅接受 http/https；
 /// 非法返回空字符串。
 String normalizeOwnerAdLink(String raw) {
   final v = raw.trim();
   if (v.isEmpty) return '';
   if (v.startsWith('@')) {
     final name = v.substring(1).trim();
-    if (name.isEmpty ||
-        !RegExp(r'^[A-Za-z0-9_]{3,32}$').hasMatch(name)) {
+    if (name.isEmpty || !RegExp(r'^[A-Za-z0-9_]{3,32}$').hasMatch(name)) {
       return '';
     }
-    return 'https://navo.social/$name';
+    return 'https://t.me/$name';
   }
-  final uri = Uri.tryParse(NavoLinks.share(v));
+  final address =
+      RegExp(
+        r'^(?:t\.me|telegram\.me|telegram\.dog|navo\.social)/',
+        caseSensitive: false,
+      ).hasMatch(v)
+      ? 'https://$v'
+      : v;
+  final uri = Uri.tryParse(address);
   if (uri == null) return '';
   if (uri.scheme != 'http' && uri.scheme != 'https') return '';
-  return NavoLinks.share(v);
+  return address;
 }
 
 class OwnerAdCreative {

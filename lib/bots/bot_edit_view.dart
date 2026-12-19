@@ -612,7 +612,7 @@ class _BotEditViewState extends State<BotEditView> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'navo.social/$name',
+                  '@$name',
                   style: AppTextStyle.body(c.textPrimary).copyWith(
                     fontWeight: isPrimary ? AppTextWeight.semibold : null,
                   ),

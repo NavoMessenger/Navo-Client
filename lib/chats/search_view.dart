@@ -1951,7 +1951,7 @@ class _SearchViewModel extends ChangeNotifier {
           }
           final id = chat.int64('id');
           if (id != null && seenChats.add(id)) {
-            final hit = await _chatHit(id, subtitle: 'navo.social/$handle');
+            final hit = await _chatHit(id, subtitle: '@$handle');
             if (hit != null) chats.add(hit);
           }
         } catch (err) {
@@ -2234,7 +2234,7 @@ class _SearchViewModel extends ChangeNotifier {
 String _contactSubtitle(Map<String, dynamic> user) {
   final username = user.obj('usernames')?.str('editable_username');
   return username != null && username.isNotEmpty
-      ? 'navo.social/$username'
+      ? '@$username'
       : TDParse.userStatus(user);
 }
 

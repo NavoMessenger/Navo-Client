@@ -5,7 +5,6 @@
 //
 
 import 'dart:async';
-import '../chat/navo_links.dart';
 import '../auth/local_account_scope.dart';
 
 import 'package:flutter/material.dart';
@@ -353,18 +352,18 @@ class _SummarySheetState extends State<_SummarySheet> {
     }
   }
 
-  String _shareBody(SummaryResult result) {
+  String _summaryBody(SummaryResult result, {String footer = ''}) {
     return result.formatShareText(
       chatTitle: widget.chatTitle,
       rangeLabel: _rangeLabel(_range),
-      footer: AppStrings.t(AppStringKeys.summaryShareFooter),
+      footer: footer,
     );
   }
 
   Future<void> _copy() async {
     final result = _result;
     if (result == null) return;
-    await Clipboard.setData(ClipboardData(text: NavoLinks.share(_shareBody(result))));
+    await Clipboard.setData(ClipboardData(text: _summaryBody(result)));
     if (!_ownsAccount) return;
     showToast(context, AppStringKeys.summaryCopied);
   }
@@ -384,7 +383,13 @@ class _SummarySheetState extends State<_SummarySheet> {
         'chat_id': target.id,
         'input_message_content': {
           '@type': 'inputMessageText',
-          'text': {'@type': 'formattedText', 'text': _shareBody(result)},
+          'text': {
+            '@type': 'formattedText',
+            'text': _summaryBody(
+              result,
+              footer: AppStrings.t(AppStringKeys.summaryShareFooter),
+            ),
+          },
         },
       });
       if (!_ownsAccount) return;

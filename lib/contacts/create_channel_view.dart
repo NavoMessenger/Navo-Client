@@ -7,7 +7,6 @@
 //  Step 2: optional invite members
 //
 
-import '../chat/navo_links.dart';
 import '../components/display_image.dart';
 import 'dart:async';
 import 'dart:io';
@@ -559,7 +558,7 @@ class _CreateChannelViewState extends State<CreateChannelView> {
           const SizedBox(height: 8),
           Row(
             children: [
-              Text('navo.social/', style: AppTextStyle.bodyLarge(c.textSecondary)),
+              Text('t.me/', style: AppTextStyle.bodyLarge(c.textSecondary)),
               Expanded(
                 child: TextField(
                   controller: _usernameController,
@@ -592,7 +591,7 @@ class _CreateChannelViewState extends State<CreateChannelView> {
 
   Widget _inviteLinkSection() {
     final c = context.colors;
-    final link = _inviteLink == null ? null : NavoLinks.share(_inviteLink!);
+    final link = _inviteLink;
     final hasLink = link != null && link.isNotEmpty;
     return Container(
       color: c.background,

@@ -129,7 +129,7 @@ void main() {
       expect(fields.editCommandsLink, isNull);
     });
 
-    test('resolves BotFather internal links to navo.social URLs', () {
+    test('resolves BotFather internal links to t.me URLs', () {
       final fields = botInfoFields({
         'bot_info': {
           'edit_commands_link': {
@@ -149,9 +149,9 @@ void main() {
       });
       expect(
         fields.editCommandsLink,
-        'https://navo.social/BotFather?start=navo_bot-commands',
+        'https://t.me/BotFather?start=navo_bot-commands',
       );
-      expect(fields.editSettingsLink, 'https://navo.social/BotFather?start=navo_bot');
+      expect(fields.editSettingsLink, 'https://t.me/BotFather?start=navo_bot');
       expect(fields.editDescriptionMediaLink, isNull);
     });
   });
@@ -160,13 +160,13 @@ void main() {
     test('constructs official-style deep links', () {
       expect(
         botFatherDeepLink('navo_bot', 'commands'),
-        'https://navo.social/BotFather?start=navo_bot-commands',
+        'https://t.me/BotFather?start=navo_bot-commands',
       );
       expect(
         botFatherDeepLink('navo_bot'),
-        'https://navo.social/BotFather?start=navo_bot',
+        'https://t.me/BotFather?start=navo_bot',
       );
-      expect(botFatherDeepLink(''), 'https://navo.social/BotFather');
+      expect(botFatherDeepLink(''), 'https://t.me/BotFather');
     });
   });
 

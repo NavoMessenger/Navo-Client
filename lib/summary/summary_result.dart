@@ -49,7 +49,7 @@ class SummaryResult {
   String formatShareText({
     required String chatTitle,
     required String rangeLabel,
-    required String footer,
+    String footer = '',
   }) {
     final buf = StringBuffer();
     final heading = title.trim().isNotEmpty

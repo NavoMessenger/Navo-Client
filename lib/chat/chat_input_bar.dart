@@ -3313,7 +3313,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                           ? '…'
                           : (bot!.placeholder.isNotEmpty
                                 ? bot.placeholder
-                                : 'navo.social/${bot.username}'),
+                                : '@${bot.username}'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.caption(c.textTertiary),
@@ -3359,7 +3359,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                                           children: [
                                             Text(
                                               botItem.displayName.isEmpty
-                                                  ? 'navo.social/${botItem.username}'
+                                                  ? '@${botItem.username}'
                                                   : botItem.displayName,
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
@@ -3369,7 +3369,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                                               ),
                                             ),
                                             Text(
-                                              'navo.social/${botItem.username}',
+                                              '@${botItem.username}',
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: AppTextStyle.caption(
@@ -3647,7 +3647,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                                 ),
                                 if (username.isNotEmpty)
                                   Text(
-                                    'navo.social/$username',
+                                    '@$username',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: AppTextStyle.caption(c.textTertiary),

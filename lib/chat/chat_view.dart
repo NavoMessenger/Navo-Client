@@ -149,7 +149,6 @@ import 'message_presentation.dart';
 import 'message_metadata_updates.dart';
 import 'message_report.dart';
 import 'message_report_sheet.dart';
-import 'navo_links.dart';
 import 'service_message_row.dart';
 import 'message_sender_header.dart';
 import 'message_body_layout.dart';
@@ -1980,7 +1979,7 @@ class _ChatViewState extends State<ChatView>
     }
     final copyText = button.copyText;
     if (copyText != null && copyText.isNotEmpty) {
-      await Clipboard.setData(ClipboardData(text: NavoLinks.share(copyText)));
+      await Clipboard.setData(ClipboardData(text: copyText));
       if (mounted) {
         showToast(context, AppStringKeys.topicPostContentCopied);
       }
@@ -2198,7 +2197,7 @@ class _ChatViewState extends State<ChatView>
             : message.supportsCaptionEdit
             ? message.captionText
             : message.text;
-        unawaited(Clipboard.setData(ClipboardData(text: selectedText == null ? NavoLinks.share(text, message.textEntities) : text)));
+        unawaited(Clipboard.setData(ClipboardData(text: text)));
       case MessageAction.selectText:
         final target = textSelectionTarget;
         if (target != null && target.text.trim().isNotEmpty) {
@@ -2782,7 +2781,7 @@ class _ChatViewState extends State<ChatView>
         showToast(context, AppStringKeys.messageActionCopyLinkFailed);
         return;
       }
-      await Clipboard.setData(ClipboardData(text: NavoLinks.share(link)));
+      await Clipboard.setData(ClipboardData(text: link));
       if (!mounted) return;
       showToast(context, AppStringKeys.topicPostContentCopied);
     } catch (_) {
@@ -7120,7 +7119,7 @@ class _ChatViewState extends State<ChatView>
         outgoing: outgoing,
         peerTitle: _vm.peerTitle,
         onOpenReply: _openReplyQuote,
-        onCopy: (text) => Clipboard.setData(ClipboardData(text: NavoLinks.share(text))),
+        onCopy: (text) => Clipboard.setData(ClipboardData(text: text)),
       );
 
   Widget _fileGroupGallery(

@@ -9,14 +9,14 @@ import 'package:navo/tdlib/td_client.dart';
 void main() {
   group('TelegramUrl.normalize', () {
     test('accepts http(s) and tg links', () {
-      expect(TelegramUrl.normalize('https://t.me/navo'), 'https://navo.social/navo');
+      expect(TelegramUrl.normalize('https://t.me/navo'), 'https://t.me/navo');
       expect(
         TelegramUrl.normalize('http://example.com/a'),
         'http://example.com/a',
       );
       expect(TelegramUrl.normalize('tg://user?id=1'), 'tg://user?id=1');
-      expect(TelegramUrl.normalize('t.me/foo'), 'https://navo.social/foo');
-      expect(TelegramUrl.normalize('@foo'), 'https://navo.social/foo');
+      expect(TelegramUrl.normalize('t.me/foo'), 'https://t.me/foo');
+      expect(TelegramUrl.normalize('@foo'), 'https://t.me/foo');
     });
 
     test('rejects unsafe schemes', () {

@@ -7,6 +7,7 @@
 //
 
 import 'package:navo/components/section_label.dart';
+import 'package:navo/chat/chat_invite.dart';
 import 'dart:async';
 import 'dart:developer' as developer;
 
@@ -19,7 +20,6 @@ import 'package:navo/theme/glass_surface_style.dart';
 import 'package:provider/provider.dart';
 
 import '../chat/telegram_link_parser.dart';
-import '../chat/navo_links.dart';
 import '../app/navo_router.dart';
 import '../auth/account_store.dart';
 import '../chat/link_handler.dart';
@@ -1642,7 +1642,7 @@ class _SubmissionDetailSheetState extends State<_SubmissionDetailSheet> {
       // 直接复制 Bot 链接：用户按「开始」即记录 open + 待归因安装。
       final url =
           'https://navo.social/${ResourceApi.promoBotUsername}?start=navo_install_$token';
-      await Clipboard.setData(ClipboardData(text: NavoLinks.share(url)));
+      await Clipboard.setData(ClipboardData(text: url));
       if (mounted) showToast(context, ResourceL10n.referralCopied);
     } finally {
       if (mounted) setState(() => _referralBusy = false);
@@ -2031,10 +2031,9 @@ class _LinkRow extends StatelessWidget {
         entry.username.trim().isNotEmpty &&
         !entry.username.startsWith('entry-');
     final link = isPublic
-        ? entry.tmeLink
-        : ((entry.inviteLink?.trim().isNotEmpty ?? false)
-              ? entry.inviteLink!.trim()
-              : entry.tmeLink);
+        ? ChatInvite.public(entry.username.trim()).original
+        : entry.inviteLink ?? '';
+    if (link.isEmpty) return const SizedBox.shrink();
     return Row(
       children: [
         Expanded(
@@ -2055,7 +2054,7 @@ class _LinkRow extends StatelessWidget {
         const SizedBox(width: 8),
         DesktopClickable(
           onTap: () async {
-            await Clipboard.setData(ClipboardData(text: NavoLinks.share(link)));
+            await Clipboard.setData(ClipboardData(text: link));
             if (context.mounted) {
               showToast(context, AppStringKeys.resourcePromoCopied);
             }

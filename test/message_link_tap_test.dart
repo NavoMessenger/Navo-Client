@@ -101,7 +101,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       expect(plays, 5);
       final paragraph = find.byWidgetPredicate(
-        (w) => w is RichText && w.text.toPlainText() == 'Contact navo.social/preview_bot for support',
+        (w) => w is RichText && w.text.toPlainText() == description,
       );
       final render = tester.renderObject<RenderParagraph>(paragraph);
       Offset textPoint(int start, int end) {
@@ -122,7 +122,7 @@ void main() {
       await tester.tapAt(
         textPoint(
           description.indexOf(mention),
-          description.indexOf(mention) + 'navo.social/preview_bot'.length,
+          description.indexOf(mention) + mention.length,
         ),
       );
       await tester.pump(const Duration(milliseconds: 350));
@@ -438,16 +438,13 @@ void main() {
       of: find.byType(SelectableText).first,
       matching: find.byType(EditableText),
     );
+    expect(tester.widget<EditableText>(editable).controller.text, text);
     final renderEditable = tester
         .state<EditableTextState>(editable)
         .renderEditable;
 
     Future<void> tapText(String value) async {
-      const shown = 'navo.social/sample_bot';
-      final visible = text.replaceAll(telegramUrl, 'https://$shown').replaceAll(mention,shown);
-      final start = value == mention ? visible.lastIndexOf(shown) :
-          visible.indexOf(value == telegramUrl ? 'https://$shown' : value);
-      expect(start, greaterThanOrEqualTo(0));
+      final start = text.indexOf(value);
       final endpoints = renderEditable.getEndpointsForSelection(
         TextSelection(baseOffset: start, extentOffset: start + value.length),
       );

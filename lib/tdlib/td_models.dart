@@ -3189,7 +3189,7 @@ abstract final class TDParse {
         final username = value.str('username');
         return username == null || username.isEmpty
             ? null
-            : 'https://navo.social/$username';
+            : 'https://t.me/$username';
       default:
         return null;
     }
@@ -4296,7 +4296,7 @@ abstract final class TDParse {
     final full = [first, last].where((s) => s.isNotEmpty).join(' ');
     if (full.isNotEmpty) return full;
     final username = user.obj('usernames')?.str('editable_username');
-    if (username != null && username.isNotEmpty) return 'navo.social/$username';
+    if (username != null && username.isNotEmpty) return '@$username';
     return AppStrings.t(AppStringKeys.chatUserFallbackName, {
       'value1': user.int64('id') ?? 0,
     });

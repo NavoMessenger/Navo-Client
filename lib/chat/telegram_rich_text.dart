@@ -21,7 +21,6 @@ import 'inline_emoji_playback_coordinator.dart';
 import 'link_handler.dart';
 import 'message_presentation.dart';
 import 'message_text_selection.dart';
-import 'navo_links.dart';
 import 'phone_entity_actions.dart';
 import 'package:navo/app/navo_router.dart';
 
@@ -91,7 +90,6 @@ class TelegramRichText extends StatefulWidget {
 }
 
 class _TelegramRichTextState extends State<TelegramRichText> {
-  late (String, List<MessageTextEntity>) _visible;
   static final _linkRegExp = RegExp(
     r'((?:https?:\/\/|www\.|t\.me\/|telegram\.me\/|tg:\/\/)[^\s]+|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}(?:\/[^\s]*)?|(?<![\w#])(#[A-Za-z\d_]{2,})|(?<![\w$])(\$[A-Za-z\d_]{2,}))|(?<![\w@])(@[A-Za-z0-9_]{3,32})',
     caseSensitive: false,
@@ -116,7 +114,6 @@ class _TelegramRichTextState extends State<TelegramRichText> {
   @override
   void initState() {
     super.initState();
-    _visible = NavoLinks.project(widget.text, widget.entities);
     _observeCustomEmojiResolution();
   }
 
@@ -145,9 +142,6 @@ class _TelegramRichTextState extends State<TelegramRichText> {
   @override
   void didUpdateWidget(TelegramRichText oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.text != widget.text || !identical(oldWidget.entities, widget.entities)) {
-      _visible = NavoLinks.project(widget.text, widget.entities);
-    }
     if (!identical(oldWidget.entities, widget.entities)) {
       _observeCustomEmojiResolution();
     }
@@ -408,15 +402,15 @@ class _TelegramRichTextState extends State<TelegramRichText> {
       return SelectionArea(
         onSelectionChanged: (content) {
           final selected = content?.plainText ?? '';
-          final start = _visible.$1.indexOf(selected);
+          final start = widget.text.indexOf(selected);
           final unique =
               selected.isNotEmpty &&
               start >= 0 &&
-              _visible.$1.indexOf(selected, start + 1) < 0;
+              widget.text.indexOf(selected, start + 1) < 0;
           final selection = unique
               ? messageTextSelection(
-                  _visible.$1,
-                  _visible.$2,
+                  widget.text,
+                  widget.entities,
                   start,
                   start + selected.length,
                 )
@@ -512,8 +506,8 @@ class _TelegramRichTextState extends State<TelegramRichText> {
           return;
         }
         final selected = messageTextSelection(
-          _visible.$1,
-          _visible.$2,
+          widget.text,
+          widget.entities,
           selection.start,
           selection.end,
         );
@@ -534,16 +528,16 @@ class _TelegramRichTextState extends State<TelegramRichText> {
   }
 
   bool _hasBlockQuote() =>
-      _validEntities(_visible.$1.length).any((entity) => entity.isBlockQuote);
+      _validEntities(widget.text.length).any((entity) => entity.isBlockQuote);
 
   static bool _isPreEntity(String type) =>
       type == 'textEntityTypePre' || type == 'textEntityTypePreCode';
 
   bool _hasPreBlock() => _validEntities(
-    _visible.$1.length,
+    widget.text.length,
   ).any((entity) => _isPreEntity(entity.type));
 
-  bool _hasNonEmojiInlineWidgets() => _validEntities(_visible.$1.length).any(
+  bool _hasNonEmojiInlineWidgets() => _validEntities(widget.text.length).any(
     (entity) =>
         entity.isMathematicalExpression || entity.type == 'textEntityTypeCode',
   );
@@ -555,7 +549,7 @@ class _TelegramRichTextState extends State<TelegramRichText> {
     TextStyle baseStyle,
     Color linkColor,
   ) {
-    final text = _visible.$1;
+    final text = widget.text;
     final entities = _validEntities(text.length);
     final blocks = entities.where((e) => _isPreEntity(e.type)).toList()
       ..sort((a, b) => a.offset.compareTo(b.offset));
@@ -699,7 +693,7 @@ class _TelegramRichTextState extends State<TelegramRichText> {
     TextStyle baseStyle,
     Color linkColor,
   ) {
-    final text = _visible.$1;
+    final text = widget.text;
     final entities = _validEntities(text.length);
     final quoteBackground =
         widget.quoteBackgroundColor ?? _defaultQuoteBackground(context);
@@ -874,7 +868,7 @@ class _TelegramRichTextState extends State<TelegramRichText> {
     TextStyle baseStyle,
     Color linkColor,
   ) {
-    final text = _visible.$1;
+    final text = widget.text;
     if (text.isEmpty) return const [];
     final entities = _validEntities(text.length);
     if (entities.isEmpty) {
@@ -904,7 +898,7 @@ class _TelegramRichTextState extends State<TelegramRichText> {
   }
 
   List<MessageTextEntity> _validEntities(int textLength) {
-    return _visible.$2
+    return widget.entities
         .where(
           (entity) =>
               entity.length > 0 &&
@@ -1288,9 +1282,10 @@ class _TelegramRichTextState extends State<TelegramRichText> {
         case 'textEntityTypeTextUrl':
           return entity.url;
         case 'textEntityTypeUrl':
-          return _visible.$1.substring(entity.offset, entity.end);
+          return widget.text.substring(entity.offset, entity.end);
         case 'textEntityTypeMention':
-          return segment.startsWith('@') ? segment : null;
+          final mention = widget.text.substring(entity.offset, entity.end);
+          return mention.startsWith('@') ? mention : null;
         case 'textEntityTypeBotCommand':
           return '__bot_command__';
         case 'textEntityTypeEmailAddress':

@@ -22,7 +22,10 @@ void main() {
           'is_outgoing': false,
           'content': {
             '@type': 'messageText',
-            'text': {'@type': 'formattedText', 'text': 'hello'},
+            'text': {
+              '@type': 'formattedText',
+              'text': 'hello @Alice https://t.me/News/42',
+            },
           },
         },
       }),
@@ -32,7 +35,7 @@ void main() {
       showPreview: true,
     );
     expect(value.title, 'Alice');
-    expect(value.body, 'hello');
+    expect(value.body, 'hello @Alice https://t.me/News/42');
     expect(value.messageId, 99);
   });
 

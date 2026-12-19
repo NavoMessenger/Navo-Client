@@ -4,17 +4,18 @@
 //  Normalize / validate http(s) and tg:// URLs for composer link formatting.
 //
 
-import 'navo_links.dart';
 import 'telegram_link_parser.dart';
 
 /// Telegram text links and URL buttons accept only `http(s)://` and `tg://`.
 /// Bare domains like `t.me/foo` are normalized to `https://…`.
 abstract final class TelegramUrl {
   static String? normalize(String raw) {
-    final telegram = TelegramLinkParser.parse(raw);
-    if (telegram != null) return NavoLinks.share(telegram.normalizedUrl);
-
+    // Only a bare handle needs resolving. The navigation parser translates
+    // deep links for TDLib, which must never change the URL saved by the editor.
     var input = raw.trim();
+    if (input.startsWith('@')) {
+      return TelegramLinkParser.parse(input)?.normalizedUrl;
+    }
     if (input.isEmpty) return null;
 
     if (RegExp(r'\s').hasMatch(input)) return null;
@@ -41,13 +42,13 @@ abstract final class TelegramUrl {
           uri.query.isEmpty) {
         return null;
       }
-      return uri.toString();
+      return input;
     }
     if (scheme != 'http' && scheme != 'https') return null;
     final host = uri.host.trim();
     if (host.isEmpty) return null;
     if (!_isPlausibleHttpHost(host)) return null;
-    return uri.toString();
+    return input;
   }
 
   static bool isAllowed(String raw) => normalize(raw) != null;

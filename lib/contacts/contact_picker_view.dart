@@ -412,7 +412,7 @@ class _ContactPickerViewState extends State<ContactPickerView> {
                   ),
                   if (username.isNotEmpty)
                     Text(
-                      'navo.social/$username',
+                      '@$username',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.footnote(c.textSecondary),

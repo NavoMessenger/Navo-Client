@@ -1,11 +1,43 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/chat/chat_picker_search.dart';
+import 'package:navo/chat/chat_view_model.dart'
+    show buildComposerInputMessageText;
+import 'package:navo/chat/emoji_text_controller.dart';
 import 'package:navo/chat/message_text_selection.dart';
-import 'package:navo/chat/navo_links.dart';
 import 'package:navo/chat/telegram_link_parser.dart';
+import 'package:navo/chat/telegram_url.dart';
 import 'package:navo/tdlib/td_models.dart';
 
 void main() {
+  test(
+    'new and edited outgoing messages preserve text and formatted links',
+    () {
+      const raw = '😀 @Alice t.me/channel/9 https://navo.social/me 点击';
+      const target = 'https://t.me/ExampleBot?start=a%2Bb';
+      final composer = EmojiTextEditingController()..text = raw;
+      addTearDown(composer.dispose);
+      expect(composer.toFormatted().$1, raw);
+      composer.applyTextUrl(
+        TelegramUrl.normalize(target)!,
+        start: raw.indexOf('点击'),
+        end: raw.length,
+      );
+      final (sent, entities) = composer.toFormatted();
+      expect(sent, raw);
+      expect(entities.single['type']['url'], target);
+      expect(entities.single['offset'], raw.indexOf('点击'));
+      composer.loadFormattedText(sent, entities);
+      final (edited, restored) = composer.toFormatted();
+      expect(edited, raw);
+      expect(restored, entities);
+      final input = buildComposerInputMessageText(
+        text: edited,
+        entities: restored,
+      );
+      expect(input['text']['text'], raw);
+      expect(input['text']['entities'].single['type']['url'], target);
+    },
+  );
   test('social links keep Telegram destinations and query bytes', () {
     for (final path in [
       'NavoMessenger',
@@ -18,86 +50,64 @@ void main() {
       's/news/8',
     ]) {
       final url = 'https://navo.social/$path';
-      expect(NavoLinks.share('https://t.me/$path'), url);
+      expect(TelegramUrl.normalize('https://t.me/$path'), 'https://t.me/$path');
       expect(
         TelegramLinkParser.parse(url)?.normalizedUrl,
         'https://t.me/$path',
       );
-      expect(NavoLinks.share(url), url);
+      expect(TelegramUrl.normalize(url), url);
     }
     expect(pickerQuery('navo.social/alice'), 'alice');
-    expect(NavoLinks.share('@Alice'), 'https://navo.social/Alice');
-    expect(
-      NavoLinks.display('联系@Alice 或 t.me/bob。'),
-      '联系navo.social/Alice 或 navo.social/bob。',
-    );
+  });
+  test('reject lookalikes and reserved routes for in-app navigation', () {
+    for (final source in [
+      'https://navo.social.evil.test/user',
+      'https://x@navo.social/user',
+      'https://navo.social/proxy?server=x',
+      'https://navo.social:8888/user',
+      'https://navo.social/_navo/apk',
+    ]) {
+      expect(TelegramLinkParser.parse(source), isNull);
+    }
   });
   test(
-    'leave email, commands, unrelated hosts, login and proxy URLs alone',
+    'formatting preserves user URLs without internal navigation transforms',
     () {
-      for (final source in [
-        'alice@example.org',
-        '/start@mybot',
-        'https://site.test/t.me/name',
-        't.me/proxy?server=host&secret=abc',
-        'https://t.me/login/123',
-        'user@t.me/abc',
-        'https://t.me/mybot?start=plusbuy_token',
-        'https://not.me/abc',
+      for (final raw in [
+        'https://t.me/Alice?start=b%2Bc#Part',
+        'http://telegram.me/User',
+        'https://telegram.dog/Channel/8',
+        'https://navo.social/News/44',
+        'tg://resolve?domain=Example&post=5',
+        'https://example.org/redirect?link=https://t.me/foo',
       ]) {
-        expect(NavoLinks.display(source), source);
+        expect(TelegramUrl.normalize(raw), raw);
       }
-      for (final source in [
-        'https://navo.social.evil.test/user',
-        'https://x@navo.social/user',
-        'https://navo.social/proxy?server=x',
-        'https://navo.social:8888/user',
-        'https://navo.social/_navo/apk',
-      ]) {
-        expect(TelegramLinkParser.parse(source), isNull);
-      }
+      expect(
+        TelegramUrl.normalize('navo.social/Example'),
+        'https://navo.social/Example',
+      );
     },
   );
-  test(
-    'UTF-16 selection, nested styles, code and custom emoji survive expansion',
-    () {
-      const raw = '😀 @Alice @code 💎';
-      final entities = [
-        const MessageTextEntity(
-          offset: 3,
-          length: 6,
-          type: 'textEntityTypeMention',
-        ),
-        const MessageTextEntity(
-          offset: 4,
-          length: 5,
-          type: 'textEntityTypeBold',
-        ),
-        const MessageTextEntity(
-          offset: 10,
-          length: 5,
-          type: 'textEntityTypeCode',
-        ),
-        const MessageTextEntity(
-          offset: 16,
-          length: 2,
-          type: 'textEntityTypeCustomEmoji',
-          customEmojiId: 17,
-        ),
-      ];
-      final (text, mapped) = NavoLinks.project(raw, entities);
-      expect(text, '😀 navo.social/Alice @code 💎');
-      expect(mapped.map((e) => text.substring(e.offset, e.end)), [
-        'navo.social/Alice',
-        'Alice',
-        '@code',
-        '💎',
-      ]);
-      expect(mapped.last.customEmojiId, 17);
-      expect(messageTextSelection(text, mapped, 4, 7).linkTargets, [
-        'https://navo.social/Alice',
-      ]);
-      expect(entities.first.offset, 3);
-    },
-  );
+
+  test('selection uses original UTF-16 offsets and real link targets', () {
+    const raw = '😀 @Alice t.me/news https://navo.social/News';
+    const entities = [
+      MessageTextEntity(offset: 3, length: 6, type: 'textEntityTypeMention'),
+      MessageTextEntity(
+        offset: 10,
+        length: 9,
+        type: 'textEntityTypeTextUrl',
+        url: 'https://t.me/actual?start=abc%2Bdef',
+      ),
+    ];
+    final result = messageTextSelection(raw, entities, 0, raw.length);
+    expect(result.text, raw);
+    expect(result.linkTargets, [
+      'https://t.me/Alice',
+      'https://t.me/actual?start=abc%2Bdef',
+      'https://navo.social/News',
+    ]);
+    expect(messageTextSelection(raw, entities, 3, 9).text, '@Alice');
+  });
 }

@@ -543,7 +543,7 @@ class _AddPeopleViewState extends State<AddPeopleView>
     final theme = context.watch<ThemeController>();
     return _row(
       u.name,
-      (u.username ?? '').isNotEmpty ? 'navo.social/${u.username}' : u.statusText,
+      (u.username ?? '').isNotEmpty ? '@${u.username}' : u.statusText,
       PhotoAvatar(title: u.name, photo: u.photo, size: theme.avatarSize),
       () => _openUser(u),
     );

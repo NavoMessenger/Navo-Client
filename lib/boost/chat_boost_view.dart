@@ -13,7 +13,6 @@ import 'package:flutter/services.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
 import '../chat/chat_picker_view.dart';
-import '../chat/navo_links.dart';
 import '../components/app_icons.dart';
 import '../components/auto_pagination_trigger.dart';
 import '../components/confirm_dialog.dart';
@@ -854,7 +853,7 @@ class _ChatBoostViewState extends State<ChatBoostView> {
   }
 
   Future<void> _copyLink(String url) async {
-    await Clipboard.setData(ClipboardData(text: NavoLinks.share(url)));
+    await Clipboard.setData(ClipboardData(text: url));
     if (mounted) showToast(context, AppStringKeys.topicPostContentCopied);
   }
 

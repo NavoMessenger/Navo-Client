@@ -390,7 +390,7 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                                       ? AppStrings.t(
                                           AppStringKeys.groupManagementNotSet,
                                         )
-                                      : 'navo.social/$_username',
+                                      : '@$_username',
                                   onTap: _canChangeInfo ? _editUsername : null,
                                 ),
                               ],

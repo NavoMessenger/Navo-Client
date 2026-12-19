@@ -128,7 +128,7 @@ String? buildCommunityBadgeBio(
     link,
     '$badge · $shortLink',
     shortLink,
-    if (!campaign.isTargeted && handle.isNotEmpty) '$badge · navo.social/$handle',
+    if (!campaign.isTargeted && handle.isNotEmpty) '$badge · @$handle',
     badge,
   ];
   for (final line in variants) {

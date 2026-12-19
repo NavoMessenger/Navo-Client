@@ -12,7 +12,7 @@ void main() {
     final message = ChatMessage(
       id: 42,
       isOutgoing: false,
-      text: '中文消息 with emoji 🙂\n第二行 https://example.com',
+      text: '中文消息 with emoji 🙂\n第二行 t.me/News @Alice https://navo.social/Bob',
       date: 1,
     );
     await tester.pumpWidget(
@@ -23,6 +23,10 @@ void main() {
     );
 
     expect(find.byType(TextField), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      message.text,
+    );
     expect(find.byType(SelectableText), findsNothing);
     expect(find.byType(EditableText), findsOneWidget);
     expect(tester.takeException(), isNull);

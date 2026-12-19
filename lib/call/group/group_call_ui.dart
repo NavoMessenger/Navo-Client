@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
-import '../../chat/navo_links.dart';
 import '../../components/app_icons.dart';
 import '../../components/auto_pagination_trigger.dart';
 import '../../components/confirm_dialog.dart'
@@ -805,7 +804,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
       case 'link':
         final link = await m.inviteLink();
         if (!mounted || !m.current(epoch)) return;
-        await Clipboard.setData(ClipboardData(text: NavoLinks.share(link)));
+        await Clipboard.setData(ClipboardData(text: link));
       case 'invite':
         await invite();
       case 'end':
