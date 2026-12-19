@@ -6,6 +6,7 @@ void main() {
   test('public invite uses one Navo URL for display, copy and share', () {
     final link = ChatInvite.public('Example_Group');
     expect(link.isPublic, isTrue);
+    expect(link.url, 'https://${ChatInvite.publicPrefix}Example_Group');
     expect(link.url, 'https://navo.social/Example_Group');
   });
 

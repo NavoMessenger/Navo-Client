@@ -3,7 +3,7 @@
 //
 //  我的二维码 — a personal QR card: a brand-gradient identity header, a
 //  brand-tinted QR (high error correction) with the user's avatar inset in the
-//  centre, on a shadowed card over a soft gradient. Encodes the user's t.me
+//  centre, on a shadowed card over a soft gradient. Encodes the user's public Navo
 //  profile link. Port of the Swift `QRCodeView`.
 //
 
@@ -13,6 +13,7 @@ import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'package:navo/theme/glass_surface_style.dart';
+import '../chat/chat_invite.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
 import '../tdlib/json_helpers.dart';
@@ -63,7 +64,7 @@ class _QRCodeViewState extends State<QRCodeView> {
       final username = TDParse.primaryUsername(me);
       String? link;
       if (username.isNotEmpty) {
-        link = 'https://navo.social/$username';
+        link = ChatInvite.public(username).url;
       } else {
         try {
           final res = await TdClient.shared.query({'@type': 'getUserLink'});
@@ -84,7 +85,7 @@ class _QRCodeViewState extends State<QRCodeView> {
     }
   }
 
-  /// Group QR: a public chat → its t.me/username link; a private group → its
+  /// Group QR: a public chat → its navo.social/username link; a private group → its
   /// primary invite link (from full info). Falls back to a "no link" message.
   Future<void> _loadGroup() async {
     Map<String, dynamic>? chat;
@@ -105,7 +106,7 @@ class _QRCodeViewState extends State<QRCodeView> {
         });
         final uname = TDParse.primaryUsername(sg);
         if (uname.isNotEmpty) {
-          link = 'https://navo.social/$uname';
+          link = ChatInvite.public(uname).url;
         } else {
           final full = await TdClient.shared.query({
             '@type': 'getSupergroupFullInfo',
@@ -246,7 +247,7 @@ class _QRCodeViewState extends State<QRCodeView> {
                 if ((_username ?? '').isNotEmpty) ...[
                   const SizedBox(height: 3),
                   Text(
-                    'navo.social/$_username',
+                    '${ChatInvite.publicPrefix}$_username',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.footnote(

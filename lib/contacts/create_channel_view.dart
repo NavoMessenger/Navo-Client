@@ -20,6 +20,7 @@ import 'package:navo/l10n/app_localizations.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../app/navo_router.dart';
+import '../chat/chat_invite.dart';
 import '../chat/image_edit_view.dart';
 import '../components/app_icons.dart';
 import '../components/toast.dart';
@@ -558,7 +559,10 @@ class _CreateChannelViewState extends State<CreateChannelView> {
           const SizedBox(height: 8),
           Row(
             children: [
-              Text('t.me/', style: AppTextStyle.bodyLarge(c.textSecondary)),
+              Text(
+                ChatInvite.publicPrefix,
+                style: AppTextStyle.bodyLarge(c.textSecondary),
+              ),
               Expanded(
                 child: TextField(
                   controller: _usernameController,
