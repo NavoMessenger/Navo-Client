@@ -6,6 +6,7 @@ enum TelegramLinkTargetKind {
   user,
   publicUsername,
   publicMessage,
+  channel,
   privateMessage,
   invite,
   deepLink,
@@ -35,12 +36,14 @@ class TelegramLinkTarget {
     required this.normalizedUrl,
     this.username,
     this.userId,
+    this.channelId,
   });
 
   final TelegramLinkTargetKind kind;
   final String normalizedUrl;
   final String? username;
   final int? userId;
+  final int? channelId;
 
   bool get isUser => kind == TelegramLinkTargetKind.user && userId != null;
 
@@ -133,6 +136,18 @@ abstract final class TelegramLinkParser {
       );
     }
     if (lowerFirst == 'c') {
+      // A bot's follow button may identify the channel without a post.
+      // Leave boost, message and topic links to TDLib.
+      if (segments.length == 2 && !uri.hasQuery && !uri.path.contains('//')) {
+        final id = parseChannelId(segments[1]);
+        if (id != null) {
+          return TelegramLinkTarget(
+            kind: TelegramLinkTargetKind.channel,
+            normalizedUrl: normalized,
+            channelId: id,
+          );
+        }
+      }
       return TelegramLinkTarget(
         kind: TelegramLinkTargetKind.privateMessage,
         normalizedUrl: normalized,
@@ -162,6 +177,13 @@ abstract final class TelegramLinkParser {
       normalizedUrl: normalized,
       username: username,
     );
+  }
+
+  static int? parseChannelId(String value) {
+    if (!RegExp(r'^[1-9][0-9]{0,11}$').hasMatch(value)) return null;
+    final id = int.parse(value);
+    // Upper bound for regular channels in TDLib's ChannelId.h.
+    return id < 1000000000000 - (1 << 31) ? id : null;
   }
 
   static String? normalizeUsername(String raw) {

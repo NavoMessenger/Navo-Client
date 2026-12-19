@@ -53,6 +53,7 @@ import '../theme/background_store.dart';
 import '../theme/theme_controller.dart';
 import '../theme/theme_pack.dart';
 import 'channel_direct_messages.dart';
+import 'channel_link.dart';
 import 'chat_folder_invite_sheet.dart';
 import 'chat_message_navigation_scope.dart';
 import 'chat_picker_view.dart';
@@ -202,6 +203,38 @@ Future<void> _openTelegramLink(
     final opened = await _openUser(context, nav, target.userId!);
     if (!opened && transaction.isCurrent && context.mounted) {
       showToast(context, AppStringKeys.linkHandlerOpenTelegramLinkFailed);
+    }
+    return;
+  }
+
+  final channelId = target.channelId;
+  if (channelId != null) {
+    bool current() => transaction.isCurrent && context.mounted;
+    try {
+      final chat = await resolveChannelLink(
+        channelId,
+        query: (request) =>
+            TdClient.shared.queryTo(request, transaction.clientId),
+        current: current,
+      );
+      if (!context.mounted || !transaction.isCurrent) return;
+      if (chat == null) {
+        showToast(context, AppStringKeys.chatTransferChatUnavailable);
+        return;
+      }
+      await _openChat(context, nav, chat.int64('id'), resolvedChat: chat);
+    } on TdError catch (error) {
+      if (!context.mounted || !transaction.isCurrent) return;
+      final denied = error.code == 403 ||
+          error.message == 'CHANNEL_PRIVATE' ||
+          error.message == 'CHANNEL_INVALID' ||
+          error.message == "Can't access the chat";
+      showToast(
+        context,
+        denied
+            ? AppStringKeys.chatTransferChatUnavailable
+            : AppStringKeys.linkHandlerOpenTelegramLinkFailed,
+      );
     }
     return;
   }
@@ -1617,11 +1650,10 @@ Future<bool> _openPrivateMessageLink(
   List<String> segments,
 ) async {
   if (segments.length < 3) return false;
-  final internalId = int.tryParse(segments[1]);
+  final internalId = TelegramLinkParser.parseChannelId(segments[1]);
   final post = int.tryParse(segments[2]);
-  if (internalId == null) return false;
-  final chatId = int.tryParse('-100$internalId');
-  if (chatId == null) return false;
+  if (internalId == null || post == null || post <= 0) return false;
+  final chatId = channelChatId(internalId);
   // t.me/c/<id>/<post> — channel/supergroup post numbers need TDLib shift.
   final messageId = _tdlibMessageIdFromChannelPost(post);
   await _openChat(context, nav, chatId, initialMessageId: messageId);
@@ -1740,6 +1772,7 @@ Future<void> _openChat(
   NavigatorState nav,
   int? chatId, {
   int? initialMessageId,
+  Map<String, dynamic>? resolvedChat,
 }) async {
   if (chatId == null || !TdClient.shared.isRequestClientActive) return;
 
@@ -1763,10 +1796,11 @@ Future<void> _openChat(
   var title = '';
   ChatSummary? summary;
   try {
-    final chat = await TdClient.shared.query({
-      '@type': 'getChat',
-      'chat_id': chatId,
-    });
+    final chat = resolvedChat ??
+        await TdClient.shared.query({
+          '@type': 'getChat',
+          'chat_id': chatId,
+        });
     if (!TdClient.shared.isRequestClientActive) return;
     title = chat.str('title') ?? '';
     summary = TDParse.chat(chat);
