@@ -56,6 +56,7 @@ import '../monetization/monetization_models.dart';
 import '../monetization/monetization_store.dart';
 import '../monetization/monetization_view.dart';
 import '../premium/profile_accent_colors_store.dart';
+import '../chat/chat_invite.dart';
 import '../chat/link_handler.dart';
 import '../resource/resource_api.dart';
 import '../resource/resource_controller.dart';
@@ -981,8 +982,8 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
 
   void _shareCard() {
     final firstUsername = _usernames.isNotEmpty ? _usernames.first : null;
-    final link = (firstUsername?.isNotEmpty ?? false)
-        ? 'https://navo.social/$firstUsername'
+    final link = firstUsername != null && firstUsername.isNotEmpty
+        ? ChatInvite.public(firstUsername).url
         : 'tg://user?id=${widget.userId}';
     unawaited(shareTextLink(context, link));
   }
@@ -1402,19 +1403,10 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       );
     }
     if (_usernames.isNotEmpty) {
-      final primary = _usernames.first;
-      final primaryValue = '@$primary';
-      final others = _usernames.skip(1).map((u) => '@$u').join(' ');
       rows.add(
-        ProfileInfoRowData(
-          title: AppStrings.t(AppStringKeys.editProfileUsername),
-          value: others.isEmpty ? primaryValue : '$primaryValue, $others',
-          accentValue: true,
-          copyable: true,
-          // 复制只取主用户名（含 @），与显示的多用户名列表区分。
-          copyText: primaryValue,
-          multiline: true,
-          onTap: () => unawaited(openLink(context, primaryValue)),
+        ProfileInfoRowData.publicUsernames(
+          usernames: _usernames,
+          onOpen: (url) => unawaited(openLink(context, url)),
         ),
       );
     }

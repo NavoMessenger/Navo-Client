@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
+import '../../chat/chat_invite.dart';
 import '../../chat/telegram_rich_text.dart';
 import '../../components/app_icons.dart';
 import '../../components/desktop.dart';
@@ -34,6 +35,27 @@ class ProfileInfoRowData {
     this.multiline = false,
     this.trailingSwitch,
   });
+
+  /// Public bot and user profiles share the primary handle. Other rows
+  /// (including bios) continue to copy their own content verbatim.
+  factory ProfileInfoRowData.publicUsernames({
+    required List<String> usernames,
+    required ValueChanged<String> onOpen,
+  }) {
+    final primary = usernames.first;
+    final url = ChatInvite.public(primary).url;
+    final aliases = usernames.skip(1).map((u) => '@$u').join(' ');
+    return ProfileInfoRowData(
+      title: AppStrings.t(AppStringKeys.editProfileUsername),
+      value: aliases.isEmpty ? '@$primary' : '@$primary, $aliases',
+      subtitle: '${ChatInvite.publicPrefix}$primary',
+      accentValue: true,
+      copyable: true,
+      copyText: url,
+      multiline: true,
+      onTap: () => onOpen(url),
+    );
+  }
 
   final String title;
   final String value;
