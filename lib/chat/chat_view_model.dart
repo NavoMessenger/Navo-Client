@@ -33,6 +33,7 @@ import '../settings/translation_api.dart';
 import '../settings/translation_controller.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
+import 'invite_preview.dart';
 import '../tdlib/td_models.dart';
 import '../tdlib/td_request_builders.dart';
 import '../tdlib/telegram_entity_store.dart';
@@ -1405,7 +1406,16 @@ class ChatViewModel extends ChangeNotifier {
 
   bool isMember = true; // gates 退出; false → join affordance
   bool canJoin = false; // not a member but joinable (public super/channel/left)
-  bool joinByRequest = false; // joining needs approval → "申请加入"
+  bool joining = false;
+  bool _groupJoinByRequest = false;
+  bool get joinByRequest {
+    final owner = _ownedLifecycle();
+    if (owner == null) return _groupJoinByRequest;
+    return InvitePreviews.shared.approval(
+          inviteScope(owner.slot, owner.clientId, chatId),
+        ) ??
+        _groupJoinByRequest;
+  }
   bool joinRequested = false; // a join request was sent (awaiting approval)
   /// Pending join requests visible to admins with invite rights.
   int pendingJoinRequestCount = 0;
@@ -2029,6 +2039,9 @@ class ChatViewModel extends ChangeNotifier {
     meName,
     isMember,
     canJoin,
+    joining,
+    joinRequested,
+    canJoin && joinByRequest,
     isChannel,
     isMuted,
     requiresDirectMessagesTopicSelection,
@@ -6381,7 +6394,7 @@ class ChatViewModel extends ChangeNotifier {
                 sg.boolean('has_direct_messages_group') ?? false;
             if (isDirectMessagesGroup) isChannel = false;
             isForum = isForum || (sg.boolean('is_forum') ?? false);
-            joinByRequest = sg.boolean('join_by_request') ?? false;
+            _groupJoinByRequest = sg.boolean('join_by_request') ?? false;
             _setPaidMessageStarCount(_paidMessageStars(sg), notify: false);
             _applyGroupStatus(sg.obj('status'));
             final badges = TDParse.verificationBadges(sg);
@@ -7326,6 +7339,7 @@ class ChatViewModel extends ChangeNotifier {
           AppStringKeys.chatYouWereRemovedFromGroup,
         );
     }
+    if (isMember) joinRequested = false;
   }
 
   /// Called after the join-requests sheet closes so the banner count stays in sync.
@@ -7407,10 +7421,26 @@ class ChatViewModel extends ChangeNotifier {
 
   /// Joins (or, for approval-required chats, requests to join) the current chat.
   /// Optimistically updates membership; TDLib updates refine it.
-  Future<void> joinChat() async {
+  Future<String?> joinChat() async {
+    final owner = _ownedLifecycle();
+    if (joining || joinRequested || isMember) return null;
+    if (owner == null || !_isLifecycleCurrent(owner)) {
+      return AppStringKeys.topicPostContentActionFailed;
+    }
+    final scope = inviteScope(owner.slot, owner.clientId, chatId);
+    joining = true;
+    notifyListeners();
     try {
-      await _query({'@type': 'joinChat', 'chat_id': chatId});
-      if (joinByRequest) {
+      final joined = await InvitePreviews.shared.join(
+        scope,
+        (request) => _queryTo(request, owner.clientId),
+      );
+      if (!_isLifecycleCurrent(owner) ||
+          scope.generation != _client.recoveryGeneration ||
+          isMember) {
+        return null;
+      }
+      if (!joined) {
         joinRequested = true;
       } else {
         isMember = true;
@@ -7427,8 +7457,13 @@ class ChatViewModel extends ChangeNotifier {
           );
         }
       }
-      notifyListeners();
-    } catch (_) {}
+      return null;
+    } catch (error) {
+      return _isLifecycleCurrent(owner) ? inviteJoinNotice(error) : null;
+    } finally {
+      joining = false;
+      if (_isLifecycleCurrent(owner)) notifyListeners();
+    }
   }
 
   void _clearPinnedMessages({bool notify = true}) {

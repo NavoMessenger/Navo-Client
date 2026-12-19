@@ -721,6 +721,7 @@ class _ChatViewState extends State<ChatView>
     );
     _session.changeScope(_viewportScope);
     _session.addListener(_onSessionChanged);
+    _syncJoinPreview();
     _vm.addListener(_onModel);
     _vm.outgoingThemeMotion.addListener(_animateOutgoingTheme);
     _ownerAds.addListener(_onOwnerAdsChanged);
@@ -1084,8 +1085,41 @@ class _ChatViewState extends State<ChatView>
     _onScroll();
   }
 
+  void _syncJoinPreview() {
+    final visible = _vm.shouldShowJoinPreview;
+    if (_ui.showingJoinPreview && _vm.isMember && _vm.messages.isEmpty) {
+      // The initial history request may have been denied before membership.
+      // An approval update can arrive independently of the button request.
+      final scope = _session.scope;
+      scheduleMicrotask(() async {
+        bool current() =>
+            mounted &&
+            scope == _session.scope &&
+            scope?.clientId == TdClient.shared.requestClientId &&
+            _vm.isMember &&
+            _vm.messages.isEmpty;
+        if (!current()) return;
+        final loaded = await _vm.loadLatestHistory(canCommit: current);
+        if (loaded &&
+            mounted &&
+            scope == _session.scope &&
+            _session.failure != null) {
+          _session.retry();
+          unawaited(_openConversation());
+        }
+      });
+    }
+    _ui.updateJoinPreview(
+      visible: visible,
+      joining: _vm.joining,
+      requested: _vm.joinRequested,
+      approval: visible && _vm.joinByRequest,
+    );
+  }
+
   void _onModel() {
     if (!mounted) return;
+    _syncJoinPreview();
     final topicLayoutEnabled = _canSelectTopic;
     if (_topicLayoutEnabled != topicLayoutEnabled) {
       _topicLayoutEnabled = topicLayoutEnabled;
@@ -4487,7 +4521,13 @@ class _ChatViewState extends State<ChatView>
     );
   }
 
+  Future<void> _joinFromPreview() async {
+    final notice = await _vm.joinChat();
+    if (mounted && notice != null) showToast(context, notice);
+  }
+
   String get _joinActionLabel {
+    if (_vm.joining) return AppStringKeys.resourceCatalogLoading;
     if (_vm.joinRequested) return AppStringKeys.chatJoinRequestSent;
     if (_vm.joinByRequest) return AppStringKeys.chatRequestToJoin;
     return _vm.isChannel
@@ -4509,7 +4549,7 @@ class _ChatViewState extends State<ChatView>
           width: double.infinity,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: requested ? null : () => _vm.joinChat(),
+            onTap: requested || _vm.joining ? null : _joinFromPreview,
             child: Container(
               height: 46,
               alignment: Alignment.center,
@@ -4620,7 +4660,7 @@ class _ChatViewState extends State<ChatView>
                   const SizedBox(height: 28),
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: requested ? null : () => _vm.joinChat(),
+                    onTap: requested || _vm.joining ? null : _joinFromPreview,
                     child: Container(
                       height: 46,
                       constraints: const BoxConstraints(minWidth: 200),

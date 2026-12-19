@@ -38,6 +38,23 @@ class ChatViewUiController extends ChangeNotifier {
   bool get briefingBannerDismissed => _briefingBannerDismissed;
   bool get ownerBannerDismissed => _ownerBannerDismissed;
 
+  // Rebuild the chat shell only when switching into/out of a private
+  // preview or when its join action changes, not for every message.
+  (bool, bool, bool)? _preview;
+  bool get showingJoinPreview => _preview != null;
+
+  void updateJoinPreview({
+    required bool visible,
+    required bool joining,
+    required bool requested,
+    required bool approval,
+  }) {
+    final next = visible ? (joining, requested, approval) : null;
+    if (_preview == next) return;
+    _preview = next;
+    notifyListeners();
+  }
+
   void setShowJumpDown(bool value) {
     if (_showJumpDown == value) return;
     _showJumpDown = value;

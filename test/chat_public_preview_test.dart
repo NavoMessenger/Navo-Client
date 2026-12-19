@@ -62,6 +62,23 @@ void main() {
     vm.messageThreadId = 123;
     expect(vm.shouldShowJoinPreview, isFalse);
   });
+  test('approval update exits a private preview and clears the pending state', () {
+    final vm = model({'usernames': {'active_usernames': <String>[]}})
+      ..initialLoaded = true
+      ..joinRequested = true;
+    expect(vm.shouldShowJoinPreview, isTrue);
+    vm.applyConversationUpdateForTesting({
+      '@type': 'updateSupergroup',
+      'supergroup': {
+        '@type': 'supergroup',
+        'id': 1,
+        'status': {'@type': 'chatMemberStatusMember'},
+      },
+    });
+    expect(vm.isMember, isTrue);
+    expect(vm.joinRequested, isFalse);
+    expect(vm.shouldShowJoinPreview, isFalse);
+  });
   test('unknown visibility does not masquerade as a private invitation', () {
     final vm = model(null)..initialLoaded = true;
     expect(vm.shouldShowJoinPreview, isFalse);

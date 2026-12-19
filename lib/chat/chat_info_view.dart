@@ -56,6 +56,7 @@ import '../settings/translation_controller.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/peer_details.dart';
 import '../tdlib/td_client.dart';
+import 'invite_preview.dart';
 import 'message_report_sheet.dart';
 import '../tdlib/td_models.dart';
 import '../tdlib/td_request_builders.dart';
@@ -1002,9 +1003,9 @@ class _ChatInfoViewState extends State<ChatInfoView>
   Future<void> _joinChat() async {
     try {
       await _vm.joinChat();
-      if (mounted) showToast(context, AppStringKeys.chatJoinGroup);
+      if (mounted && _vm.isMember) showToast(context, AppStringKeys.resourceJoined);
     } catch (error) {
-      if (mounted) showToast(context, _vm.actionErrorNotice(error));
+      if (mounted) showToast(context, inviteJoinNotice(error));
     }
   }
 
@@ -2055,7 +2056,17 @@ class ChatInfoViewModel extends ChangeNotifier {
   }
 
   Future<void> joinChat() async {
-    await TdClient.shared.query({'@type': 'joinChat', 'chat_id': chatId});
+    final client = TdClient.shared;
+    if (!_isCurrentAccount || _ownerClient == null) return;
+    final scope = inviteScope(_ownerSlot!, _ownerClient!, chatId);
+    final joined = await InvitePreviews.shared.join(
+      scope,
+      (request) => client.queryTo(request, scope.clientId),
+    );
+    if (!_isCurrentAccount || scope.generation != client.recoveryGeneration) {
+      return;
+    }
+    if (!joined) throw TdError({'code': 400, 'message': 'INVITE_REQUEST_SENT'});
     isMember = true;
     _safeNotify();
   }

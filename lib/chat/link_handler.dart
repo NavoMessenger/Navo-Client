@@ -44,6 +44,7 @@ import '../settings/proxy_view.dart';
 import '../settings/web_proxy/web_proxy_store.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
+import 'invite_preview.dart';
 import '../tdlib/td_flood_guard.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
@@ -1819,16 +1820,32 @@ Future<bool> joinChatInviteWithConfirmation(
   final targetNavigator =
       navigator ??
       (openAfterJoin && context.mounted ? Navigator.of(context) : null);
-  final info = await TdClient.shared.queryTo({
-    '@type': 'checkChatInviteLink',
-    'invite_link': url,
-  }, clientId);
-  if (!TdClient.shared.isClientActiveForSlot(slot, clientId)) return false;
+  final generation = TdClient.shared.recoveryGeneration;
+  bool current() =>
+      generation == TdClient.shared.recoveryGeneration &&
+      TdClient.shared.isClientActiveForSlot(slot, clientId);
+  final ({String url, Map<String, dynamic> info}) checked;
+  try {
+    checked = await checkInvite(
+      url,
+      (request) => TdClient.shared.queryTo(request, clientId),
+    );
+  } catch (error) {
+    if (propagateJoinErrors) rethrow;
+    if (current() && context.mounted) showToast(context, inviteJoinNotice(error));
+    return false;
+  }
+  if (!current()) return false;
+  final info = checked.info;
   final existing = info.int64('chat_id') ?? 0;
-  if (existing != 0) {
-    if (openAfterJoin && targetNavigator != null && context.mounted) {
-      await _openChat(context, targetNavigator, existing);
-    }
+  if (existing != 0 && openAfterJoin) {
+    if (targetNavigator == null || !context.mounted) return false;
+    InvitePreviews.shared.remember(
+      inviteScope(slot, clientId, existing),
+      checked.url,
+      approval: info.boolean('creates_join_request') ?? false,
+    );
+    await _openChat(context, targetNavigator, existing);
     return true;
   }
   if (!context.mounted) return false;
@@ -1842,21 +1859,24 @@ Future<bool> joinChatInviteWithConfirmation(
     }),
     confirmText: AppStrings.t(AppStringKeys.linkHandlerJoin),
   );
-  if (!ok || !TdClient.shared.isClientActiveForSlot(slot, clientId)) {
+  if (!ok || !current()) {
     return false;
   }
   try {
     final chat = await TdClient.shared.queryTo({
       '@type': 'joinChatByInviteLink',
-      'invite_link': url,
+      'invite_link': checked.url,
     }, clientId);
-    if (!TdClient.shared.isClientActiveForSlot(slot, clientId)) return false;
+    if (!current()) return false;
     if (openAfterJoin && targetNavigator != null && context.mounted) {
       await _openChat(context, targetNavigator, chat.int64('id'));
     }
     return true;
-  } catch (_) {
+  } catch (error) {
     if (propagateJoinErrors) rethrow;
+    if (context.mounted && current()) {
+      showToast(context, inviteJoinNotice(error));
+    }
     return false;
   }
 }
