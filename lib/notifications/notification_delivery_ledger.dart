@@ -803,15 +803,22 @@ class NotificationDeliveryLedger {
   Future<List<NotificationDeliveryRecord>> forTarget({
     required int accountSlot,
     required int chatId,
-    int? messageId,
-  }) async => (await records())
-      .where(
-        (record) =>
-            record.accountSlot == accountSlot &&
-            record.chatId == chatId &&
-            (messageId == null || record.messageId == messageId),
-      )
-      .toList();
+    required int? messageId,
+  }) async {
+    // A call, secret-chat event or incomplete push is not a chat-wide clear.
+    if (chatId == 0 || messageId == null || messageId <= 0) return [];
+    return (await records())
+        .where(
+          (record) =>
+              record.accountSlot == accountSlot &&
+              record.chatId == chatId &&
+              record.messageId == messageId &&
+              !record.hasAmbiguousAccount &&
+              !record.hasAmbiguousChat &&
+              !record.hasAmbiguousTarget,
+        )
+        .toList();
+  }
 
   Future<List<NotificationDeliveryRecord>> records() async {
     await store.migrate('deliveries', 'notification-deliveries');

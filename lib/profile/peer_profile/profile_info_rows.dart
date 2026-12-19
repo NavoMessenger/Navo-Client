@@ -29,6 +29,9 @@ class ProfileInfoRowData {
     this.onTap,
     this.copyable = false,
     this.copyText,
+    this.onQr,
+    this.aliases = const [],
+    this.onOpenAlias,
     this.destructive = false,
     this.showChevron = false,
     this.accentValue = false,
@@ -36,27 +39,30 @@ class ProfileInfoRowData {
     this.trailingSwitch,
   });
 
-  /// Public bot and user profiles share the primary handle. Other rows
-  /// (including bios) continue to copy their own content verbatim.
+  /// Every public profile uses the first active name for share, copy and QR.
   factory ProfileInfoRowData.publicUsernames({
     required List<String> usernames,
     required ValueChanged<String> onOpen,
+    VoidCallback? onQr,
   }) {
     final primary = usernames.first;
     final url = ChatInvite.public(primary).url;
-    final aliases = usernames.skip(1).map((u) => '@$u').join(' ');
     return ProfileInfoRowData(
-      title: AppStrings.t(AppStringKeys.editProfileUsername),
-      value: aliases.isEmpty ? '@$primary' : '@$primary, $aliases',
-      subtitle: '${ChatInvite.publicPrefix}$primary',
+      title: AppStrings.t(AppStringKeys.chatInfoShareLink),
+      value: '${ChatInvite.publicPrefix}$primary',
       accentValue: true,
       copyable: true,
       copyText: url,
-      multiline: true,
+      aliases: usernames.skip(1).toList(growable: false),
+      onOpenAlias: onOpen,
+      onQr: onQr,
       onTap: () => onOpen(url),
     );
   }
 
+  final List<String> aliases;
+  final ValueChanged<String>? onOpenAlias;
+  final VoidCallback? onQr;
   final String title;
   final String value;
   final String? subtitle;
@@ -127,8 +133,8 @@ class ProfileInfoRow extends StatelessWidget {
         ? AppTheme.tagRed
         : (data.accentValue ? AppTheme.brand : c.textPrimary);
 
-    Future<void> copy() async {
-      final copySource = (data.copyText ?? data.value).trim();
+    Future<void> copy([String? url]) async {
+      final copySource = (url ?? data.copyText ?? data.value).trim();
       final text = copySource.isNotEmpty ? copySource : data.title;
       await Clipboard.setData(ClipboardData(text: text));
       if (context.mounted) {
@@ -149,8 +155,10 @@ class ProfileInfoRow extends StatelessWidget {
     } else if (data.value.isNotEmpty) {
       valueWidget = Text(
         data.value,
-        maxLines: data.multiline ? 8 : 2,
-        overflow: TextOverflow.ellipsis,
+        maxLines: data.onOpenAlias != null ? null : 2,
+        overflow: data.onOpenAlias == null
+            ? TextOverflow.ellipsis
+            : TextOverflow.clip,
         style: AppTextStyle.bodyLarge(valueColor).copyWith(height: 1.25),
       );
     } else {
@@ -173,6 +181,29 @@ class ProfileInfoRow extends StatelessWidget {
                   const SizedBox(height: 4),
                   valueWidget,
                 ],
+                if (data.aliases.isNotEmpty)
+                  Wrap(
+                    spacing: 10,
+                    children: [
+                      for (final alias in data.aliases)
+                        DesktopClickable(
+                          onTap: () => data.onOpenAlias?.call(
+                            ChatInvite.public(alias).url,
+                          ),
+                          onLongPress: () => copy(ChatInvite.public(alias).url),
+                          onSecondaryTap: () =>
+                              copy(ChatInvite.public(alias).url),
+                          borderRadius: BorderRadius.circular(6),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Text(
+                              '@$alias',
+                              style: AppTextStyle.footnote(AppTheme.brand),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 if (data.subtitle != null && data.subtitle!.isNotEmpty) ...[
                   const SizedBox(height: 2),
                   Text(
@@ -188,6 +219,22 @@ class ProfileInfoRow extends StatelessWidget {
             NavoGlassSwitch(
               value: data.trailingSwitch!.value,
               onChanged: data.trailingSwitch!.onChanged,
+            ),
+          ],
+          if (data.onQr != null) ...[
+            const SizedBox(width: 8),
+            DesktopClickable(
+              tooltip: AppStrings.t(AppStringKeys.peerProfileActionQr),
+              onTap: data.onQr,
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: AppIcon(
+                  HeroAppIcons.qrcode,
+                  size: 18,
+                  color: c.textTertiary,
+                ),
+              ),
             ),
           ],
           if (data.copyable) ...[

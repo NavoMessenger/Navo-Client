@@ -7,8 +7,8 @@ import 'package:navo/notifications/notification_artwork.dart';
 import 'package:navo/notifications/notification_controller.dart';
 import 'package:navo/notifications/notification_delivery_ledger.dart';
 import 'package:navo/notifications/notification_delivery_preferences.dart';
-import 'package:navo/notifications/notification_open_intent.dart';
 import 'package:navo/notifications/notification_open_coordinator.dart';
+import 'package:navo/notifications/notification_open_intent.dart';
 import 'package:navo/notifications/notification_quick_action.dart';
 import 'package:navo/notifications/notification_viewport.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -97,6 +97,107 @@ void main() {
       albumId: album,
     );
   }
+
+  test(
+    'FCM processing alone cannot retire a fallback before detail is posted',
+    () async {
+      await post(7);
+      final pending = (await ledger.find(delivery(7)))!;
+      expect(androidFallbackCanRetire(null), isFalse);
+      expect(androidFallbackCanRetire(pending), isFalse);
+      expect(
+        androidFallbackCanRetire(
+          pending.copyWith(status: NotificationDeliveryStatus.cancelled),
+        ),
+        isFalse,
+      );
+      expect(
+        androidFallbackCanRetire(
+          pending.copyWith(status: NotificationDeliveryStatus.opened),
+        ),
+        isTrue,
+      );
+      final visible = pending.copyWith(
+        status: NotificationDeliveryStatus.presented,
+      );
+      expect(
+        androidFallbackCanRetire(
+          visible.copyWith(owner: NotificationPresentationOwner.genericLocal),
+        ),
+        isFalse,
+      );
+      expect(androidFallbackCanRetire(visible), isTrue);
+      expect(
+        androidFallbackCanRetire(
+          pending.copyWith(status: NotificationDeliveryStatus.removed),
+        ),
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'delayed cleanup cannot cancel another fallback using the same receiver ID',
+    () {
+      final newer = ActiveNotification(
+        id: 7,
+        groupKey: androidGenericNotificationGroup(delivery(2)),
+      );
+      expect(matchesAndroidFallback(newer, 7, delivery(1)), isFalse);
+      expect(matchesAndroidFallback(newer, 7, delivery(2)), isTrue);
+      expect(matchesAndroidFallback(newer, 9, delivery(2)), isFalse);
+      expect(
+        matchesAndroidFallback(
+          ActiveNotification(id: 7, groupKey: newer.groupKey, tag: 'remote'),
+          7,
+          delivery(2),
+        ),
+        isFalse,
+      );
+    },
+  );
+
+  test(
+    'late native success survives shutdown but cannot revive a read message',
+    () async {
+      for (final id in [1, 2]) {
+        await post(id);
+        final context = PushProcessingContext(
+          ledger: ledger,
+          deliveryId: delivery(id),
+        );
+        if (id == 2) await context.remove();
+        await context.commitPresentation(alertEmitted: true);
+        final saved = await ledger.find(delivery(id));
+        expect(
+          saved!.status,
+          id == 1
+              ? NotificationDeliveryStatus.presented
+              : NotificationDeliveryStatus.removed,
+        );
+      }
+    },
+  );
+
+  test(
+    'missing message identity cannot clear remote alerts across a chat',
+    () async {
+      await post(11);
+      await post(12);
+      expect(
+        await ledger.forTarget(accountSlot: 1, chatId: 2, messageId: null),
+        isEmpty,
+      );
+      expect(
+        (await ledger.forTarget(
+          accountSlot: 1,
+          chatId: 2,
+          messageId: 12,
+        )).single.id,
+        delivery(12),
+      );
+    },
+  );
 
   test(
     'burst throttling is isolated by account, peer and topic, without extending the window',

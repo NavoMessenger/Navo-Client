@@ -505,17 +505,12 @@ class _ChatInfoViewState extends State<ChatInfoView>
         ),
       );
     }
-    final username = _vm.username?.trim();
-    if (username != null && username.isNotEmpty) {
-      final link = ChatInvite.public(username).url;
+    if (_vm.usernames.isNotEmpty) {
       rows.add(
-        ProfileInfoRowData(
-          title: AppStrings.t(AppStringKeys.chatInfoShareLink),
-          value: link.substring('https://'.length),
-          copyText: link,
-          onTap: () => unawaited(openLink(context, link)),
-          accentValue: true,
-          copyable: true,
+        ProfileInfoRowData.publicUsernames(
+          usernames: _vm.usernames,
+          onOpen: (url) => unawaited(openLink(context, url)),
+          onQr: _openQR,
         ),
       );
     } else if (_vm.inviteLink.isNotEmpty) {
@@ -1084,8 +1079,10 @@ class _ChatInfoViewState extends State<ChatInfoView>
       QRCodeView(
         name: _vm.title,
         chatId: widget.chatId,
-        isGroup: true,
+        isGroup: _vm.isGroup,
         isChannel: _vm.isChannel,
+        publicUsername: _vm.username,
+        profilePhoto: _vm.photo,
       ),
     );
   }
@@ -1215,8 +1212,9 @@ class ChatInfoViewModel extends ChangeNotifier {
   int memberCount = 0;
   int onlineMemberCount = 0;
   String groupNumber = ''; // supergroup / basic-group id, shown as 群号
-  String? username; // public @username (supergroups only)
-  bool isPublic = false; // has a public username → searchable
+  List<String> usernames = const [];
+  String? get username => usernames.firstOrNull;
+  bool get isPublic => usernames.isNotEmpty;
   bool isPinned = false;
   bool _serverPinned = false;
   bool isMuted = false;
@@ -1486,7 +1484,7 @@ class ChatInfoViewModel extends ChangeNotifier {
           userKind == PeerUserKind.system) {
         canChangeAutoDelete = false;
       }
-      username = TDParse.primaryUsername(user);
+      usernames = TDParse.allActiveUsernames(user);
       canGetRevenueStatistics =
           full.obj('bot_info')?.boolean('can_get_revenue_statistics') ?? false;
       isBotOwner =
@@ -1533,9 +1531,7 @@ class ChatInfoViewModel extends ChangeNotifier {
         if (!_isCurrentAccount) return null;
         final sg = results[0];
         final full = results[1];
-        final uname = TDParse.primaryUsername(sg);
-        username = uname.isEmpty ? null : uname;
-        isPublic = uname.isNotEmpty;
+        usernames = TDParse.allActiveUsernames(sg);
         memberCount =
             store.memberCount(TelegramEntityType.supergroup, sgid) ??
             memberCount;
@@ -1618,11 +1614,10 @@ class ChatInfoViewModel extends ChangeNotifier {
       if (!_isCurrentAccount) return;
       final type = chat.obj('type');
       final store = TelegramEntityStore.shared;
-      if (peerUserId != null && (username == null || username!.isEmpty)) {
+      if (peerUserId != null && usernames.isEmpty) {
         final user = await store.getUser(peerUserId!);
         if (!_isCurrentAccount) return;
-        final uname = TDParse.primaryUsername(user);
-        username = uname.isEmpty ? null : uname;
+        usernames = TDParse.allActiveUsernames(user);
       }
       if (type?.type == 'chatTypeSupergroup') {
         final sgid = type?.int64('supergroup_id');
@@ -1631,8 +1626,7 @@ class ChatInfoViewModel extends ChangeNotifier {
           if (!_isCurrentAccount) return;
           final sg = await store.getSupergroup(sgid);
           if (!_isCurrentAccount) return;
-          final uname = TDParse.primaryUsername(sg);
-          username = uname.isEmpty ? null : uname;
+          usernames = TDParse.allActiveUsernames(sg);
           if (!_isCurrentAccount) return;
           inviteLink = full.obj('invite_link')?.str('invite_link') ?? '';
           linkedChatId = full.int64('linked_chat_id') ?? 0;
@@ -1641,23 +1635,24 @@ class ChatInfoViewModel extends ChangeNotifier {
           final fullPhoto = TDParse.chatPhotoAvatarRef(full.obj('photo'));
           if (fullPhoto != null && _isCurrentAccount) {
             photo = fullPhoto;
-            notifyListeners();
           }
         }
       } else if (type?.type == 'chatTypeBasicGroup') {
         final gid = type?.int64('basic_group_id');
         if (gid != null) {
           final full = await store.getBasicGroupFullInfo(gid);
+          if (!_isCurrentAccount) return;
           inviteLink = full.obj('invite_link')?.str('invite_link') ?? '';
           final fullPhoto = TDParse.chatPhotoAvatarRef(full.obj('photo'));
           if (fullPhoto != null && _isCurrentAccount) {
             photo = fullPhoto;
-            notifyListeners();
           }
         }
       }
     } catch (_) {
       // 保持现有字段值；调用方在仍为空时给出明确提示。
+    } finally {
+      _safeNotify();
     }
   }
 
@@ -2171,7 +2166,7 @@ class ChatInfoViewModel extends ChangeNotifier {
           return;
         }
         title = TDParse.userName(user);
-        username = TDParse.primaryUsername(user);
+        usernames = TDParse.allActiveUsernames(user);
         userKind = PeerDetailsParser.userKind(user);
         isBot = userKind == PeerUserKind.bot;
         botActiveUserCount = isBot ? TDParse.botActiveUserCount(user) : 0;
@@ -2212,8 +2207,7 @@ class ChatInfoViewModel extends ChangeNotifier {
       case 'updateSupergroup':
         final group = update.obj('supergroup');
         if (group?.int64('id') != supergroupId) return;
-        username = TDParse.primaryUsername(group);
-        isPublic = username?.isNotEmpty ?? false;
+        usernames = TDParse.allActiveUsernames(group);
         memberCount = group?.integer('member_count') ?? memberCount;
         final badges = TDParse.verificationBadges(group);
         isVerified = badges.verified;

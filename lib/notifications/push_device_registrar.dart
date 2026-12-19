@@ -7,7 +7,6 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../app/navo_router.dart';
 import '../firebase_bootstrap.dart';
@@ -960,30 +959,19 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
     );
   }
 
-  Future<void> cancelAndroidGenericForClient(
-    int clientId, {
-    String? replacingDeliveryId,
-  }) async {
+  Future<void> cancelAndroidFallback(int receiverId, String deliveryId) async {
     if (!Platform.isAndroid) return;
-    final receiverId = _receiverIdByClient[clientId];
-    if (receiverId == null) return;
-    final remaining = await _androidInbox.pending();
-    if (remaining.any(
-      (item) =>
-          item.receiverId == receiverId &&
-          item.genericMayBeShown &&
-          item.id != replacingDeliveryId,
-    )) {
-      return;
-    }
     try {
-      await FlutterLocalNotificationsPlugin().cancel(
-        id: backgroundNotificationIdForReceiver(receiverId),
+      await cancelMatchingAndroidFallback(
+        backgroundNotificationIdForReceiver(receiverId),
+        deliveryId,
       );
-    } catch (_) {}
+    } catch (_) {
+      _log('android_fallback_cleanup', 'platform_unavailable');
+    }
   }
 
-  Future<void> clearAccountNotifications(int accountSlot, int clientId) async {
+  Future<void> clearAccountNotifications(int accountSlot) async {
     final records = (await _deliveryLedger.records())
         .where((r) => r.accountSlot == accountSlot)
         .toList();
@@ -1006,7 +994,11 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
                   .toSet()
                   .toList(),
             });
-        await cancelAndroidGenericForClient(clientId);
+        for (final record in records) {
+          if (record.owner == NotificationPresentationOwner.genericLocal) {
+            await cancelAndroidFallback(record.receiverId, record.id);
+          }
+        }
       }
     } catch (_) {
       _log('account_notification_cleanup', 'platform_unavailable');
@@ -1036,6 +1028,11 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
           'requestIdentifiers': requestIdentifiers.toList(growable: false),
         });
       } else if (Platform.isAndroid) {
+        for (final record in matches) {
+          if (record.owner == NotificationPresentationOwner.genericLocal) {
+            await cancelAndroidFallback(record.receiverId, record.id);
+          }
+        }
         final messageIds = <String>{
           for (final record in matches)
             if (record.remoteMessageId != null &&
@@ -2601,19 +2598,13 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
 
   Future<void> _drainAndroidInbox() async {
     if (!_running || !Platform.isAndroid) return;
-    final pending = await _androidInbox.pending(
-      onPruned: (item) async {
-        if (item.genericMayBeShown) {
-          await _cancelAndroidGenericForReceiver(item.receiverId);
-        }
-      },
-    );
-    final genericReceiversToCancel = <int>{};
+    final pending = await _androidInbox.pending();
     for (final item in pending) {
       final receiverId = _pushReceiverId(item.payload);
       if (receiverId == null) {
-        if (item.genericMayBeShown) {
-          genericReceiversToCancel.add(item.receiverId);
+        if (item.genericMayBeShown && !item.opened) {
+          // Receiver lookup can fail transiently during bootstrap.
+          continue;
         }
         await _androidInbox.remove(item.id);
         continue;
@@ -2634,8 +2625,12 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
       );
       switch (outcome) {
         case _PushPayloadOutcome.processed || _PushPayloadOutcome.invalid:
-          if (item.genericMayBeShown) {
-            genericReceiversToCancel.add(item.receiverId);
+          if (item.genericMayBeShown &&
+              (item.opened ||
+                  androidFallbackCanRetire(
+                    await _deliveryLedger.find(item.id),
+                  ))) {
+            await cancelAndroidFallback(item.receiverId, item.id);
           }
           if (item.opened) {
             final delivery = await _deliveryLedger.find(item.id);
@@ -2653,26 +2648,6 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
           continue;
       }
     }
-    if (genericReceiversToCancel.isNotEmpty) {
-      final retained = await _androidInbox.pending();
-      final retainedReceivers = {
-        for (final item in retained)
-          if (item.genericMayBeShown) item.receiverId,
-      };
-      for (final receiverId in genericReceiversToCancel.difference(
-        retainedReceivers,
-      )) {
-        await _cancelAndroidGenericForReceiver(receiverId);
-      }
-    }
-  }
-
-  Future<void> _cancelAndroidGenericForReceiver(int receiverId) async {
-    try {
-      await FlutterLocalNotificationsPlugin().cancel(
-        id: backgroundNotificationIdForReceiver(receiverId),
-      );
-    } catch (_) {}
   }
 
   List<int> _configuredClientIds() => [

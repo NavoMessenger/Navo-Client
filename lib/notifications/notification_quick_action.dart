@@ -423,21 +423,48 @@ bool hasRoutedAndroidFallback(NotificationDeliveryRecord record) =>
     record.notificationGroupId != null &&
     record.notificationId != null;
 
+// A successful processPushNotification only acknowledges transport. A
+// replacement can still be waiting for TDLib or for the native show call.
+bool androidFallbackCanRetire(NotificationDeliveryRecord? delivery) {
+  if (delivery == null) return false;
+  // A cancelled attempt to show details is not a dismissal of the fallback.
+  if (delivery.status == NotificationDeliveryStatus.opened ||
+      delivery.status == NotificationDeliveryStatus.removed) {
+    return true;
+  }
+  return delivery.status == NotificationDeliveryStatus.presented &&
+      delivery.owner == NotificationPresentationOwner.detailedLocal &&
+      delivery.systemNotificationId != null;
+}
+
+bool matchesAndroidFallback(
+  ActiveNotification item,
+  int id,
+  String deliveryId,
+) =>
+    item.id == id &&
+    item.tag == null &&
+    item.groupKey == androidGenericNotificationGroup(deliveryId);
+
 // Android reuses a single fallback notification ID per receiver. An inline
 // reply can complete after a newer notification has replaced the old one.
 Future<void> finishAndroidFallbackAction(
   NotificationDeliveryRecord record,
 ) async {
   await const AndroidPushInbox().remove(record.id);
+  await cancelMatchingAndroidFallback(record.systemNotificationId!, record.id);
+}
+
+Future<void> cancelMatchingAndroidFallback(
+  int systemId,
+  String deliveryId,
+) async {
   final plugin = FlutterLocalNotificationsPlugin();
   final active = await plugin.getActiveNotifications();
   if (active.any(
-    (item) =>
-        item.id == record.systemNotificationId &&
-        item.tag == null &&
-        item.groupKey == androidGenericNotificationGroup(record.id),
+    (item) => matchesAndroidFallback(item, systemId, deliveryId),
   )) {
-    await plugin.cancel(id: record.systemNotificationId!);
+    await plugin.cancel(id: systemId);
   }
 }
 

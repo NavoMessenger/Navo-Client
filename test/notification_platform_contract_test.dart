@@ -54,6 +54,22 @@ void main() {
     expect(live, contains('for (final id in newIds)'));
   });
 
+  test(
+    'losing the presentation context after show does not withdraw an alert',
+    () {
+      final source = File(
+        'lib/notifications/notification_controller.dart',
+      ).readAsStringSync();
+      final start = source.indexOf('_plugin.show(');
+      final completion = source.substring(
+        start,
+        source.indexOf('_shownSystemIds.add(systemId)', start),
+      );
+      expect(completion, isNot(contains('await _cancelSystemId(systemId)')));
+      expect(completion, contains('processingContext.commitPresentation('));
+    },
+  );
+
   test('Windows edits use the existing toast and keep click activation', () {
     final controller = File(
       'lib/notifications/notification_controller.dart',

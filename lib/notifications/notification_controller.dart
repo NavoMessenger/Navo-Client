@@ -69,6 +69,7 @@ class NotificationController with WidgetsBindingObserver {
   final TdClient _client = TdClient.shared;
   final Map<String, _NotificationGroupState> _groups = {};
   final Set<int> _shownSystemIds = {};
+  final _nativeShows = <int, Future<void>>{};
   final _announcementHistory = NotificationAnnouncementHistory();
   final _presentationWork =
       NotificationPresentationWork<(_NotificationGroupState, int)>();
@@ -673,13 +674,11 @@ class NotificationController with WidgetsBindingObserver {
   }
 
   Future<void> _clearClientNotifications(TdScopedUpdate event) async {
-    await PushDeviceRegistrar.shared.clearAccountNotifications(
-      event.slot,
-      event.clientId,
-    );
+    await PushDeviceRegistrar.shared.clearAccountNotifications(event.slot);
     for (final record in await _deliveryLedger.records()) {
       if (record.accountSlot != event.slot) continue;
-      if (record.systemNotificationId != null) {
+      if (record.systemNotificationId != null &&
+          record.owner != NotificationPresentationOwner.genericLocal) {
         await _cancelSystemId(record.systemNotificationId!);
       }
       await _deliveryLedger.update(
@@ -1420,19 +1419,19 @@ class NotificationController with WidgetsBindingObserver {
           if (!active.any((item) {
             if (item.id == null || item.id != visibleId) return false;
             if (Platform.isAndroid) {
-              final visibleGroup = androidFallback
-                  ? androidGenericNotificationGroup(
-                      processingContext.deliveryId,
-                    )
-                  : item.groupKey;
+              if (androidFallback) {
+                return matchesAndroidFallback(
+                  item,
+                  visibleId!,
+                  processingContext.deliveryId,
+                );
+              }
               return item.tag == null &&
-                  (androidFallback
-                      ? item.groupKey == visibleGroup
-                      : androidDetailedGroupMatches(
-                          item.groupKey,
-                          event.slot,
-                          group.id,
-                        ));
+                  androidDetailedGroupMatches(
+                    item.groupKey,
+                    event.slot,
+                    group.id,
+                  );
             }
             return _decodePayload(item.payload ?? '')?['delivery_id'] ==
                 processingContext.deliveryId;
@@ -1487,7 +1486,7 @@ class NotificationController with WidgetsBindingObserver {
           await processingContext.fail('presentation_changed');
           return;
         }
-        await _plugin.show(
+        final show = _plugin.show(
           id: systemId,
           title: Platform.isWindows ? '{navoTitle}' : notificationTitle,
           body: Platform.isWindows ? '{navoBody}' : presentation.body,
@@ -1567,13 +1566,30 @@ class NotificationController with WidgetsBindingObserver {
           ),
           payload: payload,
         );
+        _nativeShows[systemId] = show;
+        try {
+          await show;
+        } finally {
+          if (identical(_nativeShows[systemId], show)) {
+            unawaited(_nativeShows.remove(systemId));
+          }
+        }
         if (!isActive()) {
-          await _cancelSystemId(systemId);
-          await _deliveryLedger.update(
-            deliveryId!,
-            (record) =>
-                record.copyWith(status: NotificationDeliveryStatus.cancelled),
+          // A headless engine may stop, or a snapshot may replace the group
+          // object, while the native call completes. Only explicit withdrawals
+          // own cancellation. A terminal delivery must stay terminal.
+          await processingContext.commitPresentation(
+            alertEmitted: shouldPlaySound,
           );
+          if (_ready &&
+              _client.clientId(event.slot) == event.clientId &&
+              _groups[_groupKey(event.clientId, group.id)]?.notifications
+                      .containsKey(id) ==
+                  true &&
+              _deliveryIdBySystemId[systemId] == processingContext.deliveryId) {
+            _shownSystemIds.add(systemId);
+            _systemSlotById[systemId] = event.slot;
+          }
           return;
         }
         _shownSystemIds.add(systemId);
@@ -1606,13 +1622,14 @@ class NotificationController with WidgetsBindingObserver {
             await reconcileAppleDeliveredNotification(remote.last);
           }
         }
-        if (Platform.isAndroid) {
-          // Keep the fallback visible and clickable until the detail is posted.
-          await PushDeviceRegistrar.shared.cancelAndroidGenericForClient(
-            event.clientId,
-            replacingDeliveryId: genericMayHaveAlerted ? deliveryId : null,
+        if (Platform.isAndroid &&
+            genericMayHaveAlerted &&
+            deliveryRecord != null) {
+          await PushDeviceRegistrar.shared.cancelAndroidFallback(
+            deliveryRecord.receiverId,
+            processingContext.deliveryId,
           );
-          if (genericMayHaveAlerted && current()) {
+          if (current()) {
             _presentationOwnerBySystemId[systemId] =
                 PushPresentationOwner.noVisual;
           }
@@ -1850,6 +1867,20 @@ class NotificationController with WidgetsBindingObserver {
   }
 
   Future<bool> _cancelSystemId(int id) async {
+    // Read/delete/logout can race an asynchronous native post. Wait for that
+    // specific post so a late completion cannot resurrect the withdrawn alert.
+    final pending = _nativeShows[id];
+    if (pending != null) {
+      try {
+        await pending;
+      } catch (_) {
+        // A failed refresh can still leave the previous notification visible.
+      }
+      if (_nativeShows.containsKey(id) &&
+          !identical(_nativeShows[id], pending)) {
+        return false;
+      }
+    }
     var cancelled = false;
     try {
       await _plugin.cancel(id: id);

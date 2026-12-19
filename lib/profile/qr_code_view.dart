@@ -27,10 +27,14 @@ class QRCodeView extends StatefulWidget {
     super.key,
     this.name = AppStringKeys.chatMeLabel,
     this.chatId,
+    this.publicUsername,
+    this.profilePhoto,
     this.isGroup = false,
     this.isChannel = false,
   });
   final String name;
+  final String? publicUsername;
+  final TdFileRef? profilePhoto;
   final int? chatId; // non-null → render a group/chat QR instead of 我的二维码
   final bool isGroup;
   final bool isChannel;
@@ -49,6 +53,15 @@ class _QRCodeViewState extends State<QRCodeView> {
   @override
   void initState() {
     super.initState();
+    final username = widget.publicUsername;
+    if (username != null && username.isNotEmpty) {
+      // A peer profile must never fall through to the signed-in user's QR.
+      _username = username;
+      _link = ChatInvite.public(username).url;
+      _photo = widget.profilePhoto;
+      _loadDone = true;
+      return;
+    }
     _load();
   }
 
@@ -159,6 +172,8 @@ class _QRCodeViewState extends State<QRCodeView> {
                   ? AppStringKeys.tabChannels
                   : widget.isGroup
                   ? AppStringKeys.qrCodeGroupTitle
+                  : widget.publicUsername != null
+                  ? AppStringKeys.peerProfileActionQr
                   : AppStringKeys.qrCodeMineTitle,
               onBack: () => Navigator.of(context).pop(),
             ),
@@ -192,6 +207,8 @@ class _QRCodeViewState extends State<QRCodeView> {
                       ? AppStringKeys.chatJoinChannel
                       : widget.isGroup
                       ? AppStringKeys.qrCodeScanToJoinGroup
+                      : widget.publicUsername != null
+                      ? AppStringKeys.chatInfoShareLink
                       : AppStringKeys.qrCodeScanToAddFriend)
                   .l10n(context),
               textAlign: TextAlign.center,

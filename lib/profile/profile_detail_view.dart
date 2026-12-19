@@ -70,6 +70,7 @@ import '../tdlib/telegram_entity_store.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
 import 'my_album_view.dart';
+import 'qr_code_view.dart';
 import 'peer_profile/groups_in_common_tab.dart';
 import 'peer_profile/peer_profile_mode.dart';
 import 'peer_profile/profile_pinned_gifts.dart';
@@ -1406,6 +1407,14 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       rows.add(
         ProfileInfoRowData.publicUsernames(
           usernames: _usernames,
+          onQr: () => NavoRouter.pushPage<void>(
+            context,
+            QRCodeView(
+              name: _name,
+              publicUsername: _usernames.first,
+              profilePhoto: _photo,
+            ),
+          ),
           onOpen: (url) => unawaited(openLink(context, url)),
         ),
       );
