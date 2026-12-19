@@ -41,6 +41,7 @@ import 'desktop_aux_peer.dart';
 import 'desktop_aux_close_transaction.dart';
 import 'desktop_aux_window_os.dart';
 import 'desktop_aux_window_protocol.dart';
+import 'desktop_media_layout.dart';
 
 Future<void> runDesktopAuxWindow(
   WindowController controller,
@@ -1110,50 +1111,61 @@ class _DesktopMediaWindowState extends State<_DesktopMediaWindow> {
       onKeyEvent: _onKey,
       child: Scaffold(
         backgroundColor: const Color(0xFF090B0F),
-        body: Stack(
-          children: [
-            if (items.isEmpty)
-              const Center(child: CircularProgressIndicator())
-            else
-              PageView.builder(
-                controller: _pages,
-                itemCount: items.length,
-                onPageChanged: (value) {
-                  setState(() {
-                    widget.client.mediaIndex = value;
-                    _storyProgress = 0;
-                  });
-                  _pruneReleasedPageKeys(value);
-                  unawaited(widget.client.mediaIndexChanged(value));
-                },
-                itemBuilder: (_, index) => _DesktopMediaPage(
-                  key: _pageKeys.putIfAbsent(index, GlobalKey.new),
-                  item: items[index],
-                  pageIndex: index,
-                  generation: widget.client.generation,
-                  client: widget.client,
-                  active: index == widget.client.mediaIndex,
-                  sourceId: '${widget.client.generation}:$index',
-                  pagingEnabled: items.length > 1,
-                  onProgress: (value) {
-                    if (!mounted || index != widget.client.mediaIndex) {
-                      return;
-                    }
-                    final next = value.clamp(0.0, 1.0);
-                    if ((next - _storyProgress).abs() < 0.005) return;
-                    setState(() => _storyProgress = next);
-                  },
-                  onCompleted: () {
-                    if (index != widget.client.mediaIndex) return;
-                    if (index < items.length - 1) {
-                      _goTo(index + 1);
-                    } else if (items[index].kind == DesktopMediaKind.story ||
-                        items[index].kind == DesktopMediaKind.storyImage) {
-                      unawaited(widget.client.close());
-                    }
-                  },
+        body: DesktopMediaLayout(
+          thumbnails: items.length <= 1
+              ? null
+              : ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: items.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (context, index) => _DesktopMediaThumbnail(
+                    item: items[index],
+                    generation: widget.client.generation,
+                    client: widget.client,
+                    selected: index == widget.client.mediaIndex,
+                    shouldLoad: (index - widget.client.mediaIndex).abs() <= 2,
+                    onTap: () => _goTo(index),
+                  ),
                 ),
+          children: [
+            PageView.builder(
+              controller: _pages,
+              itemCount: items.length,
+              onPageChanged: (value) {
+                setState(() {
+                  widget.client.mediaIndex = value;
+                  _storyProgress = 0;
+                });
+                _pruneReleasedPageKeys(value);
+                unawaited(widget.client.mediaIndexChanged(value));
+              },
+              itemBuilder: (_, index) => _DesktopMediaPage(
+                key: _pageKeys.putIfAbsent(index, GlobalKey.new),
+                item: items[index],
+                pageIndex: index,
+                generation: widget.client.generation,
+                client: widget.client,
+                active: index == widget.client.mediaIndex,
+                sourceId: '${widget.client.generation}:$index',
+                onProgress: (value) {
+                  if (!mounted || index != widget.client.mediaIndex) {
+                    return;
+                  }
+                  final next = value.clamp(0.0, 1.0);
+                  if ((next - _storyProgress).abs() < 0.005) return;
+                  setState(() => _storyProgress = next);
+                },
+                onCompleted: () {
+                  if (index != widget.client.mediaIndex) return;
+                  if (index < items.length - 1) {
+                    _goTo(index + 1);
+                  } else if (items[index].kind == DesktopMediaKind.story ||
+                      items[index].kind == DesktopMediaKind.storyImage) {
+                    unawaited(widget.client.close());
+                  }
+                },
               ),
+            ),
             Positioned(
               top: 14,
               left: 14,
@@ -1313,26 +1325,6 @@ class _DesktopMediaWindowState extends State<_DesktopMediaWindow> {
                   ),
                 ),
               ),
-            if (items.length > 1)
-              Positioned(
-                left: 12,
-                right: 12,
-                bottom: 12,
-                height: 72,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (context, index) => _DesktopMediaThumbnail(
-                    item: items[index],
-                    generation: widget.client.generation,
-                    client: widget.client,
-                    selected: index == widget.client.mediaIndex,
-                    shouldLoad: (index - widget.client.mediaIndex).abs() <= 2,
-                    onTap: () => _goTo(index),
-                  ),
-                ),
-              ),
             if ((_currentItem?.title ?? '').trim().isNotEmpty)
               Positioned(
                 left: 24,
@@ -1340,8 +1332,8 @@ class _DesktopMediaWindowState extends State<_DesktopMediaWindow> {
                 bottom:
                     (_currentItem!.kind == DesktopMediaKind.video ||
                         _currentItem!.kind == DesktopMediaKind.story)
-                    ? (items.length > 1 ? 164 : 84)
-                    : (items.length > 1 ? 94 : 22),
+                    ? 84
+                    : 22,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.48),
@@ -2067,7 +2059,6 @@ class _DesktopMediaPage extends StatefulWidget {
     required this.client,
     required this.active,
     required this.sourceId,
-    required this.pagingEnabled,
     required this.onProgress,
     required this.onCompleted,
   });
@@ -2077,7 +2068,6 @@ class _DesktopMediaPage extends StatefulWidget {
   final _DesktopAuxClient client;
   final bool active;
   final String sourceId;
-  final bool pagingEnabled;
   final ValueChanged<double> onProgress;
   final VoidCallback onCompleted;
 
@@ -2766,7 +2756,7 @@ class _DesktopMediaPageState extends State<_DesktopMediaPage> {
             Positioned(
               left: 24,
               right: 24,
-              bottom: widget.pagingEnabled ? 92 : 20,
+              bottom: 20,
               child: Row(
                 children: [
                   _AuxGlassIconButton(
