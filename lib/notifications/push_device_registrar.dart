@@ -1007,15 +1007,20 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
 
   Future<void> removeRemoteDeliveredNotification({
     required int accountSlot,
+    String? accountKey,
     required int chatId,
     int? messageId,
+    bool Function()? stillValid,
   }) async {
+    if (!(Platform.isAndroid || Platform.isIOS || Platform.isMacOS)) return;
     try {
       final matches = await _deliveryLedger.forTarget(
         accountSlot: accountSlot,
+        accountKey: accountKey,
         chatId: chatId,
         messageId: messageId,
       );
+      if (matches.isEmpty || !(stillValid?.call() ?? true)) return;
       if (Platform.isIOS || Platform.isMacOS) {
         final requestIdentifiers = <String>{
           for (final record in matches)
@@ -1029,10 +1034,14 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
         });
       } else if (Platform.isAndroid) {
         for (final record in matches) {
-          if (record.owner == NotificationPresentationOwner.genericLocal) {
+          if (record.owner == NotificationPresentationOwner.genericLocal ||
+              record.receiverId != 0 &&
+                  record.owner == NotificationPresentationOwner.detailedLocal) {
+            if (!(stillValid?.call() ?? true)) return;
             await cancelAndroidFallback(record.receiverId, record.id);
           }
         }
+        if (!(stillValid?.call() ?? true)) return;
         final messageIds = <String>{
           for (final record in matches)
             if (record.remoteMessageId != null &&
@@ -1187,6 +1196,7 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
     if (done) {
       await removeRemoteDeliveredNotification(
         accountSlot: account.slot!,
+        accountKey: account.key,
         chatId: target.chatId,
         messageId: target.messageId,
       );
@@ -1426,6 +1436,7 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
     }, clientId);
     await _deliveryLedger.markNotification(
       accountSlot: slot,
+      accountKey: accountKey,
       notificationGroupId: groupId,
       notificationId: notificationId,
       status: NotificationDeliveryStatus.removed,

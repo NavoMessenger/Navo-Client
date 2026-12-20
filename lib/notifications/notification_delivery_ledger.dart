@@ -207,6 +207,17 @@ class NotificationDeliveryRecord {
     _ => false,
   };
 
+  bool get hasExactMessageRoute =>
+      accountSlot != null &&
+      accountKey?.isNotEmpty == true &&
+      notificationGroupId != null &&
+      notificationId != null &&
+      (chatId ?? 0) != 0 &&
+      (messageId ?? 0) > 0 &&
+      !hasAmbiguousAccount &&
+      !hasAmbiguousChat &&
+      !hasAmbiguousTarget;
+
   bool get isDeliveredAppleAlert =>
       owner == NotificationPresentationOwner.remoteSystem &&
       status == NotificationDeliveryStatus.presented &&
@@ -747,15 +758,19 @@ class NotificationDeliveryLedger {
 
   Future<void> markNotification({
     required int accountSlot,
+    String? accountKey,
+    bool Function()? stillRemoved,
     required int notificationGroupId,
     required int notificationId,
     required NotificationDeliveryStatus status,
   }) async {
     await store.migrate('deliveries', 'notification-deliveries');
     await store.transaction((tx) {
+      if (stillRemoved != null && !stillRemoved()) return;
       for (final raw in tx.all('deliveries')) {
         final record = NotificationDeliveryRecord.fromJson(raw);
         if (record.accountSlot == accountSlot &&
+            (accountKey == null || record.accountKey == accountKey) &&
             record.notificationGroupId == notificationGroupId &&
             record.notificationId == notificationId) {
           tx.write(
@@ -768,14 +783,15 @@ class NotificationDeliveryLedger {
     });
   }
 
-  /// A TDLib active snapshot is authoritative for this stable account. Retire
-  /// historical presented rows too; otherwise Windows restores/cancels the same
-  /// dead toasts on every launch and live-row retention prevents pruning them.
+  /// TDLib only lists the newest groups and messages. An exact message
+  /// route survives an omission unless the OS also confirmed it was gone.
+  /// Never retire another engine's in-flight post during startup.
   Future<void> retireInactiveNotifications({
     required int accountSlot,
     required String accountKey,
     required bool Function(int, int) isActive,
     required bool Function() isCurrentAccount,
+    Set<String> missingLocalDeliveries = const {},
   }) async {
     await store.migrate('deliveries', 'notification-deliveries');
     await store.transaction((tx) {
@@ -788,7 +804,11 @@ class NotificationDeliveryLedger {
             group == null ||
             id == null ||
             isActive(group, id) ||
-            record.isTerminal) {
+            record.status != NotificationDeliveryStatus.presented ||
+            (record.hasExactMessageRoute &&
+                record.owner != NotificationPresentationOwner.noVisual &&
+                (record.owner != NotificationPresentationOwner.detailedLocal ||
+                    !missingLocalDeliveries.contains(record.id)))) {
           continue;
         }
         tx.write(
@@ -802,6 +822,7 @@ class NotificationDeliveryLedger {
 
   Future<List<NotificationDeliveryRecord>> forTarget({
     required int accountSlot,
+    String? accountKey,
     required int chatId,
     required int? messageId,
   }) async {
@@ -811,6 +832,7 @@ class NotificationDeliveryLedger {
         .where(
           (record) =>
               record.accountSlot == accountSlot &&
+              (accountKey == null || record.accountKey == accountKey) &&
               record.chatId == chatId &&
               record.messageId == messageId &&
               !record.hasAmbiguousAccount &&
@@ -933,6 +955,36 @@ class PushProcessingContext {
             alertAlreadyEmitted: record.alertAlreadyEmitted || alertEmitted,
           ),
   );
+
+  /// A failed silent upgrade must not invalidate the visible fallback's
+  /// original system ID and reply/read actions, or undo a concurrent read.
+  Future<bool> restoreFallback(
+    NotificationDeliveryRecord fallback,
+    int systemId,
+  ) async {
+    if (fallback.id != deliveryId ||
+        fallback.owner != NotificationPresentationOwner.genericLocal ||
+        fallback.status != NotificationDeliveryStatus.presented ||
+        fallback.systemNotificationId == null) {
+      return false;
+    }
+    var restored = false;
+    await ledger.update(deliveryId, (record) {
+      if (record.status != NotificationDeliveryStatus.presenting ||
+          record.owner != NotificationPresentationOwner.detailedLocal ||
+          record.systemNotificationId != systemId) {
+        return record;
+      }
+      restored = true;
+      return record.copyWith(
+        owner: fallback.owner,
+        status: fallback.status,
+        systemNotificationId: fallback.systemNotificationId,
+        channel: fallback.channel,
+      );
+    });
+    return restored;
+  }
 
   Future<void> fail(String stage) => ledger.update(
     deliveryId,

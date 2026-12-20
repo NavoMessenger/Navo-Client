@@ -59,3 +59,32 @@ int? androidDetailedNotificationSlot(String? groupKey) =>
 
 String androidGenericNotificationGroup(String deliveryId) =>
     'navo.push.$deliveryId';
+
+/// NotificationManager may publish a post asynchronously. Only the exact
+/// untagged local notification can take over from this delivery's fallback.
+Future<bool> androidDetailIsVisible({
+  required Future<List<ActiveNotification>> Function() active,
+  required int systemId,
+  required int slot,
+  required int groupId,
+}) async {
+  // Stay within the headless delivery deadline. The first check is immediate.
+  for (final delay in const [0, 80, 160, 320, 480]) {
+    if (delay > 0) {
+      await Future<void>.delayed(Duration(milliseconds: delay));
+    }
+    try {
+      if ((await active()).any(
+        (item) =>
+            item.tag == null &&
+            item.id == systemId &&
+            androidDetailedGroupMatches(item.groupKey, slot, groupId),
+      )) {
+        return true;
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+  return false;
+}

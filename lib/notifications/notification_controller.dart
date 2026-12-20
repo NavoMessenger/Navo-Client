@@ -32,6 +32,7 @@ import 'notification_open_dispatch.dart';
 import 'notification_open_intent.dart';
 import 'notification_presentation_work.dart';
 import 'notification_quick_action.dart';
+import 'notification_retention.dart';
 import 'notification_viewport.dart';
 import 'notification_work_lease.dart';
 import 'push_device_registrar.dart';
@@ -78,7 +79,9 @@ class NotificationController with WidgetsBindingObserver {
         (int, int, int),
         (TdScopedUpdate, _NotificationGroupState, PushPresentationClaim?)
       >{};
-  final Map<int, int> _systemSlotById = {};
+  final _deliveredMessages = DeliveredMessageIndex();
+  final _missingLocalDeliveries = <String>{};
+  bool _loadedSystemInventory = false;
   final Map<int, PushPresentationOwner> _presentationOwnerBySystemId = {};
   final Map<int, String> _deliveryIdBySystemId = {};
   final Set<int> _activeSystemIdsAtStartup = {};
@@ -302,16 +305,15 @@ class NotificationController with WidgetsBindingObserver {
             : null;
         if (payload?['td_notification'] == true || androidSlot != null) {
           _shownSystemIds.add(id);
-          final slot = androidSlot ?? payload?.int64('account_slot')?.toInt();
-          if (slot != null) _systemSlotById[id] = slot;
         }
       }
+      _loadedSystemInventory = !Platform.isWindows;
     } catch (_) {}
   }
 
   Future<void> _restoreDeliveryLedger() async {
     try {
-      for (final record in await _deliveryLedger.records()) {
+      for (var record in await _deliveryLedger.records()) {
         if (record.status == NotificationDeliveryStatus.presenting) {
           if (record.systemNotificationId != null &&
               _activeSystemIdsAtStartup.contains(record.systemNotificationId)) {
@@ -319,6 +321,9 @@ class NotificationController with WidgetsBindingObserver {
               ledger: _deliveryLedger,
               deliveryId: record.id,
             ).commitPresentation();
+            record = record.copyWith(
+              status: NotificationDeliveryStatus.presented,
+            );
           } else {
             await PushProcessingContext(
               ledger: _deliveryLedger,
@@ -350,10 +355,20 @@ class NotificationController with WidgetsBindingObserver {
         if (slot == null ||
             groupId == null ||
             notificationId == null ||
-            record.status == NotificationDeliveryStatus.removed) {
+            record.isTerminal) {
           continue;
         }
         final systemId = systemNotificationId(slot, groupId, notificationId);
+        if (record.status == NotificationDeliveryStatus.presented &&
+            record.owner != NotificationPresentationOwner.noVisual) {
+          if (_loadedSystemInventory &&
+              record.owner == NotificationPresentationOwner.detailedLocal &&
+              !_activeSystemIdsAtStartup.contains(systemId)) {
+            _missingLocalDeliveries.add(record.id);
+            continue;
+          }
+          _deliveredMessages.remember(systemId, record);
+        }
         _deliveryIdBySystemId[systemId] = record.id;
         _presentationOwnerBySystemId[systemId] = switch (record.owner) {
           NotificationPresentationOwner.remoteSystem =>
@@ -368,7 +383,6 @@ class NotificationController with WidgetsBindingObserver {
             record.owner == NotificationPresentationOwner.detailedLocal &&
             record.status == NotificationDeliveryStatus.presented) {
           _shownSystemIds.add(systemId);
-          _systemSlotById[systemId] = slot;
         }
       }
     } catch (_) {}
@@ -618,37 +632,48 @@ class NotificationController with WidgetsBindingObserver {
         _client.clientId(event.slot) != event.clientId) {
       return null;
     }
-    final matches = notificationRetirementFilter(update);
-    if (matches == null) return null;
+    final receipt = NotificationRetirement.fromUpdate(update);
+    if (receipt == null) return null;
     final removed = <(_NotificationGroupState, int, TdObject)>[];
     for (final group in _groups.values) {
       if (group.chatId != chatId || !_ownsNotificationGroup(event, group)) {
         continue;
       }
       for (final entry in group.notifications.entries.toList()) {
-        if (!matches(entry.value)) continue;
+        if (!receipt.matchesNotification(entry.value)) continue;
         group.notifications.remove(entry.key);
         _awaitingRemoteInventory.remove((event.clientId, group.id, entry.key));
         removed.add((group, entry.key, entry.value));
       }
     }
-    if (removed.isEmpty) return null;
-    return _cancelRetired(event, chatId, removed);
+    final saved = _deliveredMessages
+        .forChat(event.slot, chatId)
+        .where((e) => receipt.matchesDelivery(e.value))
+        .toList(growable: false);
+    if (removed.isEmpty && saved.isEmpty) return null;
+    return _cancelRetired(event, chatId, removed, saved);
   }
 
   Future<void> _cancelRetired(
     TdScopedUpdate event,
     int chatId,
     List<(_NotificationGroupState, int, TdObject)> removed,
+    List<MapEntry<int, NotificationDeliveryRecord>> saved,
   ) async {
     final key = await NotificationAccounts.shared.validate(event.slot);
     if (key == null) return;
+    for (final entry in saved) {
+      await _withdrawSaved(event, key, entry);
+    }
     for (final (group, id, notification) in removed) {
       bool current() =>
           _client.clientId(event.slot) == event.clientId &&
           NotificationAccounts.shared.isCurrent(event.slot, key);
       if (!current()) return;
       final systemId = systemNotificationId(event.slot, group.id, id);
+      if (saved.any((e) => e.key == systemId && e.value.accountKey == key)) {
+        continue;
+      }
       final deliveryId = _deliveryIdBySystemId[systemId];
       if (deliveryId != null) {
         await _deliveryLedger.update(
@@ -656,16 +681,17 @@ class NotificationController with WidgetsBindingObserver {
           (r) =>
               r.accountKey == key &&
                   r.chatId == chatId &&
-                  r.messageId == _notificationMessageId(notification)
+                  r.messageId == notificationMessageId(notification)
               ? r.copyWith(status: NotificationDeliveryStatus.removed)
               : r,
         );
       }
       if (!current()) return;
-      await _cancelSystemId(systemId);
+      await _cancelSystemId(systemId, stillValid: current);
       if (current()) {
         await _removeRemoteDelivered(
           accountSlot: event.slot,
+          accountKey: key,
           group: group,
           notification: notification,
         );
@@ -674,6 +700,7 @@ class NotificationController with WidgetsBindingObserver {
   }
 
   Future<void> _clearClientNotifications(TdScopedUpdate event) async {
+    _deliveredMessages.clearSlot(event.slot);
     await PushDeviceRegistrar.shared.clearAccountNotifications(event.slot);
     for (final record in await _deliveryLedger.records()) {
       if (record.accountSlot != event.slot) continue;
@@ -723,21 +750,6 @@ class NotificationController with WidgetsBindingObserver {
     TdScopedUpdate event,
     Map<String, dynamic> update,
   ) async {
-    final previousIds = <int>{};
-    final previousGroups = <_NotificationGroupState>[];
-    for (final entry in _groups.entries) {
-      if (!entry.key.startsWith('${event.clientId}:')) continue;
-      previousGroups.add(entry.value);
-      previousIds.addAll(
-        entry.value.notifications.keys.map(
-          (id) => systemNotificationId(event.slot, entry.value.id, id),
-        ),
-      );
-    }
-    final shownForSlot = {
-      for (final entry in _systemSlotById.entries)
-        if (entry.value == event.slot) entry.key,
-    };
     final snapshotGroups = [
       for (final raw in _objects(update['groups']))
         if (_groupFromObject(raw) case final _NotificationGroupState group)
@@ -754,49 +766,106 @@ class NotificationController with WidgetsBindingObserver {
         group.notifications.keys,
       );
     }
-    bool currentClient() =>
-        _ready && _client.clientId(event.slot) == event.clientId;
-    if (!currentClient()) return;
+    final accountKey = await NotificationAccounts.shared.validate(event.slot);
+    if (accountKey == null) return;
+    bool current() =>
+        _ready &&
+        _client.clientId(event.slot) == event.clientId &&
+        NotificationAccounts.shared.isCurrent(event.slot, accountKey);
     bool active(int groupId, int id) =>
         _groups[_groupKey(event.clientId, groupId)]?.notifications.containsKey(
           id,
         ) ==
         true;
-    for (final group in previousGroups) {
-      for (final notification in group.notifications.values.toList()) {
-        final id = notification.integer('id');
-        if (id == null || active(group.id, id)) {
-          continue;
-        }
-        await _removeRemoteDelivered(
-          accountSlot: event.slot,
-          group: group,
-          notification: notification,
+    if (!current()) return;
+
+    // The active list is bounded (25 groups, 10 entries each) and can be
+    // empty during a background wake. Only a positive read receipt justifies
+    // cancelling a delivered message missing from this list.
+    final saved = _deliveredMessages
+        .forAccount(event.slot, accountKey)
+        .where(
+          (e) => !active(e.value.notificationGroupId!, e.value.notificationId!),
+        )
+        .toList(growable: false);
+    final reads = <int, int>{};
+    for (final entry in saved) {
+      if (!current()) return;
+      final record = entry.value;
+      if (record.threadId != null || record.directMessagesTopic) continue;
+      final chatId = record.chatId!;
+      final through = reads[chatId] ??=
+          (await _chat(
+            event.clientId,
+            chatId,
+          ))?.int64('last_read_inbox_message_id') ??
+          0;
+      if (NotificationRetirement.read(through).matchesDelivery(record)) {
+        await _withdrawSaved(
+          event,
+          accountKey,
+          entry,
+          stillValid: () =>
+              !active(record.notificationGroupId!, record.notificationId!),
         );
       }
     }
-    final activeIds = {
-      for (final entry in _groups.entries)
-        if (entry.key.startsWith('${event.clientId}:'))
-          for (final id in entry.value.notifications.keys)
-            systemNotificationId(event.slot, entry.value.id, id),
-    };
-    final staleIds = {...previousIds, ...shownForSlot}.difference(activeIds);
-    for (final id in staleIds) {
-      if (!currentClient()) return;
-      await _cancelSystemId(id);
-    }
-    final accountKey = await NotificationAccounts.shared.validate(event.slot);
-    if (accountKey != null && currentClient()) {
-      await _deliveryLedger.retireInactiveNotifications(
-        accountSlot: event.slot,
-        accountKey: accountKey,
-        isActive: active,
-        isCurrentAccount: () =>
-            currentClient() &&
-            NotificationAccounts.shared.isCurrent(event.slot, accountKey),
-      );
-      await _deliveryLedger.prune();
+    if (!current()) return;
+    await _deliveryLedger.retireInactiveNotifications(
+      accountSlot: event.slot,
+      accountKey: accountKey,
+      isActive: active,
+      isCurrentAccount: current,
+      missingLocalDeliveries: _missingLocalDeliveries,
+    );
+    await _deliveryLedger.prune();
+  }
+
+  Future<void> _withdrawSaved(
+    TdScopedUpdate event,
+    String key,
+    MapEntry<int, NotificationDeliveryRecord> entry, {
+    bool Function()? stillValid,
+  }) async {
+    final systemId = entry.key, record = entry.value;
+    bool current() =>
+        _ready &&
+        _client.clientId(event.slot) == event.clientId &&
+        NotificationAccounts.shared.isCurrent(event.slot, key) &&
+        record.accountKey == key &&
+        _deliveredMessages.contains(systemId, record) &&
+        (stillValid?.call() ?? true);
+    if (!current()) return;
+    var matched = false;
+    await _deliveryLedger.update(record.id, (r) {
+      if (!current() ||
+          !r.hasExactMessageRoute ||
+          r.accountSlot != event.slot ||
+          r.accountKey != key ||
+          r.chatId != record.chatId ||
+          r.messageId != record.messageId ||
+          r.notificationGroupId != record.notificationGroupId ||
+          r.notificationId != record.notificationId) {
+        return r;
+      }
+      matched = true;
+      return r.isTerminal
+          ? r
+          : r.copyWith(status: NotificationDeliveryStatus.removed);
+    });
+    if (!matched || !current()) return;
+    await PushDeviceRegistrar.shared.removeRemoteDeliveredNotification(
+      accountSlot: event.slot,
+      accountKey: key,
+      chatId: record.chatId!,
+      messageId: record.messageId,
+      stillValid: current,
+    );
+    if (!current()) return;
+    if (record.owner == NotificationPresentationOwner.detailedLocal) {
+      await _cancelSystemId(systemId, stillValid: current);
+    } else {
+      _deliveredMessages.forget(systemId);
     }
   }
 
@@ -844,23 +913,68 @@ class NotificationController with WidgetsBindingObserver {
     }
     // Complete state mutation before any platform/database await. A later
     // replacement/removal must remain newer than this delta's presentation.
-    for (final entry in removedNotifications.entries) {
-      final id = entry.key, removed = entry.value;
-      if (group.notifications.containsKey(id)) continue;
-      if (removed != null) {
-        await _removeRemoteDelivered(
+    final withdrawals = removedNotifications.entries
+        .where(
+          (entry) => !keepDeliveredMessage(
+            removedId: entry.key,
+            removed: entry.value,
+            totalCount: group.totalCount,
+            remaining: group.notifications,
+          ),
+        )
+        .toList();
+    if (withdrawals.isNotEmpty) {
+      final accountKey = await NotificationAccounts.shared.validate(event.slot);
+      if (accountKey == null || !_ownsNotificationGroup(event, group)) return;
+      for (final entry in withdrawals) {
+        final id = entry.key, removed = entry.value;
+        final messageId = removed == null
+            ? null
+            : notificationMessageId(removed);
+        bool stillRemoved() =>
+            _ownsNotificationGroup(event, group) &&
+            NotificationAccounts.shared.isCurrent(event.slot, accountKey) &&
+            !group.notifications.containsKey(id) &&
+            (messageId == null ||
+                !group.notifications.values.any(
+                  (item) => notificationMessageId(item) == messageId,
+                ));
+        if (!stillRemoved()) continue;
+        final systemId = systemNotificationId(event.slot, group.id, id);
+        // A full message can have a different TDLib ID from the push that
+        // owns the original OS alert. Retire that alert on a real withdrawal.
+        final previous = _deliveredMessages
+            .forChat(event.slot, group.chatId)
+            .where((e) => e.key != systemId && e.value.messageId == messageId)
+            .toList(growable: false);
+        for (final saved in previous) {
+          await _withdrawSaved(
+            event,
+            accountKey,
+            saved,
+            stillValid: stillRemoved,
+          );
+        }
+        if (!stillRemoved()) continue;
+        if (removed != null) {
+          await _removeRemoteDelivered(
+            accountSlot: event.slot,
+            accountKey: accountKey,
+            group: group,
+            notification: removed,
+            stillValid: stillRemoved,
+          );
+        }
+        await _deliveryLedger.markNotification(
           accountSlot: event.slot,
-          group: group,
-          notification: removed,
+          accountKey: accountKey,
+          stillRemoved: stillRemoved,
+          notificationGroupId: group.id,
+          notificationId: id,
+          status: NotificationDeliveryStatus.removed,
         );
+        await _cancelSystemId(systemId, stillValid: stillRemoved);
       }
-      await _deliveryLedger.markNotification(
-        accountSlot: event.slot,
-        notificationGroupId: group.id,
-        notificationId: id,
-        status: NotificationDeliveryStatus.removed,
-      );
-      await _cancelSystemId(systemNotificationId(event.slot, group.id, id));
     }
     // A push claim must never be assigned to historical entries brought
     // back by TDLib, or shared between several unrelated announcements.
@@ -1035,6 +1149,22 @@ class NotificationController with WidgetsBindingObserver {
         )) {
       return;
     }
+    // TDLib may assign a new ID to the full version of an already
+    // delivered push. Reuse the original OS alert and its action payload.
+    final target = notificationMessageId(notification);
+    if (!refresh &&
+        target != null &&
+        _deliveredMessages
+            .forChat(event.slot, group.chatId)
+            .any(
+              (e) =>
+                  e.key != systemId &&
+                  e.value.accountKey == accountKey &&
+                  e.value.messageId == target &&
+                  e.value.owner != NotificationPresentationOwner.genericLocal,
+            )) {
+      return;
+    }
     final chat = await _chat(event.clientId, group.chatId);
     final settingsChat =
         group.settingsChatId == 0 || group.settingsChatId == group.chatId
@@ -1183,7 +1313,6 @@ class NotificationController with WidgetsBindingObserver {
         ),
       );
     }
-    final deliveryRecord = await _deliveryLedger.find(deliveryId);
     await _deliveryLedger.bindRoute(
       deliveryId,
       accountSlot: event.slot,
@@ -1196,6 +1325,12 @@ class NotificationController with WidgetsBindingObserver {
       directMessagesTopic: presentation.directMessagesTopic,
       replyAllowed: notificationReplyAllowed(chat),
     );
+    final deliveryRecord = await _deliveryLedger.find(deliveryId);
+    if (!current()) return;
+    if (deliveryRecord?.status == NotificationDeliveryStatus.presented &&
+        deliveryRecord!.owner != NotificationPresentationOwner.noVisual) {
+      _deliveredMessages.remember(systemId, deliveryRecord);
+    }
     final windowVisible = Platform.isMacOS
         ? ResourceRecoveryCoordinator.shared.isMainWindowVisibleAndKey
         : Platform.isWindows
@@ -1293,6 +1428,14 @@ class NotificationController with WidgetsBindingObserver {
       _presentationOwnerBySystemId[systemId] =
           PushPresentationOwner.remoteSystem;
       _deliveryIdBySystemId[systemId] = deliveryId;
+      if (deliveryRecord != null && current()) {
+        _deliveredMessages.remember(
+          systemId,
+          deliveryRecord.copyWith(
+            owner: NotificationPresentationOwner.remoteSystem,
+          ),
+        );
+      }
       return;
     }
     final genericMayHaveAlerted =
@@ -1470,7 +1613,19 @@ class NotificationController with WidgetsBindingObserver {
       final androidChannel = useSilentAndroidChannel
           ? androidSilentMessageChannel
           : androidMessageChannel;
+      Future<void> restoreFallback() async {
+        if (!androidFallback || deliveryRecord == null) return;
+        if (await processingContext.restoreFallback(deliveryRecord, systemId) &&
+            _deliveryIdBySystemId[systemId] == deliveryRecord.id) {
+          _deliveredMessages.remember(systemId, deliveryRecord);
+        }
+      }
+
       if (!isActive()) {
+        if (androidFallback) {
+          await restoreFallback();
+          return;
+        }
         await _deliveryLedger.update(
           deliveryId!,
           (record) =>
@@ -1483,6 +1638,7 @@ class NotificationController with WidgetsBindingObserver {
           : null;
       try {
         if (!isActive() || (visibleDetails && !notificationActionsUnlocked)) {
+          await restoreFallback();
           await processingContext.fail('presentation_changed');
           return;
         }
@@ -1566,9 +1722,30 @@ class NotificationController with WidgetsBindingObserver {
           ),
           payload: payload,
         );
+        if (deliveryRecord != null) {
+          _deliveredMessages.remember(
+            systemId,
+            deliveryRecord.copyWith(
+              owner: NotificationPresentationOwner.detailedLocal,
+              systemNotificationId: systemId,
+            ),
+          );
+        }
         _nativeShows[systemId] = show;
         try {
           await show;
+          // Android accepts notify() even when the silent channel is blocked.
+          // Keep the working fallback and its actions until detail is visible.
+          if (androidFallback &&
+              !await androidDetailIsVisible(
+                active: _plugin.getActiveNotifications,
+                systemId: systemId,
+                slot: event.slot,
+                groupId: group.id,
+              )) {
+            await restoreFallback();
+            return;
+          }
         } finally {
           if (identical(_nativeShows[systemId], show)) {
             unawaited(_nativeShows.remove(systemId));
@@ -1588,12 +1765,10 @@ class NotificationController with WidgetsBindingObserver {
                   true &&
               _deliveryIdBySystemId[systemId] == processingContext.deliveryId) {
             _shownSystemIds.add(systemId);
-            _systemSlotById[systemId] = event.slot;
           }
           return;
         }
         _shownSystemIds.add(systemId);
-        _systemSlotById[systemId] = event.slot;
         await _bindDelivery(
           systemId: systemId,
           event: event,
@@ -1635,6 +1810,10 @@ class NotificationController with WidgetsBindingObserver {
           }
         }
       } on PlatformException catch (error) {
+        if (!wasAlreadyShown && !genericMayHaveAlerted) {
+          _deliveredMessages.forget(systemId);
+        }
+        await restoreFallback();
         await processingContext.fail('show_detailed');
         if (_isNotificationAuthorizationError(error)) {
           _notificationsAvailable = false;
@@ -1769,6 +1948,7 @@ class NotificationController with WidgetsBindingObserver {
     }
     final localCopies = await _deliveryLedger.forTarget(
       accountSlot: slot,
+      accountKey: key,
       chatId: chatId,
       messageId: messageId,
     );
@@ -1823,6 +2003,7 @@ class NotificationController with WidgetsBindingObserver {
               ) &&
               NotificationAccounts.shared.isCurrent(slot, key)) {
             await _cancelSystemId(systemId);
+            _deliveredMessages.remember(systemId, keep);
           }
         } on PlatformException {
           // Leave the remote owner intact for a later inventory refresh.
@@ -1855,6 +2036,15 @@ class NotificationController with WidgetsBindingObserver {
           !await _cancelSystemId(systemId)) {
         continue;
       }
+      _deliveredMessages.remember(
+        systemId,
+        keep.copyWith(
+          notificationGroupId: groupId,
+          notificationId: notificationId,
+          threadId: local.threadId,
+          directMessagesTopic: local.directMessagesTopic,
+        ),
+      );
       await _deliveryLedger.update(
         local.id,
         (record) =>
@@ -1866,7 +2056,7 @@ class NotificationController with WidgetsBindingObserver {
     }
   }
 
-  Future<bool> _cancelSystemId(int id) async {
+  Future<bool> _cancelSystemId(int id, {bool Function()? stillValid}) async {
     // Read/delete/logout can race an asynchronous native post. Wait for that
     // specific post so a late completion cannot resurrect the withdrawn alert.
     final pending = _nativeShows[id];
@@ -1881,13 +2071,16 @@ class NotificationController with WidgetsBindingObserver {
         return false;
       }
     }
+    if (stillValid != null && !stillValid()) return false;
+    final deliveryId = _deliveryIdBySystemId[id];
     var cancelled = false;
     try {
       await _plugin.cancel(id: id);
       cancelled = true;
     } catch (_) {}
+    if (_deliveryIdBySystemId[id] != deliveryId) return cancelled;
     _shownSystemIds.remove(id);
-    _systemSlotById.remove(id);
+    _deliveredMessages.forget(id);
     _presentationOwnerBySystemId.remove(id);
     _deliveryIdBySystemId.remove(id);
     return cancelled;
@@ -1928,14 +2121,18 @@ class NotificationController with WidgetsBindingObserver {
 
   Future<void> _removeRemoteDelivered({
     required int accountSlot,
+    String? accountKey,
+    bool Function()? stillValid,
     required _NotificationGroupState group,
     required Map<String, dynamic> notification,
   }) async {
     if (!(Platform.isAndroid || Platform.isIOS || Platform.isMacOS)) return;
     await PushDeviceRegistrar.shared.removeRemoteDeliveredNotification(
       accountSlot: accountSlot,
+      accountKey: accountKey,
+      stillValid: stillValid,
       chatId: group.chatId,
-      messageId: _notificationMessageId(notification),
+      messageId: notificationMessageId(notification),
     );
   }
 
@@ -2222,6 +2419,7 @@ class NotificationController with WidgetsBindingObserver {
     if (groupId == null || notificationId == null) return true;
     await _deliveryLedger.markNotification(
       accountSlot: slot,
+      accountKey: key,
       notificationGroupId: groupId,
       notificationId: notificationId,
       status: NotificationDeliveryStatus.removed,
@@ -2293,7 +2491,9 @@ class NotificationController with WidgetsBindingObserver {
     _announcementHistory.clear();
     _awaitingRemoteInventory.clear();
     _shownSystemIds.clear();
-    _systemSlotById.clear();
+    _deliveredMessages.clear();
+    _missingLocalDeliveries.clear();
+    _loadedSystemInventory = false;
     _presentationOwnerBySystemId.clear();
     _deliveryIdBySystemId.clear();
     _activeSystemIdsAtStartup.clear();
@@ -2512,34 +2712,8 @@ Set<int> latestAlbumNotifications(Iterable<int> ids, Map<int, TdObject> items) {
   return superseded;
 }
 
-bool Function(TdObject)? notificationRetirementFilter(TdObject update) {
-  if (update.type == 'updateDeleteMessages') {
-    if (update.boolean('is_permanent') != true ||
-        update.boolean('from_cache') == true) {
-      return null;
-    }
-    final deleted = _intList(update['message_ids']).toSet();
-    return (item) => deleted.contains(_notificationMessageId(item));
-  }
-  if (update.type != 'updateChatReadInbox') return null;
-  final through = update.int64('last_read_inbox_message_id') ?? 0;
-  if (through <= 0) return null;
-  return (item) {
-    final id = _notificationMessageId(item);
-    final type = item.obj('type');
-    // Topic-specific read receipts remain under TDLib's group authority.
-    final topic = notificationMessageTopic(type?.obj('message') ?? type);
-    return id != null && id > 0 && id <= through && topic.$1 == null;
-  };
-}
-
-int? _notificationMessageId(Map<String, dynamic> notification) {
-  final type = notification.obj('type');
-  if (type?.type == 'notificationTypeNewMessage') {
-    return type?.obj('message')?.int64('id');
-  }
-  return type?.int64('message_id');
-}
+bool Function(TdObject)? notificationRetirementFilter(TdObject update) =>
+    NotificationRetirement.fromUpdate(update)?.matchesNotification;
 
 /// Field-level chat overrides take precedence; missing scope data is private.
 bool notificationPreviewEnabled(
