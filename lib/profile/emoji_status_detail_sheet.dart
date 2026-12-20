@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:navo/components/app_icons.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
 import '../chat/custom_emoji.dart';
@@ -117,7 +118,7 @@ class _EmojiStatusDetailSheetState extends State<_EmojiStatusDetailSheet> {
               child: NavoGlassIconButton(
                 visualDensity: VisualDensity.compact,
                 onPressed: () => Navigator.of(context).pop(),
-                icon: Icon(Icons.close, color: c.textSecondary),
+                icon: Icon(NavoGlyph.xmark, color: c.textSecondary),
               ),
             ),
             CustomEmojiView(id: widget.emojiStatusId, size: 96),
@@ -183,13 +184,13 @@ class _EmojiStatusDetailSheetState extends State<_EmojiStatusDetailSheet> {
               height: 48,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppRadius.control),
                   gradient: LinearGradient(colors: AppTheme.actionGradient),
                 ),
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadius.control),
                     onTap: _openPremium,
                     child: Center(
                       child: Text(

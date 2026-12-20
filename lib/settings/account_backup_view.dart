@@ -597,7 +597,11 @@ class _AccountBackupViewState extends State<AccountBackupView> {
         enabled: onTap != null,
         minHeight: 52,
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        leading: Icon(HeroAppIcons.key.data, size: 20, color: AppTheme.brand),
+        leading: Icon(
+          HeroAppIcons.key.data,
+          size: 20,
+          color: context.colors.action,
+        ),
         title: Text(
           AppStrings.t(AppStringKeys.accountBackupCreate),
           style: AppTextStyle.bodyLarge(c.textPrimary),
@@ -653,7 +657,7 @@ class _AccountBackupViewState extends State<AccountBackupView> {
         leading: Icon(
           icon.data,
           size: 20,
-          color: AppTheme.brand.withValues(alpha: iconAlpha),
+          color: context.colors.action.withValues(alpha: iconAlpha),
         ),
         title: Text(
           title.l10n(context),
@@ -680,7 +684,11 @@ class _AccountBackupViewState extends State<AccountBackupView> {
           onChanged: AccountBackupService.isPlatformSupported && !_working
               ? _setEnabled
               : (_) {},
-          leading: Icon(HeroAppIcons.key.data, size: 20, color: AppTheme.brand),
+          leading: Icon(
+            HeroAppIcons.key.data,
+            size: 20,
+            color: context.colors.action,
+          ),
         ),
       ],
     );
@@ -872,7 +880,7 @@ class _PyrogramSessionImportSheetState
                 glassSurface(
                   semantic: GlassSemantic.card,
                   enableBlur: false,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppRadius.control),
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: CupertinoTextField(
                     controller: _controller,
@@ -947,7 +955,11 @@ class _BackupRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(
           children: [
-            Icon(HeroAppIcons.circleUser.data, size: 24, color: AppTheme.brand),
+            Icon(
+              HeroAppIcons.circleUser.data,
+              size: 24,
+              color: context.colors.action,
+            ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -981,12 +993,12 @@ class _BackupRow extends StatelessWidget {
             ),
             _BackupIconButton(
               icon: HeroAppIcons.arrowUp,
-              color: AppTheme.brand,
+              color: context.colors.action,
               onTap: onRestore,
             ),
             _BackupIconButton(
               icon: HeroAppIcons.trash,
-              color: const Color(0xFFFF3B30),
+              color: context.colors.danger,
               onTap: onDelete,
             ),
           ],
@@ -1015,7 +1027,7 @@ class _SheetActionButton extends StatelessWidget {
       onPressed: onPressed,
       height: 46,
       prominent: filled,
-      foregroundColor: filled ? null : AppTheme.brand,
+      foregroundColor: filled ? null : context.colors.action,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(

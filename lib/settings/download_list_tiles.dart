@@ -240,7 +240,7 @@ class DownloadListBody extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         child: Text(
           AppStrings.t(AppStringKeys.downloadManagerClearRecent),
-          style: AppTextStyle.footnote(AppTheme.brand),
+          style: AppTextStyle.footnote(context.colors.action),
         ),
       ),
     );
@@ -270,7 +270,7 @@ class DownloadListBody extends StatelessWidget {
                 ? AppStringKeys.downloadManagerResumeAll
                 : AppStringKeys.downloadManagerPauseAll,
           ),
-          style: AppTextStyle.footnote(AppTheme.brand),
+          style: AppTextStyle.footnote(context.colors.action),
         ),
       ),
     );
@@ -315,6 +315,7 @@ class DownloadActiveTile extends StatelessWidget {
               ),
               const SizedBox(width: 4),
               _textAction(
+                c.action,
                 AppStrings.t(
                   failed
                       ? AppStringKeys.resourceCatalogRetry
@@ -325,6 +326,7 @@ class DownloadActiveTile extends StatelessWidget {
                 failed ? () => unawaited(_retry(record!)) : onPause,
               ),
               _textAction(
+                c.action,
                 AppStrings.t(AppStringKeys.downloadManagerCancel),
                 onRemove,
               ),
@@ -356,9 +358,7 @@ class DownloadActiveTile extends StatelessWidget {
               minHeight: 4,
               backgroundColor: c.divider,
               valueColor: AlwaysStoppedAnimation(
-                (item.isPaused || item.isQueued)
-                    ? c.textTertiary
-                    : AppTheme.brand,
+                (item.isPaused || item.isQueued) ? c.textTertiary : c.action,
               ),
             ),
           ),
@@ -367,13 +367,13 @@ class DownloadActiveTile extends StatelessWidget {
     );
   }
 
-  Widget _textAction(String label, VoidCallback onTap) {
+  Widget _textAction(Color color, String label, VoidCallback onTap) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Text(label, style: AppTextStyle.footnote(AppTheme.brand)),
+        child: Text(label, style: AppTextStyle.footnote(color)),
       ),
     );
   }
@@ -444,7 +444,7 @@ class DownloadRecentTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final link = AppTheme.brand;
+    final link = c.action;
     final secondary = c.textTertiary;
     final size = formatDownloadBytes(
       item.total > 0 ? item.total : item.downloaded,

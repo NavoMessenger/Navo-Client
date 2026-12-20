@@ -708,7 +708,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
                   ),
                   decoration: BoxDecoration(
                     color: c.searchFill,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadius.control),
                   ),
                   child: Text(
                     link.display,
@@ -772,7 +772,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: c.linkBlue,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Text(
           label,
@@ -1129,7 +1129,9 @@ class _CreateInviteLinkPageState extends State<_CreateInviteLinkPage> {
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: c.linkBlue,
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(
+                            AppRadius.control,
+                          ),
                         ),
                         child: _busy
                             ? CupertinoActivityIndicator(
@@ -1193,7 +1195,7 @@ class _CreateInviteLinkPageState extends State<_CreateInviteLinkPage> {
                         color: selected == o.$2
                             ? c.linkBlue.withValues(alpha: 0.15)
                             : c.searchFill,
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: BorderRadius.circular(AppRadius.small),
                         border: Border.all(
                           color: selected == o.$2 ? c.linkBlue : c.divider,
                         ),
@@ -1325,7 +1327,9 @@ class _InviteLinkDetailPageState extends State<_InviteLinkDetailPage> {
                                   ),
                                   decoration: BoxDecoration(
                                     color: c.searchFill,
-                                    borderRadius: BorderRadius.circular(12),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.control,
+                                    ),
                                   ),
                                   child: Text(
                                     widget.row.link,
@@ -1428,7 +1432,7 @@ class _InviteLinkDetailPageState extends State<_InviteLinkDetailPage> {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: c.linkBlue,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Text(
           label,

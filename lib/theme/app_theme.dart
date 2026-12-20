@@ -7,8 +7,9 @@
 //  re-resolves every surface automatically.
 //
 
-import 'system_appearance.dart';
 import 'package:flutter/material.dart';
+
+import 'system_appearance.dart';
 
 Color _hex(int rgb, [double opacity = 1]) =>
     Color((rgb & 0xFFFFFF) | 0xFF000000).withValues(alpha: opacity);
@@ -16,7 +17,7 @@ Color _hex(int rgb, [double opacity = 1]) =>
 int decodeThemeAccent(Object? raw) =>
     raw is int && raw >= 0 && raw <= 0xFFFFFFFF
     ? raw | 0xFF000000
-    : 0xFF000000 | AppTheme.defaultBrand;
+    : 0xFF007AFF; // Legacy window payloads predate the new default.
 
 /// WCAG contrast ratio between two opaque colors.
 double contrastRatio(Color foreground, Color background) {
@@ -121,6 +122,22 @@ class OutgoingBubblePalette {
   final Color status;
 
   factory OutgoingBubblePalette.derive(Color brand, Brightness brightness) {
+    // Fixed reading pairs for the default theme. Custom accents continue to
+    // use the contrast-constrained derivation below.
+    if (brand.toARGB32() == AppTheme.defaultAccent.toARGB32()) {
+      final light = brightness == Brightness.light;
+      final fill = light ? const Color(0xFFDBE8FF) : const Color(0xFF244578);
+      final link = light ? AppTheme.defaultAccent : AppTheme.darkAccent;
+      return OutgoingBubblePalette(
+        fill: fill,
+        glassFill: fill,
+        link: link,
+        status: link,
+        border: link,
+        primary: light ? const Color(0xFF172235) : const Color(0xFFF0F4FA),
+        secondary: light ? const Color(0xFF485B76) : const Color(0xFFCDDCF3),
+      );
+    }
     final opaqueBrand = brand.withValues(alpha: 1);
     final hsl = HSLColor.fromColor(opaqueBrand);
     final isLight = brightness == Brightness.light;
@@ -153,7 +170,7 @@ class OutgoingBubblePalette {
     final initialOpacity = isLight ? 0.88 : 0.90;
     final glassOpacity = _minimumSafeBubbleOpacity(
       fill,
-      primary,
+      secondary,
       initialOpacity,
     );
     return OutgoingBubblePalette(
@@ -163,12 +180,8 @@ class OutgoingBubblePalette {
       secondary: secondary,
       link: primary,
       border: border,
-      status: _mutedReadableForeground(
-        primary,
-        fill,
-        minimumContrast: 3,
-        maximumBlend: 0.42,
-      ),
+      // Progress text and delivery icons share the readable secondary ink.
+      status: secondary,
     );
   }
 
@@ -225,6 +238,8 @@ double _minimumSafeBubbleOpacity(
 }
 
 abstract final class AppTextSize {
+  static const double pageTitle = 26;
+  static const double sectionTitle = 20;
   static const double tiny = 10;
   static const double caption = 12;
   static const double footnote = 13;
@@ -244,6 +259,25 @@ abstract final class AppTextWeight {
 }
 
 abstract final class AppTextStyle {
+  static TextStyle pageTitle(BuildContext context) => TextStyle(
+    fontSize: AppMotion.desktop(context)
+        ? AppTextSize.display
+        : AppTextSize.pageTitle,
+    color: context.colors.textPrimary,
+    fontWeight: AppTextWeight.semibold,
+    letterSpacing: -.35,
+    decoration: TextDecoration.none,
+  );
+
+  static TextStyle rowTitle(BuildContext context) => TextStyle(
+    fontSize: AppMotion.desktop(context)
+        ? AppTextSize.body
+        : AppTextSize.bodyLarge,
+    color: context.colors.textPrimary,
+    fontWeight: AppTextWeight.semibold,
+    decoration: TextDecoration.none,
+  );
+
   static TextStyle tiny(Color color, {FontWeight? weight}) => TextStyle(
     fontSize: AppTextSize.tiny,
     fontWeight: weight ?? AppTextWeight.regular,
@@ -288,7 +322,7 @@ abstract final class AppTextStyle {
 
   static TextStyle title(Color color, {FontWeight? weight}) => TextStyle(
     fontSize: AppTextSize.title,
-    fontWeight: weight ?? AppTextWeight.medium,
+    fontWeight: weight ?? AppTextWeight.semibold,
     color: color,
     decoration: TextDecoration.none,
   );
@@ -342,16 +376,20 @@ abstract final class AppInsets {
 }
 
 abstract final class AppRadius {
-  static const double sm = 4;
-  static const double md = 6;
-  static const double control = 16;
-  static const double button = 14;
-  static const double card = 22;
-  static const double lg = 22;
+  static const double small = 8;
+  static const double control = 12;
+  static const double card = 16;
+  static const double sheet = 24;
+
+  // Names retained for existing controls. A bubble joint and a pill are
+  // geometry, not extra card styles.
+  static const double sm = small;
+  static const double md = small;
+  static const double button = control;
+  static const double lg = card;
   static const double pill = 24;
-  static const double bubble = 20;
-  static const double bubbleSm = 16;
-  static const double sheet = 28;
+  static const double bubble = card;
+  static const double bubbleSm = 6;
   static const double floatingChrome = 30;
 }
 
@@ -489,7 +527,7 @@ abstract final class AppMetric {
   static const double elevationShadowY = 8;
   static const double glassShadowBlur = 28;
   static const double glassShadowY = 10;
-  static const double glassShadowOpacity = 0.14;
+  static const double glassShadowOpacity = 0.09;
   static const double glassBorderWidth = 0.75;
   static const double glassHighlightOpacity = 0.72;
 
@@ -592,11 +630,14 @@ abstract final class AppMotion {
 /// Constants that read well on both light and dark, so they stay fixed.
 abstract final class AppTheme {
   // MARK: Brand (mutable — driven by the user's chosen theme color via
-  // [applyBrand]; defaults to iOS system blue).
-  static const int defaultBrand = 0x007AFF;
+  // [applyBrand]; explicit legacy colors are kept).
+  static const int defaultBrand = 0x2458D5;
+  static const defaultAccent = Color(0xFF000000 | defaultBrand);
+  static const darkAccent = Color(0xFF91B4FF);
+  static const darkOnAccent = Color(0xFF0C1A31);
   static Color brand = _hex(defaultBrand);
   static Color brandForeground = readableForeground(_hex(defaultBrand));
-  static Color brandDeep = _hex(0x0066D6);
+  static Color brandDeep = _hex(0x1B45AE);
   static LinearGradient brandGradient = LinearGradient(
     colors: [_hex(defaultBrand), _hex(defaultBrand)],
     begin: Alignment.topCenter,
@@ -634,7 +675,8 @@ abstract final class AppTheme {
   }
 
   // MARK: Accents (constant)
-  static final Color unreadBadge = _hex(0xFF3B30);
+  // Opaque destructive swipe background for a white foreground.
+  static const dangerFill = Color(0xFFBD303A);
   static final Color tagRed = _hex(0xFF3B30);
   static final Color onlineDot = _hex(0x34C759);
   static final Color cloverGreen = _hex(0x34C759);
@@ -688,6 +730,12 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.textSecondary,
     required this.textTertiary,
     required this.divider,
+    required this.action,
+    required this.onAction,
+    required this.success,
+    required this.warning,
+    required this.danger,
+    required this.selectionFill,
     required this.linkBlue,
     required this.hover,
     required this.pressed,
@@ -717,6 +765,12 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color textSecondary;
   final Color textTertiary;
   final Color divider;
+  final Color action;
+  final Color onAction;
+  final Color success;
+  final Color warning;
+  final Color danger;
+  final Color selectionFill;
   final Color linkBlue;
   final Color hover;
   final Color pressed;
@@ -731,67 +785,79 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color glassHighlight;
 
   static final AppColors light = AppColors(
-    background: _hex(0xF1F6FE),
-    pinnedRow: _hex(0xFFFFFF, 0.55),
-    listHeaderTint: _hex(0xFFFFFF, 0.72),
-    card: _hex(0xFFFFFF, 0.72),
-    navBar: _hex(0xFFFFFF, 0.55),
-    groupedBackground: _hex(0xE9F0FB),
+    background: _hex(0xF4F6FA),
+    pinnedRow: _hex(0xEEF1F6),
+    listHeaderTint: _hex(0xFFFFFF, .86),
+    card: _hex(0xFFFFFF),
+    navBar: _hex(0xFFFFFF, .88),
+    groupedBackground: _hex(0xEFF2F7),
     chatBackground: _hex(0x000000, 0.0),
-    searchFill: _hex(0x767680, 0.10),
-    inputBarBackground: _hex(0xFFFFFF, 0.55),
-    panelBackground: _hex(0xFFFFFF, 0.72),
-    bubbleIncoming: _hex(0xFFFFFF, 0.72),
-    bubbleIncomingText: _hex(0x000000),
+    searchFill: _hex(0xEEF1F6),
+    inputBarBackground: _hex(0xFFFFFF, .88),
+    panelBackground: _hex(0xFFFFFF),
+    bubbleIncoming: _hex(0xFFFFFF),
+    bubbleIncomingText: _hex(0x172235),
     outgoingBubble: OutgoingBubblePalette.derive(
       _hex(AppTheme.defaultBrand),
       Brightness.light,
     ),
-    textPrimary: _hex(0x10213B),
-    textSecondary: _hex(0x4A5C76),
-    textTertiary: _hex(0x586880),
-    divider: _hex(0x3C4350, 0.12),
-    linkBlue: _hex(0x007AFF),
+    textPrimary: _hex(0x172235),
+    textSecondary: _hex(0x59687D),
+    textTertiary: _hex(0x5D6B7F),
+    divider: _hex(0xE4E9F0),
+    action: _hex(0x2458D5),
+    onAction: _hex(0xFFFFFF),
+    success: _hex(0x107254),
+    warning: _hex(0x925100),
+    danger: _hex(0xBD303A),
+    selectionFill: _hex(0xE5EDFF),
+    linkBlue: _hex(0x2458D5),
     hover: _hex(0x2561B0, AppMetric.hoverOpacity),
     pressed: _hex(0x23549C, AppMetric.pressedOpacity),
-    selectedRow: _hex(0x007AFF, 0.14),
+    selectedRow: _hex(0x2458D5, .12),
     overlayScrim: _hex(0x000000, 0.28),
     elevationShadow: _hex(0x000000, 0.12),
-    glassFill: _hex(0xFFFFFF, 0.46),
-    glassFillThick: _hex(0xFFFFFF, 0.68),
+    glassFill: _hex(0xFFFFFF, .46),
+    glassFillThick: _hex(0xFFFFFF, .68),
     glassBorder: _hex(0xFFFFFF, 0.78),
     glassHighlight: _hex(0xFFFFFF, 0.52),
   );
 
   static final AppColors dark = AppColors(
-    background: _hex(0x0B1425),
-    pinnedRow: _hex(0x22334B, 0.72),
-    listHeaderTint: _hex(0x132239, 0.72),
-    card: _hex(0x18283E, 0.94),
-    navBar: _hex(0x132239, 0.55),
-    groupedBackground: _hex(0x0B1425),
+    background: _hex(0x101722),
+    pinnedRow: _hex(0x222E40),
+    listHeaderTint: _hex(0x192333, .86),
+    card: _hex(0x192333),
+    navBar: _hex(0x192333, .88),
+    groupedBackground: _hex(0x101722),
     chatBackground: _hex(0x000000, 0.0),
-    searchFill: _hex(0x8A8D98, 0.16),
-    inputBarBackground: _hex(0x132239, 0.55),
-    panelBackground: _hex(0x22334B, 0.78),
-    bubbleIncoming: _hex(0x2A3B54, 0.78),
-    bubbleIncomingText: _hex(0xFFFFFF),
+    searchFill: _hex(0x222E40),
+    inputBarBackground: _hex(0x192333, .88),
+    panelBackground: _hex(0x192333),
+    bubbleIncoming: _hex(0x192333),
+    bubbleIncomingText: _hex(0xF0F4FA),
     outgoingBubble: OutgoingBubblePalette.derive(
       _hex(AppTheme.defaultBrand),
       Brightness.dark,
     ),
-    textPrimary: _hex(0xF4F5F7),
-    textSecondary: _hex(0xBCCAE0),
-    textTertiary: _hex(0x9CADC6),
-    divider: _hex(0xD8DCE8, 0.12),
-    linkBlue: _hex(0x0A84FF),
+    textPrimary: _hex(0xF0F4FA),
+    textSecondary: _hex(0xABBAD0),
+    textTertiary: _hex(0x98AAC2),
+    divider: _hex(0x2A3648),
+    action: _hex(0x91B4FF),
+    onAction: _hex(0x0C1A31),
+    success: _hex(0x64D8AD),
+    warning: _hex(0xFFD081),
+    danger: _hex(0xFF939E),
+    selectionFill: _hex(0x223858),
+    linkBlue: _hex(0x91B4FF),
     hover: _hex(0xFFFFFF, AppMetric.hoverOpacity),
     pressed: _hex(0xFFFFFF, AppMetric.pressedOpacity),
-    selectedRow: _hex(0x0A84FF, 0.22),
+    selectedRow: _hex(0x91B4FF, .16),
     overlayScrim: _hex(0x000000, 0.45),
     elevationShadow: _hex(0x000000, 0.45),
-    glassFill: _hex(0x132239, 0.50),
-    glassFillThick: _hex(0x22334B, 0.68),
+    glassFill: _hex(0x192333, .46),
+    glassFillThick: _hex(0x192333, .68),
     glassBorder: _hex(0xFFFFFF, 0.24),
     glassHighlight: _hex(0xFFFFFF, 0.16),
   );
@@ -803,12 +869,13 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? base,
     bool vivid = false,
   }) {
-    if (MediaQuery.highContrastOf(context) ||
+    if (!vivid ||
+        MediaQuery.highContrastOf(context) ||
         SystemAppearance.shared.reduceTransparency) {
       return null;
     }
     final canvas = base ?? background;
-    final intensity = vivid ? .16 : .065;
+    const intensity = .055;
     Color tint(Color value) =>
         Color.alphaBlend(value.withValues(alpha: intensity), canvas);
     return LinearGradient(
@@ -824,14 +891,29 @@ class AppColors extends ThemeExtension<AppColors> {
   }
 
   AppColors withAccent(Color accent) {
-    var link = readableAccent(accent, background);
+    final darkMode = background.computeLuminance() < .5;
+    final standard = accent.toARGB32() == AppTheme.defaultAccent.toARGB32();
+    if (standard && (identical(this, light) || identical(this, dark))) {
+      return this;
+    }
+    final resolved = standard && darkMode ? AppTheme.darkAccent : accent;
+    var link = readableAccent(resolved, background);
     link = readableAccent(link, card);
     return copyWith(
       linkBlue: link,
-      selectedRow: accent.withValues(alpha: selectedRow.a),
+      action: link,
+      onAction: readableForeground(
+        link,
+        preferred: darkMode ? AppTheme.darkOnAccent : Colors.white,
+      ),
+      selectedRow: resolved.withValues(alpha: selectedRow.a),
+      selectionFill: Color.alphaBlend(
+        link.withValues(alpha: selectedRow.a),
+        card,
+      ),
       outgoingBubble: OutgoingBubblePalette.derive(
         accent,
-        background.computeLuminance() < .5 ? Brightness.dark : Brightness.light,
+        darkMode ? Brightness.dark : Brightness.light,
       ),
     );
   }
@@ -855,6 +937,12 @@ class AppColors extends ThemeExtension<AppColors> {
     Color? textSecondary,
     Color? textTertiary,
     Color? divider,
+    Color? action,
+    Color? onAction,
+    Color? success,
+    Color? warning,
+    Color? danger,
+    Color? selectionFill,
     Color? linkBlue,
     Color? hover,
     Color? pressed,
@@ -884,6 +972,12 @@ class AppColors extends ThemeExtension<AppColors> {
       textSecondary: textSecondary ?? this.textSecondary,
       textTertiary: textTertiary ?? this.textTertiary,
       divider: divider ?? this.divider,
+      action: action ?? this.action,
+      onAction: onAction ?? this.onAction,
+      success: success ?? this.success,
+      warning: warning ?? this.warning,
+      danger: danger ?? this.danger,
+      selectionFill: selectionFill ?? this.selectionFill,
       linkBlue: linkBlue ?? this.linkBlue,
       hover: hover ?? this.hover,
       pressed: pressed ?? this.pressed,
@@ -930,6 +1024,12 @@ class AppColors extends ThemeExtension<AppColors> {
       textSecondary: Color.lerp(textSecondary, other.textSecondary, t)!,
       textTertiary: Color.lerp(textTertiary, other.textTertiary, t)!,
       divider: Color.lerp(divider, other.divider, t)!,
+      action: Color.lerp(action, other.action, t)!,
+      onAction: Color.lerp(onAction, other.onAction, t)!,
+      success: Color.lerp(success, other.success, t)!,
+      warning: Color.lerp(warning, other.warning, t)!,
+      danger: Color.lerp(danger, other.danger, t)!,
+      selectionFill: Color.lerp(selectionFill, other.selectionFill, t)!,
       linkBlue: Color.lerp(linkBlue, other.linkBlue, t)!,
       hover: Color.lerp(hover, other.hover, t)!,
       pressed: Color.lerp(pressed, other.pressed, t)!,

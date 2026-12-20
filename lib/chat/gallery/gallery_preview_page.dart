@@ -578,7 +578,7 @@ class _PreviewPageState extends State<_PreviewPage> {
                   widget.durationLabel!,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 14,
+                    fontSize: AppTextSize.callout,
                     fontWeight: FontWeight.w600,
                     shadows: [Shadow(blurRadius: 4, color: Colors.black54)],
                   ),
@@ -608,9 +608,11 @@ class _PreviewSelectionBadge extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: selected ? AppTheme.brand : Colors.black.withValues(alpha: 0.35),
+        color: selected
+            ? context.colors.action
+            : Colors.black.withValues(alpha: 0.35),
         border: Border.all(
-          color: selected ? AppTheme.brandForeground : Colors.white,
+          color: selected ? context.colors.onAction : Colors.white,
           width: 1.5,
         ),
       ),
@@ -618,8 +620,8 @@ class _PreviewSelectionBadge extends StatelessWidget {
           ? Text(
               '$order',
               style: TextStyle(
-                color: AppTheme.brandForeground,
-                fontSize: 13,
+                color: context.colors.onAction,
+                fontSize: AppTextSize.footnote,
                 fontWeight: FontWeight.w700,
               ),
             )

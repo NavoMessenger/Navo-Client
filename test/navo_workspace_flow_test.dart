@@ -24,6 +24,7 @@ import 'package:navo/components/search_field.dart';
 import 'package:navo/tdlib/td_models.dart';
 import 'package:navo/theme/app_theme.dart';
 import 'package:navo/theme/glass_performance_controller.dart';
+import 'package:navo/theme/navo_component_theme.dart';
 import 'package:navo/theme/theme_controller.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -266,11 +267,16 @@ void main() {
       conversationTestHost(
         prefs,
         Theme(
-          data: ThemeData(
-            brightness: dark ? Brightness.dark : Brightness.light,
-            fontFamily: _output.isEmpty ? null : 'NavoPreview',
-            extensions: [palette],
-            scaffoldBackgroundColor: palette.background,
+          data: navoComponentTheme(
+            ThemeData(
+              colorScheme: navoColorScheme(
+                palette,
+                dark ? Brightness.dark : Brightness.light,
+              ),
+              fontFamily: _output.isEmpty ? null : 'NavoPreview',
+              extensions: [palette],
+              scaffoldBackgroundColor: palette.background,
+            ),
           ),
           child: RepaintBoundary(
             key: key,

@@ -161,16 +161,20 @@ class _OwnerAdSlotsViewState extends State<OwnerAdSlotsView> {
                             vertical: 9,
                           ),
                           decoration: BoxDecoration(
-                            color: AppTheme.brand.withValues(alpha: 0.14),
+                            color: context.colors.action.withValues(
+                              alpha: 0.14,
+                            ),
                             borderRadius: BorderRadius.circular(AppRadius.pill),
                             border: Border.all(
-                              color: AppTheme.brand.withValues(alpha: 0.35),
+                              color: context.colors.action.withValues(
+                                alpha: 0.35,
+                              ),
                             ),
                           ),
                           child: Text(
                             AppStrings.t(_slotLabelKey(slotType)),
                             style: AppTextStyle.footnote(
-                              AppTheme.brand,
+                              context.colors.action,
                               weight: AppTextWeight.semibold,
                             ),
                           ),
@@ -271,7 +275,7 @@ class _OwnerAdSlotsViewState extends State<OwnerAdSlotsView> {
               if (createLabelKey != null)
                 DesktopClickable(
                   onTap: () => unawaited(_openEditor(null, slotType)),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(AppRadius.small),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
@@ -280,7 +284,7 @@ class _OwnerAdSlotsViewState extends State<OwnerAdSlotsView> {
                     child: Text(
                       AppStrings.t(createLabelKey),
                       style: AppTextStyle.caption(
-                        AppTheme.brand,
+                        context.colors.action,
                         weight: AppTextWeight.semibold,
                       ),
                     ),
@@ -346,7 +350,7 @@ class _OwnerAdSlotsViewState extends State<OwnerAdSlotsView> {
                 Text(
                   AppStrings.t(actionLabelKey),
                   style: AppTextStyle.caption(
-                    AppTheme.brand,
+                    context.colors.action,
                     weight: AppTextWeight.semibold,
                   ),
                 ),
@@ -479,7 +483,7 @@ class _CreativeTile extends StatelessWidget {
               ),
               if (creative.hasMedia)
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(AppRadius.small),
                   child: DisplayImage.network(
                     creative.mediaUrl,
                     width: 44,
@@ -535,11 +539,7 @@ class _CreativeTile extends StatelessWidget {
                   child: Icon(Icons.delete_outline, size: 18),
                 ),
               ),
-              NavoGlassSwitch(
-                value: creative.enabled,
-                onChanged: onToggle,
-                activeColor: AppTheme.brand,
-              ),
+              NavoGlassSwitch(value: creative.enabled, onChanged: onToggle),
             ],
           ),
         ),
@@ -972,7 +972,7 @@ class _CreativeEditorSheetState extends State<_CreativeEditorSheet> {
                     children: [
                       if (_mediaUrl.isNotEmpty) ...[
                         ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(AppRadius.small),
                           child: DisplayImage.network(
                             _mediaUrl,
                             width: 72,
@@ -1079,19 +1079,19 @@ class _CreativeEditorSheetState extends State<_CreativeEditorSheet> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
           color: selected
-              ? AppTheme.brand.withValues(alpha: 0.16)
+              ? context.colors.action.withValues(alpha: 0.16)
               : c.divider.withValues(alpha: 0.35),
           borderRadius: BorderRadius.circular(AppRadius.pill),
           border: Border.all(
             color: selected
-                ? AppTheme.brand.withValues(alpha: 0.5)
+                ? context.colors.action.withValues(alpha: 0.5)
                 : Colors.transparent,
           ),
         ),
         child: Text(
           label,
           style: AppTextStyle.footnote(
-            selected ? AppTheme.brand : c.textSecondary,
+            selected ? context.colors.action : c.textSecondary,
             weight: AppTextWeight.semibold,
           ),
         ),

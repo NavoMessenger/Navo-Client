@@ -314,7 +314,7 @@ class _ScheduledMessagesSheetState extends State<_ScheduledMessagesSheet> {
                       context,
                       semantic: GlassSemantic.card,
                       margin: const EdgeInsets.only(bottom: 8),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(AppRadius.control),
                       clipBehavior: Clip.antiAlias,
                       child: ListTile(
                         title: Text(

@@ -96,7 +96,7 @@ class _GlassPopupMenuState<T> extends State<GlassPopupMenu<T>> {
       label: widget.tooltip,
       child: InkWell(
         onTap: _show,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
           child: Center(widthFactor: 1, heightFactor: 1, child: widget.trigger),

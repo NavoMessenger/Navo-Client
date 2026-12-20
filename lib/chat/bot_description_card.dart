@@ -66,7 +66,7 @@ class _BotDescriptionCardState extends State<BotDescriptionCard>
         child: Center(child: Padding(
           padding: const EdgeInsets.all(16),
           child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 400),
-            child: ClipRRect(borderRadius: BorderRadius.circular(20),
+            child: ClipRRect(borderRadius: BorderRadius.circular(AppRadius.sheet),
               child: ColoredBox(color: Theme.of(context).colorScheme.surface,
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -89,7 +89,7 @@ class _BotDescriptionCardState extends State<BotDescriptionCard>
                     if (data.text.isNotEmpty) Padding(
                       padding: const EdgeInsets.all(16),
                       child: SelectableText.rich(TextSpan(children: _text(context)),
-                        style: TextStyle(fontSize: 16, color: colors.textPrimary),
+                        style: TextStyle(fontSize: AppTextSize.bodyLarge, color: colors.textPrimary),
                       ),
                     ),
                   ],

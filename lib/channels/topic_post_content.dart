@@ -98,7 +98,7 @@ class _TopicContentImage extends StatelessWidget {
     final width = MediaQuery.of(context).size.width - 28;
     final height = _imageHeight(width);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(AppRadius.small),
       child: SizedBox(
         width: width,
         height: height,
@@ -143,7 +143,7 @@ class _TopicFileCard extends StatelessWidget {
     return glassSurface(
       semantic: GlassSemantic.card,
       enableBlur: false,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppRadius.small),
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -217,7 +217,9 @@ class _TopicButtonRows extends StatelessWidget {
                           ),
                           decoration: BoxDecoration(
                             color: c.searchFill,
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.small,
+                            ),
                             border: Border.all(color: c.divider, width: 0.5),
                           ),
                           child: Text(

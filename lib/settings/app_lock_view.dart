@@ -193,7 +193,7 @@ Future<String?> _promptPin(
       style: AppTextStyle.display(
         context.colors.textPrimary,
       ).copyWith(letterSpacing: 6),
-      cursorColor: AppTheme.brand,
+      cursorColor: context.colors.action,
       decoration: InputDecoration(
         hintText: hint.l10n(context),
         hintStyle: AppTextStyle.body(
@@ -202,7 +202,7 @@ Future<String?> _promptPin(
         filled: true,
         fillColor: context.colors.groupedBackground.withValues(alpha: 0.7),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           borderSide: BorderSide.none,
         ),
         contentPadding: const EdgeInsets.symmetric(

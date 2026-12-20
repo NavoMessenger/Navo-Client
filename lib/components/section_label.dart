@@ -24,15 +24,6 @@ class NavoSectionLabel extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 4,
-            height: 13,
-            decoration: BoxDecoration(
-              color: context.colors.linkBlue,
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
           Expanded(child: Semantics(header: true, child: title)),
           if (trailing != null) ...[
             const SizedBox(width: AppSpacing.md),

@@ -18,6 +18,21 @@ Border? messageSurfaceBorder({
     ? null
     : Border.all(color: color, width: width);
 
+/// The short corner follows the actual side of the message.
+BorderRadius messageBubbleCorners(
+  bool outgoing, [
+  double radius = AppRadius.bubble,
+]) {
+  final full = Radius.circular(radius);
+  final joint = Radius.circular(radius.clamp(0.0, AppRadius.bubbleSm));
+  return BorderRadius.only(
+    topLeft: full,
+    topRight: full,
+    bottomLeft: outgoing ? full : joint,
+    bottomRight: outgoing ? joint : full,
+  );
+}
+
 /// Filled bubble chrome for text / voice / call surfaces.
 BoxDecoration messageBubbleDecoration({
   required bool outgoing,
@@ -28,21 +43,14 @@ BoxDecoration messageBubbleDecoration({
 }) {
   return BoxDecoration(
     color: outgoing ? outgoingPalette.fill : incomingColor,
-    borderRadius: BorderRadius.circular(radius),
+    borderRadius: messageBubbleCorners(outgoing, radius),
     border: messageSurfaceBorder(
       brightness: brightness,
       color: outgoing
-          ? outgoingPalette.border
+          ? outgoingPalette.border.withValues(alpha: .12)
           : Colors.white.withValues(alpha: 0.34),
       width: 0.6,
     ),
-    boxShadow: [
-      BoxShadow(
-        color: Colors.black.withValues(alpha: 0.055),
-        blurRadius: 10,
-        offset: const Offset(0, 3),
-      ),
-    ],
   );
 }
 
@@ -50,7 +58,7 @@ BoxDecoration messageBubbleDecoration({
 BoxDecoration messageCardDecoration({
   required Color color,
   required Brightness brightness,
-  double radius = AppRadius.control + 1,
+  double radius = AppRadius.control,
 }) {
   return BoxDecoration(
     color: color,
@@ -60,12 +68,5 @@ BoxDecoration messageCardDecoration({
       color: Colors.white.withValues(alpha: 0.28),
       width: 0.6,
     ),
-    boxShadow: [
-      BoxShadow(
-        color: Colors.black.withValues(alpha: 0.045),
-        blurRadius: 9,
-        offset: const Offset(0, 2),
-      ),
-    ],
   );
 }

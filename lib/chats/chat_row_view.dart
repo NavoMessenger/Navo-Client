@@ -207,10 +207,10 @@ class _ChatRowViewState extends State<ChatRowView> {
         : chat.title;
     Color background;
     if (widget.selected) {
-      background = Color.alphaBlend(c.selectedRow, surfaceFill(context));
+      background = c.selectionFill;
     } else if (widget.menuSelected) {
       background = Color.alphaBlend(
-        c.selectedRow.withValues(alpha: 0.55),
+        c.action.withValues(alpha: 0.09),
         surfaceFill(context),
       );
     } else if (_hovered) {
@@ -247,7 +247,7 @@ class _ChatRowViewState extends State<ChatRowView> {
               ? Border.all(
                   color: widget.selected
                       ? c.linkBlue.withValues(
-                          alpha: MediaQuery.highContrastOf(context) ? 1 : .48,
+                          alpha: MediaQuery.highContrastOf(context) ? 1 : 0,
                         )
                       : surfaceBorder(context),
                   width: widget.selected ? 1.5 : AppMetric.divider,
@@ -269,17 +269,12 @@ class _ChatRowViewState extends State<ChatRowView> {
                       Expanded(
                         child: EntityNameLine(
                           name: title,
-                          nameStyle:
-                              AppTextStyle.body(
-                                titleColor,
-                                weight: chat.isSavedMessages
-                                    ? AppTextWeight.semibold
-                                    : AppTextWeight.medium,
-                              ).copyWith(
-                                fontStyle: chat.peerIsDeleted
-                                    ? FontStyle.italic
-                                    : FontStyle.normal,
-                              ),
+                          nameStyle: AppTextStyle.rowTitle(context).copyWith(
+                            color: titleColor,
+                            fontStyle: chat.peerIsDeleted
+                                ? FontStyle.italic
+                                : FontStyle.normal,
+                          ),
                           isPremium:
                               !chat.isSavedMessages &&
                               chat.peerIsPremium &&
@@ -405,7 +400,7 @@ class _ChatRowViewState extends State<ChatRowView> {
             child: Text(
               AppStringKeys.miniAppOpen.l10n(context),
               style: AppTextStyle.caption(
-                AppTheme.brand,
+                context.colors.action,
                 weight: AppTextWeight.semibold,
               ),
             ),
@@ -583,7 +578,7 @@ class _ChatRowViewState extends State<ChatRowView> {
             borderRadius: BorderRadius.circular(AppRadius.pill),
             child: Ink(
               decoration: BoxDecoration(
-                color: AppTheme.brand,
+                color: context.colors.action,
                 borderRadius: BorderRadius.circular(AppRadius.pill),
               ),
               child: Padding(
@@ -597,13 +592,13 @@ class _ChatRowViewState extends State<ChatRowView> {
                     AppIcon(
                       HeroAppIcons.plus,
                       size: AppIconSize.xs,
-                      color: AppTheme.brandForeground,
+                      color: context.colors.onAction,
                     ),
                     const SizedBox(width: AppSpacing.xs),
                     Text(
                       AppStringKeys.chatListProxySponsorJoin.l10n(context),
                       style: AppTextStyle.caption(
-                        AppTheme.brandForeground,
+                        context.colors.onAction,
                         weight: AppTextWeight.semibold,
                       ),
                     ),
@@ -628,12 +623,15 @@ class _SavedMessagesAvatar extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: AppTheme.brand, shape: BoxShape.circle),
+      decoration: BoxDecoration(
+        color: context.colors.action,
+        shape: BoxShape.circle,
+      ),
       alignment: Alignment.center,
       child: AppIcon(
         HeroAppIcons.thumbtack,
         size: size * 0.46,
-        color: AppTheme.brandForeground,
+        color: context.colors.onAction,
       ),
     );
   }

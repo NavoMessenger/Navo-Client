@@ -407,7 +407,7 @@ class _ChatStatisticsViewState extends State<ChatStatisticsView> {
     final previous = value.dbl('previous_value') ?? 0;
     final diff = current - previous;
     if (diff == 0 || previous == 0) return null;
-    return diff > 0 ? const Color(0xFF2BC06B) : const Color(0xFFED3B4D);
+    return diff > 0 ? context.colors.success : context.colors.danger;
   }
 
   String _graphTitle(String field) => switch (field) {

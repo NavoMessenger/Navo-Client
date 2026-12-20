@@ -254,7 +254,9 @@ class _PremiumFeaturesViewState extends State<PremiumFeaturesView> {
                                     height: 48,
                                     decoration: BoxDecoration(
                                       gradient: AppTheme.brandGradient,
-                                      borderRadius: BorderRadius.circular(14),
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.control,
+                                      ),
                                     ),
                                     child: Icon(
                                       Icons.star_rounded,
@@ -326,7 +328,7 @@ class _PremiumFeaturesViewState extends State<PremiumFeaturesView> {
                                         AppIcon(
                                           _iconFor(_features[i].type),
                                           size: 22,
-                                          color: AppTheme.brand,
+                                          color: context.colors.action,
                                         ),
                                         const SizedBox(width: 14),
                                         Expanded(

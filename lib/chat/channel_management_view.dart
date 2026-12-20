@@ -590,11 +590,7 @@ class _ChannelManagementViewState extends State<ChannelManagementView> {
             Expanded(
               child: Text(title, style: AppTextStyle.body(c.textPrimary)),
             ),
-            NavoGlassSwitch(
-              value: value,
-              onChanged: onChanged,
-              activeColor: AppTheme.brand,
-            ),
+            NavoGlassSwitch(value: value, onChanged: onChanged),
           ],
         ),
       ),
@@ -759,7 +755,7 @@ class _ChannelManagementViewState extends State<ChannelManagementView> {
     Widget? leading,
   }) {
     final c = context.colors;
-    final color = destructive ? const Color(0xFFE53935) : c.textPrimary;
+    final color = destructive ? context.colors.danger : c.textPrimary;
     return NavigationRow(
       onTap: onTap,
       minHeight: 52,

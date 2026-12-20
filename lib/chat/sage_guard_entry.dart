@@ -303,7 +303,7 @@ class _SageGuardDescription extends StatelessWidget {
           sageGuardBotHandle,
           textAlign: TextAlign.center,
           style: AppTextStyle.bodyLarge(
-            AppTheme.brand,
+            context.colors.action,
             weight: AppTextWeight.semibold,
           ),
         ),
@@ -344,7 +344,7 @@ class _SageGuardFeature extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        AppIcon(icon, size: 19, color: AppTheme.brand),
+        AppIcon(icon, size: 19, color: context.colors.action),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
@@ -393,7 +393,9 @@ class SageGuardPromotionCard extends StatelessWidget {
             AppTheme.brand.withValues(alpha: 0.05),
           ],
         ),
-        border: Border.all(color: AppTheme.brand.withValues(alpha: 0.24)),
+        border: Border.all(
+          color: context.colors.action.withValues(alpha: 0.24),
+        ),
       ),
       padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
       child: Column(
@@ -406,13 +408,13 @@ class SageGuardPromotionCard extends StatelessWidget {
                 height: 40,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppTheme.brand.withValues(alpha: 0.16),
+                  color: context.colors.action.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(AppRadius.control),
                 ),
                 child: AppIcon(
                   HeroAppIcons.shieldHalved,
                   size: 21,
-                  color: AppTheme.brand,
+                  color: context.colors.action,
                 ),
               ),
               const SizedBox(width: 12),
@@ -441,7 +443,7 @@ class SageGuardPromotionCard extends StatelessWidget {
                     Text(
                       sageGuardBotHandle,
                       style: AppTextStyle.footnote(
-                        AppTheme.brand,
+                        context.colors.action,
                         weight: AppTextWeight.semibold,
                       ),
                     ),
@@ -484,13 +486,13 @@ class _SageGuardRecommendedBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-        color: AppTheme.brand.withValues(alpha: 0.14),
+        color: context.colors.action.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Text(
         AppStrings.t(AppStringKeys.sageGuardRecommended),
         style: AppTextStyle.tiny(
-          AppTheme.brand,
+          context.colors.action,
           weight: AppTextWeight.semibold,
         ),
       ),

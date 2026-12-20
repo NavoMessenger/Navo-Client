@@ -216,7 +216,7 @@ class _LoginViewState extends State<LoginView> {
                                 child: Text(
                                   auth.errorMessage!,
                                   style: AppTextStyle.footnote(
-                                    AppTheme.unreadBadge,
+                                    context.colors.danger,
                                   ),
                                 ),
                               ),
@@ -647,8 +647,8 @@ class _LoginViewState extends State<LoginView> {
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: AppTheme.unreadBadge,
-                      borderRadius: BorderRadius.circular(8),
+                      color: context.colors.danger,
+                      borderRadius: BorderRadius.circular(AppRadius.small),
                       border: Border.all(color: c.background, width: 1.2),
                     ),
                     child: Text(
@@ -715,7 +715,7 @@ class _LoginViewState extends State<LoginView> {
               AppIcon(
                 HeroAppIcons.globe,
                 size: 25,
-                color: enabled ? AppTheme.brand : c.textPrimary,
+                color: enabled ? context.colors.action : c.textPrimary,
               ),
               if (enabled)
                 Positioned(
@@ -725,7 +725,7 @@ class _LoginViewState extends State<LoginView> {
                     width: 7,
                     height: 7,
                     decoration: BoxDecoration(
-                      color: AppTheme.brand,
+                      color: context.colors.action,
                       shape: BoxShape.circle,
                       border: Border.all(color: c.background, width: 1.2),
                     ),
@@ -846,7 +846,7 @@ class _LoginViewState extends State<LoginView> {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: BorderRadius.circular(AppRadius.sheet),
             ),
             child: link.isEmpty
                 ? const Center(
@@ -873,7 +873,7 @@ class _LoginViewState extends State<LoginView> {
           child: Text(
             AppStrings.t(AppStringKeys.loginRefreshQrCode),
             style: AppTextStyle.callout(
-              auth.isWorking ? c.textTertiary : AppTheme.brand,
+              auth.isWorking ? c.textTertiary : context.colors.action,
               weight: AppTextWeight.medium,
             ),
           ),
@@ -884,7 +884,7 @@ class _LoginViewState extends State<LoginView> {
           child: Text(
             AppStrings.t(AppStringKeys.loginReenterPhoneNumber),
             style: AppTextStyle.callout(
-              AppTheme.brand,
+              context.colors.action,
               weight: AppTextWeight.medium,
             ),
           ),
@@ -913,7 +913,7 @@ class _LoginViewState extends State<LoginView> {
             height: 28,
             child: CircularProgressIndicator.adaptive(
               strokeWidth: 2.4,
-              valueColor: AlwaysStoppedAnimation<Color>(AppTheme.brand),
+              valueColor: AlwaysStoppedAnimation<Color>(context.colors.action),
             ),
           ),
         ),
@@ -939,7 +939,9 @@ class _LoginViewState extends State<LoginView> {
               height: 28,
               child: CircularProgressIndicator.adaptive(
                 strokeWidth: 2.4,
-                valueColor: AlwaysStoppedAnimation<Color>(AppTheme.brand),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  context.colors.action,
+                ),
               ),
             ),
           ),
@@ -1326,7 +1328,7 @@ class _LoginViewState extends State<LoginView> {
       padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
       decoration: BoxDecoration(
         color: c.card.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(color: c.divider.withValues(alpha: 0.5)),
       ),
       child: Row(
@@ -1385,7 +1387,7 @@ class _LoginViewState extends State<LoginView> {
         if (errorMessage == null)
           const CircularProgressIndicator.adaptive(strokeWidth: 2.4)
         else
-          Icon(Icons.cloud_off_rounded, size: 38, color: AppTheme.unreadBadge),
+          Icon(Icons.cloud_off_rounded, size: 38, color: context.colors.danger),
         const SizedBox(height: 18),
         Text(
           errorMessage == null
@@ -1418,7 +1420,7 @@ class _LoginViewState extends State<LoginView> {
           AppIcon(
             HeroAppIcons.triangleExclamation,
             size: 40,
-            color: AppTheme.unreadBadge,
+            color: context.colors.danger,
           ),
           const SizedBox(height: 12),
           Text(
@@ -1652,19 +1654,19 @@ class _VerificationCodeBox extends StatelessWidget {
       decoration: BoxDecoration(
         color: focused
             ? Color.alphaBlend(
-                AppTheme.brand.withValues(alpha: 0.12),
+                context.colors.action.withValues(alpha: 0.12),
                 surfaceFill(context),
               )
             : surfaceFill(context),
         borderRadius: BorderRadius.circular(AppRadius.control),
         border: Border.all(
-          color: focused ? AppTheme.brand : surfaceBorder(context),
+          color: focused ? context.colors.action : surfaceBorder(context),
           width: focused ? 1.8 : AppMetric.divider,
         ),
         boxShadow: focused
             ? [
                 BoxShadow(
-                  color: AppTheme.brand.withValues(alpha: 0.16),
+                  color: context.colors.action.withValues(alpha: 0.16),
                   blurRadius: 10,
                   offset: const Offset(0, 4),
                 ),
@@ -1674,10 +1676,12 @@ class _VerificationCodeBox extends StatelessWidget {
       child: Text(
         value,
         textAlign: TextAlign.center,
-        style: AppTextStyle.display(
-          c.textPrimary,
-          weight: AppTextWeight.bold,
-        ).copyWith(fontSize: 24, height: 1, decoration: TextDecoration.none),
+        style: AppTextStyle.display(c.textPrimary, weight: AppTextWeight.bold)
+            .copyWith(
+              fontSize: AppTextSize.largeDisplay,
+              height: 1,
+              decoration: TextDecoration.none,
+            ),
       ),
     );
   }

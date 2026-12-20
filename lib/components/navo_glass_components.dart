@@ -618,10 +618,7 @@ class NavoGlassButton extends StatelessWidget {
             : label != null
             ? Text(label!, overflow: TextOverflow.ellipsis)
             : icon!);
-    final primaryColor =
-        (tint ?? NavoControlPalette.brandActionFill(AppTheme.brand)).withValues(
-          alpha: 1,
-        );
+    final primaryColor = (tint ?? context.colors.action).withValues(alpha: 1);
     final style = glassStyleOf(context);
     final neutralFill = opaqueSurfaceColor(
       context,
@@ -666,7 +663,7 @@ class NavoGlassButton extends StatelessWidget {
     final preferredForeground =
         foregroundColor ??
         (prominent && tint == null
-            ? Colors.white
+            ? context.colors.onAction
             : prominent
             ? null
             : context.colors.textPrimary);
@@ -680,12 +677,14 @@ class NavoGlassButton extends StatelessWidget {
     final styledContent = IconTheme.merge(
       data: IconThemeData(color: effectiveForeground),
       child: DefaultTextStyle.merge(
-        style: TextStyle(color: effectiveForeground),
+        style: TextStyle(
+          color: effectiveForeground,
+          fontWeight: AppTextWeight.semibold,
+        ),
         child: content,
       ),
     );
-    final effectiveRadius =
-        borderRadius ?? (height * .30).clamp(10.0, AppRadius.button);
+    final effectiveRadius = borderRadius ?? AppRadius.button;
     if (style.isReduced || MediaQuery.highContrastOf(context)) {
       return SizedBox(
         width: width,
@@ -1306,25 +1305,37 @@ class NavoChoiceChip extends StatelessWidget {
   final ValueChanged<bool>? onSelected;
   @override
   Widget build(BuildContext context) {
-    final fill = NavoControlPalette.brandActionFill(AppTheme.brand);
+    final standard = AppTheme.brand == AppTheme.defaultAccent;
+    final fill = standard
+        ? context.colors.action
+        : NavoControlPalette.brandActionFill(AppTheme.brand);
+    final foreground = standard ? context.colors.onAction : Colors.white;
     return ChoiceChip(
       label: Text(label),
       selected: selected,
       onSelected: onSelected,
       showCheckmark: false,
       materialTapTargetSize: MaterialTapTargetSize.padded,
-      shape: const StadiumBorder(),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(AppRadius.control)),
+      ),
       side: BorderSide.none,
       selectedColor: fill,
       backgroundColor: opaqueSurfaceColor(context, elevated: true),
       labelStyle: TextStyle(
-        color: selected ? Colors.white : context.colors.textPrimary,
-        fontSize: 13,
+        color: selected ? foreground : context.colors.textPrimary,
+        fontSize: AppTextSize.footnote,
         fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
       ),
     );
   }
 }
+
+// Tracks preserve explicit accent swatches, including custom pastels.
+Color _controlAccent(BuildContext context) =>
+    AppTheme.brand == AppTheme.defaultAccent
+    ? context.colors.action
+    : AppTheme.brand;
 
 class NavoGlassSwitch extends StatelessWidget {
   const NavoGlassSwitch({
@@ -1349,7 +1360,7 @@ class NavoGlassSwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     final control = glass.GlassSwitch(
       value: value,
-      activeColor: activeColor ?? AppTheme.brand,
+      activeColor: activeColor ?? _controlAccent(context),
       inactiveColor:
           inactiveColor ?? context.colors.textTertiary.withValues(alpha: .28),
       thumbColor: thumbColor,
@@ -1502,7 +1513,7 @@ class _NavoGlassSliderState extends State<NavoGlassSlider> {
       activeColor:
           activeColor ??
           SliderTheme.of(context).activeTrackColor ??
-          AppTheme.brand,
+          _controlAccent(context),
       inactiveColor:
           inactiveColor ??
           SliderTheme.of(context).inactiveTrackColor ??
@@ -1663,13 +1674,13 @@ class NavoGlassBottomBar extends StatelessWidget {
         ? 1.16
         : 1.22;
     final indicatorSettings = GlassVisualPolicy.indicator(style, settings);
-    final selection = GlassVisualPolicy.selection(style, AppTheme.brand);
+    final selection = GlassVisualPolicy.selection(style, context.colors.action);
     final background = compositeSurfaceColor(
       settings.glassColor,
       context.colors.background,
     );
     final active = readableAccent(
-      AppTheme.brand,
+      context.colors.action,
       compositeSurfaceColor(selection, background),
     );
     final glow = motion && GlassVisualPolicy.vivid(style)

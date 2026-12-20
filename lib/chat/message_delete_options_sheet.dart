@@ -177,7 +177,7 @@ Widget _deleteSheetChrome(BuildContext context, {required Widget child}) {
           blur: GlassBlur.thick,
           showShadow: true,
           width: (MediaQuery.sizeOf(context).width - 36).clamp(280.0, 420.0),
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(AppRadius.sheet),
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
           child: child,
         ),
@@ -226,7 +226,7 @@ Widget _deleteCancelButton(
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: c.searchFill,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(AppRadius.sheet),
       ),
       child: Text(
         AppStrings.t(AppStringKeys.countryPickerCancel),
@@ -250,13 +250,13 @@ Widget _deleteConfirmButton(
       height: 48,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: AppTheme.brand,
-        borderRadius: BorderRadius.circular(24),
+        color: context.colors.action,
+        borderRadius: BorderRadius.circular(AppRadius.sheet),
       ),
       child: Text(
         AppStrings.t(AppStringKeys.chatDelete),
         style: AppTextStyle.title(
-          AppTheme.brandForeground,
+          context.colors.onAction,
           weight: AppTextWeight.bold,
         ).copyWith(decoration: TextDecoration.none),
       ),
@@ -547,9 +547,9 @@ class _DeleteCheckRow extends StatelessWidget {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: value ? AppTheme.brand : Colors.transparent,
+                color: value ? context.colors.action : Colors.transparent,
                 border: Border.all(
-                  color: value ? AppTheme.brand : c.textTertiary,
+                  color: value ? context.colors.action : c.textTertiary,
                   width: 2,
                 ),
               ),
@@ -557,7 +557,7 @@ class _DeleteCheckRow extends StatelessWidget {
                   ? AppIcon(
                       HeroAppIcons.check,
                       size: 14,
-                      color: AppTheme.brandForeground,
+                      color: context.colors.onAction,
                     )
                   : null,
             ),

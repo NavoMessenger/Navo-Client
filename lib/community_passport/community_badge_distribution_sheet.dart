@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app/navo_router.dart';
+import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/navo_glass_components.dart';
 import '../components/toast.dart';
@@ -381,7 +382,7 @@ class _DistributionSheetState extends State<_DistributionSheet> {
               NavoGlassButton(
                 onPressed: _busy ? null : _shareClaimLink,
                 prominent: true,
-                icon: const Icon(Icons.share_outlined),
+                icon: const Icon(NavoGlyph.share),
                 label: AppStrings.t('badgeShareClaimInvite'),
               ),
               const SizedBox(height: 8),
@@ -404,7 +405,7 @@ class _DistributionSheetState extends State<_DistributionSheet> {
                           AppStringKeys.communityPassportLinkCopied,
                         );
                       },
-                icon: const Icon(Icons.link_rounded),
+                icon: const Icon(NavoGlyph.link),
                 label: AppStrings.t('badgeCopyClaimLink'),
               ),
               const SizedBox(height: 8),
@@ -439,7 +440,7 @@ class _DistributionSheetState extends State<_DistributionSheet> {
             const SizedBox(height: 12),
             NavoGlassButton(
               onPressed: _busy ? null : _send,
-              icon: const Icon(Icons.send_outlined),
+              icon: const Icon(NavoGlyph.paperPlane),
               label: AppStrings.t('badgeShareCommunity'),
             ),
             const SizedBox(height: 12),
@@ -509,7 +510,7 @@ class _DistributionSheetState extends State<_DistributionSheet> {
                       context,
                     ).refreshIndicatorSemanticLabel,
                     onPressed: _loading || _busy ? null : _loadRecipients,
-                    icon: const Icon(Icons.refresh_rounded),
+                    icon: const Icon(NavoGlyph.arrowsRotate),
                   ),
                 ],
               ),
@@ -541,7 +542,7 @@ class _DistributionSheetState extends State<_DistributionSheet> {
                         onPressed: _busy
                             ? null
                             : () => _send(recipient: row.int64('tg_user_id')),
-                        icon: const Icon(Icons.send_rounded),
+                        icon: const Icon(NavoGlyph.paperPlane),
                       ),
                     ],
                   ),

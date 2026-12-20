@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
 import '../components/navo_glass_components.dart';
@@ -154,7 +155,7 @@ class _ChatFolderInviteSheetState extends State<_ChatFolderInviteSheet> {
                   onPressed: _submitting
                       ? null
                       : () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded),
+                  icon: const Icon(NavoGlyph.xmark),
                 ),
                 Expanded(
                   child: Text(
@@ -174,7 +175,7 @@ class _ChatFolderInviteSheetState extends State<_ChatFolderInviteSheet> {
               maxLines: 2,
               textAlign: TextAlign.center,
               overflow: TextOverflow.ellipsis,
-              style: AppTextStyle.body(AppTheme.brand),
+              style: AppTextStyle.body(context.colors.action),
             ),
           ),
           Padding(
@@ -260,7 +261,8 @@ class _ChatFolderInviteSheetState extends State<_ChatFolderInviteSheet> {
                           onChanged: !missing || _submitting
                               ? null
                               : (_) => toggle(),
-                          activeColor: AppTheme.brand,
+                          activeColor: context.colors.action,
+                          checkColor: context.colors.onAction,
                         ),
                         const SizedBox(width: 4),
                         PhotoAvatar(

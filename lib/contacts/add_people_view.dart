@@ -366,7 +366,7 @@ class _AddPeopleViewState extends State<AddPeopleView>
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       child: glassSurface(
         semantic: GlassSemantic.control,
-        borderRadius: BorderRadius.circular(AppRadius.control + 2),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         padding: const EdgeInsets.symmetric(horizontal: 10),
         child: SizedBox(
           height: 44,

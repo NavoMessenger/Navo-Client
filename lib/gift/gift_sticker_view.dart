@@ -45,7 +45,7 @@ class GiftStickerView extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = media;
     if (m == null || !m.hasVisual) {
-      return _placeholder();
+      return _placeholder(context);
     }
     final reduceMotion =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
@@ -60,7 +60,7 @@ class GiftStickerView extends StatelessWidget {
     final shouldLoop = mode == GiftPlaybackMode.loop;
     if (renderStatic) {
       final img = m.image;
-      if (img == null) return _placeholder();
+      if (img == null) return _placeholder(context);
       return SizedBox(
         width: size,
         height: size,
@@ -75,7 +75,7 @@ class GiftStickerView extends StatelessWidget {
         child: AnimatedStickerView(
           file: m.animated!,
           fallback: m.image,
-          placeholder: _placeholder(),
+          placeholder: _placeholder(context),
           active: active,
           lazyLoad: true,
           physicalSize: (size * dpr).ceil(),
@@ -92,7 +92,7 @@ class GiftStickerView extends StatelessWidget {
         child: VideoStickerView(
           file: m.videoSticker!,
           fallback: m.image,
-          fallbackWidget: _placeholder(),
+          fallbackWidget: _placeholder(context),
           owner: MediaSessionOwner.decorative,
           active: active,
           loop: shouldLoop,
@@ -107,7 +107,7 @@ class GiftStickerView extends StatelessWidget {
     );
   }
 
-  Widget _placeholder() {
+  Widget _placeholder(BuildContext context) {
     return SizedBox(
       width: size,
       height: size,
@@ -115,7 +115,7 @@ class GiftStickerView extends StatelessWidget {
         child: AppIcon(
           HeroAppIcons.solidStar,
           size: size * 0.45,
-          color: AppTheme.brand,
+          color: context.colors.action,
         ),
       ),
     );

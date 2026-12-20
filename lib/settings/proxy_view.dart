@@ -979,8 +979,8 @@ class _ProxyViewState extends State<ProxyView> {
 
   Color _pingColorFor(_PingUiState state, AppColors c) {
     return switch (state) {
-      _PingUiState.failed || _PingUiState.timeout => AppTheme.tagRed,
-      _PingUiState.ok => AppTheme.brand,
+      _PingUiState.failed || _PingUiState.timeout => c.danger,
+      _PingUiState.ok => c.success,
       _ => c.textTertiary,
     };
   }
@@ -1250,13 +1250,13 @@ class _ProxyViewState extends State<ProxyView> {
               AppIcon(
                 HeroAppIcons.arrowsRotate,
                 size: 14,
-                color: AppTheme.brand,
+                color: context.colors.action,
               ),
               const SizedBox(width: 4),
               Text(
                 AppStrings.t(AppStringKeys.proxyCatalogRetry),
                 style: AppTextStyle.callout(
-                  AppTheme.brand,
+                  context.colors.action,
                   weight: AppTextWeight.semibold,
                 ),
               ),
@@ -1296,11 +1296,7 @@ class _ProxyViewState extends State<ProxyView> {
                 style: AppTextStyle.bodyLarge(c.textPrimary),
               ),
             ),
-            NavoGlassSwitch(
-              value: _autoSwitch,
-              activeColor: AppTheme.brand,
-              onChanged: _setAutoSwitch,
-            ),
+            NavoGlassSwitch(value: _autoSwitch, onChanged: _setAutoSwitch),
           ],
         ),
       ),
@@ -1315,17 +1311,17 @@ class _ProxyViewState extends State<ProxyView> {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(
-          color: selected ? AppTheme.brand : c.divider,
+          color: selected ? context.colors.action : c.divider,
           width: selected ? 0 : 1.5,
         ),
-        color: selected ? AppTheme.brand : Colors.transparent,
+        color: selected ? context.colors.action : Colors.transparent,
       ),
       alignment: Alignment.center,
       child: selected
           ? AppIcon(
               HeroAppIcons.check,
               size: 13,
-              color: AppTheme.brandForeground,
+              color: context.colors.onAction,
             )
           : null,
     );
@@ -1461,7 +1457,7 @@ class _ProxyViewState extends State<ProxyView> {
                     icon: AppIcon(
                       HeroAppIcons.circleMinus,
                       size: 20,
-                      color: AppTheme.tagRed.withValues(alpha: 0.85),
+                      color: context.colors.danger.withValues(alpha: 0.85),
                     ),
                   ),
                 ],
@@ -1578,11 +1574,11 @@ class _ProxyViewState extends State<ProxyView> {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
           color: state == _PingUiState.failed || state == _PingUiState.timeout
-              ? AppTheme.tagRed.withValues(alpha: 0.12)
+              ? context.colors.danger.withValues(alpha: 0.12)
               : state == _PingUiState.ok
-              ? AppTheme.brand.withValues(alpha: 0.12)
+              ? context.colors.action.withValues(alpha: 0.12)
               : c.groupedBackground,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppRadius.small),
         ),
         child: state == _PingUiState.pinging
             ? SizedBox(
@@ -1590,7 +1586,7 @@ class _ProxyViewState extends State<ProxyView> {
                 height: 12,
                 child: CircularProgressIndicator.adaptive(
                   strokeWidth: 1.6,
-                  valueColor: AlwaysStoppedAnimation(AppTheme.brand),
+                  valueColor: AlwaysStoppedAnimation(context.colors.action),
                 ),
               )
             : Semantics(
@@ -1635,11 +1631,15 @@ class _ProxyViewState extends State<ProxyView> {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
-              AppIcon(HeroAppIcons.plus, size: 18, color: AppTheme.brand),
+              AppIcon(
+                HeroAppIcons.plus,
+                size: 18,
+                color: context.colors.action,
+              ),
               const SizedBox(width: 10),
               Text(
                 AppStrings.t(AppStringKeys.proxyAddProxy),
-                style: AppTextStyle.bodyLarge(AppTheme.brand),
+                style: AppTextStyle.bodyLarge(context.colors.action),
               ),
             ],
           ),
@@ -1658,20 +1658,22 @@ class _ProxyViewState extends State<ProxyView> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         onTap: () => unawaited(openLink(context, _promoBotUrl)),
         child: Ink(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadius.control),
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                AppTheme.brand.withValues(alpha: 0.14),
-                AppTheme.brand.withValues(alpha: 0.06),
+                context.colors.action.withValues(alpha: 0.14),
+                context.colors.action.withValues(alpha: 0.06),
               ],
             ),
-            border: Border.all(color: AppTheme.brand.withValues(alpha: 0.22)),
+            border: Border.all(
+              color: context.colors.action.withValues(alpha: 0.22),
+            ),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
@@ -1684,14 +1686,14 @@ class _ProxyViewState extends State<ProxyView> {
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: AppTheme.brand.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(10),
+                        color: context.colors.action.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(AppRadius.control),
                       ),
                       alignment: Alignment.center,
                       child: AppIcon(
                         HeroAppIcons.flash,
                         size: 18,
-                        color: AppTheme.brand,
+                        color: context.colors.action,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -1710,7 +1712,7 @@ class _ProxyViewState extends State<ProxyView> {
                           Text(
                             _promoBotHandle,
                             style: AppTextStyle.footnote(
-                              AppTheme.brand,
+                              context.colors.action,
                               weight: AppTextWeight.semibold,
                             ),
                           ),
@@ -1948,8 +1950,8 @@ class _ProxyEditViewState extends State<ProxyEditView> {
                     AppStrings.t(AppStringKeys.accentColorPickerSave),
                     style: AppTextStyle.bodyLarge(
                       _valid
-                          ? AppTheme.brand
-                          : AppTheme.brand.withValues(alpha: 0.4),
+                          ? context.colors.action
+                          : context.colors.action.withValues(alpha: 0.4),
                       weight: AppTextWeight.semibold,
                     ),
                   ),
@@ -2026,7 +2028,7 @@ class _ProxyEditViewState extends State<ProxyEditView> {
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: c.searchFill,
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(AppRadius.small),
       ),
       child: Row(
         children: [
@@ -2042,7 +2044,7 @@ class _ProxyEditViewState extends State<ProxyEditView> {
                     color: _type == t.$1
                         ? surfaceFill(context)
                         : Colors.transparent,
-                    borderRadius: BorderRadius.circular(7),
+                    borderRadius: BorderRadius.circular(AppRadius.small),
                   ),
                   child: Text(
                     t.$2,
@@ -2093,7 +2095,7 @@ class _ProxyEditViewState extends State<ProxyEditView> {
                 enableSuggestions: false,
                 textAlign: TextAlign.right,
                 style: AppTextStyle.bodyLarge(c.textPrimary),
-                cursorColor: AppTheme.brand,
+                cursorColor: context.colors.action,
                 decoration: InputDecoration(
                   isCollapsed: true,
                   border: InputBorder.none,

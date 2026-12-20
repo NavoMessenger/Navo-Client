@@ -653,7 +653,9 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
           ProfileApiCollectionKind.similarBots => 'Bot',
         };
     return ListTile(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.control),
+      ),
       tileColor: context.colors.card,
       title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
       trailing:
@@ -743,9 +745,7 @@ class _ProfileStoryTile extends StatelessWidget {
             child: story.image == null
                 ? Center(
                     child: Icon(
-                      story.isVideo
-                          ? Icons.videocam_outlined
-                          : Icons.image_outlined,
+                      story.isVideo ? Icons.videocam_outlined : NavoGlyph.image,
                       color: context.colors.textSecondary,
                       size: 30,
                     ),
@@ -798,7 +798,7 @@ class _ProfileStoryTile extends StatelessWidget {
                     views,
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 14,
+                      fontSize: AppTextSize.callout,
                       fontWeight: FontWeight.w500,
                       height: 1,
                       shadows: [Shadow(color: Colors.black54, blurRadius: 3)],
@@ -833,7 +833,7 @@ class _ProfileStoryOverlayPill extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
       color: Colors.black.withValues(alpha: 0.68),
-      borderRadius: BorderRadius.circular(11),
+      borderRadius: BorderRadius.circular(AppRadius.control),
     ),
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
@@ -841,7 +841,7 @@ class _ProfileStoryOverlayPill extends StatelessWidget {
         text,
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 13,
+          fontSize: AppTextSize.footnote,
           fontWeight: FontWeight.w500,
           height: 1,
         ),

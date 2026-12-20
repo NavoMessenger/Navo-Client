@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/chat/chat_members_view.dart';
+import 'package:navo/components/app_icons.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:navo/tdlib/td_client.dart';
 import 'package:navo/tdlib/telegram_entity_store.dart';
@@ -139,7 +140,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(first, findsNothing);
         expect(second, channel ? findsOneWidget : findsNothing);
-        if (channel) expect(find.byIcon(Icons.check_circle), findsOneWidget);
+        if (channel) expect(find.byIcon(NavoGlyph.circleCheck), findsOneWidget);
         expect(scroll.pixels, 450);
         await tester.pump(const Duration(seconds: 5));
       },

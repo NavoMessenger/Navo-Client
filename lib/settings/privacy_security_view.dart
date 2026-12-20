@@ -505,7 +505,7 @@ class _PrivacySecurityViewState extends State<PrivacySecurityView> {
                 minHeight: 52,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 gap: 14,
-                leading: Icon(row.icon, size: 20, color: AppTheme.brand),
+                leading: Icon(row.icon, size: 20, color: context.colors.action),
                 title: Text(
                   row.title.l10n(context),
                   style: AppTextStyle.bodyLarge(c.textPrimary),

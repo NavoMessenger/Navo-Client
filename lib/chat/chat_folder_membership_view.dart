@@ -472,7 +472,11 @@ class _ChatFolderMembershipViewState extends State<ChatFolderMembershipView> {
         padding: const EdgeInsets.symmetric(horizontal: 14),
         child: Row(
           children: [
-            AppIcon(HeroAppIcons.folder, size: 22, color: AppTheme.brand),
+            AppIcon(
+              HeroAppIcons.folder,
+              size: 22,
+              color: context.colors.action,
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
@@ -496,7 +500,6 @@ class _ChatFolderMembershipViewState extends State<ChatFolderMembershipView> {
                 opacity: item.editable ? 1 : 0.45,
                 child: NavoGlassSwitch(
                   value: item.selected,
-                  activeColor: AppTheme.brand,
                   onChanged: item.editable
                       ? (value) => _toggle(item, value)
                       : null,

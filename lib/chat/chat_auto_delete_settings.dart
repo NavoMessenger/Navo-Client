@@ -145,7 +145,7 @@ class _ChatAutoDeleteSettingsState extends State<_ChatAutoDeleteSettings> {
           Row(
             children: [
               NavoGlassIconButton.compact(
-                icon: const Icon(Icons.close),
+                icon: const Icon(NavoGlyph.xmark),
                 tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                 onPressed: () => Navigator.of(context).pop(),
               ),

@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'package:navo/components/app_icons.dart';
 import '../theme/glass_surface_style.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
@@ -388,7 +389,7 @@ class _ChatAdminsViewState extends State<ChatAdminsView> {
                   ? NavoGlassIconButton(
                       tooltip: AppStrings.t(AppStringKeys.chatAdminsAdd),
                       onPressed: _addAdmin,
-                      icon: Icon(Icons.add, color: AppTheme.brand),
+                      icon: Icon(NavoGlyph.plus, color: context.colors.action),
                     )
                   : null,
             ),
@@ -433,12 +434,12 @@ class _ChatAdminsViewState extends State<ChatAdminsView> {
                 shape: DesktopRowStyle.shape,
                 leading: CircleAvatar(
                   backgroundColor: AppTheme.brand.withValues(alpha: 0.15),
-                  child: Icon(Icons.add, color: AppTheme.brand),
+                  child: Icon(NavoGlyph.plus, color: context.colors.action),
                 ),
                 title: Text(
                   AppStrings.t(AppStringKeys.chatAdminsAdd),
                   style: AppTextStyle.body(
-                    AppTheme.brand,
+                    context.colors.action,
                     weight: AppTextWeight.medium,
                   ),
                 ),

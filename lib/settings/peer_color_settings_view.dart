@@ -604,7 +604,7 @@ class _PeerColorSettingsViewState extends State<PeerColorSettingsView>
                   child: Text(
                     AppStrings.t(AppStringKeys.peerColorApply),
                     style: AppTextStyle.bodyLarge(
-                      isPremium ? AppTheme.brand : c.textTertiary,
+                      isPremium ? context.colors.action : c.textTertiary,
                       weight: AppTextWeight.semibold,
                     ),
                   ),
@@ -624,7 +624,7 @@ class _PeerColorSettingsViewState extends State<PeerColorSettingsView>
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: c.searchFill,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppRadius.control),
                 ),
                 child: NavoGlassTabBar(
                   controller: _tabs,
@@ -733,7 +733,7 @@ class _PeerColorSettingsViewState extends State<PeerColorSettingsView>
         ? ColoredBox(color: color)
         : ColoredBox(color: c.groupedBackground);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       child: SizedBox(
         height: 168,
         child: Stack(
@@ -784,7 +784,7 @@ class _PeerColorSettingsViewState extends State<PeerColorSettingsView>
     final c = context.colors;
     final accent = _nameSwatchColor(_nameColorId);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       child: ColoredBox(
         color: c.searchFill,
         child: Padding(
@@ -796,7 +796,7 @@ class _PeerColorSettingsViewState extends State<PeerColorSettingsView>
               child: glassSurface(
                 semantic: GlassSemantic.card,
                 enableBlur: false,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(AppRadius.control),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                   child: Column(
@@ -890,7 +890,7 @@ class _PeerColorSettingsViewState extends State<PeerColorSettingsView>
               )
             : (selected
                   ? Icon(
-                      Icons.check,
+                      NavoGlyph.check,
                       color: readableForeground(primary ?? AppTheme.brand),
                       size: 18,
                     )
@@ -989,9 +989,9 @@ class _PeerColorSettingsViewState extends State<PeerColorSettingsView>
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         decoration: BoxDecoration(
                           color: selected
-                              ? AppTheme.brand.withValues(alpha: 0.14)
+                              ? context.colors.action.withValues(alpha: 0.14)
                               : c.searchFill,
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                           border: Border.all(
                             color: selected
                                 ? AppTheme.brand
@@ -1008,7 +1008,9 @@ class _PeerColorSettingsViewState extends State<PeerColorSettingsView>
                             Text(
                               label,
                               style: AppTextStyle.footnote(
-                                selected ? AppTheme.brand : c.textPrimary,
+                                selected
+                                    ? context.colors.action
+                                    : c.textPrimary,
                                 weight: selected
                                     ? AppTextWeight.semibold
                                     : AppTextWeight.medium,

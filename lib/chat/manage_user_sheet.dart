@@ -5,6 +5,7 @@
 //
 
 import 'package:flutter/material.dart';
+import 'package:navo/components/app_icons.dart';
 import 'package:navo/theme/glass_surface_style.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
@@ -162,7 +163,7 @@ class _CloseButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return NavoGlassIconButton(
       size: 30,
-      icon: const Icon(Icons.close, size: 18),
+      icon: const Icon(NavoGlyph.xmark, size: 18),
       semanticLabel: MaterialLocalizations.of(context).closeButtonTooltip,
       onPressed: onTap,
     );
@@ -179,7 +180,7 @@ class _Card extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: color,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       clipBehavior: Clip.antiAlias,
       child: child,
     );
@@ -219,13 +220,17 @@ class _OptionRow extends StatelessWidget {
               height: 24,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: selected ? AppTheme.brand : Colors.transparent,
+                color: selected ? context.colors.action : Colors.transparent,
                 border: selected
                     ? null
                     : Border.all(color: c.divider, width: 1.5),
               ),
               child: selected
-                  ? Icon(Icons.check, size: 16, color: AppTheme.brandForeground)
+                  ? Icon(
+                      NavoGlyph.check,
+                      size: 16,
+                      color: context.colors.onAction,
+                    )
                   : null,
             ),
           ],

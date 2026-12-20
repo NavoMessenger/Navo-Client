@@ -170,7 +170,10 @@ class BottomShortcutsEditor extends StatelessWidget {
                   leading: AppIcon(dest.icon, color: c.textPrimary),
                   title: Text(AppStrings.t(dest.labelKey)),
                   trailing: taken.contains(dest.id)
-                      ? AppIcon(HeroAppIcons.check, color: AppTheme.brand)
+                      ? AppIcon(
+                          HeroAppIcons.check,
+                          color: context.colors.action,
+                        )
                       : null,
                   onTap: taken.contains(dest.id)
                       ? null
@@ -250,7 +253,7 @@ class _PreviewBar extends StatelessWidget {
             Expanded(
               child: Column(
                 children: [
-                  AppIcon(item.icon, size: 20, color: AppTheme.brand),
+                  AppIcon(item.icon, size: 20, color: context.colors.action),
                   const SizedBox(height: 4),
                   Text(
                     item.label,

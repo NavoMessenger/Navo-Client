@@ -393,7 +393,7 @@ class BotPermissionSheetState extends State<BotPermissionSheet> {
           Text(
             AppStrings.t(AppStringKeys.botPermChannelAdmin),
             style: AppTextStyle.callout(
-              AppTheme.brand,
+              context.colors.action,
               weight: AppTextWeight.bold,
             ),
           )
@@ -443,7 +443,7 @@ class BotPermissionSheetState extends State<BotPermissionSheet> {
                   AppStrings.t(_labelFor(key)),
                   style: AppTextStyle.callout(
                     key == 'can_promote_members'
-                        ? const Color(0xFFE53935)
+                        ? context.colors.danger
                         : c.textPrimary,
                   ),
                 ),

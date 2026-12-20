@@ -3,9 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
-import '../theme/glass_performance_controller.dart';
-import '../theme/glass_surface_style.dart';
-import '../theme/glass_visual_policy.dart';
 import 'navo_glass_components.dart';
 
 export 'section_label.dart';
@@ -139,24 +136,11 @@ class NavoPageContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = glassStyleOf(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient:
-            style.isReduced || style.mode == GlassPerformanceMode.powerSave
-            ? null
-            : context.colors.atmosphere(
-                context,
-                base: Colors.transparent,
-                vivid: GlassVisualPolicy.vivid(style),
-              ),
-      ),
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxWidth),
-          child: SizedBox(width: double.infinity, child: child),
-        ),
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: SizedBox(width: double.infinity, child: child),
       ),
     );
   }

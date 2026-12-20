@@ -35,6 +35,7 @@ class NavHeader extends StatelessWidget {
     required this.title,
     this.onBack,
     this.automaticallyImplyBack = true,
+    this.rootTitle = false,
     this.leading,
     this.trailingIcon,
     this.onTrailing,
@@ -48,6 +49,7 @@ class NavHeader extends StatelessWidget {
   /// [onBack] is null and the route can pop. Set false to force-hide (e.g.
   /// chat-list proxy in a split detail pane).
   final bool automaticallyImplyBack;
+  final bool rootTitle;
   final Widget? leading;
   final IconData? trailingIcon;
   final VoidCallback? onTrailing;
@@ -83,7 +85,12 @@ class NavHeader extends StatelessWidget {
     return NavoPageHeader(
       height: headerHeight,
       leading: headerLeading,
-      title: Text(title.l10n(context)),
+      title: Text(
+        title.l10n(context),
+        style: rootTitle && backAction == null
+            ? AppTextStyle.pageTitle(context)
+            : null,
+      ),
       trailing:
           trailing ??
           (trailingIcon == null
@@ -109,13 +116,12 @@ Widget glassIconButton({
   double iconSize = 18,
 }) {
   assert(icon != null || materialIcon != null);
-  final iconWidget = icon != null
-      ? AppIcon(icon, size: iconSize, color: active ? AppTheme.brand : null)
-      : Icon(
-          materialIcon,
-          size: iconSize,
-          color: active ? AppTheme.brand : null,
-        );
+  Widget glyph(Color? color) => icon != null
+      ? AppIcon(icon, size: iconSize, color: color)
+      : Icon(materialIcon, size: iconSize, color: color);
+  final iconWidget = active
+      ? Builder(builder: (context) => glyph(context.colors.action))
+      : glyph(null);
 
   final button = NavoGlassIconButton(
     icon: iconWidget,
@@ -162,7 +168,7 @@ class UnreadBadge extends StatelessWidget {
 
   Color _color(BuildContext context) => muted && !mention && !reaction
       ? context.colors.textTertiary
-      : AppTheme.unreadBadge;
+      : context.colors.action;
 
   @override
   Widget build(BuildContext context) => MotionCue(
@@ -218,6 +224,7 @@ class _UnreadBadgeBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final icon = this.icon;
     final labelText = label;
+    final onBadge = muted ? readableForeground(color) : context.colors.onAction;
     // Fixed height so Row/menu cross-axis constraints cannot stretch the
     // badge into a tall capsule (Container+alignment expands otherwise).
     return Container(
@@ -238,11 +245,11 @@ class _UnreadBadgeBody extends StatelessWidget {
         ),
       ),
       child: icon != null
-          ? AppIcon(icon, size: 13, color: Colors.white)
+          ? AppIcon(icon, size: 13, color: onBadge)
           : Text(
               labelText ?? '',
               style: AppTextStyle.caption(
-                Colors.white,
+                onBadge,
                 weight: AppTextWeight.semibold,
               ),
             ),
@@ -256,10 +263,10 @@ class RoleTag extends StatelessWidget {
   final MemberRole role;
   final String? title;
 
-  Color get _color => switch (role) {
-    MemberRole.owner => const Color(0xFFFF9F0A),
-    MemberRole.admin => const Color(0xFF30B0C7),
-    MemberRole.member => const Color(0xFF8E8E93),
+  Color _color(AppColors colors) => switch (role) {
+    MemberRole.owner => colors.warning,
+    MemberRole.admin => colors.action,
+    MemberRole.member => colors.textSecondary,
   };
 
   String get _label {
@@ -273,7 +280,7 @@ class RoleTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _color;
+    final color = _color(context.colors);
     final hasCustomTitle = title != null && title!.isNotEmpty;
     final label = hasCustomTitle ? title! : _label.l10n(context);
     return Container(
@@ -307,7 +314,7 @@ class RedDot extends StatelessWidget {
     width: size,
     height: size,
     decoration: BoxDecoration(
-      color: muted ? context.colors.textTertiary : AppTheme.unreadBadge,
+      color: muted ? context.colors.textTertiary : context.colors.action,
       shape: BoxShape.circle,
     ),
   );
@@ -514,7 +521,7 @@ class SettingsRow extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.end,
-                  style: AppTextStyle.footnote(c.textTertiary),
+                  style: AppTextStyle.footnote(c.textSecondary),
                 )),
       showChevron: showChevron,
     );
@@ -572,7 +579,6 @@ class SettingsSwitchRow extends StatelessWidget {
                     child: IgnorePointer(
                       child: NavoGlassSwitch(
                         value: value,
-                        activeColor: AppTheme.brand,
                         onChanged: onChanged,
                       ),
                     ),
@@ -693,9 +699,13 @@ class ChatPreviewText extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final isRed = _redTags.any(message.startsWith);
-    final baseStyle = DefaultTextStyle.of(
-      context,
-    ).style.merge(const TextStyle(fontSize: AppTextSize.footnote));
+    final baseStyle = DefaultTextStyle.of(context).style.merge(
+      TextStyle(
+        fontSize: AppMotion.desktop(context)
+            ? AppTextSize.footnote
+            : AppTextSize.callout,
+      ),
+    );
     return RichText(
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
@@ -705,7 +715,7 @@ class ChatPreviewText extends StatelessWidget {
           if (draft)
             TextSpan(
               text: '${AppStringKeys.commonUiDraftBadge.l10n(context)} ',
-              style: TextStyle(color: AppTheme.tagRed),
+              style: TextStyle(color: c.danger),
             )
           else if (sender != null && sender!.isNotEmpty)
             TextSpan(
@@ -715,7 +725,7 @@ class ChatPreviewText extends StatelessWidget {
           TextSpan(
             text: _previewMessage(context),
             style: TextStyle(
-              color: !draft && isRed ? AppTheme.tagRed : c.textSecondary,
+              color: !draft && isRed ? c.danger : c.textSecondary,
             ),
           ),
         ],

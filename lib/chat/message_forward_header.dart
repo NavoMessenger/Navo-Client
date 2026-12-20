@@ -45,7 +45,7 @@ class MessageForwardHeader extends StatelessWidget {
     final c = context.colors;
     final accent = outgoing
         ? context.colors.outgoingBubble.status
-        : AppTheme.brand;
+        : context.colors.action;
     final name = (message.forwardOrigin ?? '').trim();
     final signature = message.forwardAuthorSignature?.trim() ?? '';
     final canOpen =

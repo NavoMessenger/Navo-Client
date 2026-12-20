@@ -348,19 +348,14 @@ class _MessageBubbleState extends State<MessageBubble> {
     final c = context.colors;
     final decoration = BoxDecoration(
       color: outgoing ? _outgoingBubbleFill() : _incomingBubbleFill(),
-      borderRadius: BorderRadius.circular(AppRadius.bubble),
+      borderRadius: messageBubbleCorners(outgoing),
       border: messageSurfaceBorder(
         brightness: Theme.of(context).brightness,
-        color: outgoing ? c.outgoingBubble.border : surfaceBorder(context),
+        color: outgoing
+            ? c.outgoingBubble.border.withValues(alpha: .12)
+            : surfaceBorder(context),
         width: AppMetric.divider,
       ),
-      boxShadow: [
-        BoxShadow(
-          color: c.elevationShadow.withValues(alpha: 0.12),
-          blurRadius: 10,
-          offset: const Offset(0, 2),
-        ),
-      ],
     );
     if (!outgoing) return decoration;
     final themed = Theme.of(context).extension<ConversationBubbleFill>();
@@ -773,7 +768,7 @@ class _MessageBubbleState extends State<MessageBubble> {
               alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(
                 onPressed: () => _retryQuote(current),
-                icon: const Icon(Icons.refresh, size: 16),
+                icon: const Icon(NavoGlyph.arrowsRotate, size: 16),
                 label: Text(AppStrings.t(AppStringKeys.summaryRetry)),
               ),
             ),
@@ -898,7 +893,7 @@ class _MessageBubbleState extends State<MessageBubble> {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Padding(
           padding: EdgeInsets.symmetric(
@@ -1657,7 +1652,7 @@ class _MessageBubbleState extends State<MessageBubble> {
           const SizedBox(height: 6),
         ],
         ClipRRect(
-          borderRadius: BorderRadius.circular(7),
+          borderRadius: BorderRadius.circular(AppRadius.small),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: SizedBox(
@@ -1921,7 +1916,7 @@ class _MessageBubbleState extends State<MessageBubble> {
           color: outgoing
               ? context.colors.outgoingBubble.primary.withValues(alpha: 0.10)
               : c.searchFill.withValues(alpha: 0.85),
-          borderRadius: BorderRadius.circular(7),
+          borderRadius: BorderRadius.circular(AppRadius.small),
           border: Border(
             left: BorderSide(
               color: outgoing ? context.colors.outgoingBubble.link : link,
@@ -2044,7 +2039,7 @@ class _MessageBubbleState extends State<MessageBubble> {
           width: maxWidth,
           decoration: BoxDecoration(
             color: c.card,
-            borderRadius: BorderRadius.circular(AppRadius.control + 1),
+            borderRadius: BorderRadius.circular(AppRadius.control),
             border: messageSurfaceBorder(
               brightness: Theme.of(context).brightness,
               color: c.divider,
@@ -2142,6 +2137,7 @@ class _MessageBubbleState extends State<MessageBubble> {
             height: 18,
             alignment: Alignment.center,
             decoration: BoxDecoration(
+              // NetEase Music identity tile, independent of destructive actions.
               color: const Color(0xFFFF3B30),
               borderRadius: BorderRadius.circular(4),
             ),
@@ -2197,7 +2193,7 @@ class _MessageBubbleState extends State<MessageBubble> {
         width: size,
         height: size,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.control - 1),
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         clipBehavior: Clip.antiAlias,
         child: Stack(
@@ -2282,7 +2278,7 @@ class _MessageBubbleState extends State<MessageBubble> {
           label = AppStrings.t(AppStringKeys.messageBubbleCallCanceled);
       }
     }
-    final accent = missed ? const Color(0xFFFF3B30) : baseColor;
+    final accent = missed ? context.colors.danger : baseColor;
     final senderHeader = _senderHeaderRow();
 
     return GestureDetector(
@@ -3095,7 +3091,7 @@ class _MessageBubbleState extends State<MessageBubble> {
                     )
                   : context.chatThemeAccent.withValues(alpha: 0.10))
             : Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         border: Border.all(
           color: outgoing
               ? context.colors.outgoingBubble.primary.withValues(alpha: 0.28)
@@ -3159,7 +3155,7 @@ class _MessageBubbleState extends State<MessageBubble> {
     );
     if (!canVote) return child;
     return InkWell(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       onTap: () {
         if (poll.allowMultipleAnswers) {
           final selected = <int>[
@@ -3190,7 +3186,7 @@ class _MessageBubbleState extends State<MessageBubble> {
       fallback: Size(maxWidth.clamp(80, 200), 120),
     );
     return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       child: SizedBox(
         width: size.width,
         height: size.height,
@@ -3500,7 +3496,7 @@ class _MessageBubbleState extends State<MessageBubble> {
         width: 220,
         decoration: BoxDecoration(
           color: c.card,
-          borderRadius: BorderRadius.circular(AppRadius.control + 1),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           border: messageSurfaceBorder(
             brightness: Theme.of(context).brightness,
             color: c.divider,
@@ -3630,7 +3626,7 @@ class _MessageBubbleState extends State<MessageBubble> {
                   fit: StackFit.expand,
                   children: [
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(AppRadius.control),
                       child: TDImage(
                         photo: preview,
                         cornerRadius: 10,

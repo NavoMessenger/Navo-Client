@@ -714,7 +714,9 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                             ),
                             border: OutlineInputBorder(
                               borderSide: BorderSide.none,
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.small,
+                              ),
                             ),
                             hintText: AppStrings.t(
                               AppStringKeys.topicChatBeKindPrompt,
@@ -736,7 +738,7 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                       child: AppIcon(
                         HeroAppIcons.solidPaperPlane,
                         size: 25,
-                        color: canSend ? AppTheme.brand : c.textTertiary,
+                        color: canSend ? context.colors.action : c.textTertiary,
                       ),
                     ),
                   ),

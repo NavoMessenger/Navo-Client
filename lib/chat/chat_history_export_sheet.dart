@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../components/app_icons.dart';
 import '../components/desktop.dart';
 import '../components/navo_glass_components.dart';
 import '../l10n/app_localizations.dart';
+import '../theme/app_theme.dart';
 import 'chat_history_export.dart';
 
 Future<ChatHistoryExportOptions?> showChatHistoryExportSheet(
@@ -79,9 +81,9 @@ class _ChatHistoryExportSheetState extends State<_ChatHistoryExportSheet> {
       onTap: () => _chooseDate(start: start),
       trailing: date == null
           ? const Icon(Icons.chevron_right)
-          : IconButton(
+          : NavoGlassIconButton(
               tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
-              icon: const Icon(Icons.close),
+              icon: const Icon(NavoGlyph.xmark),
               onPressed: () => setState(() {
                 if (start) {
                   _start = null;
@@ -102,17 +104,17 @@ class _ChatHistoryExportSheetState extends State<_ChatHistoryExportSheet> {
         ),
         child: Material(
           color: Theme.of(context).colorScheme.surface,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(AppRadius.sheet),
           clipBehavior: Clip.antiAlias,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
                 title: Text(AppStrings.t(AppStringKeys.chatMenuExport)),
-                trailing: IconButton(
+                trailing: NavoGlassIconButton(
                   tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                   onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(NavoGlyph.xmark),
                 ),
               ),
               Flexible(
@@ -124,7 +126,9 @@ class _ChatHistoryExportSheetState extends State<_ChatHistoryExportSheet> {
                         children: [
                           Text(AppStrings.t(AppStringKeys.chatExportMedia)),
                           Icon(
-                            _expanded ? Icons.expand_less : Icons.expand_more,
+                            _expanded
+                                ? NavoGlyph.chevronUp
+                                : NavoGlyph.chevronDown,
                           ),
                         ],
                       ),
@@ -133,7 +137,7 @@ class _ChatHistoryExportSheetState extends State<_ChatHistoryExportSheet> {
                       subtitle: Text(
                         '${_includeMedia ? _media.length : 0}/${ChatExportMedia.values.length}',
                       ),
-                      trailing: Switch(
+                      trailing: NavoGlassSwitch(
                         value: _includeMedia,
                         onChanged: (value) =>
                             setState(() => _includeMedia = value),

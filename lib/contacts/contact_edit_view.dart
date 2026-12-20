@@ -259,7 +259,7 @@ class _ContactEditViewState extends State<ContactEditView> {
                         child: Text(
                           AppStrings.t(AppStringKeys.addMembersDone),
                           style: AppTextStyle.callout(
-                            _loading ? c.textTertiary : AppTheme.brand,
+                            _loading ? c.textTertiary : context.colors.action,
                             weight: AppTextWeight.semibold,
                           ),
                         ),
@@ -357,7 +357,7 @@ class _ContactEditViewState extends State<ContactEditView> {
         maxLines: maxLines,
         maxLength: maxLength,
         style: AppTextStyle.body(c.textPrimary),
-        cursorColor: AppTheme.brand,
+        cursorColor: context.colors.action,
         decoration: InputDecoration(
           labelText: label,
           labelStyle: AppTextStyle.callout(c.textSecondary),
@@ -405,7 +405,6 @@ class _ContactEditViewState extends State<ContactEditView> {
           ),
           NavoGlassSwitch(
             value: _sharePhone,
-            activeColor: AppTheme.brand,
             onChanged: (v) => setState(() => _sharePhone = v),
           ),
         ],
@@ -506,7 +505,7 @@ class _BirthdaySuggestSheetState extends State<_BirthdaySuggestSheet> {
                   child: Text(
                     AppStrings.t(AppStringKeys.accentColorPickerSave),
                     style: AppTextStyle.callout(
-                      AppTheme.brand,
+                      context.colors.action,
                       weight: AppTextWeight.semibold,
                     ),
                   ),

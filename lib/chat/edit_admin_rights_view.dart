@@ -8,6 +8,7 @@
 //
 
 import 'package:flutter/material.dart';
+import 'package:navo/components/app_icons.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
 import '../components/confirm_dialog.dart';
@@ -408,7 +409,7 @@ class _EditAdminRightsViewState extends State<EditAdminRightsView> {
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                     child: glassCard(
                       enableBlur: false,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadius.control),
                       child: ListTile(
                         leading: PhotoAvatar(
                           title: widget.userName,
@@ -450,7 +451,9 @@ class _EditAdminRightsViewState extends State<EditAdminRightsView> {
                           filled: true,
                           fillColor: surfaceFill(context),
                           border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.control,
+                            ),
                             borderSide: BorderSide.none,
                           ),
                           isDense: true,
@@ -581,7 +584,7 @@ class _EditAdminRightsViewState extends State<EditAdminRightsView> {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(expanded ? Icons.expand_less : Icons.expand_more),
+            Icon(expanded ? NavoGlyph.chevronUp : NavoGlyph.chevronDown),
             NavoGlassSwitch(
               value: allSelected,
               onChanged: enabled.isEmpty

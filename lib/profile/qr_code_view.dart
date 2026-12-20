@@ -196,7 +196,7 @@ class _QRCodeViewState extends State<QRCodeView> {
   Widget _card() {
     final c = context.colors;
     return glassCard(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       child: Column(
         children: [
           _identityHeader(),
@@ -237,7 +237,7 @@ class _QRCodeViewState extends State<QRCodeView> {
             decoration: BoxDecoration(
               shape: squareGroupAvatar ? BoxShape.rectangle : BoxShape.circle,
               borderRadius: squareGroupAvatar
-                  ? BorderRadius.circular(12)
+                  ? BorderRadius.circular(AppRadius.control)
                   : null,
               border: Border.all(
                 color: Colors.white.withValues(alpha: 0.9),
@@ -332,11 +332,11 @@ class _QRCodeViewState extends State<QRCodeView> {
             // Fancy custom QR: rounded position eyes + circular data dots.
             eyeStyle: QrEyeStyle(
               eyeShape: QrEyeShape.circle,
-              color: AppTheme.brand,
+              color: context.colors.action,
             ),
             dataModuleStyle: QrDataModuleStyle(
               dataModuleShape: QrDataModuleShape.circle,
-              color: AppTheme.brand,
+              color: context.colors.action,
             ),
           ),
           // Avatar inset (H correction keeps it scannable).
@@ -344,7 +344,7 @@ class _QRCodeViewState extends State<QRCodeView> {
             decoration: BoxDecoration(
               shape: squareGroupAvatar ? BoxShape.rectangle : BoxShape.circle,
               borderRadius: squareGroupAvatar
-                  ? BorderRadius.circular(10)
+                  ? BorderRadius.circular(AppRadius.control)
                   : null,
               border: Border.all(color: Colors.white, width: 3),
             ),

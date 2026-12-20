@@ -288,7 +288,7 @@ class _ChatSearchViewState extends State<ChatSearchView> {
     final selected = _filter == tab;
     return DesktopClickable(
       onTap: () => _selectFilter(tab),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppRadius.small),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10),
         child: SizedBox(
@@ -321,7 +321,7 @@ class _ChatSearchViewState extends State<ChatSearchView> {
                   width: selected ? 18 : 0,
                   height: 3,
                   decoration: BoxDecoration(
-                    color: AppTheme.brand,
+                    color: context.colors.action,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),

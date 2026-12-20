@@ -90,12 +90,12 @@ class GiftBubble extends StatelessWidget {
     final bg = outgoing
         ? palette.fill
         : Color.alphaBlend(
-            AppTheme.brand.withValues(alpha: 0.10),
+            context.colors.action.withValues(alpha: 0.10),
             c.bubbleIncoming,
           );
     final primary = outgoing ? palette.primary : c.textPrimary;
     final secondary = outgoing ? palette.secondary : c.textSecondary;
-    final accent = outgoing ? palette.status : AppTheme.brand;
+    final accent = outgoing ? palette.status : context.colors.action;
 
     String title;
     String? subtitle;
@@ -146,7 +146,7 @@ class GiftBubble extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         border: outgoing ? messageSurfaceBorder(
           brightness: Theme.of(context).brightness,
           color: palette.border, width: 0.6,

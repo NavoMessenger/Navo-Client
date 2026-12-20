@@ -154,9 +154,12 @@ class ConversationBubbleFill extends ThemeExtension<ConversationBubbleFill> {
 extension ConversationThemeAccent on BuildContext {
   Color get chatThemeAccent =>
       Theme.of(this).extension<ConversationBubbleFill>()?.accent ??
-      AppTheme.brand;
+      colors.action;
 
-  Color get chatThemeAccentForeground => readableForeground(chatThemeAccent);
+  Color get chatThemeAccentForeground {
+    final local = Theme.of(this).extension<ConversationBubbleFill>()?.accent;
+    return local == null ? colors.onAction : readableForeground(local);
+  }
 }
 
 class _AnimatedBubbleDecoration extends BoxDecoration {

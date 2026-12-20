@@ -87,7 +87,7 @@ class _GlassAppearanceControlState extends State<GlassAppearanceControl>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(24),
+                    borderRadius: BorderRadius.circular(AppRadius.sheet),
                     child: SizedBox(
                       height: 200,
                       child: Stack(
@@ -114,7 +114,7 @@ class _GlassAppearanceControlState extends State<GlassAppearanceControl>
                                           onPressed: () {},
                                         ),
                                         NavoGlassIconButton(
-                                          icon: const Icon(Icons.more_horiz),
+                                          icon: const Icon(NavoGlyph.ellipsis),
                                           semanticLabel: AppStrings.t(
                                             AppStringKeys.miniAppMore,
                                           ),
@@ -124,7 +124,7 @@ class _GlassAppearanceControlState extends State<GlassAppearanceControl>
                                     ),
                                     const SizedBox(width: 8),
                                     NavoGlassIconButton(
-                                      icon: const Icon(Icons.copy_outlined),
+                                      icon: const Icon(NavoGlyph.copy),
                                       semanticLabel: AppStrings.t(
                                         AppStringKeys.messageActionCopy,
                                       ),
@@ -149,7 +149,7 @@ class _GlassAppearanceControlState extends State<GlassAppearanceControl>
                                     AppStrings.t('appearanceGlassPreview'),
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 20,
+                                      fontSize: AppTextSize.sectionTitle,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
@@ -277,7 +277,7 @@ class _GlassPerformanceControlState extends State<GlassPerformanceControl> {
                           ? AppIcon(
                               HeroAppIcons.check,
                               size: AppIconSize.xl,
-                              color: AppTheme.brand,
+                              color: context.colors.action,
                             )
                           : const SizedBox(width: AppIconSize.xl),
                       onTap: () => Navigator.pop(context, mode),
@@ -303,7 +303,7 @@ class _GlassPerformanceControlState extends State<GlassPerformanceControl> {
       leading: AppIcon(
         HeroAppIcons.sliders,
         size: AppIconSize.xl,
-        color: AppTheme.brand,
+        color: context.colors.action,
       ),
       title: Text(
         AppStrings.t('appearanceGlassPerformance'),
@@ -342,7 +342,7 @@ class _GlassModeSample extends StatelessWidget {
       decoration: BoxDecoration(
         color: fill,
         gradient: sheen,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         border: style.isReduced || mode == GlassPerformanceMode.powerSave
             ? null
             : Border.all(

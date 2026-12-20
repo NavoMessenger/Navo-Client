@@ -71,7 +71,7 @@ class EntityNameLine extends StatelessWidget {
     final style =
         nameStyle ??
         TextStyle(
-          fontSize: 16,
+          fontSize: AppTextSize.bodyLarge,
           fontWeight: FontWeight.w500,
           color: c.textPrimary,
         );
@@ -96,7 +96,7 @@ class EntityNameLine extends StatelessWidget {
           text: text,
           style: DefaultTextStyle.of(context).style.merge(
             const TextStyle(
-              fontSize: 10,
+              fontSize: AppTextSize.tiny,
               fontWeight: FontWeight.w700,
               height: 1.1,
             ),
@@ -114,7 +114,7 @@ class EntityNameLine extends StatelessWidget {
       addGapAnd(
         _tag(
           AppStrings.t(AppStringKeys.entityBadgeScam),
-          const Color(0xFFFF3B30),
+          context.colors.danger,
         ),
         tagWidth(AppStrings.t(AppStringKeys.entityBadgeScam)),
       );
@@ -122,7 +122,7 @@ class EntityNameLine extends StatelessWidget {
       addGapAnd(
         _tag(
           AppStrings.t(AppStringKeys.entityBadgeFake),
-          const Color(0xFFFF3B30),
+          context.colors.danger,
         ),
         tagWidth(AppStrings.t(AppStringKeys.entityBadgeFake)),
       );
@@ -209,7 +209,7 @@ class EntityNameLine extends StatelessWidget {
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 10,
+          fontSize: AppTextSize.tiny,
           fontWeight: FontWeight.w700,
           height: 1.1,
           color: color,

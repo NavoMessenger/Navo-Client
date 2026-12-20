@@ -130,7 +130,9 @@ Future<void> showEmojiStatusPicker(
                                 onTap: () => pickCustom(0),
                                 child: Text(
                                   AppStrings.t(AppStringKeys.emojiStatusClear),
-                                  style: AppTextStyle.callout(AppTheme.tagRed),
+                                  style: AppTextStyle.callout(
+                                    context.colors.danger,
+                                  ),
                                 ),
                               ),
                           ],
@@ -425,7 +427,7 @@ Widget _statusTabStrip(
         margin: const EdgeInsets.symmetric(horizontal: 2),
         decoration: BoxDecoration(
           color: active ? c.searchFill : null,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         alignment: Alignment.center,
         child: child,
@@ -447,7 +449,7 @@ Widget _statusTabStrip(
           AppIcon(
             HeroAppIcons.solidStar,
             size: 22,
-            color: selected == 0 ? AppTheme.brand : c.textSecondary,
+            color: selected == 0 ? c.action : c.textSecondary,
           ),
         ),
         for (var i = 0; i < packs.length; i++)

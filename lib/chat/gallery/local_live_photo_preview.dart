@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../components/app_icons.dart';
 import '../../components/display_image.dart';
 import '../../l10n/app_localizations.dart';
 import '../../components/navo_glass_components.dart';
@@ -84,7 +85,7 @@ class _LocalLivePhotoPreviewState extends State<LocalLivePhotoPreview> {
         actions: [
           NavoGlassIconButton(
             tooltip: AppStrings.t('galleryRemoveSelection'),
-            icon: const Icon(Icons.check_circle),
+            icon: const Icon(NavoGlyph.circleCheck),
             onPressed: () {
               widget.onRemove();
               Navigator.of(context).pop();

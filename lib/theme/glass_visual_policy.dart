@@ -208,6 +208,9 @@ abstract final class GlassVisualPolicy {
       colors.searchFill,
       colors.background,
     );
+    if (role == GlassSurfaceRole.card || role == GlassSurfaceRole.list) {
+      return colors.card;
+    }
     final raised = colors.glassFillThick.withValues(alpha: 1);
     final base = role == GlassSurfaceRole.mediaControl
         ? Colors.black

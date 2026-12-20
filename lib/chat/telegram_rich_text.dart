@@ -614,7 +614,7 @@ class _TelegramRichTextState extends State<TelegramRichText> {
       width: double.infinity,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppRadius.small),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -762,7 +762,9 @@ class _TelegramRichTextState extends State<TelegramRichText> {
             decoration: BoxDecoration(
               color: quoteBackground,
               borderRadius: BorderRadius.circular(AppRadius.bubble),
-              border: Border(left: BorderSide(color: AppTheme.brand, width: 3)),
+              border: Border(
+                left: BorderSide(color: context.colors.action, width: 3),
+              ),
             ),
             child: _richTextSegment(
               text,

@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/navo_glass_components.dart';
 import '../l10n/app_localizations.dart';
@@ -235,15 +236,22 @@ class _ForumTopicEditBodyState extends State<_ForumTopicEditBody> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: _emoji == emoji
-                            ? AppTheme.brand.withValues(alpha: 0.22)
+                            ? context.colors.action.withValues(alpha: 0.22)
                             : c.groupedBackground,
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: _emoji == emoji ? AppTheme.brand : c.divider,
+                          color: _emoji == emoji
+                              ? context.colors.action
+                              : c.divider,
                           width: _emoji == emoji ? 1.6 : 1,
                         ),
                       ),
-                      child: Text(emoji, style: const TextStyle(fontSize: 20)),
+                      child: Text(
+                        emoji,
+                        style: const TextStyle(
+                          fontSize: AppTextSize.sectionTitle,
+                        ),
+                      ),
                     ),
                   ),
               ],
@@ -276,7 +284,7 @@ class _ForumTopicEditBodyState extends State<_ForumTopicEditBody> {
                         ),
                         child: _color == color
                             ? const Icon(
-                                Icons.check,
+                                NavoGlyph.check,
                                 size: 18,
                                 color: Colors.white,
                               )
@@ -344,7 +352,10 @@ class _TopicPreview extends StatelessWidget {
       height: 52,
       alignment: Alignment.center,
       decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-      child: Text(emoji ?? '💬', style: const TextStyle(fontSize: 26)),
+      child: Text(
+        emoji ?? '💬',
+        style: const TextStyle(fontSize: AppTextSize.pageTitle),
+      ),
     );
   }
 }

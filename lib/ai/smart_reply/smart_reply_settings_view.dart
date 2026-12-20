@@ -327,7 +327,7 @@ class _KbDocRow extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
                 child: Text(
                   AppStrings.t(AppStringKeys.smartReplyKbDelete),
-                  style: AppTextStyle.callout(const Color(0xFFFF3B30)),
+                  style: AppTextStyle.callout(context.colors.danger),
                 ),
               ),
             ),

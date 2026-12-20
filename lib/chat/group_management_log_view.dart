@@ -669,7 +669,7 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
                             : CupertinoIcons.circle,
                         size: 22,
                         color: selected
-                            ? AppTheme.brand
+                            ? context.colors.action
                             : CupertinoColors.systemGrey3,
                       ),
                       const SizedBox(width: 12),

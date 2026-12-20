@@ -85,7 +85,7 @@ class IconGridAction extends StatelessWidget {
       surface,
       preferred: context.colors.textPrimary,
     );
-    final radius = BorderRadius.circular(AppRadius.control + 2);
+    final radius = BorderRadius.circular(AppRadius.control);
     return Material(
       color: surface,
       shape: RoundedRectangleBorder(
@@ -132,7 +132,7 @@ class IconGridAction extends StatelessWidget {
   Widget _compact(BuildContext context, Color panel) {
     final colors = context.colors;
     final iconFill = Color.alphaBlend(colors.searchFill, panel);
-    final radius = BorderRadius.circular(AppRadius.control + 2);
+    final radius = BorderRadius.circular(AppRadius.control);
     return DesktopClickable(
       onTap: onTap,
       tooltip: label,
@@ -177,7 +177,7 @@ class IconGridAction extends StatelessWidget {
                         vertical: 1,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.brand,
+                        color: context.colors.action,
                         borderRadius: BorderRadius.circular(AppRadius.pill),
                         border: Border.all(color: panel, width: 1),
                       ),
@@ -187,7 +187,7 @@ class IconGridAction extends StatelessWidget {
                           text,
                           maxLines: 1,
                           style: AppTextStyle.tiny(
-                            AppTheme.brandForeground,
+                            context.colors.onAction,
                             weight: AppTextWeight.semibold,
                           ).copyWith(fontSize: 9, height: 1.1),
                         ),

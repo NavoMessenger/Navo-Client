@@ -5,6 +5,7 @@
 //
 
 import 'dart:async';
+import 'package:navo/components/app_icons.dart';
 import '../../auth/local_account_scope.dart';
 import '../../tdlib/td_client.dart';
 
@@ -383,7 +384,7 @@ class _BriefingSheetState extends State<_BriefingSheet> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final brand = AppTheme.brand;
+    final brand = context.colors.action;
     final bottom = MediaQuery.of(context).viewInsets.bottom;
     final maxH = MediaQuery.of(context).size.height * 0.85;
     final result = _result;
@@ -452,7 +453,7 @@ class _BriefingSheetState extends State<_BriefingSheet> {
         enableBlur: false,
         width: double.infinity,
         padding: const EdgeInsets.all(16),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -467,7 +468,7 @@ class _BriefingSheetState extends State<_BriefingSheet> {
                 Text(
                   _chunkProgress ?? AppStrings.t(AppStringKeys.aiGenerating),
                   style: AppTextStyle.footnote(
-                    AppTheme.brand,
+                    context.colors.action,
                     weight: AppTextWeight.semibold,
                   ),
                 ),
@@ -544,7 +545,7 @@ class _BriefingSheetState extends State<_BriefingSheet> {
 
     return glassCard(
       enableBlur: false,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -627,7 +628,7 @@ class _BriefingSheetState extends State<_BriefingSheet> {
               color: selected
                   ? brand.withValues(alpha: 0.15)
                   : c.groupedBackground,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppRadius.control),
               border: Border.all(color: selected ? brand : c.divider),
             ),
             child: Text(
@@ -711,7 +712,7 @@ class BriefingBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final brand = AppTheme.brand;
+    final brand = context.colors.action;
     return Material(
       color: brand.withValues(alpha: 0.1),
       child: InkWell(
@@ -720,7 +721,7 @@ class BriefingBanner extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             children: [
-              Icon(Icons.auto_awesome, size: 16, color: brand),
+              Icon(NavoGlyph.wandMagicSparkles, size: 16, color: brand),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -748,7 +749,7 @@ class BriefingBanner extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 child: Padding(
                   padding: const EdgeInsets.all(4),
-                  child: Icon(Icons.close, size: 16, color: c.textTertiary),
+                  child: Icon(NavoGlyph.xmark, size: 16, color: c.textTertiary),
                 ),
               ),
             ],

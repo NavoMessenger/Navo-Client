@@ -147,7 +147,7 @@ class _AppLockPinPadState extends State<_AppLockPinPad> {
                       Icon(
                         HeroAppIcons.lock.data,
                         size: 40,
-                        color: AppTheme.brand,
+                        color: context.colors.action,
                       ),
                       const SizedBox(height: 16),
                       Text(
@@ -210,11 +210,7 @@ class _ForgotConfirm extends StatelessWidget {
       child: Column(
         children: [
           const Spacer(),
-          Icon(
-            HeroAppIcons.lock.data,
-            size: 36,
-            color: const Color(0xFFFF3B30),
-          ),
+          Icon(HeroAppIcons.lock.data, size: 36, color: context.colors.danger),
           const SizedBox(height: 16),
           Text(
             AppStringKeys.appLockForgotPinTitle.l10n(context),
@@ -271,7 +267,7 @@ class _ActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final background = destructive ? const Color(0xFFFF3B30) : c.searchFill;
+    final background = destructive ? context.colors.danger : c.searchFill;
     final foreground = destructive ? Colors.white : c.textPrimary;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -317,9 +313,9 @@ class _PinDots extends StatelessWidget {
             height: 12,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: i < shown ? AppTheme.brand : Colors.transparent,
+              color: i < shown ? context.colors.action : Colors.transparent,
               border: Border.all(
-                color: i < shown ? AppTheme.brand : c.textTertiary,
+                color: i < shown ? context.colors.action : c.textTertiary,
                 width: 1.5,
               ),
             ),
@@ -329,7 +325,9 @@ class _PinDots extends StatelessWidget {
           const SizedBox(width: 10),
           Text(
             '·' * (shown - 4),
-            style: AppTextStyle.display(AppTheme.brand).copyWith(height: 1),
+            style: AppTextStyle.display(
+              context.colors.action,
+            ).copyWith(height: 1),
           ),
         ],
       ],
@@ -352,9 +350,9 @@ class _DigitPad extends StatelessWidget {
           padding: const EdgeInsets.all(6),
           child: Material(
             color: c.groupedBackground.withValues(alpha: 0.9),
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             child: InkWell(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(AppRadius.card),
               onTap: onTap,
               child: SizedBox(
                 height: 64,
@@ -366,7 +364,7 @@ class _DigitPad extends StatelessWidget {
                         style: AppTextStyle.display(
                           c.textPrimary,
                           weight: AppTextWeight.medium,
-                        ).copyWith(fontSize: 26),
+                        ).copyWith(fontSize: AppTextSize.pageTitle),
                       ),
                 ),
               ),

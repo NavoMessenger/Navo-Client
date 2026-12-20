@@ -127,11 +127,11 @@ class ProfileInfoRow extends StatelessWidget {
     final switchDisabled =
         data.trailingSwitch != null && data.trailingSwitch!.onChanged == null;
     final titleColor = data.destructive
-        ? AppTheme.tagRed
-        : (switchDisabled ? c.textTertiary : AppTheme.brand);
+        ? context.colors.danger
+        : (switchDisabled ? c.textTertiary : context.colors.action);
     final valueColor = data.destructive
-        ? AppTheme.tagRed
-        : (data.accentValue ? AppTheme.brand : c.textPrimary);
+        ? context.colors.danger
+        : (data.accentValue ? context.colors.action : c.textPrimary);
 
     Future<void> copy([String? url]) async {
       final copySource = (url ?? data.copyText ?? data.value).trim();
@@ -193,12 +193,14 @@ class ProfileInfoRow extends StatelessWidget {
                           onLongPress: () => copy(ChatInvite.public(alias).url),
                           onSecondaryTap: () =>
                               copy(ChatInvite.public(alias).url),
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(AppRadius.small),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 6),
                             child: Text(
                               '@$alias',
-                              style: AppTextStyle.footnote(AppTheme.brand),
+                              style: AppTextStyle.footnote(
+                                context.colors.action,
+                              ),
                             ),
                           ),
                         ),
@@ -226,7 +228,7 @@ class ProfileInfoRow extends StatelessWidget {
             DesktopClickable(
               tooltip: AppStrings.t(AppStringKeys.peerProfileActionQr),
               onTap: data.onQr,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.small),
               child: Padding(
                 padding: const EdgeInsets.all(6),
                 child: AppIcon(
@@ -241,7 +243,7 @@ class ProfileInfoRow extends StatelessWidget {
             const SizedBox(width: 8),
             DesktopClickable(
               onTap: copy,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.small),
               child: Padding(
                 padding: const EdgeInsets.all(6),
                 child: AppIcon(

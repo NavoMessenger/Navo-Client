@@ -876,7 +876,7 @@ class _MediaSendSheetState extends State<MediaSendSheet>
                 style: AppTextStyle.title(
                   c.textPrimary,
                   weight: AppTextWeight.semibold,
-                ).copyWith(fontSize: 17),
+                ).copyWith(fontSize: AppTextSize.title),
               ),
             ),
             const SizedBox(width: 48),
@@ -986,7 +986,7 @@ class _MediaSendSheetState extends State<MediaSendSheet>
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: surfaceFill(context),
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(AppRadius.card),
               ),
               child: AppIcon(
                 HeroAppIcons.video,
@@ -1001,7 +1001,7 @@ class _MediaSendSheetState extends State<MediaSendSheet>
               style: AppTextStyle.title(
                 c.textPrimary,
                 weight: AppTextWeight.semibold,
-              ).copyWith(fontSize: 17),
+              ).copyWith(fontSize: AppTextSize.title),
             ),
             if (sizeLabel.isNotEmpty) ...[
               const SizedBox(height: 8),
@@ -1009,7 +1009,7 @@ class _MediaSendSheetState extends State<MediaSendSheet>
                 sizeLabel,
                 style: AppTextStyle.body(
                   c.textSecondary,
-                ).copyWith(fontSize: 14),
+                ).copyWith(fontSize: AppTextSize.callout),
               ),
             ],
           ],
@@ -1034,7 +1034,7 @@ class _MediaSendSheetState extends State<MediaSendSheet>
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: surfaceFill(context),
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(AppRadius.card),
               ),
               child: AppIcon(HeroAppIcons.file, color: c.textPrimary, size: 40),
             ),
@@ -1045,7 +1045,7 @@ class _MediaSendSheetState extends State<MediaSendSheet>
               style: AppTextStyle.title(
                 c.textPrimary,
                 weight: AppTextWeight.semibold,
-              ).copyWith(fontSize: 17),
+              ).copyWith(fontSize: AppTextSize.title),
             ),
             if (sizeLabel.isNotEmpty) ...[
               const SizedBox(height: 8),
@@ -1053,7 +1053,7 @@ class _MediaSendSheetState extends State<MediaSendSheet>
                 sizeLabel,
                 style: AppTextStyle.body(
                   c.textSecondary,
-                ).copyWith(fontSize: 14),
+                ).copyWith(fontSize: AppTextSize.callout),
               ),
             ],
           ],
@@ -1122,9 +1122,11 @@ class _MediaSendSheetState extends State<MediaSendSheet>
               child: Container(
                 width: 62,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppRadius.control),
                   border: Border.all(
-                    color: selected ? AppTheme.brand : surfaceBorder(context),
+                    color: selected
+                        ? context.colors.action
+                        : surfaceBorder(context),
                     width: selected ? 2 : 1,
                   ),
                 ),
@@ -1360,7 +1362,7 @@ class _MediaSendSheetState extends State<MediaSendSheet>
           c.searchFill,
           c.background,
         ).withValues(alpha: 1),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         border: Border.all(
           color: surfaceBorder(context),
           width: AppMetric.divider,
@@ -1412,11 +1414,11 @@ class _MediaSendSheetState extends State<MediaSendSheet>
             },
             style: AppTextStyle.body(
               c.textPrimary,
-            ).copyWith(fontSize: 15, height: 1.25),
+            ).copyWith(fontSize: AppTextSize.body, height: 1.25),
             strutStyle: ComposerTextLayout.strut(
               AppTextStyle.body(
                 c.textPrimary,
-              ).copyWith(fontSize: 15, height: 1.25),
+              ).copyWith(fontSize: AppTextSize.body, height: 1.25),
             ),
             contentInsertionConfiguration: ContentInsertionConfiguration(
               allowedMimeTypes: const ['image/*'],
@@ -1433,7 +1435,7 @@ class _MediaSendSheetState extends State<MediaSendSheet>
                   Color.alphaBlend(c.searchFill, c.background),
                   preferred: c.textTertiary,
                 ),
-              ).copyWith(fontSize: 15, height: 1.25),
+              ).copyWith(fontSize: AppTextSize.body, height: 1.25),
               border: InputBorder.none,
               isDense: true,
               isCollapsed: false,
@@ -1510,7 +1512,7 @@ class _MediaSendSheetState extends State<MediaSendSheet>
               height: NavoControlMetrics.target,
               child: NavoGlassIconButton(
                 onPressed: () => unawaited(_schedule()),
-                icon: const Icon(Icons.schedule, size: 22),
+                icon: const Icon(NavoGlyph.clock, size: 22),
                 semanticLabel: AppStrings.t(AppStringKeys.composerScheduleSend),
               ),
             ),
@@ -1528,7 +1530,7 @@ class _MediaSendSheetState extends State<MediaSendSheet>
                             'value1': '${_items.length}',
                           }),
                     style: const TextStyle(
-                      fontSize: 16,
+                      fontSize: AppTextSize.bodyLarge,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

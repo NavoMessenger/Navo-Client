@@ -12,6 +12,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../app/navo_router.dart';
 import '../chat/link_handler.dart';
+import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
 import '../components/display_image.dart';
@@ -64,7 +65,7 @@ class CommunityPassportPromotionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadius.sheet),
         gradient: LinearGradient(
           colors: AppTheme.actionGradient,
           begin: Alignment.topLeft,
@@ -72,7 +73,7 @@ class CommunityPassportPromotionCard extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.brand.withValues(alpha: .2),
+            color: context.colors.action.withValues(alpha: .2),
             blurRadius: 24,
             offset: const Offset(0, 10),
           ),
@@ -81,7 +82,7 @@ class CommunityPassportPromotionCard extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(AppRadius.sheet),
           onTap: () => NavoRouter.pushPage<void>(
             context,
             CommunityBadgeStudioView(
@@ -100,7 +101,7 @@ class CommunityPassportPromotionCard extends StatelessWidget {
                   height: 52,
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: .18),
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                     border: Border.all(color: Colors.white24),
                   ),
                   child: const Icon(
@@ -158,7 +159,7 @@ class CommunityPassportPromotionCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: .84),
-                          fontSize: 13,
+                          fontSize: AppTextSize.footnote,
                           height: 1.35,
                         ),
                       ),
@@ -328,7 +329,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Icon(Icons.close),
+              child: const Icon(NavoGlyph.xmark),
             ),
           ],
         ),
@@ -1080,7 +1081,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         if (_communityImage != null) ...[
           const SizedBox(height: 8),
           ClipRRect(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.control),
             child: Image.memory(
               _communityImage!.bytes,
               width: 96,
@@ -1120,7 +1121,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
                         setState(() => _communityImage = null);
                         _scheduleDraftSave();
                       },
-                icon: const Icon(Icons.close),
+                icon: const Icon(NavoGlyph.xmark),
                 label: Text(AppStrings.t('badgeCommunityImageRemove')),
               ),
           ],
@@ -1440,12 +1441,12 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
           NavigationRow(
             showChevron: false,
             padding: EdgeInsets.zero,
-            leading: const Icon(Icons.tune_rounded),
+            leading: const Icon(NavoGlyph.sliders),
             title: Text(AppStrings.t('badgeArtworkOptions')),
             trailing: Icon(
               _showArtworkOptions || _purpose == CommunityBadgePurpose.custom
-                  ? Icons.expand_less_rounded
-                  : Icons.expand_more_rounded,
+                  ? NavoGlyph.chevronUp
+                  : NavoGlyph.chevronDown,
             ),
             onTap:
                 !_isCreativeBriefValid ||
@@ -1482,7 +1483,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
               const SizedBox(height: 6),
               Text(
                 AppStrings.t(AppStringKeys.communityPassportAiBriefRequired),
-                style: AppTextStyle.caption(const Color(0xFFFF3B30)),
+                style: AppTextStyle.caption(context.colors.danger),
               ),
             ],
             const SizedBox(height: 10),
@@ -1502,7 +1503,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
                   AppStringKeys.communityPassportAiIdeaKnowledge,
                 ])
                   ActionChip(
-                    avatar: const Icon(Icons.auto_awesome_rounded, size: 16),
+                    avatar: const Icon(NavoGlyph.wandMagicSparkles, size: 16),
                     label: Text(AppStrings.t(key)),
                     onPressed: () {
                       _edits.mark(BadgeStudioField.brief);
@@ -1517,7 +1518,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
               showChevron: false,
               padding: EdgeInsets.zero,
               minHeight: 64,
-              leading: const Icon(Icons.tune_rounded),
+              leading: const Icon(NavoGlyph.sliders),
               title: Text(
                 AppStrings.t(AppStringKeys.communityPassportAiArtwork),
               ),
@@ -1538,8 +1539,8 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
               ),
               trailing: Icon(
                 _showCreativeControls
-                    ? Icons.expand_less_rounded
-                    : Icons.expand_more_rounded,
+                    ? NavoGlyph.chevronUp
+                    : NavoGlyph.chevronDown,
               ),
               onTap: () => setState(
                 () => _showCreativeControls = !_showCreativeControls,
@@ -1665,7 +1666,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         NavigationRow(
           showChevron: false,
           padding: EdgeInsets.zero,
-          leading: const Icon(Icons.tune_rounded),
+          leading: const Icon(NavoGlyph.sliders),
           title: Text(AppStrings.t('badgeIssueOptions')),
           subtitle: Text(
             AppStrings.t('badgeIssueSummary', {
@@ -1683,9 +1684,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
             }),
           ),
           trailing: Icon(
-            _showIssueOptions
-                ? Icons.expand_less_rounded
-                : Icons.expand_more_rounded,
+            _showIssueOptions ? NavoGlyph.chevronUp : NavoGlyph.chevronDown,
           ),
           onTap: () => setState(() => _showIssueOptions = !_showIssueOptions),
         ),
@@ -1781,7 +1780,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
           NavigationRow(
             showChevron: false,
             padding: EdgeInsets.zero,
-            leading: const Icon(Icons.tune_rounded),
+            leading: const Icon(NavoGlyph.sliders),
             title: Text(
               AppStrings.t(AppStringKeys.communityPassportThemeCustom),
             ),
@@ -1789,9 +1788,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
               '${_theme.angle.round()}° · ${_patternLabel(_theme.pattern)}',
             ),
             trailing: Icon(
-              _showThemeControls
-                  ? Icons.expand_less_rounded
-                  : Icons.expand_more_rounded,
+              _showThemeControls ? NavoGlyph.chevronUp : NavoGlyph.chevronDown,
             ),
             onTap: () =>
                 setState(() => _showThemeControls = !_showThemeControls),
@@ -2011,7 +2008,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
                               style: AppTextStyle.display(
                                 c.textPrimary,
                                 weight: AppTextWeight.bold,
-                              ).copyWith(fontSize: 24),
+                              ).copyWith(fontSize: AppTextSize.largeDisplay),
                             ),
                             const SizedBox(height: 16),
                           ],
@@ -2131,7 +2128,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
     fillColor: context.colors.groupedBackground,
     counterText: '',
     border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       borderSide: BorderSide.none,
     ),
   );
@@ -2165,7 +2162,7 @@ class _CreativeChoiceGroup extends StatelessWidget {
       runSpacing: 8,
       children: [
         ChoiceChip(
-          avatar: const Icon(Icons.auto_awesome_rounded, size: 16),
+          avatar: const Icon(NavoGlyph.wandMagicSparkles, size: 16),
           label: Text(AppStrings.t(AppStringKeys.communityPassportAiAuto)),
           selected: selected == 'auto',
           onSelected: (_) => onSelected('auto'),
@@ -2178,7 +2175,7 @@ class _CreativeChoiceGroup extends StatelessWidget {
           ),
         ActionChip(
           avatar: Icon(
-            expanded ? Icons.expand_less : Icons.add_rounded,
+            expanded ? NavoGlyph.chevronUp : NavoGlyph.plus,
             size: 17,
           ),
           label: Text(
@@ -2191,7 +2188,7 @@ class _CreativeChoiceGroup extends StatelessWidget {
           onPressed: onMore,
         ),
         ChoiceChip(
-          avatar: const Icon(Icons.edit_outlined, size: 16),
+          avatar: const Icon(NavoGlyph.pen, size: 16),
           label: Text(
             selected == 'custom' && customValue.isNotEmpty
                 ? customValue
@@ -2295,7 +2292,7 @@ class _ThemeColorPickerPanelState extends State<_ThemeColorPickerPanel> {
           duration: const Duration(milliseconds: 140),
           height: 58,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             gradient: LinearGradient(
               colors: _colors.map(_colorFromHex).toList(),
             ),
@@ -2331,7 +2328,7 @@ class _ThemeColorPickerPanelState extends State<_ThemeColorPickerPanel> {
                 onPanUpdate: (details) =>
                     _updateSaturationValue(details.localPosition, size),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(AppRadius.control),
                   child: CustomPaint(
                     size: size,
                     painter: _SaturationValuePainter(hsv),
@@ -2354,7 +2351,7 @@ class _ThemeColorPickerPanelState extends State<_ThemeColorPickerPanel> {
               onPanUpdate: (details) =>
                   _updateHue(details.localPosition.dx, constraints.maxWidth),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.control),
                 child: CustomPaint(
                   size: Size(constraints.maxWidth, 28),
                   painter: _HueStripPainter(hsv.hue),
@@ -2378,7 +2375,7 @@ class _ThemeColorPickerPanelState extends State<_ThemeColorPickerPanel> {
             labelText: 'HEX',
             counterText: '',
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppRadius.control),
               borderSide: BorderSide.none,
             ),
             prefixIcon: Padding(
@@ -2409,7 +2406,7 @@ class _ThemeColorPickerPanelState extends State<_ThemeColorPickerPanel> {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           onTap: () => _selectColor(index),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
@@ -2418,7 +2415,7 @@ class _ThemeColorPickerPanelState extends State<_ThemeColorPickerPanel> {
               color: selected
                   ? context.colors.linkBlue.withValues(alpha: .12)
                   : context.colors.groupedBackground,
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(AppRadius.control),
               border: Border.all(
                 color: selected
                     ? context.colors.linkBlue
@@ -2445,7 +2442,7 @@ class _ThemeColorPickerPanelState extends State<_ThemeColorPickerPanel> {
                   ),
                   child: selected
                       ? Icon(
-                          Icons.check_rounded,
+                          NavoGlyph.check,
                           size: 17,
                           color: readableForeground(color),
                         )
@@ -2603,7 +2600,7 @@ class _ThemePresetGrid extends StatelessWidget {
         return Tooltip(
           message: _themePresetLabel(theme.presetId),
           child: InkWell(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadius.control),
             onTap: () => onSelected(theme),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
@@ -2611,7 +2608,7 @@ class _ThemePresetGrid extends StatelessWidget {
                 gradient: LinearGradient(
                   colors: theme.colors.map(_colorFromHex).toList(),
                 ),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(AppRadius.control),
                 border: Border.all(
                   color: selected == theme.presetId
                       ? Colors.white
@@ -2620,7 +2617,7 @@ class _ThemePresetGrid extends StatelessWidget {
                 ),
               ),
               child: selected == theme.presetId
-                  ? const Icon(Icons.check_rounded, color: Colors.white)
+                  ? const Icon(NavoGlyph.check, color: Colors.white)
                   : null,
             ),
           ),
@@ -2705,7 +2702,7 @@ class _ArtworkDraftOption extends StatelessWidget {
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                     border: Border.all(
                       color: selected
                           ? context.colors.linkBlue
@@ -2732,7 +2729,7 @@ class _ArtworkDraftOption extends StatelessWidget {
                             radius: 13,
                             backgroundColor: Colors.white,
                             child: Icon(
-                              Icons.check_rounded,
+                              NavoGlyph.check,
                               size: 18,
                               color: context.colors.linkBlue,
                             ),
@@ -3853,7 +3850,7 @@ class _PassportCollectionHeader extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(18),
     decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(AppRadius.sheet),
       gradient: LinearGradient(
         colors: [
           AppTheme.brand.withValues(alpha: .2),
@@ -3871,12 +3868,12 @@ class _PassportCollectionHeader extends StatelessWidget {
           width: 52,
           height: 52,
           decoration: BoxDecoration(
-            color: AppTheme.brand.withValues(alpha: .14),
-            borderRadius: BorderRadius.circular(17),
+            color: context.colors.action.withValues(alpha: .14),
+            borderRadius: BorderRadius.circular(AppRadius.card),
           ),
           child: Icon(
-            Icons.auto_awesome_rounded,
-            color: AppTheme.brand,
+            NavoGlyph.wandMagicSparkles,
+            color: context.colors.action,
             size: 28,
           ),
         ),

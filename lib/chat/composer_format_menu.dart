@@ -12,8 +12,10 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:navo/components/app_icons.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
+import 'package:navo/theme/app_theme.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
 import 'emoji_text_controller.dart';
@@ -398,7 +400,7 @@ Widget buildComposerFormatToolbar({
       anchorAbove: anchors.primaryAnchor,
       anchorBelow: below,
       toolbarBuilder: (context, child) => Material(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadius.sheet),
         color: Theme.of(context).colorScheme.surface,
         clipBehavior: Clip.antiAlias,
         elevation: 1,
@@ -626,9 +628,11 @@ class _ComposerLinkDialogState extends State<_ComposerLinkDialog> {
       textInputAction: TextInputAction.done,
       autofocus: true,
       decoration: InputDecoration(
-        prefixIcon: const Icon(Icons.link_rounded),
+        prefixIcon: const Icon(NavoGlyph.link),
         errorMaxLines: 3,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppRadius.control),
+        ),
         hintText: AppStrings.t(AppStringKeys.composerFormatLinkHint),
         errorText: _error,
       ),

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:zxing2/qrcode.dart' as zx;
 
+import '../components/navo_glass_components.dart';
 import '../l10n/app_localizations.dart';
 
 String? decodeMiniAppQr((int, int, int, Uint8List) frame) {
@@ -120,7 +121,7 @@ class _MiniAppScannerState extends State<MiniAppScanner> {
   Widget build(BuildContext context) {
     final camera = _camera;
     return Scaffold(
-      appBar: AppBar(
+      appBar: NavoGlassAppBar(
         leading: const CloseButton(),
         title: Text(AppStrings.t(AppStringKeys.miniAppScan)),
       ),

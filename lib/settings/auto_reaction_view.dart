@@ -1,3 +1,4 @@
+import 'package:navo/components/app_icons.dart';
 import 'package:navo/components/page_layout.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -116,7 +117,7 @@ class AutoReactionView extends StatelessWidget {
                                 tooltip: AppStrings.t(
                                   AppStringKeys.autoReactionRemoveExclusion,
                                 ),
-                                icon: const Icon(Icons.close),
+                                icon: const Icon(NavoGlyph.xmark),
                                 onPressed: () {
                                   if (!TdClient.shared.isClientActiveForSlot(
                                     slot,

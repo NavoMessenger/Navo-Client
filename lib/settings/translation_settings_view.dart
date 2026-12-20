@@ -138,7 +138,7 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
             margin: isDesktopPlatform
                 ? EdgeInsets.zero
                 : const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadius.control),
             child: FutureBuilder<Set<TranslationProvider>>(
               future: _availableProvidersFuture,
               builder: (context, snapshot) {
@@ -174,7 +174,7 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
                               _iconBadge(
                                 context,
                                 HeroAppIcons.networkWired.data,
-                                AppTheme.brand,
+                                context.colors.action,
                               ),
                               const SizedBox(width: 12),
                               Expanded(
@@ -187,7 +187,7 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
                                 AppIcon(
                                   HeroAppIcons.check,
                                   size: 18,
-                                  color: AppTheme.brand,
+                                  color: context.colors.action,
                                 ),
                             ],
                           ),
@@ -216,7 +216,7 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
             margin: isDesktopPlatform
                 ? EdgeInsets.zero
                 : const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadius.control),
             child: ListView.separated(
               shrinkWrap: true,
               itemCount: TranslationController.targetLanguages.length,
@@ -240,7 +240,7 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
                           _iconBadge(
                             context,
                             HeroAppIcons.globe.data,
-                            AppTheme.brand,
+                            context.colors.action,
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -253,7 +253,7 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
                             AppIcon(
                               HeroAppIcons.check,
                               size: 18,
-                              color: AppTheme.brand,
+                              color: context.colors.action,
                             ),
                         ],
                       ),
@@ -282,7 +282,11 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
       onTap: () => _showSkipLanguagesPicker(context),
       minHeight: 56,
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      leading: _iconBadge(context, HeroAppIcons.globe.data, AppTheme.brand),
+      leading: _iconBadge(
+        context,
+        HeroAppIcons.globe.data,
+        context.colors.action,
+      ),
       title: Text(
         AppStrings.t(AppStringKeys.translationDontTranslate),
         maxLines: 1,
@@ -321,7 +325,7 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
             margin: isDesktopPlatform
                 ? EdgeInsets.zero
                 : const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadius.control),
             child: StatefulBuilder(
               builder: (context, setSheetState) {
                 final skip = translation.skipLanguages;
@@ -347,7 +351,7 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
                                     _iconBadge(
                                       context,
                                       HeroAppIcons.globe.data,
-                                      AppTheme.brand,
+                                      context.colors.action,
                                     ),
                                     const SizedBox(width: 12),
                                     Expanded(
@@ -396,7 +400,7 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
                                       AppIcon(
                                         HeroAppIcons.check,
                                         size: 18,
-                                        color: AppTheme.brand,
+                                        color: context.colors.action,
                                       ),
                                   ],
                                 ),
@@ -454,7 +458,7 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(
           children: [
-            _iconBadge(context, icon, AppTheme.brand),
+            _iconBadge(context, icon, context.colors.action),
             const SizedBox(width: 12),
             Text(
               title.l10n(context),
@@ -465,7 +469,6 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
             const Spacer(),
             NavoGlassSwitch(
               value: value,
-              activeColor: AppTheme.brand,
               onChanged: switchEnabled ? onChanged : null,
             ),
           ],
@@ -486,7 +489,7 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
       onTap: onTap,
       minHeight: 56,
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      leading: _iconBadge(context, icon, AppTheme.brand),
+      leading: _iconBadge(context, icon, context.colors.action),
       title: Text(
         title.l10n(context),
         maxLines: 1,
@@ -513,7 +516,7 @@ class _TranslationSettingsViewState extends State<TranslationSettingsView> {
         height: 28,
         decoration: BoxDecoration(
           color: color,
-          borderRadius: BorderRadius.circular(7),
+          borderRadius: BorderRadius.circular(AppRadius.small),
         ),
         child: Icon(icon, size: 15, color: Colors.white),
       );

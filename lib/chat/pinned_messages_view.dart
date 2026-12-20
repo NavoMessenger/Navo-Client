@@ -259,7 +259,7 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
       );
     }
     return RefreshIndicator.adaptive(
-      color: AppTheme.brand,
+      color: context.colors.action,
       onRefresh: _load,
       child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
@@ -336,7 +336,7 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
           : null,
       child: glassCard(
         enableBlur: false,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         margin: const EdgeInsets.only(bottom: 10),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),

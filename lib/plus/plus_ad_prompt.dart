@@ -452,7 +452,7 @@ class _PlusInvitationState extends State<PlusInvitation> {
           key: ValueKey('plus-quick-plan-${period.name}'),
           selected: selected,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.control),
             side: BorderSide(
               color: selected
                   ? Theme.of(context).colorScheme.primary

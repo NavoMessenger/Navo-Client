@@ -24,6 +24,7 @@ import '../components/desktop.dart';
 import '../components/glass_popup_menu.dart';
 import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
+import '../components/overlay_frame.dart';
 import '../components/toast.dart';
 import '../tdlib/td_client.dart';
 import '../theme/app_theme.dart';
@@ -579,7 +580,7 @@ class _MiniAppPageState extends State<MiniAppPage> {
               top: 0,
               right: 8,
               child: SafeArea(
-                child: IconButton.filledTonal(
+                child: NavoGlassIconButton.media(
                   icon: const Icon(Icons.fullscreen_exit),
                   tooltip: AppStrings.t(AppStringKeys.miniAppExitFullscreen),
                   onPressed: () => unawaited(_modeChange(false)),
@@ -671,8 +672,12 @@ class _MiniAppPageState extends State<MiniAppPage> {
     try {
       if (scan) {
         final text = data['text'];
-        final route = MaterialPageRoute<void>(
-          fullscreenDialog: true,
+        await showOwnedFullscreenDialog<void>(
+          context: context,
+          onRoute: (route) {
+            _scanner = route;
+            _dialogRoute = route;
+          },
           builder: (_) => MiniAppScanner(
             prompt: text is String && text.length <= 64 ? text : '',
             onCode: (value) {
@@ -682,9 +687,6 @@ class _MiniAppPageState extends State<MiniAppPage> {
             },
           ),
         );
-        _scanner = route;
-        _dialogRoute = route;
-        await Navigator.of(context, rootNavigator: true).push(route);
       } else if (invoice) {
         status = 'failed';
         if (!RegExp(r'^[a-zA-Z0-9_-]{1,256}$').hasMatch(slug as String)) return;
@@ -696,28 +698,27 @@ class _MiniAppPageState extends State<MiniAppPage> {
           return;
         }
         miniAppPrice(form['type'] as Map<String, dynamic>);
-        final route = MaterialPageRoute<String>(
-          fullscreenDialog: true,
-          builder: (_) => MiniAppCheckout(
-            form: form,
-            slug: slug,
-            call: (action, args) {
-              if (!current()) throw StateError('Stale invoice');
-              return _call(action, args);
-            },
-            external: (url) async {
-              if (!current() || paymentUrl(url) == null) return false;
-              if (_isWindow) return widget.windowClient!.checkoutLink(url);
-              return launchUrl(
-                Uri.parse(url),
-                mode: LaunchMode.externalApplication,
-              );
-            },
-          ),
-        );
-        _dialogRoute = route;
         status =
-            await Navigator.of(context, rootNavigator: true).push(route) ??
+            await showOwnedFullscreenDialog<String>(
+              context: context,
+              onRoute: (route) => _dialogRoute = route,
+              builder: (_) => MiniAppCheckout(
+                form: form,
+                slug: slug,
+                call: (action, args) {
+                  if (!current()) throw StateError('Stale invoice');
+                  return _call(action, args);
+                },
+                external: (url) async {
+                  if (!current() || paymentUrl(url) == null) return false;
+                  if (_isWindow) return widget.windowClient!.checkoutLink(url);
+                  return launchUrl(
+                    Uri.parse(url),
+                    mode: LaunchMode.externalApplication,
+                  );
+                },
+              ),
+            ) ??
             'cancelled';
       } else {
         final info = await _call(phone ? 'checkPhone' : 'checkWrite', {});
@@ -1070,7 +1071,6 @@ class _MiniAppPageState extends State<MiniAppPage> {
     return GlassPopupMenu<void>(
       tooltip: AppStrings.t(AppStringKeys.miniAppMore),
       menuBorderRadius: AppRadius.control,
-      itemBorderRadius: AppRadius.button,
       trigger: AppIcon(
         HeroAppIcons.ellipsis,
         size: AppIconSize.lg,
@@ -1143,7 +1143,11 @@ class _MiniAppPageState extends State<MiniAppPage> {
     );
   }
 
-  Widget _chromeSurface(BuildContext context, AppColors c, Widget? leadingExtra) {
+  Widget _chromeSurface(
+    BuildContext context,
+    AppColors c,
+    Widget? leadingExtra,
+  ) {
     return pageHeaderBar(
       child: ColoredBox(
         color: _header ?? Colors.transparent,

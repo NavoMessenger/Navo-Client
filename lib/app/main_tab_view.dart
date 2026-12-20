@@ -1061,7 +1061,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
                 child: Material(
                   elevation: 8,
                   color: const Color(0xE61B222B),
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -2090,7 +2090,7 @@ class _ForumSplitDetailPaneState extends State<_ForumSplitDetailPane> {
           height: 32,
           decoration: BoxDecoration(
             color: c.searchFill,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppRadius.card),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -2142,21 +2142,21 @@ class _ForumDetailTabButton extends StatelessWidget {
         height: 32,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: selected ? AppTheme.brand : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
+          color: selected ? context.colors.action : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadius.card),
         ),
         child: Row(
           children: [
             AppIcon(
               icon,
               size: 17,
-              color: selected ? AppTheme.brandForeground : c.textSecondary,
+              color: selected ? context.colors.onAction : c.textSecondary,
             ),
             const SizedBox(width: 5),
             Text(
               label.l10n(context),
               style: AppTextStyle.footnote(
-                selected ? AppTheme.brandForeground : c.textSecondary,
+                selected ? context.colors.onAction : c.textSecondary,
                 weight: AppTextWeight.semibold,
               ),
             ),
@@ -2573,7 +2573,7 @@ class _FloatingTabBarState extends State<_FloatingTabBar> {
                                   child: IconTheme(
                                     data: IconThemeData(
                                       color: i == widget.selection
-                                          ? AppTheme.brand
+                                          ? context.colors.action
                                           : context.colors.textSecondary,
                                       size: 28,
                                     ),
@@ -2728,7 +2728,7 @@ class _DockTabContent extends StatelessWidget {
     }
     final foreground =
         IconTheme.of(context).color ??
-        (selected ? AppTheme.brand : context.colors.textSecondary);
+        (selected ? context.colors.action : context.colors.textSecondary);
     final icon = Stack(
       clipBehavior: Clip.none,
       children: [
@@ -2850,7 +2850,7 @@ class NavoSidebarDock extends StatelessWidget {
                 key: const ValueKey('sidebar-dock-more'),
                 tooltip: AppStrings.t(AppStringKeys.chatMenuMore),
                 trigger: Icon(
-                  Icons.more_horiz_rounded,
+                  NavoGlyph.ellipsis,
                   color: context.colors.linkBlue,
                   size: 24,
                 ),
@@ -2862,7 +2862,7 @@ class NavoSidebarDock extends StatelessWidget {
                       icon: AppIcon(tab.icon, size: 20),
                       trailing: active == tab.id
                           ? Icon(
-                              Icons.check_rounded,
+                              NavoGlyph.check,
                               color: context.colors.linkBlue,
                             )
                           : null,
@@ -2870,7 +2870,7 @@ class NavoSidebarDock extends StatelessWidget {
                   NavoMenuItem<String>(
                     title: AppStrings.t(AppStringKeys.bottomShortcutsTitle),
                     value: _edit,
-                    icon: const Icon(Icons.tune_rounded, size: 20),
+                    icon: const Icon(NavoGlyph.sliders, size: 20),
                   ),
                 ],
                 onSelected: (id) {

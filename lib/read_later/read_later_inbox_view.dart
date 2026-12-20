@@ -5,6 +5,7 @@
 //
 
 import 'package:flutter/material.dart';
+import 'package:navo/components/app_icons.dart';
 import 'package:navo/components/fixed_page_chrome.dart';
 import '../auth/local_account_scope.dart';
 import 'package:navo/l10n/app_localizations.dart';
@@ -105,6 +106,7 @@ class ReadLaterInboxView extends StatelessWidget {
         child: NavoFixedChrome(
           header: NavHeader(
             title: AppStrings.t(AppStringKeys.readLaterTitle),
+            rootTitle: !showBackButton,
             automaticallyImplyBack: showBackButton,
             onBack: showBackButton
                 ? (onBack ?? () => Navigator.of(context).maybePop())
@@ -139,13 +141,12 @@ class ReadLaterInboxView extends StatelessWidget {
                         alignment: Alignment.centerRight,
                         padding: const EdgeInsets.only(right: 20),
                         decoration: BoxDecoration(
-                          color: AppTheme.unreadBadge.withValues(alpha: 0.9),
-                          borderRadius: BorderRadius.circular(12),
+                          color: AppTheme.dangerFill,
+                          borderRadius: BorderRadius.circular(
+                            AppRadius.control,
+                          ),
                         ),
-                        child: const Icon(
-                          Icons.delete_outline,
-                          color: Colors.white,
-                        ),
+                        child: const Icon(NavoGlyph.trash, color: Colors.white),
                       ),
                       onDismissed: (_) {
                         store.remove(
@@ -156,14 +157,18 @@ class ReadLaterInboxView extends StatelessWidget {
                       },
                       child: Material(
                         color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(AppRadius.control),
                         child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(
+                            AppRadius.control,
+                          ),
                           onTap: () => _openItem(context, item),
                           child: glassPanel(
                             context,
                             semantic: GlassSemantic.card,
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.control,
+                            ),
                             clipBehavior: Clip.antiAlias,
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(
@@ -185,7 +190,7 @@ class ReadLaterInboxView extends StatelessWidget {
                                             right: 8,
                                           ),
                                           decoration: BoxDecoration(
-                                            color: AppTheme.brand,
+                                            color: context.colors.action,
                                             shape: BoxShape.circle,
                                           ),
                                         ),

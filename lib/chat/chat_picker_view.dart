@@ -9,7 +9,9 @@ import '../chats/chat_list_view_model.dart';
 import '../components/app_icons.dart';
 import '../components/auto_pagination_trigger.dart';
 import '../components/confirm_dialog.dart';
+import '../components/navo_glass_components.dart';
 import '../components/photo_avatar.dart';
+import '../components/search_field.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../tdlib/json_helpers.dart';
@@ -611,7 +613,8 @@ class _ChatPickerViewState extends State<ChatPickerView> {
                             ),
                           ),
                         ),
-                        FilledButton.icon(
+                        NavoGlassButton(
+                          prominent: true,
                           onPressed: _busy ? null : _send,
                           icon: _sending
                               ? const SizedBox.square(
@@ -620,10 +623,9 @@ class _ChatPickerViewState extends State<ChatPickerView> {
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Icon(Icons.send_rounded),
-                          label: Text(
-                            '${AppStrings.t(AppStringKeys.composerSend)} (${_selected.length})',
-                          ),
+                              : const Icon(NavoGlyph.paperPlane),
+                          label:
+                              '${AppStrings.t(AppStringKeys.composerSend)} (${_selected.length})',
                         ),
                       ],
                     ),
@@ -663,57 +665,20 @@ class _ChatPickerViewState extends State<ChatPickerView> {
     );
   }
 
-  Widget _searchPill() {
-    final c = context.colors;
-    return glassSurface(
-      semantic: GlassSemantic.control,
-      borderRadius: BorderRadius.circular(AppRadius.control + 2),
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: SizedBox(
-        height: 44,
-        child: Row(
-          children: [
-            AppIcon(
-              HeroAppIcons.magnifyingGlass,
-              size: AppIconSize.md,
-              color: c.textTertiary,
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: TextField(
-                controller: _controller,
-                autocorrect: false,
-                style: AppTextStyle.body(c.textPrimary),
-                decoration: InputDecoration(
-                  hintText: AppStrings.t(AppStringKeys.topicChatSearch),
-                  hintStyle: AppTextStyle.body(c.textTertiary),
-                  border: InputBorder.none,
-                  isCollapsed: true,
-                ),
-                onChanged: _changed,
-                enabled: !_busy,
-              ),
-            ),
-            if (_controller.text.isNotEmpty)
-              IconButton(
-                onPressed: () {
-                  _controller.clear();
-                  _changed('');
-                },
-                icon: const Icon(Icons.cancel_rounded),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _searchPill() => NavoSearchField(
+    controller: _controller,
+    placeholder: AppStrings.t(AppStringKeys.topicChatSearch),
+    onChanged: _changed,
+    enabled: !_busy,
+  );
 
   Widget _forwardOptions() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
       child: glassSurface(
+        semantic: GlassSemantic.control,
         enableBlur: false,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         child: Row(
           children: [
@@ -766,7 +731,7 @@ class _ChatPickerViewState extends State<ChatPickerView> {
             height: 20,
             decoration: BoxDecoration(
               color: selected ? c.linkBlue : c.searchFill,
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(AppRadius.small),
               border: Border.all(color: selected ? c.linkBlue : c.divider),
             ),
             child: selected
@@ -815,14 +780,14 @@ class _ChatPickerViewState extends State<ChatPickerView> {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: AppTheme.brand,
+                    color: context.colors.action,
                     shape: BoxShape.circle,
                   ),
                   alignment: Alignment.center,
                   child: AppIcon(
                     HeroAppIcons.thumbtack,
                     size: 20,
-                    color: AppTheme.brandForeground,
+                    color: context.colors.onAction,
                   ),
                 )
               else
@@ -867,7 +832,7 @@ class _ChatPickerViewState extends State<ChatPickerView> {
                 Icon(
                   (_selected.containsKey(entry.id) ||
                           _checked.contains(entry.id))
-                      ? Icons.check_circle
+                      ? NavoGlyph.circleCheck
                       : Icons.radio_button_unchecked,
                   color:
                       (_selected.containsKey(entry.id) ||
@@ -998,7 +963,7 @@ class _ForwardTopicsState extends State<_ForwardTopics> {
                     return ListTile(
                       title: Text(topic.name),
                       leading: Icon(
-                        topic.isClosed ? Icons.lock_outline : Icons.tag,
+                        topic.isClosed ? NavoGlyph.lock : Icons.tag,
                       ),
                       enabled: !topic.isClosed,
                       onTap: () => Navigator.of(context).pop(topic),

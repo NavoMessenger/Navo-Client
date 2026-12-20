@@ -737,7 +737,7 @@ class _LocalPeerStyleSettingsViewState extends State<LocalPeerStyleSettingsView>
                       child: Text(
                         AppStrings.t(AppStringKeys.peerColorApply),
                         style: AppTextStyle.bodyLarge(
-                          AppTheme.brand,
+                          context.colors.action,
                           weight: AppTextWeight.semibold,
                         ),
                       ),
@@ -758,7 +758,7 @@ class _LocalPeerStyleSettingsViewState extends State<LocalPeerStyleSettingsView>
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: c.searchFill,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(AppRadius.control),
                 ),
                 child: NavoGlassTabBar(
                   controller: _tabs,
@@ -934,7 +934,7 @@ class _LocalPeerStyleSettingsViewState extends State<LocalPeerStyleSettingsView>
     }
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       child: SizedBox(height: 168, child: body),
     );
   }
@@ -945,7 +945,7 @@ class _LocalPeerStyleSettingsViewState extends State<LocalPeerStyleSettingsView>
         ? local.name.accent!
         : _nameSwatchColor(_nameColorId);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       child: ColoredBox(
         color: c.searchFill,
         child: Padding(
@@ -957,7 +957,7 @@ class _LocalPeerStyleSettingsViewState extends State<LocalPeerStyleSettingsView>
               child: glassSurface(
                 semantic: GlassSemantic.card,
                 enableBlur: false,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(AppRadius.control),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                   child: Column(
@@ -1051,7 +1051,7 @@ class _LocalPeerStyleSettingsViewState extends State<LocalPeerStyleSettingsView>
               )
             : (selected
                   ? Icon(
-                      Icons.check,
+                      NavoGlyph.check,
                       color: readableForeground(primary ?? AppTheme.brand),
                       size: 18,
                     )
@@ -1135,7 +1135,7 @@ class _LocalPeerStyleSettingsViewState extends State<LocalPeerStyleSettingsView>
                   AppStrings.t(AppStringKeys.giftWallLocalOnWall, {
                     'value1': wallCount,
                   }),
-                  style: AppTextStyle.footnote(AppTheme.brand),
+                  style: AppTextStyle.footnote(context.colors.action),
                 ),
               ],
             ],
@@ -1181,9 +1181,9 @@ class _LocalPeerStyleSettingsViewState extends State<LocalPeerStyleSettingsView>
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         decoration: BoxDecoration(
                           color: selected
-                              ? AppTheme.brand.withValues(alpha: 0.14)
+                              ? context.colors.action.withValues(alpha: 0.14)
                               : c.searchFill,
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(AppRadius.card),
                           border: Border.all(
                             color: selected
                                 ? AppTheme.brand
@@ -1200,7 +1200,9 @@ class _LocalPeerStyleSettingsViewState extends State<LocalPeerStyleSettingsView>
                             Text(
                               label,
                               style: AppTextStyle.footnote(
-                                selected ? AppTheme.brand : c.textPrimary,
+                                selected
+                                    ? context.colors.action
+                                    : c.textPrimary,
                                 weight: selected
                                     ? AppTextWeight.semibold
                                     : AppTextWeight.medium,
@@ -1241,7 +1243,7 @@ class _LocalPeerStyleSettingsViewState extends State<LocalPeerStyleSettingsView>
                                     AppStringKeys.resourceCatalogRetry,
                                   ),
                                   style: AppTextStyle.callout(
-                                    AppTheme.brand,
+                                    context.colors.action,
                                     weight: AppTextWeight.semibold,
                                   ),
                                 ),
@@ -1317,7 +1319,7 @@ class _LocalPeerStyleSettingsViewState extends State<LocalPeerStyleSettingsView>
                       ),
                       isDense: true,
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(AppRadius.control),
                       ),
                     ),
                   ),
@@ -1385,13 +1387,13 @@ class _WallSelectableGiftCard extends StatelessWidget {
                   width: 22,
                   height: 22,
                   decoration: BoxDecoration(
-                    color: AppTheme.brand,
+                    color: context.colors.action,
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
-                    Icons.check,
+                    NavoGlyph.check,
                     size: 14,
-                    color: AppTheme.brandForeground,
+                    color: context.colors.onAction,
                   ),
                 ),
               ),
@@ -1400,8 +1402,11 @@ class _WallSelectableGiftCard extends StatelessWidget {
                 child: IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppTheme.brand, width: 2),
+                      borderRadius: BorderRadius.circular(AppRadius.card),
+                      border: Border.all(
+                        color: context.colors.action,
+                        width: 2,
+                      ),
                     ),
                   ),
                 ),

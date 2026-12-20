@@ -157,9 +157,11 @@ class _DownloadIndicatorButtonState extends State<DownloadIndicatorButton>
       DownloadIndicatorMode.recent => HeroAppIcons.circleCheck,
     };
     final iconColor = onlyRecent || hasActive
-        ? AppTheme.brand
+        ? context.colors.action
         : c.textSecondary;
-    final ringColor = onlyRecent || hasActive ? AppTheme.brand : c.textTertiary;
+    final ringColor = onlyRecent || hasActive
+        ? context.colors.action
+        : c.textTertiary;
 
     final hitExtent = downloadIndicatorHitExtent(compact: widget.compact);
     return DesktopClickable(
@@ -182,13 +184,15 @@ class _DownloadIndicatorButtonState extends State<DownloadIndicatorButton>
                   height: 30,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: AppTheme.brand.withValues(
+                    color: context.colors.action.withValues(
                       alpha: onlyRecent ? 0.12 : (0.10 + glow * 0.35),
                     ),
                     boxShadow: hasActive
                         ? [
                             BoxShadow(
-                              color: AppTheme.brand.withValues(alpha: glow),
+                              color: context.colors.action.withValues(
+                                alpha: glow,
+                              ),
                               blurRadius: 8,
                               spreadRadius: 0.5,
                             ),
@@ -203,7 +207,7 @@ class _DownloadIndicatorButtonState extends State<DownloadIndicatorButton>
                     painter: _DownloadRingPainter(
                       progress: state.progress,
                       indeterminate: hasActive && state.progress == null,
-                      trackColor: AppTheme.brand.withValues(alpha: 0.22),
+                      trackColor: context.colors.action.withValues(alpha: 0.22),
                       progressColor: ringColor,
                       sweep: hasActive ? _pulse.value * math.pi * 0.35 : 0,
                     ),
@@ -228,8 +232,8 @@ class _DownloadIndicatorButtonState extends State<DownloadIndicatorButton>
                       ),
                       padding: const EdgeInsets.symmetric(horizontal: 3.5),
                       decoration: BoxDecoration(
-                        color: AppTheme.brand,
-                        borderRadius: BorderRadius.circular(8),
+                        color: context.colors.action,
+                        borderRadius: BorderRadius.circular(AppRadius.small),
                         border: Border.all(color: c.background, width: 1.5),
                         boxShadow: [
                           BoxShadow(
@@ -244,7 +248,7 @@ class _DownloadIndicatorButtonState extends State<DownloadIndicatorButton>
                         state.badgeCount > 99 ? '99+' : '${state.badgeCount}',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: AppTheme.brandForeground,
+                          color: context.colors.onAction,
                           fontSize: 9,
                           fontWeight: FontWeight.w700,
                           height: 1.1,

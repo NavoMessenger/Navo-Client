@@ -9,6 +9,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:navo/components/app_icons.dart';
 import 'package:navo/theme/glass_surface_style.dart';
 
 import '../chat/link_handler.dart';
@@ -317,7 +318,7 @@ class _OwnerBindingSheetState extends State<OwnerBindingSheet> {
         return [
           glassSurface(
             semantic: GlassSemantic.overlay,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadius.control),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Row(
@@ -326,10 +327,10 @@ class _OwnerBindingSheetState extends State<OwnerBindingSheet> {
                     width: 42,
                     height: 42,
                     decoration: BoxDecoration(
-                      color: AppTheme.brand.withValues(alpha: 0.16),
+                      color: context.colors.action.withValues(alpha: 0.16),
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(Icons.check_rounded, color: AppTheme.brand),
+                    child: Icon(NavoGlyph.check, color: context.colors.action),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -380,14 +381,14 @@ class _OwnerBindingSheetState extends State<OwnerBindingSheet> {
         return [
           _stateCard(
             icon: Icons.verified_rounded,
-            color: AppTheme.onlineDot,
+            color: context.colors.success,
             title: ResourceL10n.bindingSuccess,
             subtitle: '@${_controller.boundUsername ?? ''}',
           ),
           const SizedBox(height: 12),
           _actionButton(
             onPressed: () => Navigator.of(context).pop(true),
-            icon: const Icon(Icons.check_rounded, size: 18),
+            icon: const Icon(NavoGlyph.check, size: 18),
             label: ResourceL10n.bindingDone,
             prominent: true,
           ),
@@ -396,14 +397,14 @@ class _OwnerBindingSheetState extends State<OwnerBindingSheet> {
         return [
           _stateCard(
             icon: Icons.timer_off_rounded,
-            color: const Color(0xFFF59E0B),
+            color: context.colors.warning,
             title: ResourceL10n.bindingExpired,
             subtitle: ResourceL10n.bindingExpiredHint,
           ),
           const SizedBox(height: 12),
           _actionButton(
             onPressed: () => unawaited(_start()),
-            icon: const Icon(Icons.refresh_rounded, size: 18),
+            icon: const Icon(NavoGlyph.arrowsRotate, size: 18),
             label: ResourceL10n.bindingRetry,
             prominent: true,
           ),
@@ -412,14 +413,14 @@ class _OwnerBindingSheetState extends State<OwnerBindingSheet> {
         return [
           _stateCard(
             icon: Icons.person_off_rounded,
-            color: const Color(0xFFEF4444),
+            color: context.colors.danger,
             title: ResourceL10n.bindingMismatch,
             subtitle: ResourceL10n.bindingMismatchHint,
           ),
           const SizedBox(height: 12),
           _actionButton(
             onPressed: () => unawaited(_start()),
-            icon: const Icon(Icons.refresh_rounded, size: 18),
+            icon: const Icon(NavoGlyph.arrowsRotate, size: 18),
             label: ResourceL10n.bindingRetry,
             prominent: true,
           ),
@@ -428,7 +429,7 @@ class _OwnerBindingSheetState extends State<OwnerBindingSheet> {
         return [
           _stateCard(
             icon: Icons.verified_user_outlined,
-            color: AppTheme.brand,
+            color: context.colors.action,
             title: ResourceL10n.bindingWaiting,
             subtitle: ResourceL10n.bindingWaitingHint,
             loading: true,
@@ -437,8 +438,8 @@ class _OwnerBindingSheetState extends State<OwnerBindingSheet> {
       case _Phase.waiting:
         return [
           _stateCard(
-            icon: Icons.schedule_rounded,
-            color: AppTheme.brand,
+            icon: NavoGlyph.clock,
+            color: context.colors.action,
             title: ResourceL10n.bindingWaiting,
             subtitle: _polls >= 60
                 ? ResourceL10n.bindingWaitingHint
@@ -466,7 +467,7 @@ class _OwnerBindingSheetState extends State<OwnerBindingSheet> {
                       showToast(context, ResourceL10n.bindingCopied);
                     }
                   },
-                  icon: const Icon(Icons.copy_rounded, size: 18),
+                  icon: const Icon(NavoGlyph.copy, size: 18),
                   label: ResourceL10n.bindingCopyLink,
                 ),
               ),
@@ -477,7 +478,7 @@ class _OwnerBindingSheetState extends State<OwnerBindingSheet> {
         return [
           glassSurface(
             semantic: GlassSemantic.overlay,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadius.control),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
@@ -533,13 +534,13 @@ class _OwnerBindingSheetState extends State<OwnerBindingSheet> {
             height: 20,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppTheme.brand.withValues(alpha: 0.16),
+              color: context.colors.action.withValues(alpha: 0.16),
               shape: BoxShape.circle,
             ),
             child: Text(
               '$index',
               style: AppTextStyle.caption(
-                AppTheme.brand,
+                context.colors.action,
                 weight: AppTextWeight.bold,
               ),
             ),
@@ -568,7 +569,7 @@ class _OwnerBindingSheetState extends State<OwnerBindingSheet> {
     final c = context.colors;
     return glassSurface(
       semantic: GlassSemantic.overlay,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Row(

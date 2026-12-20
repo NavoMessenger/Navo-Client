@@ -476,6 +476,7 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
       child: NavoFixedChrome(
         header: NavHeader(
           title: AppStrings.t(AppStringKeys.tabChannels),
+          rootTitle: true,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -489,7 +490,9 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
                         ? HeroAppIcons.solidBell.data
                         : HeroAppIcons.bellSlash.data,
                     size: 24,
-                    color: _nonMutedOnly ? AppTheme.brand : c.textPrimary,
+                    color: _nonMutedOnly
+                        ? context.colors.action
+                        : c.textPrimary,
                   ),
                 ),
               ),

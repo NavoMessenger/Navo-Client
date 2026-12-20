@@ -7,6 +7,7 @@ import '../l10n/app_localizations.dart';
 import '../resource/owner_binding_sheet.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
+import '../theme/app_theme.dart';
 import 'community_badge_catalog.dart';
 import 'community_badge_collection_grid.dart';
 import 'community_badge_collection_tile.dart';
@@ -91,7 +92,7 @@ class CommunityBadgesTab extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
                 child: Material(
                   color: Theme.of(context).colorScheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(AppRadius.control),
                   clipBehavior: Clip.antiAlias,
                   child: ListTile(
                     leading: const Icon(Icons.redeem_outlined),

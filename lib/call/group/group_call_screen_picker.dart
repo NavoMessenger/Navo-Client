@@ -164,7 +164,7 @@ class _GroupCallScreenPickerState extends State<GroupCallScreenPicker>
   @override
   Widget build(BuildContext context) => Material(
     color: opaqueSurfaceColor(context),
-    borderRadius: BorderRadius.circular(22),
+    borderRadius: BorderRadius.circular(AppRadius.sheet),
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 1160, maxHeight: 850),
       child: Padding(
@@ -176,7 +176,7 @@ class _GroupCallScreenPickerState extends State<GroupCallScreenPicker>
               text('VideoSource'),
               style: TextStyle(
                 color: Theme.of(context).colorScheme.onSurface,
-                fontSize: 20,
+                fontSize: AppTextSize.sectionTitle,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -193,7 +193,7 @@ class _GroupCallScreenPickerState extends State<GroupCallScreenPicker>
             const SizedBox(height: 24),
             Flexible(
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(AppRadius.control),
                 child: Container(
                   width: double.infinity,
                   color: Colors.black,
@@ -249,13 +249,15 @@ class _GroupCallScreenPickerState extends State<GroupCallScreenPicker>
                       child: InkWell(
                         key: ValueKey('screen-source-$id'),
                         onTap: () => select(id),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(AppRadius.control),
                         child: Container(
                           width: 186,
                           padding: const EdgeInsets.all(4),
                           decoration: BoxDecoration(
                             color: const Color(0xff293039),
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.control,
+                            ),
                             border: Border.all(
                               color: id == selected
                                   ? accent
@@ -279,7 +281,7 @@ class _GroupCallScreenPickerState extends State<GroupCallScreenPicker>
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 14,
+                                    fontSize: AppTextSize.callout,
                                   ),
                                 ),
                               ),

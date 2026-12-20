@@ -12,7 +12,7 @@ import '../theme/app_theme.dart';
 BoxDecoration chatInputPanelTileDecoration(Color fill) {
   return BoxDecoration(
     color: fill,
-    borderRadius: BorderRadius.circular(AppRadius.control + 2),
+    borderRadius: BorderRadius.circular(AppRadius.control),
   );
 }
 

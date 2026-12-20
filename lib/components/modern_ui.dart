@@ -181,14 +181,14 @@ class EmptyState extends StatelessWidget {
                     width: compact ? 52 : 68,
                     height: compact ? 52 : 68,
                     decoration: BoxDecoration(
-                      color: AppTheme.brand.withValues(alpha: 0.08),
+                      color: context.colors.selectionFill,
                       borderRadius: BorderRadius.circular(compact ? 18 : 22),
                     ),
                     child: Center(
                       child: AppIcon(
                         icon!,
                         size: compact ? 26 : 32,
-                        color: AppTheme.brand,
+                        color: context.colors.action,
                       ),
                     ),
                   ),
@@ -339,10 +339,10 @@ class Hoverable extends StatelessWidget {
       child: AnimatedContainer(
         duration: AppMotion.duration(context, AppDuration.fast),
         decoration: BoxDecoration(
-          color: selected ? AppTheme.brand.withValues(alpha: .10) : null,
+          color: selected ? context.colors.selectionFill : null,
           border: selected
               ? Border.all(
-                  color: AppTheme.brand.withValues(alpha: .22),
+                  color: context.colors.action.withValues(alpha: .22),
                   width: AppMetric.divider,
                 )
               : null,

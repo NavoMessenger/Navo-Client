@@ -720,10 +720,7 @@ class _DocumentFileRowState extends State<DocumentFileRow> {
     final titleColor = widget.titleColor ?? c.textPrimary;
     final secondaryColor = widget.secondaryColor ?? c.textSecondary;
     final linkColor = widget.linkColor ?? c.linkBlue;
-    // Glyph stays brand blue even on outgoing bubbles (white link text would
-    // make a white circle + white icon invisible).
-    final glyphColor = AppTheme.brand;
-
+    // Use the paired action colors independently of outgoing link text.
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => unawaited(_onRowTap()),
@@ -739,7 +736,7 @@ class _DocumentFileRowState extends State<DocumentFileRow> {
           if (widget.uploading && widget.uploadGlyph != null)
             widget.uploadGlyph!
           else
-            _glyph(glyphColor),
+            _glyph(c.action, c.onAction),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -884,7 +881,7 @@ class _DocumentFileRowState extends State<DocumentFileRow> {
     );
   }
 
-  Widget _glyph(Color accent) {
+  Widget _glyph(Color accent, Color foreground) {
     final size = _glyphSize;
     final progress = _total > 0 ? (_downloaded / _total).clamp(0.0, 1.0) : null;
     return GestureDetector(
@@ -916,8 +913,8 @@ class _DocumentFileRowState extends State<DocumentFileRow> {
                       ? progress
                       : null,
                   strokeWidth: 2.4,
-                  color: Colors.white,
-                  backgroundColor: Colors.white.withValues(alpha: 0.28),
+                  color: foreground,
+                  backgroundColor: foreground.withValues(alpha: 0.28),
                 ),
               ),
             AppIcon(
@@ -927,7 +924,7 @@ class _DocumentFileRowState extends State<DocumentFileRow> {
                   ? HeroAppIcons.solidFile
                   : HeroAppIcons.arrowDown,
               size: _phase == _DocPhase.done ? size * 0.48 : size * 0.42,
-              color: Colors.white,
+              color: foreground,
             ),
           ],
         ),

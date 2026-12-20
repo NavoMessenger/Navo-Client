@@ -99,8 +99,8 @@ class _PollComposerViewState extends State<PollComposerView> {
                     AppStrings.t(AppStringKeys.composerSend),
                     style: AppTextStyle.bodyLarge(
                       _canSend
-                          ? AppTheme.brand
-                          : AppTheme.brand.withValues(alpha: 0.4),
+                          ? context.colors.action
+                          : context.colors.action.withValues(alpha: 0.4),
                       weight: AppTextWeight.semibold,
                     ),
                   ),
@@ -168,7 +168,7 @@ class _PollComposerViewState extends State<PollComposerView> {
         maxLines: multiline ? 3 : 1,
         minLines: 1,
         style: AppTextStyle.bodyLarge(c.textPrimary),
-        cursorColor: AppTheme.brand,
+        cursorColor: context.colors.action,
         decoration: InputDecoration(
           isCollapsed: true,
           border: InputBorder.none,
@@ -191,7 +191,7 @@ class _PollComposerViewState extends State<PollComposerView> {
               child: TextField(
                 controller: _options[i],
                 style: AppTextStyle.bodyLarge(c.textPrimary),
-                cursorColor: AppTheme.brand,
+                cursorColor: context.colors.action,
                 decoration: InputDecoration(
                   isCollapsed: true,
                   border: InputBorder.none,
@@ -212,7 +212,7 @@ class _PollComposerViewState extends State<PollComposerView> {
                   child: AppIcon(
                     HeroAppIcons.circleMinus,
                     size: 20,
-                    color: AppTheme.tagRed.withValues(alpha: 0.8),
+                    color: context.colors.danger.withValues(alpha: 0.8),
                   ),
                 ),
               ),
@@ -237,16 +237,16 @@ class _PollComposerViewState extends State<PollComposerView> {
                 HeroAppIcons.plus,
                 size: 18,
                 color: disabled
-                    ? AppTheme.brand.withValues(alpha: 0.4)
-                    : AppTheme.brand,
+                    ? context.colors.action.withValues(alpha: 0.4)
+                    : context.colors.action,
               ),
               const SizedBox(width: 8),
               Text(
                 AppStrings.t(AppStringKeys.pollComposerAddOption),
                 style: AppTextStyle.bodyLarge(
                   disabled
-                      ? AppTheme.brand.withValues(alpha: 0.4)
-                      : AppTheme.brand,
+                      ? context.colors.action.withValues(alpha: 0.4)
+                      : context.colors.action,
                 ),
               ),
             ],

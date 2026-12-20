@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../components/app_icons.dart';
 import '../components/navo_glass_components.dart' show NavoGlassButton;
 import '../components/navo_feedback.dart';
 import '../components/toast.dart';
@@ -277,7 +278,7 @@ class _ProfileBadgesTabState extends State<ProfileBadgesTab> {
                 const SizedBox(height: 12),
                 NavoGlassButton(
                   onPressed: _load,
-                  icon: const Icon(Icons.refresh_rounded),
+                  icon: const Icon(NavoGlyph.arrowsRotate),
                   label: AppStrings.t(AppStringKeys.resourceCatalogRetry),
                 ),
               ],

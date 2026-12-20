@@ -19,7 +19,9 @@ import 'package:share_plus/share_plus.dart';
 
 import '../chat/media_save.dart';
 import '../components/modern_ui.dart';
+import '../theme/app_theme.dart';
 import 'summary_result.dart';
+import 'summary_share_palette.dart';
 
 /// Visual card used on-screen (preview). Export PNG uses
 /// [buildSummarySharePng] in summary_share_render.dart.
@@ -44,17 +46,14 @@ class SummaryShareCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    // Readable ink on glass — never brand-on-brand.
-    final primary = isDark ? const Color(0xFFF5F7FA) : const Color(0xFF0F172A);
-    final secondary = isDark
-        ? const Color(0xFFB8C0D0)
-        : const Color(0xFF64748B);
-    final glassFillColor = isDark
-        ? const Color(0x33FFFFFF)
-        : const Color(0xE6FFFFFF);
-    final glassBorderColor = isDark
-        ? const Color(0x40FFFFFF)
-        : const Color(0x66FFFFFF);
+    final palette = SummarySharePalette(
+      brightness: Theme.of(context).brightness,
+      brand: brandColor,
+    );
+    final primary = palette.primary;
+    final secondary = palette.secondary;
+    final glassFillColor = palette.panelFill;
+    final glassBorderColor = palette.panelBorder;
     final pad = compact ? 16.0 : 40.0;
     final titleSize = compact ? 20.0 : 36.0;
     final bodySize = compact ? 14.0 : 24.0;
@@ -303,16 +302,13 @@ class _LiquidGlassBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final baseTop = isDark ? const Color(0xFF1A2233) : const Color(0xFFF3F7FC);
-    final baseBottom = isDark
-        ? const Color(0xFF0E141F)
-        : const Color(0xFFE8EEF7);
+    final colors = isDark ? AppColors.dark : AppColors.light;
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [baseTop, baseBottom],
+          colors: [colors.background, colors.searchFill],
         ),
       ),
       child: CustomPaint(
@@ -340,8 +336,10 @@ class _LiquidOrbPainter extends CustomPainter {
     }
 
     final brandSoft = brand.withValues(alpha: isDark ? 0.38 : 0.22);
-    final mist = (isDark ? const Color(0xFF7DD3FC) : const Color(0xFFBFDBFE))
-        .withValues(alpha: isDark ? 0.18 : 0.45);
+    final mist = SummarySharePalette(
+      brightness: isDark ? Brightness.dark : Brightness.light,
+      brand: brand,
+    ).mist;
     final glow = Colors.white.withValues(alpha: isDark ? 0.08 : 0.55);
 
     orb(Offset(size.width * 0.88, size.height * 0.12), size.width * 0.42, mist);
@@ -416,7 +414,7 @@ class _GlassChip extends StatelessWidget {
         border: Border.all(
           color: brand.withValues(alpha: isDark ? 0.35 : 0.28),
         ),
-        color: isDark ? const Color(0xFF242424) : Colors.white,
+        color: isDark ? AppColors.dark.card : AppColors.light.card,
       ),
       child: child,
     );

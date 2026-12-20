@@ -161,7 +161,7 @@ class _DateActionTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         child: Row(
           children: [
-            Icon(icon, size: 22, color: AppTheme.brand),
+            Icon(icon, size: 22, color: context.colors.action),
             const SizedBox(width: 14),
             Expanded(
               child: Text(label, style: AppTextStyle.bodyLarge(c.textPrimary)),

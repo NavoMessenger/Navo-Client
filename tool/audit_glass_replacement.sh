@@ -42,7 +42,7 @@ RAW="$(cd "$ROOT" && rg --pcre2 -n 'glassFill(?!Color)|\bglassFillThick\b|\bglas
   | grep -v 'lib/theme/app_theme.dart' \
   | grep -v 'lib/theme/glass_surface_style.dart' \
   | grep -v 'lib/theme/glass_theme_bridge.dart' \
-  | grep -v 'lib/summary/summary_share_render.dart' \
+  | grep -vE '^lib/theme/(glass_visual_policy|conversation_appearance)\.dart:' \
   | grep -vE '^\s*[0-9]+:[0-9]+:\s*//|//' || true)"
 if [[ -n "$RAW" ]]; then
   echo "FAIL: raw glass color tokens outside theme/renderer"
@@ -77,5 +77,6 @@ if [[ "$FAIL" -ne 0 ]]; then
   exit 1
 fi
 
+(cd "$ROOT" && python3 tool/audit_ui_system.py)
 (cd "$ROOT" && dart run tool/audit_glass_bindings.dart)
 echo "glass replacement audit passed"

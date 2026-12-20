@@ -82,13 +82,13 @@ class ChatActionBarStrip extends StatelessWidget {
     if (bar.showBlock) {
       right = _TextAction(
         label: AppStringKeys.chatActionBarBlock.l10n(context),
-        color: AppTheme.tagRed,
+        color: context.colors.danger,
         onTap: () => unawaited(_onBlock(context)),
       );
     } else if (bar.showReport && !bar.isReportSpamOnly && left != null) {
       right = _TextAction(
         label: AppStringKeys.chatActionBarReport.l10n(context),
-        color: AppTheme.tagRed,
+        color: context.colors.danger,
         onTap: () => unawaited(vm.actionBarReportSpam()),
       );
     }

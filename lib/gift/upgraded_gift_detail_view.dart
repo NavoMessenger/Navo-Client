@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:navo/components/app_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../chat/custom_emoji.dart';
@@ -1193,7 +1194,7 @@ class _Header extends StatelessWidget {
                     children: [
                       NavoGlassIconButton(
                         size: 36,
-                        icon: Icon(Icons.close, size: 20, color: fg),
+                        icon: Icon(NavoGlyph.xmark, size: 20, color: fg),
                         semanticLabel: MaterialLocalizations.of(
                           context,
                         ).closeButtonTooltip,
@@ -1203,7 +1204,7 @@ class _Header extends StatelessWidget {
                       if (onMore != null)
                         NavoGlassIconButton(
                           size: 36,
-                          icon: Icon(Icons.more_horiz, size: 22, color: fg),
+                          icon: Icon(NavoGlyph.ellipsis, size: 22, color: fg),
                           onPressed: onMore,
                         ),
                     ],
@@ -1554,7 +1555,7 @@ class _RegularGiftSheetState extends State<_RegularGiftSheet> {
                               ),
                               foregroundColor: Colors.white,
                             ),
-                            icon: const Icon(Icons.close, size: 20),
+                            icon: const Icon(NavoGlyph.xmark, size: 20),
                           ),
                         ),
                       ],
@@ -1626,7 +1627,7 @@ class _RegularGiftSheetState extends State<_RegularGiftSheet> {
                                           style: AppTextStyle.body(
                                             _senderUserId == 0
                                                 ? c.textPrimary
-                                                : AppTheme.brand,
+                                                : context.colors.action,
                                             weight: AppTextWeight.semibold,
                                           ),
                                         ),
@@ -1645,7 +1646,7 @@ class _RegularGiftSheetState extends State<_RegularGiftSheet> {
                                       vertical: 6,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppTheme.brand,
+                                      color: context.colors.action,
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
@@ -1653,7 +1654,7 @@ class _RegularGiftSheetState extends State<_RegularGiftSheet> {
                                         AppStringKeys.giftSendGiftChip,
                                       ),
                                       style: AppTextStyle.caption(
-                                        AppTheme.brandForeground,
+                                        context.colors.onAction,
                                         weight: AppTextWeight.semibold,
                                       ),
                                     ),
@@ -1717,10 +1718,12 @@ class _RegularGiftSheetState extends State<_RegularGiftSheet> {
                               onTap: () => unawaited(_openStarsTerms()),
                               child: Text(
                                 AppStrings.t(AppStringKeys.giftStarsTermsLink),
-                                style: AppTextStyle.footnote(AppTheme.brand)
-                                    .copyWith(
+                                style:
+                                    AppTextStyle.footnote(
+                                      context.colors.action,
+                                    ).copyWith(
                                       decoration: TextDecoration.underline,
-                                      decorationColor: AppTheme.brand,
+                                      decorationColor: context.colors.action,
                                     ),
                               ),
                             ),

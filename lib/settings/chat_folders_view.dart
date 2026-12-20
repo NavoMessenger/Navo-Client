@@ -444,7 +444,7 @@ class _ChatFoldersViewState extends State<ChatFoldersView> {
           color: selected
               ? accent.withValues(alpha: 0.16)
               : surfaceFill(context, thick: true),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           border: Border.all(
             color: selected
                 ? accent.withValues(alpha: 0.45)

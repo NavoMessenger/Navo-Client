@@ -2611,13 +2611,13 @@ class _ChatInputBarState extends State<ChatInputBar> {
       semantic: GlassSemantic.card,
       margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
       padding: const EdgeInsets.all(8),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       clipBehavior: Clip.antiAlias,
       child: Row(
         children: [
           if (preview.imageUrl.isNotEmpty)
             ClipRRect(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.small),
               child: DisplayImage.network(
                 preview.imageUrl,
                 width: 56,
@@ -2676,7 +2676,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
           const SizedBox(width: 6),
           DesktopClickable(
             onTap: _dismissLinkPreview,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(AppRadius.small),
             child: Padding(
               padding: const EdgeInsets.all(6),
               child: AppIcon(
@@ -2698,7 +2698,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
       semantic: GlassSemantic.card,
       margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       clipBehavior: Clip.antiAlias,
       child: Row(
         children: [
@@ -2724,7 +2724,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
       semantic: GlassSemantic.card,
       margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       clipBehavior: Clip.antiAlias,
       child: Row(
         children: [
@@ -2738,7 +2738,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
           ),
           DesktopClickable(
             onTap: _restoreLinkPreview,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(AppRadius.small),
             child: Padding(
               padding: const EdgeInsets.all(6),
               child: Text(
@@ -2818,16 +2818,16 @@ class _ChatInputBarState extends State<ChatInputBar> {
     final surface = opaqueSurfaceColor(context, elevated: true);
     return Material(
       color: surface,
-      borderRadius: BorderRadius.circular(AppRadius.control - 1),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.control - 1),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         onTap: () => _pressReplyKeyboardButton(button),
         child: Container(
           height: 40,
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.control - 1),
+            borderRadius: BorderRadius.circular(AppRadius.control),
             border: Border.all(
               color: c.divider.withValues(alpha: 0.7),
               width: 0.5,
@@ -2894,7 +2894,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
           color: c.searchFill,
-          borderRadius: BorderRadius.circular(AppRadius.control - 1),
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Row(
           children: [
@@ -2905,7 +2905,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                 behavior: HitTestBehavior.opaque,
                 onTap: _pickEditReplacement,
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(AppRadius.small),
                   child: SizedBox(
                     width: 34,
                     height: 34,
@@ -2955,7 +2955,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
             DesktopClickable(
               onTap: () => vm.setEdit(null),
               tooltip: AppStrings.t(AppStringKeys.chatEditMessageTitle),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.small),
               child: AppIcon(
                 HeroAppIcons.xmark,
                 size: 18,
@@ -3049,7 +3049,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: c.searchFill,
-          borderRadius: BorderRadius.circular(AppRadius.control - 1),
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Row(
           children: [
@@ -3065,7 +3065,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
             DesktopClickable(
               onTap: () => vm.setReply(null),
               tooltip: MaterialLocalizations.of(context).cancelButtonLabel,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.small),
               child: AppIcon(
                 HeroAppIcons.xmark,
                 size: 18,
@@ -3219,7 +3219,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: context.chatThemeAccent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppRadius.control),
             ),
             child: Icon(icon, size: 19, color: context.chatThemeAccent),
           ),
@@ -3358,7 +3358,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
             context,
             semantic: GlassSemantic.overlay,
             alpha: 0.55,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadius.control),
             clipBehavior: Clip.antiAlias,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3542,13 +3542,13 @@ class _ChatInputBarState extends State<ChatInputBar> {
                 child: DecoratedBox(
                   position: DecorationPosition.foreground,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(AppRadius.small),
                     border: selected
                         ? Border.all(color: context.chatThemeAccent, width: 2)
                         : null,
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(AppRadius.small),
                     child: _inlineThumb(item),
                   ),
                 ),
@@ -3659,7 +3659,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
             context,
             semantic: GlassSemantic.overlay,
             alpha: 0.55,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadius.control),
             clipBehavior: Clip.antiAlias,
             child: ListView.builder(
               controller: _suggestionsScrollController,
@@ -4090,7 +4090,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                       ? () => unawaited(_scheduleCurrentText())
                       : null,
                   tooltip: AppStrings.t(AppStringKeys.composerSend),
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                   child: MotionCue(
                     initial: true,
                     child: Container(

@@ -108,7 +108,7 @@ class _SplashViewState extends State<SplashView> {
                         AppStrings.t(AppStringKeys.startupSlow),
                         textAlign: TextAlign.center,
                         style: const TextStyle(
-                          fontSize: 14,
+                          fontSize: AppTextSize.callout,
                           color: Colors.white,
                         ),
                       ),

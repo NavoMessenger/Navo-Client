@@ -236,7 +236,7 @@ class _ChatFolderEditorViewState extends State<ChatFolderEditorView> {
 
   BoxDecoration get _card => BoxDecoration(
     color: surfaceFill(context),
-    borderRadius: BorderRadius.circular(12),
+    borderRadius: BorderRadius.circular(AppRadius.control),
     border: Border.all(color: surfaceBorder(context), width: AppMetric.divider),
   );
 
@@ -273,7 +273,7 @@ class _ChatFolderEditorViewState extends State<ChatFolderEditorView> {
                                 : AppStringKeys.chatInfoCreate,
                           ),
                           style: AppTextStyle.body(
-                            AppTheme.brand,
+                            context.colors.action,
                             weight: AppTextWeight.semibold,
                           ),
                         ),
@@ -474,11 +474,11 @@ class _ChatFolderEditorViewState extends State<ChatFolderEditorView> {
   Widget _settingsCard({required List<Widget> children}) {
     return Material(
       color: surfaceFill(context),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       clipBehavior: Clip.antiAlias,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           border: Border.all(
             color: surfaceBorder(context),
             width: AppMetric.divider,
@@ -501,11 +501,11 @@ class _ChatFolderEditorViewState extends State<ChatFolderEditorView> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: selected
-              ? AppTheme.brand.withValues(alpha: 0.16)
+              ? context.colors.action.withValues(alpha: 0.16)
               : c.searchFill,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           border: Border.all(
-            color: selected ? AppTheme.brand : surfaceBorder(context),
+            color: selected ? context.colors.action : surfaceBorder(context),
           ),
         ),
         child: Row(
@@ -514,13 +514,13 @@ class _ChatFolderEditorViewState extends State<ChatFolderEditorView> {
             Icon(
               chatFolderIconData(name),
               size: 14,
-              color: selected ? AppTheme.brand : c.textPrimary,
+              color: selected ? context.colors.action : c.textPrimary,
             ),
             const SizedBox(width: 4),
             Text(
               name,
               style: AppTextStyle.caption(
-                selected ? AppTheme.brand : c.textPrimary,
+                selected ? context.colors.action : c.textPrimary,
                 weight: AppTextWeight.medium,
               ),
             ),

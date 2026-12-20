@@ -334,7 +334,7 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
   }) {
     final c = context.colors;
     final enabled = onTap != null && !busy;
-    final color = destructive ? AppTheme.unreadBadge : AppTheme.brand;
+    final color = destructive ? context.colors.danger : context.colors.action;
     return Opacity(
       opacity: enabled || busy || status != null ? 1 : 0.35,
       child: NavigationRow(
@@ -351,7 +351,9 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
                 height: AppIconSize.lg,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: destructive ? AppTheme.unreadBadge : AppTheme.brand,
+                  color: destructive
+                      ? context.colors.danger
+                      : context.colors.action,
                 ),
               )
             : status == null
@@ -401,7 +403,7 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
                   : AppStrings.t(AppStringKeys.appearanceFontUnused),
               textAlign: TextAlign.right,
               style: AppTextStyle.footnote(
-                entry.active ? AppTheme.brand : c.textTertiary,
+                entry.active ? context.colors.action : c.textTertiary,
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
@@ -419,7 +421,7 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
                       size: AppIconSize.xl,
                       color: entry.active
                           ? c.textTertiary
-                          : AppTheme.unreadBadge,
+                          : context.colors.danger,
                     ),
                   ),
                 ),
@@ -1005,7 +1007,7 @@ class TextFontView extends StatelessWidget {
     VoidCallback onTap, {
     bool destructive = false,
   }) {
-    final color = destructive ? AppTheme.unreadBadge : AppTheme.brand;
+    final color = destructive ? context.colors.danger : context.colors.action;
     return NavigationRow(
       onTap: onTap,
       minHeight: AppMetric.menuRowHeight + AppSpacing.xxs,
@@ -1228,7 +1230,7 @@ class _FontAddViewState extends State<FontAddView> {
                   width: 48,
                   child: LinearProgressIndicator(
                     minHeight: 2,
-                    color: AppTheme.brand,
+                    color: context.colors.action,
                     backgroundColor: c.divider,
                   ),
                 ),
@@ -1674,7 +1676,7 @@ class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
                   width: 48,
                   child: LinearProgressIndicator(
                     minHeight: 2,
-                    color: AppTheme.brand,
+                    color: context.colors.action,
                     backgroundColor: c.divider,
                   ),
                 ),
@@ -1691,7 +1693,7 @@ class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
                 AppIcon(
                   HeroAppIcons.check,
                   size: AppIconSize.lg,
-                  color: AppTheme.brand,
+                  color: context.colors.action,
                 ),
             ],
           ),

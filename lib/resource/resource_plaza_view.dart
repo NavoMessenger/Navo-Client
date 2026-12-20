@@ -214,20 +214,20 @@ class _ResourcePlazaViewState extends State<ResourcePlazaView> {
         height: 30,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: AppTheme.brand.withValues(alpha: 0.16),
+          color: context.colors.action.withValues(alpha: 0.16),
           borderRadius: BorderRadius.circular(AppRadius.pill),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AppIcon(HeroAppIcons.plus, size: 14, color: AppTheme.brand),
+            AppIcon(HeroAppIcons.plus, size: 14, color: context.colors.action),
             const SizedBox(width: 5),
             Text(
               AppStrings.t(AppStringKeys.resourceApplyListing),
               style: AppTextStyle.caption(
-                AppTheme.brand,
+                context.colors.action,
                 weight: AppTextWeight.bold,
-              ).copyWith(fontSize: 12.5),
+              ).copyWith(fontSize: AppTextSize.footnote),
             ),
           ],
         ),
@@ -251,7 +251,7 @@ class _ResourcePlazaViewState extends State<ResourcePlazaView> {
             child: Text(
               AppStrings.t(label),
               style: AppTextStyle.callout(
-                selected ? AppTheme.brand : c.textSecondary,
+                selected ? context.colors.action : c.textSecondary,
                 weight: AppTextWeight.semibold,
               ),
             ),
@@ -462,12 +462,12 @@ class _ResourcePlazaViewState extends State<ResourcePlazaView> {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: selected
-                    ? AppTheme.brand.withValues(alpha: 0.16)
+                    ? context.colors.action.withValues(alpha: 0.16)
                     : c.divider.withValues(alpha: 0.35),
                 borderRadius: BorderRadius.circular(AppRadius.pill),
                 border: Border.all(
                   color: selected
-                      ? AppTheme.brand.withValues(alpha: 0.5)
+                      ? context.colors.action.withValues(alpha: 0.5)
                       : Colors.transparent,
                 ),
               ),
@@ -476,7 +476,7 @@ class _ResourcePlazaViewState extends State<ResourcePlazaView> {
                     ? AppStrings.t(AppStringKeys.resourceRecommended)
                     : ResourceL10n.categoryNameFor(cat.slug, cat.labels),
                 style: AppTextStyle.footnote(
-                  selected ? AppTheme.brand : c.textSecondary,
+                  selected ? context.colors.action : c.textSecondary,
                   weight: AppTextWeight.semibold,
                 ),
               ),
@@ -522,15 +522,15 @@ class _ResourcePlazaViewState extends State<ResourcePlazaView> {
                   }
                 }),
               ),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.small),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 child: Text(
                   ResourceL10n.refreshStatus,
                   style: AppTextStyle.caption(
-                    AppTheme.brand,
+                    context.colors.action,
                     weight: AppTextWeight.semibold,
-                  ).copyWith(fontSize: 12.5),
+                  ).copyWith(fontSize: AppTextSize.footnote),
                 ),
               ),
             ),
@@ -597,7 +597,7 @@ class _ResourcePlazaViewState extends State<ResourcePlazaView> {
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.caption(
                           c.textSecondary,
-                        ).copyWith(fontSize: 12.5),
+                        ).copyWith(fontSize: AppTextSize.footnote),
                       ),
                     ],
                   ],
@@ -619,7 +619,7 @@ class _ResourcePlazaViewState extends State<ResourcePlazaView> {
                       : AppStringKeys.resourceSubmissionPending,
                 ),
                 style: AppTextStyle.caption(
-                  listed ? AppTheme.brand : c.textTertiary,
+                  listed ? context.colors.action : c.textTertiary,
                   weight: AppTextWeight.semibold,
                 ),
               ),
@@ -655,7 +655,7 @@ class _ResourcePlazaViewState extends State<ResourcePlazaView> {
           style: AppTextStyle.tiny(
             c.textSecondary,
             weight: AppTextWeight.semibold,
-          ).copyWith(fontSize: 11.5),
+          ).copyWith(fontSize: AppTextSize.caption),
         ),
         if (score > 0)
           Text(
@@ -663,7 +663,7 @@ class _ResourcePlazaViewState extends State<ResourcePlazaView> {
             style: AppTextStyle.tiny(
               c.textSecondary,
               weight: AppTextWeight.semibold,
-            ).copyWith(fontSize: 11.5),
+            ).copyWith(fontSize: AppTextSize.caption),
           ),
       ],
     );
@@ -745,16 +745,16 @@ class _ResourceTile extends StatelessWidget {
                         ),
                         if (entry.recommended) ...[
                           const SizedBox(width: 6),
-                          const _Badge(
+                          _Badge(
                             label: AppStringKeys.resourceRecommended,
-                            color: Color(0xFFF59E0B),
+                            color: context.colors.warning,
                           ),
                         ],
                         if (entry.promoted) ...[
                           const SizedBox(width: 6),
                           _Badge(
                             label: AppStringKeys.resourcePromoted,
-                            color: AppTheme.brand,
+                            color: context.colors.action,
                           ),
                         ],
                       ],
@@ -768,7 +768,7 @@ class _ResourceTile extends StatelessWidget {
                         style: AppTextStyle.tiny(
                           c.textTertiary,
                           weight: AppTextWeight.semibold,
-                        ).copyWith(fontSize: 11.5),
+                        ).copyWith(fontSize: AppTextSize.caption),
                       ),
                     ],
                     const SizedBox(height: 3),
@@ -778,7 +778,7 @@ class _ResourceTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.caption(
                         c.textSecondary,
-                      ).copyWith(fontSize: 12.5),
+                      ).copyWith(fontSize: AppTextSize.footnote),
                     ),
                     const SizedBox(height: 2),
                     if (entry.shareLink case final link? when link.isPublic)
@@ -788,7 +788,7 @@ class _ResourceTile extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.tiny(
                           c.textTertiary,
-                        ).copyWith(fontSize: 11.5),
+                        ).copyWith(fontSize: AppTextSize.caption),
                       ),
                   ],
                 ),
@@ -1018,13 +1018,13 @@ class _PromoCard extends StatelessWidget {
                               style: AppTextStyle.footnote(
                                 c.textPrimary,
                                 weight: AppTextWeight.semibold,
-                              ).copyWith(fontSize: 13.5),
+                              ).copyWith(fontSize: AppTextSize.callout),
                             ),
                           ),
                           const SizedBox(width: 6),
                           _Badge(
                             label: AppStringKeys.resourcePromoted,
-                            color: AppTheme.brand,
+                            color: context.colors.action,
                           ),
                         ],
                       ),
@@ -1060,7 +1060,7 @@ class _Badge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.13),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(AppRadius.small),
       ),
       child: Text(
         AppStrings.t(label),
@@ -1152,7 +1152,7 @@ class _ResourceDetailSheetState extends State<_ResourceDetailSheet> {
                                 style: AppTextStyle.caption(
                                   c.textTertiary,
                                   weight: AppTextWeight.semibold,
-                                ).copyWith(fontSize: 12.5),
+                                ).copyWith(fontSize: AppTextSize.footnote),
                               ),
                               const SizedBox(height: 6),
                             ],
@@ -1161,14 +1161,14 @@ class _ResourceDetailSheetState extends State<_ResourceDetailSheet> {
                               runSpacing: 6,
                               children: [
                                 if (e.recommended)
-                                  const _Badge(
+                                  _Badge(
                                     label: AppStringKeys.resourceRecommended,
-                                    color: Color(0xFFF59E0B),
+                                    color: context.colors.warning,
                                   ),
                                 if (e.promoted)
                                   _Badge(
                                     label: AppStringKeys.resourcePromoted,
-                                    color: AppTheme.brand,
+                                    color: context.colors.action,
                                   ),
                               ],
                             ),
@@ -1182,7 +1182,7 @@ class _ResourceDetailSheetState extends State<_ResourceDetailSheet> {
                     e.description,
                     style: AppTextStyle.callout(
                       c.textPrimary,
-                    ).copyWith(fontSize: 14.5, height: 1.45),
+                    ).copyWith(fontSize: AppTextSize.body, height: 1.45),
                   ),
                   const SizedBox(height: 16),
                   _LinkRow(entry: e),
@@ -1206,7 +1206,7 @@ class _ResourceDetailSheetState extends State<_ResourceDetailSheet> {
                         )
                       : Icon(
                           _joined
-                              ? Icons.check_rounded
+                              ? NavoGlyph.check
                               : Icons.arrow_forward_rounded,
                           size: 20,
                         ),
@@ -1289,13 +1289,13 @@ class _ResourceDetailSheetState extends State<_ResourceDetailSheet> {
     final collected = !submitted && e.claimSource.trim().isNotEmpty;
     final source = e.claimSource.trim();
     // 已收录走 Bot 资料刷新；尚未收录走投稿或认领。
-    final accent = submitted ? AppTheme.onlineDot : AppTheme.brand;
+    final accent = submitted ? context.colors.success : context.colors.action;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
         color: accent.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         border: Border.all(color: accent.withValues(alpha: 0.28)),
       ),
       child: Column(
@@ -1365,7 +1365,7 @@ class _ResourceDetailSheetState extends State<_ResourceDetailSheet> {
             ),
             style: AppTextStyle.caption(
               c.textSecondary,
-            ).copyWith(fontSize: 12.5, height: 1.4),
+            ).copyWith(fontSize: AppTextSize.footnote, height: 1.4),
           ),
           const SizedBox(height: 10),
           SizedBox(
@@ -1751,7 +1751,7 @@ class _SubmissionDetailSheetState extends State<_SubmissionDetailSheet> {
                             (s.username.toLowerCase().contains('bot')
                                 ? 'bot'
                                 : 'group'),
-                        fontSize: 12,
+                        fontSize: AppTextSize.caption,
                       ),
                       const SizedBox(width: 8),
                       Container(
@@ -1761,7 +1761,7 @@ class _SubmissionDetailSheetState extends State<_SubmissionDetailSheet> {
                         ),
                         decoration: BoxDecoration(
                           color: listed
-                              ? AppTheme.brand.withValues(alpha: 0.14)
+                              ? context.colors.action.withValues(alpha: 0.14)
                               : c.divider.withValues(alpha: 0.5),
                           borderRadius: BorderRadius.circular(999),
                         ),
@@ -1772,7 +1772,7 @@ class _SubmissionDetailSheetState extends State<_SubmissionDetailSheet> {
                                 : AppStringKeys.resourceSubmissionPending,
                           ),
                           style: AppTextStyle.caption(
-                            listed ? AppTheme.brand : c.textSecondary,
+                            listed ? context.colors.action : c.textSecondary,
                             weight: AppTextWeight.semibold,
                           ),
                         ),
@@ -1797,7 +1797,7 @@ class _SubmissionDetailSheetState extends State<_SubmissionDetailSheet> {
                       s.reviewNote!,
                       style: AppTextStyle.footnote(
                         c.textPrimary,
-                      ).copyWith(fontSize: 13.5, height: 1.4),
+                      ).copyWith(fontSize: AppTextSize.callout, height: 1.4),
                     ),
                   ],
                   if (s.description.isNotEmpty) ...[
@@ -1806,13 +1806,13 @@ class _SubmissionDetailSheetState extends State<_SubmissionDetailSheet> {
                       s.description,
                       style: AppTextStyle.footnote(
                         c.textSecondary,
-                      ).copyWith(fontSize: 13.5, height: 1.45),
+                      ).copyWith(fontSize: AppTextSize.callout, height: 1.45),
                     ),
                   ],
                   const SizedBox(height: 14),
                   glassSurface(
                     semantic: GlassSemantic.card,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(AppRadius.control),
                     child: Padding(
                       padding: const EdgeInsets.all(13),
                       child: Row(
@@ -1821,13 +1821,15 @@ class _SubmissionDetailSheetState extends State<_SubmissionDetailSheet> {
                             width: 34,
                             height: 34,
                             decoration: BoxDecoration(
-                              color: AppTheme.brand.withValues(alpha: 0.14),
+                              color: context.colors.action.withValues(
+                                alpha: 0.14,
+                              ),
                               shape: BoxShape.circle,
                             ),
                             child: Icon(
                               Icons.trending_up_rounded,
                               size: 18,
-                              color: AppTheme.brand,
+                              color: context.colors.action,
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -1839,9 +1841,11 @@ class _SubmissionDetailSheetState extends State<_SubmissionDetailSheet> {
                                     : AppStringKeys.resourceMotivationPending,
                                 _listed ? {'value1': _kindLabel()} : const {},
                               ),
-                              style: AppTextStyle.caption(
-                                c.textSecondary,
-                              ).copyWith(fontSize: 12.5, height: 1.45),
+                              style: AppTextStyle.caption(c.textSecondary)
+                                  .copyWith(
+                                    fontSize: AppTextSize.footnote,
+                                    height: 1.45,
+                                  ),
                             ),
                           ),
                         ],
@@ -1865,7 +1869,7 @@ class _SubmissionDetailSheetState extends State<_SubmissionDetailSheet> {
                                       strokeWidth: 2,
                                     ),
                                   )
-                                : const Icon(Icons.link_rounded, size: 18),
+                                : const Icon(NavoGlyph.link, size: 18),
                             label: Text(ResourceL10n.referralCopy),
                           ),
                         ),
@@ -1902,7 +1906,7 @@ class _SubmissionDetailSheetState extends State<_SubmissionDetailSheet> {
                                       strokeWidth: 2,
                                     ),
                                   )
-                                : const Icon(Icons.refresh_rounded, size: 18),
+                                : const Icon(NavoGlyph.arrowsRotate, size: 18),
                             label: Text(
                               AppStrings.t(AppStringKeys.resourceAvatarRefresh),
                             ),
@@ -1942,7 +1946,7 @@ class _SubmissionDetailSheetState extends State<_SubmissionDetailSheet> {
     final score = v('score');
     return glassSurface(
       semantic: GlassSemantic.card,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -1975,13 +1979,13 @@ class _SubmissionDetailSheetState extends State<_SubmissionDetailSheet> {
                   ResourceL10n.metricsScore,
                   style: AppTextStyle.caption(
                     c.textSecondary,
-                  ).copyWith(fontSize: 12.5),
+                  ).copyWith(fontSize: AppTextSize.footnote),
                 ),
                 const Spacer(),
                 Text(
                   '$score',
                   style: AppTextStyle.bodyLarge(
-                    AppTheme.brand,
+                    context.colors.action,
                     weight: AppTextWeight.bold,
                   ),
                 ),
@@ -2010,7 +2014,9 @@ class _SubmissionDetailSheetState extends State<_SubmissionDetailSheet> {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppTextStyle.tiny(c.textTertiary).copyWith(fontSize: 11.5),
+            style: AppTextStyle.tiny(
+              c.textTertiary,
+            ).copyWith(fontSize: AppTextSize.caption),
           ),
         ],
       ),
@@ -2036,7 +2042,7 @@ class _LinkRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             decoration: BoxDecoration(
               color: c.divider.withValues(alpha: 0.35),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppRadius.control),
             ),
             child: Text(
               invite.display,
@@ -2052,12 +2058,12 @@ class _LinkRow extends StatelessWidget {
               showToast(context, AppStringKeys.resourcePromoCopied);
             }
           },
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           child: Container(
             padding: const EdgeInsets.all(9),
             decoration: BoxDecoration(
               color: c.divider.withValues(alpha: 0.35),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppRadius.control),
             ),
             child: AppIcon(HeroAppIcons.copy, size: 18, color: c.textPrimary),
           ),
@@ -2065,12 +2071,12 @@ class _LinkRow extends StatelessWidget {
         const SizedBox(width: 8),
         DesktopClickable(
           onTap: () => unawaited(shareTextLink(context, link)),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           child: Container(
             padding: const EdgeInsets.all(9),
             decoration: BoxDecoration(
               color: c.divider.withValues(alpha: 0.35),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppRadius.control),
             ),
             child: AppIcon(HeroAppIcons.share, size: 18, color: c.textPrimary),
           ),

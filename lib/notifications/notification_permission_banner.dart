@@ -18,7 +18,7 @@ class NotificationPermissionBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final brand = AppTheme.brand;
+    final brand = context.colors.action;
     return Material(
       color: brand.withValues(alpha: 0.1),
       child: InkWell(

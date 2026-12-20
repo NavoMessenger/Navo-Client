@@ -57,8 +57,8 @@ class _MessageTextScaler extends TextScaler {
 /// Android reference: DrKLO/Telegram 62b56a07, ChatMessageCell / Theme.
 /// Logical pixel tokens, scaled exactly once by the text scaler of the host.
 abstract final class MessagePresentationStyle {
-  static const bodySize = 16.0;
-  static const metaSize = 12.0;
+  static const bodySize = AppTextSize.bodyLarge;
+  static const metaSize = AppTextSize.caption;
   static const contentPadding = EdgeInsets.symmetric(
     horizontal: 11,
     vertical: 8,
@@ -80,7 +80,7 @@ abstract final class MessagePresentationStyle {
     FontWeight weight = FontWeight.normal,
   }) => AppTextStyle.footnote(
     color,
-  ).copyWith(fontSize: 14, height: 1.22, fontWeight: weight);
+  ).copyWith(fontSize: AppTextSize.callout, height: 1.22, fontWeight: weight);
   static TextStyle meta(Color color, {FontWeight weight = FontWeight.w500}) =>
       AppTextStyle.tiny(
         color,

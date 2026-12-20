@@ -137,7 +137,7 @@ class _MessageReplyContentState extends State<MessageReplyContent> {
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       decoration: BoxDecoration(
         color: _replyQuoteBackground(outgoing),
-        borderRadius: BorderRadius.circular(AppRadius.control - 1),
+        borderRadius: BorderRadius.circular(AppRadius.control),
       ),
       child: Stack(
         children: [
@@ -150,7 +150,7 @@ class _MessageReplyContentState extends State<MessageReplyContent> {
               decoration: BoxDecoration(
                 color: outgoing
                     ? context.colors.outgoingBubble.status
-                    : AppTheme.brand,
+                    : context.colors.action,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -215,7 +215,7 @@ class _MessageReplyContentState extends State<MessageReplyContent> {
         padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
         decoration: BoxDecoration(
           color: _replyQuoteBackground(outgoing),
-          borderRadius: BorderRadius.circular(AppRadius.control - 1),
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Stack(
           children: [
@@ -228,7 +228,7 @@ class _MessageReplyContentState extends State<MessageReplyContent> {
                 decoration: BoxDecoration(
                   color: outgoing
                       ? context.colors.outgoingBubble.status
-                      : AppTheme.brand,
+                      : context.colors.action,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -239,7 +239,7 @@ class _MessageReplyContentState extends State<MessageReplyContent> {
                 children: [
                   if (thumb != null) ...[
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(AppRadius.small),
                       child: SizedBox(
                         width: 40,
                         height: 40,
@@ -412,7 +412,7 @@ class MessageTranslationContent extends StatelessWidget {
         color: outgoing
             ? c.outgoingBubble.primary.withValues(alpha: 0.10)
             : c.searchFill.withValues(alpha: 0.80),
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: BorderRadius.circular(AppRadius.small),
         border: Border(left: BorderSide(color: secondary, width: 2.5)),
       ),
       padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),

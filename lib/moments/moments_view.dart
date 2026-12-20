@@ -236,7 +236,7 @@ class _MomentsViewState extends State<MomentsView> {
     return ChatWallpaperLayer(
       child: Column(
         children: [
-          const NavHeader(title: AppStringKeys.tabMoments),
+          const NavHeader(title: AppStringKeys.tabMoments, rootTitle: true),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.only(top: AppSpacing.md),
@@ -251,7 +251,7 @@ class _MomentsViewState extends State<MomentsView> {
                       children: [
                         _menuRow(
                           icon: HeroAppIcons.star.data,
-                          iconColor: AppTheme.brand,
+                          iconColor: context.colors.action,
                           title: AppStrings.t(AppStringKeys.tabMoments),
                           trailing: _channelActivity(),
                           onTap: () => _openDetail(
@@ -269,7 +269,7 @@ class _MomentsViewState extends State<MomentsView> {
                         ),
                         _menuRow(
                           icon: HeroAppIcons.wandMagicSparkles.data,
-                          iconColor: AppTheme.brand,
+                          iconColor: context.colors.action,
                           title: AppStrings.t(AppStringKeys.momentsStories),
                           onTap: () => _openDetail(
                             StoriesView(
@@ -396,7 +396,7 @@ class _MomentsViewState extends State<MomentsView> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 17, color: AppTheme.brand),
+            Icon(icon, size: 17, color: context.colors.action),
             const SizedBox(width: AppSpacing.sm),
             Flexible(
               child: Text(
@@ -1492,7 +1492,9 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
                         ? HeroAppIcons.solidBell.data
                         : HeroAppIcons.bellSlash.data,
                     size: 24,
-                    color: _nonMutedOnly ? AppTheme.brand : c.textPrimary,
+                    color: _nonMutedOnly
+                        ? context.colors.action
+                        : c.textPrimary,
                   ),
                 ),
               ),
@@ -1640,7 +1642,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
                   color: c.searchFill,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(AppRadius.small),
                 ),
                 child: SoftKeyboardKeepAlive(
                   child: Row(
@@ -1673,7 +1675,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
                           child: AppIcon(
                             HeroAppIcons.solidPaperPlane,
                             size: 22,
-                            color: AppTheme.brand,
+                            color: context.colors.action,
                           ),
                         ),
                       ),
@@ -1791,7 +1793,7 @@ class _MomentsComposerHeader extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.edit_outlined, size: 19, color: c.linkBlue),
+                      Icon(NavoGlyph.pen, size: 19, color: c.linkBlue),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
@@ -2699,7 +2701,7 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
                   color: _momentQuoteFill(c),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(AppRadius.control),
                 ),
                 child: SoftKeyboardKeepAlive(
                   child: Row(
@@ -2739,7 +2741,7 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
                           child: AppIcon(
                             HeroAppIcons.solidPaperPlane,
                             size: 21,
-                            color: AppTheme.brand.withValues(
+                            color: context.colors.action.withValues(
                               alpha: _sending ? 0.45 : 1,
                             ),
                           ),
@@ -3192,7 +3194,9 @@ class _ChannelPostComposerViewState extends State<ChannelPostComposerView> {
                 ),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppTheme.brand.withValues(alpha: _canSend ? 1 : 0.45),
+                  color: context.colors.action.withValues(
+                    alpha: _canSend ? 1 : 0.45,
+                  ),
                   borderRadius: BorderRadius.circular(AppRadius.md + 1),
                 ),
                 child: Text(
@@ -3501,7 +3505,10 @@ class _ChannelPostComposerViewState extends State<ChannelPostComposerView> {
                 style: AppTextStyle.bodyLarge(c.textPrimary),
               ),
               trailing: selected
-                  ? AppIcon(HeroAppIcons.circleCheck, color: AppTheme.brand)
+                  ? AppIcon(
+                      HeroAppIcons.circleCheck,
+                      color: context.colors.action,
+                    )
                   : null,
               onTap: () => Navigator.of(context).pop(channel),
             );
@@ -3810,7 +3817,7 @@ class _PostReplyQuote extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(10, 10, 13, 10),
       decoration: BoxDecoration(
         color: _momentQuoteFill(c),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.control),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -3820,13 +3827,13 @@ class _PostReplyQuote extends StatelessWidget {
             height: thumb != null ? 40 : 36,
             margin: const EdgeInsets.only(right: 8),
             decoration: BoxDecoration(
-              color: AppTheme.brand,
+              color: context.colors.action,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
           if (thumb != null) ...[
             ClipRRect(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(AppRadius.small),
               child: SizedBox(
                 width: 40,
                 height: 40,
@@ -3893,7 +3900,7 @@ class _InlineQuickReply extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           color: _momentQuoteFill(c),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Row(
           children: [
@@ -4141,7 +4148,7 @@ class _PostImageTile extends StatelessWidget {
                   style: AppTextStyle.display(
                     Colors.white,
                     weight: AppTextWeight.bold,
-                  ).copyWith(fontSize: 24),
+                  ).copyWith(fontSize: AppTextSize.largeDisplay),
                 ),
               ),
           ],
@@ -4375,7 +4382,11 @@ class _StoriesViewState extends State<StoriesView> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AppIcon(HeroAppIcons.circleNotch, size: 46, color: AppTheme.brand),
+            AppIcon(
+              HeroAppIcons.circleNotch,
+              size: 46,
+              color: context.colors.action,
+            ),
             const SizedBox(height: 12),
             Text(
               AppStrings.t(AppStringKeys.momentsNoFriendPosts).l10n(context),

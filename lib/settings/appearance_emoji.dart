@@ -226,7 +226,7 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
                 AppIcon(
                   HeroAppIcons.check,
                   size: AppIconSize.lg,
-                  color: AppTheme.brand,
+                  color: context.colors.action,
                 ),
             ],
           ),

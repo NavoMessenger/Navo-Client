@@ -63,14 +63,14 @@ class ChatJumpToBottomButton extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: AppTheme.brand,
-                    borderRadius: BorderRadius.circular(10),
+                    color: context.colors.action,
+                    borderRadius: BorderRadius.circular(AppRadius.control),
                     boxShadow: appElevation(context),
                   ),
                   child: Text(
                     badgeCount > 99 ? '99+' : '$badgeCount',
                     style: AppTextStyle.tiny(
-                      AppTheme.brandForeground,
+                      context.colors.onAction,
                       weight: AppTextWeight.bold,
                     ).copyWith(height: 1),
                   ),
@@ -126,12 +126,12 @@ class ChatJumpToMentionButton extends StatelessWidget {
                       ? AppIcon(
                           HeroAppIcons.heart,
                           size: AppIconSize.nav,
-                          color: AppTheme.brand,
+                          color: context.colors.action,
                         )
                       : Text(
                           '@',
                           style: AppTextStyle.display(
-                            AppTheme.brand,
+                            context.colors.action,
                             weight: AppTextWeight.bold,
                           ).copyWith(height: 1),
                         ),
@@ -147,14 +147,14 @@ class ChatJumpToMentionButton extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: AppTheme.brand,
-                    borderRadius: BorderRadius.circular(10),
+                    color: context.colors.action,
+                    borderRadius: BorderRadius.circular(AppRadius.control),
                     boxShadow: appElevation(context),
                   ),
                   child: Text(
                     badgeCount > 99 ? '99+' : '$badgeCount',
                     style: AppTextStyle.tiny(
-                      AppTheme.brandForeground,
+                      context.colors.onAction,
                       weight: AppTextWeight.bold,
                     ).copyWith(height: 1),
                   ),

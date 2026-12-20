@@ -23,10 +23,10 @@ Map<String, dynamic> miniAppThemeParameters(BuildContext context) {
   final text = c.textPrimary;
   final hint = c.textSecondary;
   final link = c.linkBlue;
-  final button = AppTheme.brand;
+  final button = c.action;
   final header = c.navBar;
   final secondary = c.card;
-  const destructive = Color(0xFFFF3B30);
+  final destructive = c.danger;
   return {
     '@type': 'themeParameters',
     'background_color': _rgbInt(bg),
@@ -43,15 +43,15 @@ Map<String, dynamic> miniAppThemeParameters(BuildContext context) {
     'hint_color': _rgbInt(hint),
     'link_color': _rgbInt(link),
     'button_color': _rgbInt(button),
-    'button_text_color': _rgbInt(readableForeground(button)),
+    'button_text_color': _rgbInt(c.onAction),
   };
 }
 
 /// Theme params for injecting into the WebView JS API (`Telegram.WebApp`).
 Map<String, String> miniAppThemeParamsJs(BuildContext context) {
   final c = context.colors;
-  final button = AppTheme.brand;
-  const destructive = Color(0xFFFF3B30);
+  final button = c.action;
+  final destructive = c.danger;
   return {
     'bg_color': _hexColor(c.background),
     'secondary_bg_color': _hexColor(c.card),
@@ -67,7 +67,7 @@ Map<String, String> miniAppThemeParamsJs(BuildContext context) {
     'hint_color': _hexColor(c.textSecondary),
     'link_color': _hexColor(c.linkBlue),
     'button_color': _hexColor(button),
-    'button_text_color': _hexColor(readableForeground(button)),
+    'button_text_color': _hexColor(c.onAction),
   };
 }
 

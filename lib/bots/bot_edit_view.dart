@@ -358,7 +358,7 @@ class _BotEditViewState extends State<BotEditView> {
                         child: Text(
                           AppStrings.t(AppStringKeys.botEditSave),
                           style: AppTextStyle.callout(
-                            _loading ? c.textTertiary : AppTheme.brand,
+                            _loading ? c.textTertiary : context.colors.action,
                             weight: AppTextWeight.semibold,
                           ),
                         ),
@@ -558,7 +558,7 @@ class _BotEditViewState extends State<BotEditView> {
         maxLines: maxLines,
         maxLength: maxLength,
         style: AppTextStyle.body(c.textPrimary),
-        cursorColor: AppTheme.brand,
+        cursorColor: context.colors.action,
         decoration: InputDecoration(
           labelText: label,
           labelStyle: AppTextStyle.callout(c.textSecondary),
@@ -620,7 +620,7 @@ class _BotEditViewState extends State<BotEditView> {
                 if (isPrimary)
                   Text(
                     AppStrings.t(AppStringKeys.botEditPrimary),
-                    style: AppTextStyle.caption(AppTheme.brand),
+                    style: AppTextStyle.caption(context.colors.action),
                   ),
               ],
             ),
@@ -632,13 +632,11 @@ class _BotEditViewState extends State<BotEditView> {
           if (active && !isPrimary)
             NavoGlassSwitch(
               value: true,
-              activeColor: AppTheme.brand,
               onChanged: (v) => unawaited(_toggleUsername(name, false)),
             )
           else if (!active)
             NavoGlassSwitch(
               value: false,
-              activeColor: AppTheme.brand,
               onChanged: (v) => unawaited(_toggleUsername(name, true)),
             ),
         ],

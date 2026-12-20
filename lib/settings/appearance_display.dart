@@ -194,11 +194,12 @@ class DisplaySettingsView extends StatelessWidget {
 }
 
 extension _DisplayAppearanceHelpers on AppearanceView {
-  static const _colorSwatchSize = (AppMetric.hitTarget - AppSpacing.xxs) * 0.9;
-  static const _colorSwatchGap = AppSpacing.xxl * 0.9;
+  static const _colorSwatchSize = AppMetric.hitTarget;
+  static const _colorSwatchGap = AppSpacing.lg;
 
   static const _palette = [
-    Color(0xFF007AFF), // iOS system blue (default)
+    AppTheme.defaultAccent,
+    Color(0xFF007AFF), // Legacy system blue remains selectable.
     Color(0xFF2DC100), // 绿
     Color(0xFF00C4B3), // 青
     Color(0xFF4A6CF7), // 靛蓝
@@ -229,7 +230,7 @@ extension _DisplayAppearanceHelpers on AppearanceView {
         ),
         child: Wrap(
           spacing: _colorSwatchGap,
-          runSpacing: AppSpacing.xl * 0.9,
+          runSpacing: AppSpacing.lg,
           children: [
             for (final color in _palette)
               Semantics(
@@ -363,7 +364,7 @@ extension _DisplayAppearanceHelpers on AppearanceView {
         children: [
           Row(
             children: [
-              Icon(icon, size: 20, color: AppTheme.brand),
+              Icon(icon, size: 20, color: context.colors.action),
               const SizedBox(width: AppSpacing.xl),
               Text(title, style: AppTextStyle.bodyLarge(c.textPrimary)),
               const Spacer(),
@@ -386,7 +387,7 @@ extension _DisplayAppearanceHelpers on AppearanceView {
                   min: min,
                   max: max,
                   divisions: divisions,
-                  activeColor: AppTheme.brand,
+                  activeColor: context.colors.action,
                   onChanged: onChanged,
                 ),
               ),
@@ -443,7 +444,7 @@ extension _DisplayAppearanceHelpers on AppearanceView {
               Icon(
                 icon,
                 size: AppIconSize.xl,
-                color: subdued ? c.textSecondary : AppTheme.brand,
+                color: subdued ? c.textSecondary : context.colors.action,
               ),
               const SizedBox(width: AppSpacing.xl),
               Text(
@@ -455,7 +456,7 @@ extension _DisplayAppearanceHelpers on AppearanceView {
                 AppIcon(
                   HeroAppIcons.check,
                   size: AppIconSize.lg,
-                  color: AppTheme.brand,
+                  color: context.colors.action,
                 ),
             ],
           ),
@@ -482,16 +483,12 @@ extension _DisplayAppearanceHelpers on AppearanceView {
             Icon(
               icon,
               size: AppIconSize.xl,
-              color: subdued ? c.textSecondary : AppTheme.brand,
+              color: subdued ? c.textSecondary : context.colors.action,
             ),
             const SizedBox(width: AppSpacing.xl),
             Text(label, style: AppTextStyle.bodyLarge(c.textPrimary)),
             const Spacer(),
-            NavoGlassSwitch(
-              value: value,
-              activeColor: AppTheme.brand,
-              onChanged: onChanged,
-            ),
+            NavoGlassSwitch(value: value, onChanged: onChanged),
           ],
         ),
       ),
@@ -513,7 +510,7 @@ extension _DisplayAppearanceHelpers on AppearanceView {
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl),
       gap: AppSpacing.xl,
       leading: icon != null
-          ? Icon(icon, size: AppIconSize.xl, color: AppTheme.brand)
+          ? Icon(icon, size: AppIconSize.xl, color: context.colors.action)
           : preview == null
           ? null
           : ClipRRect(

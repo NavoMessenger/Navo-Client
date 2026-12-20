@@ -104,7 +104,7 @@ class _SwipeReplyState extends State<SwipeReply>
         child: widget.child,
         builder: (context, child) {
           final progress = (-_offset.value / _threshold).clamp(0.0, 1.0);
-          final color = widget.color ?? AppTheme.brand;
+          final color = widget.color ?? context.colors.action;
           return Stack(
             alignment: Alignment.centerRight,
             children: [

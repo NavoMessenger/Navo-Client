@@ -172,7 +172,6 @@ class MessageActionMenu extends StatelessWidget {
   /// Only eligible messages in supported chats expose the action.
   final bool canRepeat;
 
-  static const _destructive = Color(0xFFFF6961);
   static const double _minimumItemWidth = 64;
   static const double _preferredItemWidth = 80;
   static const double rowHeight = 86;
@@ -409,9 +408,7 @@ class _ActionRow extends StatelessWidget {
                   AppIcon(
                     action.glyph,
                     size: 22,
-                    color: action.isDestructive
-                        ? MessageActionMenu._destructive
-                        : ink,
+                    color: action.isDestructive ? context.colors.danger : ink,
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -424,9 +421,7 @@ class _ActionRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: AppTextStyle.tiny(
-                      action.isDestructive
-                          ? MessageActionMenu._destructive
-                          : ink,
+                      action.isDestructive ? context.colors.danger : ink,
                     ).copyWith(height: 1.08),
                   ),
                 ],

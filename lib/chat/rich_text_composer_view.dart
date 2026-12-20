@@ -465,7 +465,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
                     child: Text(
                       widget.submitText.l10n(context),
                       style: AppTextStyle.bodyLarge(
-                        AppTheme.brand,
+                        context.colors.action,
                         weight: AppTextWeight.semibold,
                       ),
                     ),
@@ -510,9 +510,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
     if (!widget.asSheet) {
       return Scaffold(
         backgroundColor: opaqueSurfaceColor(context),
-        body: ChatWallpaperLayer(
-          child: content,
-        ),
+        body: ChatWallpaperLayer(child: content),
       );
     }
     return content;
@@ -732,7 +730,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
   }) {
     final enabled = onTap != null;
     final color = destructive
-        ? const Color(0xFFFF5A52)
+        ? c.danger
         : enabled
         ? c.textPrimary
         : c.textTertiary.withValues(alpha: 0.48);
@@ -746,7 +744,9 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
           width: 32,
           height: 32,
           alignment: Alignment.center,
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(6)),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.small),
+          ),
           child: AppIcon(icon, size: 17, color: color),
         ),
       ),
@@ -880,7 +880,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: c.searchFill,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppRadius.small),
         ),
         child: AppIcon(HeroAppIcons.plus, color: c.textTertiary),
       ),
@@ -893,7 +893,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
     return Stack(
       children: [
         ClipRRect(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppRadius.small),
           child: DisplayImage.file(
             File(item.path),
             width: 84,
@@ -957,7 +957,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: c.searchFill.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppRadius.small),
         border: Border.all(color: c.divider),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: children),
@@ -986,7 +986,7 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
           color: active
               ? _composerAccent.withValues(alpha: 0.16)
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(AppRadius.small),
           border: active
               ? Border.all(color: _composerAccent.withValues(alpha: 0.65))
               : null,
@@ -1010,7 +1010,9 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
         width: 34,
         height: 34,
         alignment: Alignment.center,
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(6)),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppRadius.small),
+        ),
         child: Text(
           label,
           style: AppTextStyle.callout(
@@ -1038,7 +1040,9 @@ class _RichTextComposerViewState extends State<RichTextComposerView> {
           width: 34,
           height: 34,
           alignment: Alignment.center,
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(6)),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.small),
+          ),
           child: AppIcon(icon, size: 18, color: c.textPrimary),
         ),
       ),

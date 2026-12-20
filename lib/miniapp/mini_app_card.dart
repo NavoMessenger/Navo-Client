@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../components/navo_glass_components.dart';
 import '../l10n/app_localizations.dart';
 import '../tdlib/json_helpers.dart';
 
@@ -245,7 +246,9 @@ class _MiniAppCardState extends State<MiniAppCard> {
         if (_busy)
           const Center(child: CircularProgressIndicator())
         else
-          FilledButton(
+          NavoGlassButton(
+            prominent: true,
+            key: const ValueKey('mini-app-submit-card'),
             onPressed: _submit,
             child: Text(AppStrings.t(AppStringKeys.createGroupNext)),
           ),

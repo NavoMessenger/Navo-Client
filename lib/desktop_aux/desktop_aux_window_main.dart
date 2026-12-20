@@ -11,6 +11,7 @@ import 'package:fvp/fvp.dart' as fvp;
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
+import 'package:navo/components/app_icons.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:video_player/video_player.dart';
 import '../call/call_media_devices.dart';
@@ -33,12 +34,13 @@ import '../media/media_session_coordinator.dart';
 import '../media/video_resume_store.dart';
 import '../theme/app_theme.dart';
 import '../theme/child_engine_glass.dart';
-import '../theme/glass_profile.dart';
 import '../theme/glass_performance_controller.dart';
+import '../theme/glass_profile.dart';
 import '../theme/glass_surface_style.dart';
+import '../theme/navo_component_theme.dart';
 import '../theme/system_appearance.dart';
-import 'desktop_aux_peer.dart';
 import 'desktop_aux_close_transaction.dart';
+import 'desktop_aux_peer.dart';
 import 'desktop_aux_window_os.dart';
 import 'desktop_aux_window_protocol.dart';
 import 'desktop_media_layout.dart';
@@ -874,26 +876,13 @@ class _DesktopMediaWindowAppState extends State<_DesktopMediaWindowApp> {
         GlobalCupertinoLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
       ],
-      theme: _theme(Brightness.light),
-      darkTheme: _theme(Brightness.dark),
+      theme: navoWindowTheme(Brightness.light),
+      darkTheme: navoWindowTheme(Brightness.dark),
       themeMode: mode,
       routerConfig: _router,
     );
   }
 
-  ThemeData _theme(Brightness brightness) => ThemeData(
-    brightness: brightness,
-    useMaterial3: true,
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: AppTheme.brand,
-      brightness: brightness,
-    ),
-    scaffoldBackgroundColor: const Color(0xFF090B0F),
-    extensions: [
-      (brightness == Brightness.dark ? AppColors.dark : AppColors.light)
-          .withAccent(AppTheme.brand),
-    ],
-  );
 }
 
 class _DesktopMediaWindow extends StatefulWidget {
@@ -1190,14 +1179,14 @@ class _DesktopMediaWindowState extends State<_DesktopMediaWindow> {
                         AppStringKeys.messageActionSaveImage,
                       ),
                       onPressed: () => unawaited(_performMediaAction('save')),
-                      icon: const Icon(Icons.download_outlined),
+                      icon: const Icon(NavoGlyph.download),
                     ),
                   ],
                   if (_currentItem != null) ...[
                     _AuxGlassIconButton(
                       tooltip: AppStrings.t(AppStringKeys.messageActionCopy),
                       onPressed: () => unawaited(_performMediaAction('copy')),
-                      icon: const Icon(Icons.copy_outlined),
+                      icon: const Icon(NavoGlyph.copy),
                     ),
                   ],
                   if (_currentItem?.canForward == true) ...[
@@ -1247,7 +1236,7 @@ class _DesktopMediaWindowState extends State<_DesktopMediaWindow> {
                   _AuxGlassIconButton(
                     tooltip: AppStrings.t(AppStringKeys.callCloseWindow),
                     onPressed: () => unawaited(widget.client.close()),
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(NavoGlyph.xmark),
                   ),
                 ],
               ),
@@ -1261,7 +1250,7 @@ class _DesktopMediaWindowState extends State<_DesktopMediaWindow> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.45),
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -1319,7 +1308,7 @@ class _DesktopMediaWindowState extends State<_DesktopMediaWindow> {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 15,
+                    fontSize: AppTextSize.body,
                     fontWeight: FontWeight.w600,
                     shadows: [Shadow(blurRadius: 5)],
                   ),
@@ -1337,7 +1326,7 @@ class _DesktopMediaWindowState extends State<_DesktopMediaWindow> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.48),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(AppRadius.control),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -1361,9 +1350,9 @@ class _DesktopMediaWindowState extends State<_DesktopMediaWindow> {
                 bottom: 24,
                 child: Material(
                   color: Colors.white.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                     onTap: () =>
                         unawaited(_performMediaAction('openStickerSet')),
                     child: Padding(
@@ -1625,7 +1614,7 @@ class _DesktopForwardPickerState extends State<_DesktopForwardPicker> {
         NavoGlassIconButton(
           tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
           onPressed: _sending ? null : () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.close),
+          icon: const Icon(NavoGlyph.xmark),
         ),
         const SizedBox(width: 4),
         Expanded(
@@ -1727,7 +1716,7 @@ class _DesktopForwardPickerState extends State<_DesktopForwardPicker> {
               ),
               subtitle: Text(_targetKindLabel(target.kind)),
               trailing: Icon(
-                selected ? Icons.check_circle : Icons.radio_button_unchecked,
+                selected ? NavoGlyph.circleCheck : Icons.radio_button_unchecked,
                 color: selected ? colors.primary : colors.outline,
               ),
               onTap: _sending
@@ -1849,7 +1838,7 @@ class _DesktopForwardPickerState extends State<_DesktopForwardPicker> {
               fillColor: glassFieldFill(context),
               border: OutlineInputBorder(
                 borderSide: BorderSide.none,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(AppRadius.card),
               ),
             ),
           ),
@@ -1869,7 +1858,7 @@ class _DesktopForwardPickerState extends State<_DesktopForwardPicker> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               else
-                const Icon(Icons.send),
+                const Icon(NavoGlyph.paperPlane),
               const SizedBox(width: 8),
               Text(
                 _selected.isEmpty
@@ -2000,7 +1989,7 @@ class _DesktopMediaThumbnailState extends State<_DesktopMediaThumbnail> {
       width: 58,
       decoration: BoxDecoration(
         color: Colors.white10,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         border: Border.all(
           color: widget.selected ? Colors.white : Colors.white24,
           width: widget.selected ? 2 : 1,
@@ -2027,7 +2016,7 @@ class _DesktopMediaThumbnailState extends State<_DesktopMediaThumbnail> {
                 widget.item.kind == DesktopMediaKind.video ||
                         widget.item.kind == DesktopMediaKind.story
                     ? Icons.play_arrow
-                    : Icons.image_outlined,
+                    : NavoGlyph.image,
                 color: Colors.white70,
               ),
             if (_failed)
@@ -2039,7 +2028,7 @@ class _DesktopMediaThumbnailState extends State<_DesktopMediaThumbnail> {
                     _load();
                   },
                   child: const Center(
-                    child: Icon(Icons.refresh_rounded, color: Colors.white),
+                    child: Icon(NavoGlyph.arrowsRotate, color: Colors.white),
                   ),
                 ),
               ),
@@ -3046,15 +3035,7 @@ class _PlaceholderCallWindowAppState extends State<_PlaceholderCallWindowApp> {
       GlobalCupertinoLocalizations.delegate,
       GlobalWidgetsLocalizations.delegate,
     ],
-    theme: ThemeData(
-      brightness: Brightness.dark,
-      useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: AppTheme.brand,
-        brightness: Brightness.dark,
-      ),
-      extensions: [AppColors.dark.withAccent(AppTheme.brand)],
-    ),
+    theme: navoWindowTheme(Brightness.dark),
     routerConfig: _router,
   );
 }
@@ -3330,7 +3311,7 @@ class _DesktopCallWindow extends StatelessWidget {
                 child: NavoGlassIconButton.media(
                   tooltip: AppStrings.t(AppStringKeys.callCloseWindow),
                   onPressed: client.close,
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(NavoGlyph.xmark),
                 ),
               ),
             ],
@@ -3667,7 +3648,7 @@ class _DesktopGroupCallWindowState extends State<_DesktopGroupCallWindow> {
     return InkWell(
       onTap: local || rtmp ? null : () => command('pin:$endpoint'),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Stack(
           children: [
             Positioned.fill(
@@ -3732,7 +3713,7 @@ class _DesktopGroupCallWindowState extends State<_DesktopGroupCallWindow> {
                       ? Icons.front_hand
                       : participant['speaking'] == true
                       ? Icons.graphic_eq
-                      : Icons.person_outline,
+                      : NavoGlyph.circleUser,
                 ),
                 title: Text(
                   (participant['name']?.toString().isNotEmpty == true)
@@ -3907,7 +3888,7 @@ class _DesktopGroupCallWindowState extends State<_DesktopGroupCallWindow> {
                     onPressed: () =>
                         setState(() => _showParticipants = !showParticipants),
                     icon: Icon(
-                      showParticipants ? Icons.people : Icons.people_outline,
+                      showParticipants ? NavoGlyph.users : NavoGlyph.users,
                     ),
                   ),
                   GlassPopupMenu<String>(
@@ -3928,7 +3909,7 @@ class _DesktopGroupCallWindowState extends State<_DesktopGroupCallWindow> {
                   NavoGlassIconButton.media(
                     tooltip: tr('Minimize'),
                     onPressed: widget.client.close,
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(NavoGlyph.xmark),
                   ),
                 ],
               ),
@@ -4055,7 +4036,7 @@ class _DesktopCallSecurityRow extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
       color: Colors.white.withValues(alpha: 0.10),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppRadius.control),
     ),
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -4065,12 +4046,18 @@ class _DesktopCallSecurityRow extends StatelessWidget {
           for (final emoji in emojis.take(4))
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: Text(emoji, style: const TextStyle(fontSize: 20)),
+              child: Text(
+                emoji,
+                style: const TextStyle(fontSize: AppTextSize.sectionTitle),
+              ),
             ),
           const SizedBox(width: 6),
           Text(
             AppStrings.t(AppStringKeys.callEndToEndEncrypted),
-            style: const TextStyle(color: Colors.white70, fontSize: 12),
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: AppTextSize.caption,
+            ),
           ),
         ],
       ),

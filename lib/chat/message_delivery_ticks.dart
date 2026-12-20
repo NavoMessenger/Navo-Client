@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import '../components/app_icons.dart';
 import '../l10n/app_localizations.dart';
+import '../theme/app_theme.dart';
 import '../theme/navo_motion.dart';
 
 /// Outgoing message delivery indicator: clock / ✓ / ✓✓ / failed.
@@ -37,7 +38,7 @@ class MessageDeliveryTicks extends StatelessWidget {
         HeroAppIcons.circleXmark,
         semanticLabel: AppStringKeys.deliveryFailed.l10n(context),
         size: size,
-        color: const Color(0xFFFF5A5A),
+        color: context.colors.danger,
       );
     }
     if (isSending) {

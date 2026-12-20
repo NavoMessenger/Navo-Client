@@ -88,13 +88,15 @@ class _AiAssistantViewState extends State<AiAssistantView> {
                             ),
                             DesktopClickable(
                               onTap: _submit,
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.control,
+                              ),
                               child: Padding(
                                 padding: const EdgeInsets.all(10),
                                 child: AppIcon(
                                   HeroAppIcons.paperPlane,
                                   size: 20,
-                                  color: AppTheme.brand,
+                                  color: context.colors.action,
                                 ),
                               ),
                             ),
@@ -115,7 +117,7 @@ class _AiAssistantViewState extends State<AiAssistantView> {
                       icon: HeroAppIcons.wandMagicSparkles,
                       title: AppStringKeys.semanticSearchTitle,
                       subtitle: AppStringKeys.aiAssistantQuickSearch,
-                      color: AppTheme.brand,
+                      color: context.colors.action,
                       onTap: () => _open(const SemanticSearchView()),
                     ),
                     const SizedBox(height: 10),
@@ -123,7 +125,7 @@ class _AiAssistantViewState extends State<AiAssistantView> {
                       icon: HeroAppIcons.reply,
                       title: AppStringKeys.smartReplyTitle,
                       subtitle: AppStringKeys.aiAssistantQuickSmartReply,
-                      color: AppTheme.brand,
+                      color: context.colors.action,
                       onTap: () => _open(const SmartReplySettingsView()),
                     ),
                     const SizedBox(height: 10),
@@ -131,7 +133,7 @@ class _AiAssistantViewState extends State<AiAssistantView> {
                       icon: HeroAppIcons.gear,
                       title: AppStringKeys.aiAssistantTitle,
                       subtitle: AppStringKeys.aiAssistantQuickSettings,
-                      color: const Color(0xFF8E8E93),
+                      color: context.colors.textSecondary,
                       onTap: () => _open(const SummarySettingsView()),
                     ),
                     const SizedBox(height: 16),
@@ -170,7 +172,7 @@ class _QuickAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final radius = BorderRadius.circular(16);
+    final radius = BorderRadius.circular(AppRadius.card);
     return glassSurface(
       semantic: GlassSemantic.control,
       borderRadius: radius,
@@ -182,7 +184,7 @@ class _QuickAction extends StatelessWidget {
           height: 40,
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.control),
           ),
           child: Center(child: AppIcon(icon, size: 20, color: color)),
         ),

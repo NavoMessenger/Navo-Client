@@ -280,6 +280,7 @@ class _MotionCueState extends State<MotionCue> with TickerProviderStateMixin {
           ),
         child: Opacity(
           opacity: opacity,
+          alwaysIncludeSemantics: true,
           child: kind == MotionKind.call
               ? CustomPaint(
                   painter: rich && t < 1 ? _CallRing(t) : null,

@@ -352,7 +352,7 @@ class _CreateChannelViewState extends State<CreateChannelView> {
           child: Text(
             doneLabel,
             style: AppTextStyle.body(
-              onDone != null ? AppTheme.brand : c.textTertiary,
+              onDone != null ? context.colors.action : c.textTertiary,
               weight: AppTextWeight.semibold,
             ),
           ),
@@ -393,7 +393,7 @@ class _CreateChannelViewState extends State<CreateChannelView> {
                         child: AppIcon(
                           HeroAppIcons.camera,
                           size: 26,
-                          color: AppTheme.brand,
+                          color: context.colors.action,
                         ),
                       ),
               ),
@@ -517,7 +517,7 @@ class _CreateChannelViewState extends State<CreateChannelView> {
                   ? HeroAppIcons.circleCheck.data
                   : HeroAppIcons.circle.data,
               size: 22,
-              color: selected ? AppTheme.brand : c.textTertiary,
+              color: selected ? context.colors.action : c.textTertiary,
             ),
           ],
         ),
@@ -535,15 +535,15 @@ class _CreateChannelViewState extends State<CreateChannelView> {
         statusColor = c.textSecondary;
       case 'available':
         statusText = AppStrings.t(AppStringKeys.createChannelUsernameAvailable);
-        statusColor = AppTheme.onlineDot;
+        statusColor = context.colors.success;
       case 'unavailable':
         statusText = AppStrings.t(
           AppStringKeys.createChannelUsernameUnavailable,
         );
-        statusColor = const Color(0xFFFF3B30);
+        statusColor = context.colors.danger;
       case 'invalid':
         statusText = AppStrings.t(AppStringKeys.createChannelUsernameInvalid);
-        statusColor = const Color(0xFFFF3B30);
+        statusColor = context.colors.danger;
     }
 
     return Container(
@@ -622,7 +622,7 @@ class _CreateChannelViewState extends State<CreateChannelView> {
                   },
             child: Text(
               hasLink ? link : '…',
-              style: AppTextStyle.body(AppTheme.brand),
+              style: AppTextStyle.body(context.colors.action),
             ),
           ),
           if (hasLink) ...[
@@ -633,7 +633,7 @@ class _CreateChannelViewState extends State<CreateChannelView> {
               child: Text(
                 AppStrings.t(AppStringKeys.channelManagementInviteShare),
                 style: AppTextStyle.body(
-                  AppTheme.brand,
+                  context.colors.action,
                   weight: AppTextWeight.semibold,
                 ),
               ),

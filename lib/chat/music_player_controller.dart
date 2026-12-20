@@ -957,7 +957,9 @@ class _ExpandedMusicPlayer extends StatelessWidget {
                   value: fraction,
                   minHeight: 3,
                   backgroundColor: c.searchFill,
-                  valueColor: AlwaysStoppedAnimation<Color>(AppTheme.brand),
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    context.colors.action,
+                  ),
                 ),
               ),
               const SizedBox(height: 4),
@@ -972,7 +974,7 @@ class _ExpandedMusicPlayer extends StatelessWidget {
                       size: 20,
                       color: controller.mode == MusicPlaybackMode.sequence
                           ? c.textSecondary
-                          : AppTheme.brand,
+                          : context.colors.action,
                     ),
                   ),
                   _MiniButton(
@@ -1144,11 +1146,11 @@ class _MusicCover extends StatelessWidget {
             ? TDImage(photo: music.cover)
             : Container(
                 alignment: Alignment.center,
-                color: AppTheme.brand.withValues(alpha: 0.14),
+                color: context.colors.action.withValues(alpha: 0.14),
                 child: AppIcon(
                   HeroAppIcons.music,
                   size: size * 0.46,
-                  color: AppTheme.brand,
+                  color: context.colors.action,
                 ),
               ),
       ),
@@ -1453,7 +1455,7 @@ class _QueueRow extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.footnote(
-                      active ? AppTheme.brand : c.textPrimary,
+                      active ? context.colors.action : c.textPrimary,
                       weight: active
                           ? AppTextWeight.semibold
                           : AppTextWeight.medium,
@@ -1477,7 +1479,7 @@ class _QueueRow extends StatelessWidget {
               AppIcon(
                 controller.isPlaying ? HeroAppIcons.pause : HeroAppIcons.play,
                 size: 16,
-                color: AppTheme.brand,
+                color: context.colors.action,
               ),
             ReorderableDelayedDragStartListener(
               index: index,
@@ -1562,7 +1564,7 @@ class _PlaylistDot extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 3),
       decoration: BoxDecoration(
         color: active
-            ? AppTheme.brand
+            ? context.colors.action
             : context.colors.textTertiary.withValues(alpha: 0.35),
         shape: BoxShape.circle,
       ),

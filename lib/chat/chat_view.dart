@@ -3494,7 +3494,7 @@ class _ChatViewState extends State<ChatView>
         padding: const EdgeInsets.fromLTRB(24, 22, 24, 14),
         decoration: BoxDecoration(
           color: surface,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: isDark ? 0.34 : 0.16),
@@ -3538,7 +3538,7 @@ class _ChatViewState extends State<ChatView>
                     label: AppStringKeys.chatRestrictedAcknowledge.l10n(
                       context,
                     ),
-                    color: AppTheme.brand,
+                    color: context.colors.action,
                     onTap: _acknowledgeRestrictedChat,
                   ),
                 ),
@@ -3668,7 +3668,7 @@ class _ChatViewState extends State<ChatView>
                 unawaited(_openConversation());
               }
             },
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(NavoGlyph.arrowsRotate),
             label: Text(
               AppStrings.t(
                 _vm.initialMetadataError && _vm.initialMetadataConnectionError
@@ -3826,8 +3826,12 @@ class _ChatViewState extends State<ChatView>
           width: 44,
           height: 44,
           showShadow: true,
-          borderRadius: BorderRadius.circular(22),
-          child: AppIcon(HeroAppIcons.message, size: 22, color: AppTheme.brand),
+          borderRadius: BorderRadius.circular(AppRadius.sheet),
+          child: AppIcon(
+            HeroAppIcons.message,
+            size: 22,
+            color: context.colors.action,
+          ),
         ),
       ),
     );
@@ -4236,7 +4240,7 @@ class _ChatViewState extends State<ChatView>
     ];
     return glassSurface(
       semantic: GlassSemantic.control,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: _dmTopicsVertical
           ? ScrollConfiguration(
@@ -4276,8 +4280,8 @@ class _ChatViewState extends State<ChatView>
         margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         decoration: BoxDecoration(
-          color: selected ? AppTheme.brand.withValues(alpha: .16) : null,
-          borderRadius: BorderRadius.circular(14),
+          color: selected ? context.colors.action.withValues(alpha: .16) : null,
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: _dmTopicsVertical
             ? Column(
@@ -4472,7 +4476,7 @@ class _ChatViewState extends State<ChatView>
       child: glassSurface(
         semantic: GlassSemantic.notice,
         showShadow: true,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -4480,7 +4484,7 @@ class _ChatViewState extends State<ChatView>
             AppIcon(
               HeroAppIcons.wandMagicSparkles,
               size: 18,
-              color: AppTheme.brand,
+              color: context.colors.action,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -4490,7 +4494,7 @@ class _ChatViewState extends State<ChatView>
                   Text(
                     AppStrings.t(AppStringKeys.smartReplySuggestionLabel),
                     style: AppTextStyle.tiny(
-                      AppTheme.brand,
+                      context.colors.action,
                       weight: AppTextWeight.semibold,
                     ),
                   ),
@@ -4520,7 +4524,7 @@ class _ChatViewState extends State<ChatView>
             ),
             DesktopClickable(
               onTap: () => smart.clearSuggestions(widget.chatId),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.small),
               child: Padding(
                 padding: const EdgeInsets.all(8),
                 child: AppIcon(
@@ -4552,7 +4556,7 @@ class _ChatViewState extends State<ChatView>
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 gradient: AppTheme.brandGradient,
-                borderRadius: BorderRadius.circular(23),
+                borderRadius: BorderRadius.circular(AppRadius.sheet),
               ),
               child: Text(
                 AppStringKeys.startButton.l10n(context),
@@ -4586,13 +4590,13 @@ class _ChatViewState extends State<ChatView>
                 AppIcon(
                   HeroAppIcons.solidBell,
                   size: 18,
-                  color: AppTheme.brand,
+                  color: context.colors.action,
                 ),
                 const SizedBox(width: 8),
                 Text(
                   (muted ? AppStringKeys.chatUnmute : AppStringKeys.callMute)
                       .l10n(context),
-                  style: AppTextStyle.bodyLarge(AppTheme.brand),
+                  style: AppTextStyle.bodyLarge(context.colors.action),
                 ),
               ],
             ),
@@ -4637,7 +4641,7 @@ class _ChatViewState extends State<ChatView>
               decoration: BoxDecoration(
                 gradient: requested ? null : AppTheme.brandGradient,
                 color: requested ? c.searchFill : null,
-                borderRadius: BorderRadius.circular(23),
+                borderRadius: BorderRadius.circular(AppRadius.sheet),
               ),
               child: Text(
                 telegramText(label),
@@ -4682,7 +4686,7 @@ class _ChatViewState extends State<ChatView>
                   child: Text(
                     AppStringKeys.chatUnblockUser.l10n(context),
                     style: AppTextStyle.body(
-                      AppTheme.brand,
+                      context.colors.action,
                       weight: AppTextWeight.semibold,
                     ),
                   ),
@@ -4727,7 +4731,7 @@ class _ChatViewState extends State<ChatView>
                     style: AppTextStyle.display(
                       c.textPrimary,
                       weight: AppTextWeight.semibold,
-                    ).copyWith(fontSize: 20),
+                    ).copyWith(fontSize: AppTextSize.sectionTitle),
                   ),
                   if (_vm.memberCount > 0) ...[
                     const SizedBox(height: 6),
@@ -4750,7 +4754,7 @@ class _ChatViewState extends State<ChatView>
                       decoration: BoxDecoration(
                         gradient: requested ? null : AppTheme.brandGradient,
                         color: requested ? c.searchFill : null,
-                        borderRadius: BorderRadius.circular(23),
+                        borderRadius: BorderRadius.circular(AppRadius.sheet),
                       ),
                       child: Text(
                         telegramText(label),
@@ -4966,16 +4970,16 @@ class _ChatViewState extends State<ChatView>
                   if (overlay == null && actionActive && _vm.hasTypingAction)
                     const TypingCue()
                   else if (overlay == null && !actionActive && _vm.peerOnline)
-                    const MotionCue(
+                    MotionCue(
                       initial: true,
                       child: Padding(
-                        padding: EdgeInsetsDirectional.only(end: 4),
+                        padding: const EdgeInsetsDirectional.only(end: 4),
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: Color(0xff34be78),
+                            color: context.colors.success,
                             shape: BoxShape.circle,
                           ),
-                          child: SizedBox.square(dimension: 6),
+                          child: const SizedBox.square(dimension: 6),
                         ),
                       ),
                     ),
@@ -4987,7 +4991,9 @@ class _ChatViewState extends State<ChatView>
                       style: AppTextStyle.caption(
                         overlay != null
                             ? c.textSecondary
-                            : (actionActive ? AppTheme.brand : c.textSecondary),
+                            : (actionActive
+                                  ? context.colors.action
+                                  : c.textSecondary),
                       ).copyWith(height: 1.15),
                     ),
                   ),
@@ -5579,11 +5585,11 @@ class _ChatViewState extends State<ChatView>
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           color: selected
-              ? AppTheme.brand.withValues(alpha: 0.2)
+              ? context.colors.action.withValues(alpha: 0.2)
               : c.groupedBackground,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           border: Border.all(
-            color: selected ? AppTheme.brand : c.divider,
+            color: selected ? context.colors.action : c.divider,
             width: selected ? 1.2 : 1,
           ),
         ),
@@ -5594,7 +5600,7 @@ class _ChatViewState extends State<ChatView>
               AppIcon(
                 HeroAppIcons.plus,
                 size: 15,
-                color: selected ? AppTheme.brand : c.textSecondary,
+                color: selected ? context.colors.action : c.textSecondary,
               )
             else if (topic!.iconCustomEmojiId != 0)
               CustomEmojiView(
@@ -5606,7 +5612,7 @@ class _ChatViewState extends State<ChatView>
               AppIcon(
                 HeroAppIcons.hashtag,
                 size: 15,
-                color: selected ? AppTheme.brand : c.textSecondary,
+                color: selected ? context.colors.action : c.textSecondary,
               ),
             const SizedBox(width: 6),
             Text(
@@ -5616,7 +5622,7 @@ class _ChatViewState extends State<ChatView>
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppTextStyle.footnote(
-                selected ? AppTheme.brand : c.textPrimary,
+                selected ? context.colors.action : c.textPrimary,
                 weight: selected
                     ? AppTextWeight.semibold
                     : AppTextWeight.regular,
@@ -5628,7 +5634,7 @@ class _ChatViewState extends State<ChatView>
                 width: 7,
                 height: 7,
                 decoration: BoxDecoration(
-                  color: AppTheme.brand,
+                  color: context.colors.action,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -5884,7 +5890,7 @@ class _ChatViewState extends State<ChatView>
     bool destructive = false,
   }) {
     final c = ctx.colors;
-    final color = destructive ? const Color(0xFFFF6961) : c.textPrimary;
+    final color = destructive ? c.danger : c.textPrimary;
     return ListTile(
       leading: AppIcon(icon, size: 22, color: color),
       title: Text(AppStrings.t(labelKey), style: AppTextStyle.bodyLarge(color)),
@@ -5946,7 +5952,11 @@ class _ChatViewState extends State<ChatView>
 
   Widget _forumTopicIcon(ForumTopicOption? topic, bool all, AppColors c) {
     if (all) {
-      return AppIcon(HeroAppIcons.hashtag, color: AppTheme.brand, size: 24);
+      return AppIcon(
+        HeroAppIcons.hashtag,
+        color: context.colors.action,
+        size: 24,
+      );
     }
     final iconId = topic?.iconCustomEmojiId ?? 0;
     if (iconId != 0) {
@@ -6030,7 +6040,7 @@ class _ChatViewState extends State<ChatView>
             showShadow: true,
             height: 36,
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -6039,12 +6049,12 @@ class _ChatViewState extends State<ChatView>
                       ? HeroAppIcons.arrowUp.data
                       : HeroAppIcons.chevronDown.data,
                   size: 18,
-                  color: AppTheme.brand,
+                  color: context.colors.action,
                 ),
                 const SizedBox(width: 5),
                 Text(
                   AppStringKeys.chatSelectUntilHere.l10n(context),
-                  style: AppTextStyle.body(AppTheme.brand),
+                  style: AppTextStyle.body(context.colors.action),
                 ),
               ],
             ),
@@ -6159,14 +6169,14 @@ class _ChatViewState extends State<ChatView>
             button(
               label: AppStrings.t(AppStringKeys.messageActionCopy),
               onTap: _copySelectedText,
-              color: AppTheme.brand,
+              color: context.colors.action,
             ),
             if (_selection.textLinkTargets.isNotEmpty) ...[
               Container(width: 0.5, height: 26, color: c.divider),
               button(
                 label: AppStrings.t(AppStringKeys.messageActionCopyLink),
                 onTap: _copySelectedLinks,
-                color: AppTheme.brand,
+                color: context.colors.action,
               ),
             ],
             Container(width: 0.5, height: 26, color: c.divider),
@@ -6244,11 +6254,15 @@ class _ChatViewState extends State<ChatView>
         semantic: GlassSemantic.notice,
         showShadow: true,
         height: 48,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(
           children: [
-            AppIcon(HeroAppIcons.userPlus, size: 18, color: AppTheme.brand),
+            AppIcon(
+              HeroAppIcons.userPlus,
+              size: 18,
+              color: context.colors.action,
+            ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -6300,7 +6314,7 @@ class _ChatViewState extends State<ChatView>
         semantic: GlassSemantic.notice,
         showShadow: true,
         height: height,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         padding: const EdgeInsets.only(left: 10, right: 2),
         child: Row(
           children: [
@@ -6916,9 +6930,11 @@ class _ChatViewState extends State<ChatView>
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: selected ? AppTheme.brand : Colors.transparent,
+                    color: selected
+                        ? context.colors.action
+                        : Colors.transparent,
                     border: Border.all(
-                      color: selected ? AppTheme.brand : c.textTertiary,
+                      color: selected ? context.colors.action : c.textTertiary,
                       width: selected ? 0 : 1.4,
                     ),
                   ),
@@ -6926,7 +6942,7 @@ class _ChatViewState extends State<ChatView>
                       ? AppIcon(
                           HeroAppIcons.check,
                           size: 17,
-                          color: AppTheme.brandForeground,
+                          color: context.colors.onAction,
                         )
                       : null,
                 ),
@@ -7220,7 +7236,10 @@ class _ChatViewState extends State<ChatView>
                           if (current.replyQuoteState == ReplyQuoteState.failed)
                             TextButton.icon(
                               onPressed: () => _vm.retryReplyQuote(current.id),
-                              icon: const Icon(Icons.refresh, size: 16),
+                              icon: const Icon(
+                                NavoGlyph.arrowsRotate,
+                                size: 16,
+                              ),
                               label: Text(
                                 AppStrings.t(AppStringKeys.summaryRetry),
                               ),
@@ -7692,7 +7711,7 @@ class _ChatViewState extends State<ChatView>
     final normalized = ext.toUpperCase();
     if (preview != null) {
       return ClipRRect(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(AppRadius.small),
         child: SizedBox(
           width: 42,
           height: 42,
@@ -7874,7 +7893,7 @@ class _ChatViewState extends State<ChatView>
                     : c.bubbleIncoming,
                 c.background,
               ).withValues(alpha: 1),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.small),
               border: outgoing
                   ? null
                   : messageSurfaceBorder(
@@ -8248,7 +8267,7 @@ class _ChatViewState extends State<ChatView>
     return DecoratedBox(
       decoration: BoxDecoration(
         color: onMedia ? Colors.black.withValues(alpha: 0.45) : null,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadius.control),
       ),
       child: Padding(
         padding: EdgeInsets.symmetric(
@@ -8756,7 +8775,7 @@ class _ChatViewState extends State<ChatView>
     return glassSurface(
       semantic: GlassSemantic.control,
       showShadow: true,
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(AppRadius.sheet),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -8787,10 +8806,13 @@ class _ChatViewState extends State<ChatView>
                   height: 34,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: AppTheme.brand.withValues(alpha: 0.35),
+                    color: context.colors.action.withValues(alpha: 0.35),
                     shape: BoxShape.circle,
                   ),
-                  child: const Text('⭐', style: TextStyle(fontSize: 17)),
+                  child: const Text(
+                    '⭐',
+                    style: TextStyle(fontSize: AppTextSize.title),
+                  ),
                 ),
               ),
             ],
@@ -8833,7 +8855,7 @@ class _ChatViewState extends State<ChatView>
       showShadow: true,
       width: 300,
       height: maxHeight.clamp(72.0, 268.0),
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       child: Column(
         children: [
           Expanded(child: _reactionContent(packs)),
@@ -8947,7 +8969,7 @@ class _ChatViewState extends State<ChatView>
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected ? surfaceFill(context) : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppRadius.small),
         ),
         child: SizedBox(width: 28, height: 28, child: Center(child: child)),
       ),
@@ -9064,7 +9086,7 @@ class _ReactionUsersSheetState extends State<_ReactionUsersSheet> {
 
   Widget _reactionTab(AppColors c, MessageReaction reaction) {
     final selected = _reactionKey(reaction) == _reactionKey(_selected);
-    final foreground = selected ? AppTheme.brandForeground : c.textSecondary;
+    final foreground = selected ? context.colors.onAction : c.textSecondary;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => setState(() => _selected = reaction),
@@ -9077,15 +9099,15 @@ class _ReactionUsersSheetState extends State<_ReactionUsersSheet> {
         height: 34,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: selected ? AppTheme.brand : c.searchFill,
-          borderRadius: BorderRadius.circular(10),
+          color: selected ? context.colors.action : c.searchFill,
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             _reactionGlyph(
               reaction,
-              selected ? AppTheme.brandForeground : c.textSecondary,
+              selected ? context.colors.onAction : c.textSecondary,
             ),
             const SizedBox(width: 7),
             Text(
@@ -9165,7 +9187,10 @@ class _ReactionUsersSheetState extends State<_ReactionUsersSheet> {
         loop: false,
       );
     }
-    return Text(reaction.emoji ?? '', style: const TextStyle(fontSize: 16));
+    return Text(
+      reaction.emoji ?? '',
+      style: const TextStyle(fontSize: AppTextSize.bodyLarge),
+    );
   }
 }
 
@@ -9406,7 +9431,7 @@ class _ChatLoadingSkeletonState extends State<_ChatLoadingSkeleton>
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: c.searchFill,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppRadius.card),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -9420,7 +9445,7 @@ class _ChatLoadingSkeletonState extends State<_ChatLoadingSkeleton>
                   height: 12,
                   decoration: BoxDecoration(
                     color: barColor,
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(AppRadius.small),
                   ),
                 ),
               ),

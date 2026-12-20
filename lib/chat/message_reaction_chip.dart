@@ -70,9 +70,9 @@ class MessageReactionChip extends StatelessWidget {
         fg = readableForeground(compositeSurfaceColor(bg, palette.fill));
         border = Border.all(color: palette.status, width: 1.2);
       } else {
-        bg = AppTheme.brand.withValues(alpha: onBubble ? 0.28 : 0.22);
-        fg = AppTheme.brand;
-        border = Border.all(color: AppTheme.brand, width: 1.2);
+        bg = context.colors.selectionFill;
+        fg = context.colors.textPrimary;
+        border = Border.all(color: context.colors.action, width: 1.2);
       }
     } else if (onService) {
       bg = serviceMessageBackgroundColor(context);
@@ -105,7 +105,7 @@ class MessageReactionChip extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(avatars.isEmpty ? 7 : 4, 3, 8, 3),
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           border: border,
         ),
         child: Row(
@@ -116,7 +116,13 @@ class MessageReactionChip extends StatelessWidget {
               const SizedBox(width: 5),
             ],
             reaction.isPaid
-                ? const Text('⭐', style: TextStyle(fontSize: 14, height: 1.1))
+                ? const Text(
+                    '⭐',
+                    style: TextStyle(
+                      fontSize: AppTextSize.callout,
+                      height: 1.1,
+                    ),
+                  )
                 : reaction.customEmojiId != 0
                 ? CustomEmojiView(
                     id: reaction.customEmojiId,
@@ -128,7 +134,10 @@ class MessageReactionChip extends StatelessWidget {
                   )
                 : Text(
                     reaction.emoji ?? '',
-                    style: const TextStyle(fontSize: 14, height: 1.1),
+                    style: const TextStyle(
+                      fontSize: AppTextSize.callout,
+                      height: 1.1,
+                    ),
                   ),
             const SizedBox(width: 4),
             Text(

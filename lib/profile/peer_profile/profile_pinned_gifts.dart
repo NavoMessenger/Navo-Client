@@ -10,6 +10,7 @@ import '../../chat/custom_emoji.dart';
 import '../../components/desktop.dart';
 import '../../gift/gift_models.dart';
 import '../../gift/gift_sticker_view.dart';
+import '../../theme/app_theme.dart';
 
 /// Mirrors Telegram's profile-cover eligibility rules: only upgraded gifts
 /// saved to the profile and pinned to the top are decorations. The currently
@@ -154,7 +155,7 @@ class _ProfilePinnedGift extends StatelessWidget {
       button: onTap != null,
       label: gift.upgradedGiftTitle,
       child: DesktopClickable(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(AppRadius.sheet),
         onTap: onTap,
         child: DecoratedBox(
           decoration: BoxDecoration(

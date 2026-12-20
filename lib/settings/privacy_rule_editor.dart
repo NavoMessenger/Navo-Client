@@ -1092,7 +1092,7 @@ class _VisibilityChooser extends StatelessWidget {
                       AppIcon(
                         HeroAppIcons.check,
                         size: 18,
-                        color: AppTheme.brand,
+                        color: context.colors.action,
                       ),
                   ],
                 ),
@@ -1172,7 +1172,7 @@ class _ExceptionSection extends StatelessWidget {
                   alignment: Alignment.centerRight,
                   padding: const EdgeInsets.only(right: 16),
                   color: Colors.redAccent,
-                  child: const Icon(Icons.delete_outline, color: Colors.white),
+                  child: const Icon(NavoGlyph.trash, color: Colors.white),
                 ),
                 child: SizedBox(
                   height: 52,
@@ -1212,8 +1212,12 @@ class _ExceptionSection extends StatelessWidget {
       minHeight: 50,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       gap: 10,
-      leading: Icon(HeroAppIcons.plus.data, size: 18, color: AppTheme.brand),
-      title: Text(label, style: AppTextStyle.bodyLarge(AppTheme.brand)),
+      leading: Icon(
+        HeroAppIcons.plus.data,
+        size: 18,
+        color: context.colors.action,
+      ),
+      title: Text(label, style: AppTextStyle.bodyLarge(context.colors.action)),
     );
   }
 }

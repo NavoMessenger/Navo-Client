@@ -359,7 +359,9 @@ class _CountryPickerViewState extends State<CountryPickerView> {
                           children: [
                             Text(
                               country.flag,
-                              style: const TextStyle(fontSize: 26),
+                              style: const TextStyle(
+                                fontSize: AppTextSize.pageTitle,
+                              ),
                             ),
                             const SizedBox(width: 12),
                             Text(

@@ -869,7 +869,9 @@ class _TopicChatViewState extends State<TopicChatView> {
                     width: 38,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: selected ? AppTheme.brand : Colors.transparent,
+                      color: selected
+                          ? context.colors.action
+                          : Colors.transparent,
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),
@@ -1011,7 +1013,7 @@ class _TopicChatViewState extends State<TopicChatView> {
               child: AppIcon(
                 HeroAppIcons.penToSquare,
                 size: 26,
-                color: AppTheme.brand,
+                color: context.colors.action,
               ),
             ),
           ],
@@ -1035,7 +1037,7 @@ class _TopicTabIcon extends StatelessWidget {
       return AppIcon(
         HeroAppIcons.hashtag,
         size: 17,
-        color: selected ? AppTheme.brand : c.textSecondary,
+        color: selected ? context.colors.action : c.textSecondary,
       );
     }
     if (topic.iconCustomEmojiId != 0) {
@@ -1044,7 +1046,9 @@ class _TopicTabIcon extends StatelessWidget {
     return AppIcon(
       HeroAppIcons.solidMessage,
       size: 17,
-      color: topic.iconColor ?? (selected ? AppTheme.brand : c.textSecondary),
+      color:
+          topic.iconColor ??
+          (selected ? context.colors.action : c.textSecondary),
     );
   }
 }
@@ -1180,7 +1184,7 @@ class _ExtraReactions extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
                 color: c.searchFill,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.control),
               ),
               child: Text(
                 '${reaction.emoji ?? '⭐'} ${reaction.count}',
@@ -1302,7 +1306,7 @@ class _TopicSearchViewState extends State<_TopicSearchView> {
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         decoration: BoxDecoration(
                           color: glassFieldFill(context),
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(AppRadius.small),
                         ),
                         child: TextField(
                           controller: _controller,
@@ -1341,7 +1345,7 @@ class _TopicSearchViewState extends State<_TopicSearchView> {
                       onPressed: () => Navigator.of(context).pop(),
                       child: Text(
                         AppStringKeys.countryPickerCancel.l10n(context),
-                        style: AppTextStyle.body(AppTheme.brand),
+                        style: AppTextStyle.body(context.colors.action),
                       ),
                     ),
                   ],
@@ -1400,7 +1404,7 @@ class _TopicSearchViewState extends State<_TopicSearchView> {
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
         border: Border.all(color: c.divider),
-        borderRadius: BorderRadius.circular(17),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Row(
         children: [
@@ -1453,7 +1457,7 @@ class _SearchResultRow extends StatelessWidget {
                 if (message.image != null) ...[
                   const SizedBox(height: 8),
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(AppRadius.small),
                     child: SizedBox(
                       width: 160,
                       height: 92,
@@ -1859,7 +1863,7 @@ class _TopicChannelSettingsViewState extends State<_TopicChannelSettingsView> {
                                     AppStringKeys.topicChatLeaveChannel,
                                   ).l10n(context),
                                   style: AppTextStyle.bodyLarge(
-                                    const Color(0xFFFF3B30),
+                                    context.colors.danger,
                                   ),
                                 ),
                               ),

@@ -260,7 +260,7 @@ class ChatFolderTabs extends StatelessWidget {
               color: integratedTopChrome
                   ? surfaceFill(context, alpha: 0.34)
                   : Colors.transparent,
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(AppRadius.control),
               border: integratedTopChrome
                   ? Border.all(
                       color: surfaceBorder(context, alpha: 0.28),
@@ -318,7 +318,7 @@ class _FolderTabChip extends StatelessWidget {
     final c = context.colors;
     final accent = colorId >= 0
         ? Color(chatFolderColorSpec(colorId).argb)
-        : AppTheme.brand;
+        : context.colors.action;
     final style = glassStyleOf(context);
     final bg = selected
         ? GlassVisualPolicy.selection(style, accent)
@@ -372,10 +372,10 @@ class _FolderTabChip extends StatelessWidget {
               color: bg,
               gradient: sheen,
               borderRadius: integratedTopChrome
-                  ? BorderRadius.circular(13)
+                  ? BorderRadius.circular(AppRadius.control)
                   : topNavigation
                   ? BorderRadius.zero
-                  : BorderRadius.circular(18),
+                  : BorderRadius.circular(AppRadius.card),
               border: border,
             ),
             child: Row(
@@ -439,7 +439,7 @@ class _FolderSideChip extends StatelessWidget {
     final c = context.colors;
     final accent = colorId >= 0
         ? Color(chatFolderColorSpec(colorId).argb)
-        : AppTheme.brand;
+        : context.colors.action;
     final style = glassStyleOf(context);
     final selectedFill = compositeSurfaceColor(
       GlassVisualPolicy.selection(style, accent),
@@ -480,7 +480,7 @@ class _FolderSideChip extends StatelessWidget {
                   ),
                 ]
               : null,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,

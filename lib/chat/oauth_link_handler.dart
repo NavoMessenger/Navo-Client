@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../components/app_icons.dart';
 import '../components/navo_glass_components.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -350,7 +351,7 @@ Future<AccountSummary?> _chooseAccount(
               size: 36,
             ),
             trailing: account.slot == selected.slot
-                ? const Icon(Icons.check_circle)
+                ? const Icon(NavoGlyph.circleCheck)
                 : null,
             onTap: () => Navigator.of(context).pop(account),
           ),

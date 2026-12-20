@@ -209,7 +209,7 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
                                   AppIcon(
                                     HeroAppIcons.qrcode,
                                     size: 22,
-                                    color: AppTheme.brand,
+                                    color: context.colors.action,
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
@@ -256,7 +256,7 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
                                         .privacyTerminateAllOtherSessions,
                                   ),
                                   style: AppTextStyle.bodyLarge(
-                                    AppTheme.tagRed,
+                                    context.colors.danger,
                                   ),
                                 ),
                               ),
@@ -681,12 +681,12 @@ class _BlockedUsersViewState extends State<BlockedUsersView> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               decoration: BoxDecoration(
-                border: Border.all(color: AppTheme.brand),
-                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: context.colors.action),
+                borderRadius: BorderRadius.circular(AppRadius.control),
               ),
               child: Text(
                 AppStrings.t(AppStringKeys.privacyUnblock),
-                style: AppTextStyle.footnote(AppTheme.brand),
+                style: AppTextStyle.footnote(context.colors.action),
               ),
             ),
           ),

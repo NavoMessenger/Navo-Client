@@ -102,8 +102,8 @@ class _ApiCredentialsViewState extends State<ApiCredentialsView> {
                     AppStrings.t(AppStringKeys.accentColorPickerSave),
                     style: AppTextStyle.bodyLarge(
                       _valid && !_saving
-                          ? AppTheme.brand
-                          : AppTheme.brand.withValues(alpha: 0.4),
+                          ? context.colors.action
+                          : context.colors.action.withValues(alpha: 0.4),
                       weight: AppTextWeight.semibold,
                     ),
                   ),
@@ -187,7 +187,6 @@ class _ApiCredentialsViewState extends State<ApiCredentialsView> {
             ),
             NavoGlassSwitch(
               value: _enabled,
-              activeColor: AppTheme.brand,
               onChanged: (value) => setState(() => _enabled = value),
             ),
           ],
@@ -231,7 +230,7 @@ class _ApiCredentialsViewState extends State<ApiCredentialsView> {
                 enableSuggestions: false,
                 textAlign: TextAlign.right,
                 style: AppTextStyle.bodyLarge(c.textPrimary),
-                cursorColor: AppTheme.brand,
+                cursorColor: context.colors.action,
                 decoration: InputDecoration(
                   isCollapsed: true,
                   border: InputBorder.none,

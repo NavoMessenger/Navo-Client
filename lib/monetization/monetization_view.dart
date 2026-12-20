@@ -827,14 +827,14 @@ class _MonetizationViewState extends State<MonetizationView> {
                 ),
                 decoration: BoxDecoration(
                   color: i == _txTab
-                      ? AppTheme.brand.withValues(alpha: 0.14)
+                      ? context.colors.action.withValues(alpha: 0.14)
                       : null,
                   borderRadius: BorderRadius.circular(AppRadius.control),
                 ),
                 child: Text(
                   labels[i],
                   style: AppTextStyle.footnote(
-                    i == _txTab ? AppTheme.brand : c.textSecondary,
+                    i == _txTab ? context.colors.action : c.textSecondary,
                     weight: i == _txTab
                         ? AppTextWeight.semibold
                         : AppTextWeight.regular,

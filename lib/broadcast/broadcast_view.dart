@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../app/navo_router.dart';
 import '../chat/telegram_rich_text.dart';
+import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/navo_glass_components.dart';
 import '../components/photo_avatar.dart';
@@ -431,7 +432,7 @@ class _BroadcastViewState extends State<BroadcastView> {
               width: double.infinity,
               child: _PrimaryButton.icon(
                 onPressed: () => _edit(null),
-                icon: const Icon(Icons.add),
+                icon: const Icon(NavoGlyph.plus),
                 label: Text(bt('New')),
               ),
             ),
@@ -458,7 +459,7 @@ class _BroadcastViewState extends State<BroadcastView> {
                 templates: false,
               ),
             ),
-            icon: const Icon(Icons.people_outline),
+            icon: const Icon(NavoGlyph.users),
             label: Text(bt('Lists')),
           ),
           _TextButton.icon(
@@ -546,11 +547,11 @@ class _BroadcastViewState extends State<BroadcastView> {
               NavoGlassListTile(
                 leading: Icon(
                   t.kind == BroadcastKind.private
-                      ? Icons.person_outline
+                      ? NavoGlyph.circleUser
                       : t.kind == BroadcastKind.group
                       ? Icons.groups_outlined
                       : Icons.campaign_outlined,
-                  color: AppTheme.brand,
+                  color: context.colors.action,
                 ),
                 title: Text(t.title.isEmpty ? bt('Untitled') : t.title),
                 subtitle: Text(
@@ -821,7 +822,7 @@ class _BroadcastTargetPickerState extends State<BroadcastTargetPicker> {
                           ),
                         ),
                         trailing: NavoGlassIconButton(
-                          icon: const Icon(Icons.close),
+                          icon: const Icon(NavoGlyph.xmark),
                           onPressed: () => selection.toggle(t),
                         ),
                         onTap: () => _topic(t),
@@ -1358,7 +1359,7 @@ class _BroadcastEditorState extends State<BroadcastEditor>
         children: [
           _TextButton.icon(
             onPressed: () => _action(_photoPick),
-            icon: const Icon(Icons.image_outlined),
+            icon: const Icon(NavoGlyph.image),
             label: Text(bt('Photo')),
           ),
           if (task.photo != null)
@@ -1514,7 +1515,7 @@ class _BroadcastEditorState extends State<BroadcastEditor>
               ? null
               : Text(r.target.topicTitle),
           trailing: NavoGlassIconButton(
-            icon: const Icon(Icons.close),
+            icon: const Icon(NavoGlyph.xmark),
             tooltip: bt('Exclude'),
             onPressed: busy
                 ? null
@@ -1588,7 +1589,7 @@ class _BroadcastEditorState extends State<BroadcastEditor>
                               textAlign: TextAlign.center,
                               style: AppTextStyle.caption(
                                 i == step
-                                    ? AppTheme.brand
+                                    ? context.colors.action
                                     : context.colors.textSecondary,
                               ),
                             ),
@@ -1616,7 +1617,7 @@ class _BroadcastEditorState extends State<BroadcastEditor>
                                   ? Icons.radio_button_checked
                                   : Icons.radio_button_off,
                               color: kind == task.kind
-                                  ? AppTheme.brand
+                                  ? context.colors.action
                                   : context.colors.textSecondary,
                             ),
                             title: Text(bt(kind.name)),
@@ -1715,7 +1716,7 @@ class _BroadcastEditorState extends State<BroadcastEditor>
         ),
         actions: [
           NavoGlassIconButton(
-            icon: const Icon(Icons.more_horiz),
+            icon: const Icon(NavoGlyph.ellipsis),
             tooltip: bt('More'),
             onPressed: busy
                 ? null
@@ -1725,7 +1726,7 @@ class _BroadcastEditorState extends State<BroadcastEditor>
                       builder: (c) => SafeArea(
                         child: NavoGlassListTile(
                           leading: Icon(
-                            Icons.delete_outline,
+                            NavoGlyph.trash,
                             color: Theme.of(c).colorScheme.error,
                           ),
                           title: Text(bt('Delete')),
@@ -2236,7 +2237,7 @@ class _BroadcastLibraryState extends State<BroadcastLibrary> {
                     ),
               onTap: busy ? null : () => _edit(r),
               trailing: NavoGlassIconButton(
-                icon: const Icon(Icons.delete_outline),
+                icon: const Icon(NavoGlyph.trash),
                 onPressed: busy
                     ? null
                     : () => setState(() {

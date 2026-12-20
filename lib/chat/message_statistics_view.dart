@@ -7,6 +7,7 @@
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:navo/components/app_icons.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
 import 'package:navo/theme/glass_surface_style.dart';
@@ -143,7 +144,7 @@ class _MessageStatisticsViewState extends State<MessageStatisticsView> {
                     : AppStringKeys.channelStatsMessageStats,
               ),
               onBack: () => Navigator.of(context).pop(),
-              trailingIcon: Icons.refresh_rounded,
+              trailingIcon: NavoGlyph.arrowsRotate,
               onTrailing: _loading ? null : _load,
             ),
             Expanded(child: _body()),
@@ -236,7 +237,7 @@ class _MessageStatisticsViewState extends State<MessageStatisticsView> {
       semantic: GlassSemantic.card,
       enableBlur: false,
       width: 150,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -246,7 +247,7 @@ class _MessageStatisticsViewState extends State<MessageStatisticsView> {
             style: AppTextStyle.display(
               c.textPrimary,
               weight: AppTextWeight.semibold,
-            ).copyWith(fontSize: 20),
+            ).copyWith(fontSize: AppTextSize.sectionTitle),
           ),
           const SizedBox(height: 3),
           Text(

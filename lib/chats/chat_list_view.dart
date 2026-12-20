@@ -1046,10 +1046,9 @@ class _ChatListViewState extends State<ChatListView> {
           title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: AppTextStyle.title(
-            c.textPrimary,
-            weight: AppTextWeight.semibold,
-          ),
+          style: overlay == null
+              ? AppTextStyle.pageTitle(context)
+              : AppTextStyle.title(c.textPrimary),
         );
         if (overlay != null && status.overlayOpensProxy) {
           return GestureDetector(
@@ -1363,12 +1362,12 @@ class _ChatListViewState extends State<ChatListView> {
       return [
         SwipeActionItem(
           title: AppStringKeys.chatListProxySponsorJoin,
-          color: AppTheme.brand,
+          color: context.colors.action,
           onTap: () => unawaited(_model.joinSponsoredChat(chat)),
         ),
         SwipeActionItem(
           title: AppStringKeys.chatListMarkUnread,
-          color: const Color(0xFFF5A623),
+          color: context.colors.warning,
           onTap: () => _model.markUnread(chat),
         ),
       ];
@@ -1383,21 +1382,21 @@ class _ChatListViewState extends State<ChatListView> {
         title: _model.isPinnedInCurrentList(chat, archived: archived)
             ? AppStringKeys.chatListUnpin
             : AppStringKeys.chatInfoPin,
-        color: AppTheme.brand,
+        color: context.colors.action,
         onTap: () => _model.togglePin(chat, archived: archived),
       ),
       SwipeActionItem(
         title: hasUnread
             ? AppStringKeys.chatListMarkRead
             : AppStringKeys.chatListMarkUnread,
-        color: const Color(0xFFF5A623),
+        color: context.colors.warning,
         onTap: () =>
             hasUnread ? _model.markRead(chat) : _model.markUnread(chat),
       ),
       if (!chat.isSavedMessages)
         SwipeActionItem(
           title: AppStringKeys.chatDelete,
-          color: const Color(0xFFFA5151),
+          color: context.colors.danger,
           onTap: () => _confirmDeleteChat(chat),
         ),
     ];

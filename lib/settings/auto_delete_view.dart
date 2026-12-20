@@ -154,7 +154,7 @@ class _AutoDeleteViewState extends State<AutoDeleteView> {
                       AppIcon(
                         HeroAppIcons.check,
                         size: 18,
-                        color: AppTheme.brand,
+                        color: context.colors.action,
                       ),
                   ],
                 ),

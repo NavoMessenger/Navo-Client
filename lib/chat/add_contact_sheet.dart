@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:navo/components/app_icons.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
 import '../components/confirm_dialog.dart';
@@ -137,7 +138,7 @@ class _AddContactSheetState extends State<_AddContactSheet> {
                   width: 48,
                   child: NavoGlassIconButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(Icons.close, color: c.textSecondary),
+                    icon: Icon(NavoGlyph.xmark, color: c.textSecondary),
                   ),
                 ),
               ],
@@ -225,7 +226,7 @@ class _AddContactSheetState extends State<_AddContactSheet> {
           vertical: 14,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           borderSide: BorderSide.none,
         ),
       ),
@@ -238,7 +239,7 @@ class _AddContactSheetState extends State<_AddContactSheet> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       decoration: BoxDecoration(
         color: fill,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.control),
       ),
       child: Row(
         children: [
@@ -262,7 +263,7 @@ class _AddContactSheetState extends State<_AddContactSheet> {
       padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
       decoration: BoxDecoration(
         color: fill,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AppRadius.control),
       ),
       child: Row(
         children: [
@@ -274,7 +275,6 @@ class _AddContactSheetState extends State<_AddContactSheet> {
           ),
           NavoGlassSwitch(
             value: _sharePhone,
-            activeColor: AppTheme.brand,
             onChanged: (v) => setState(() => _sharePhone = v),
           ),
         ],

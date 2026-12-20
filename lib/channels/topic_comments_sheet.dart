@@ -465,7 +465,7 @@ class _TopicCommentsSheetState extends State<TopicCommentsSheet> {
                     height: 6,
                     decoration: BoxDecoration(
                       color: c.divider,
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(AppRadius.small),
                     ),
                   ),
                   Padding(
@@ -494,7 +494,7 @@ class _TopicCommentsSheetState extends State<TopicCommentsSheet> {
                     status: _loadError
                         ? TextButton.icon(
                             onPressed: _load,
-                            icon: const Icon(Icons.refresh),
+                            icon: const Icon(NavoGlyph.arrowsRotate),
                             label: Text(
                               AppStrings.t(
                                 AppStringKeys.chatInitialRequestRetry,
@@ -672,7 +672,9 @@ class _TopicCommentsSheetState extends State<TopicCommentsSheet> {
                                           ),
                                       border: OutlineInputBorder(
                                         borderSide: BorderSide.none,
-                                        borderRadius: BorderRadius.circular(8),
+                                        borderRadius: BorderRadius.circular(
+                                          AppRadius.small,
+                                        ),
                                       ),
                                       hintText: AppStrings.t(
                                         AppStringKeys.topicChatBeKindPrompt,
@@ -723,7 +725,7 @@ class _TopicCommentsSheetState extends State<TopicCommentsSheet> {
                                 size: 25,
                                 color: _replyController.text.trim().isEmpty
                                     ? c.textTertiary
-                                    : AppTheme.brand,
+                                    : context.colors.action,
                               ),
                             ),
                           ],

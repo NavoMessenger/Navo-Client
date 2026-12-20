@@ -418,7 +418,7 @@ class _TwoStepVerificationViewState extends State<TwoStepVerificationView> {
                                   leading: Icon(
                                     HeroAppIcons.lock.data,
                                     size: 20,
-                                    color: AppTheme.brand,
+                                    color: context.colors.action,
                                   ),
                                   onTap: _busy ? null : _startCreate,
                                 ),
@@ -432,7 +432,7 @@ class _TwoStepVerificationViewState extends State<TwoStepVerificationView> {
                                   leading: Icon(
                                     HeroAppIcons.key.data,
                                     size: 20,
-                                    color: AppTheme.brand,
+                                    color: context.colors.action,
                                   ),
                                   onTap: _busy ? null : _changePassword,
                                 ),
@@ -442,7 +442,7 @@ class _TwoStepVerificationViewState extends State<TwoStepVerificationView> {
                                   leading: Icon(
                                     HeroAppIcons.lock.data,
                                     size: 20,
-                                    color: AppTheme.unreadBadge,
+                                    color: context.colors.danger,
                                   ),
                                   onTap: _busy ? null : _disablePassword,
                                 ),
@@ -465,7 +465,7 @@ class _TwoStepVerificationViewState extends State<TwoStepVerificationView> {
                                   leading: Icon(
                                     HeroAppIcons.at.data,
                                     size: 20,
-                                    color: AppTheme.brand,
+                                    color: context.colors.action,
                                   ),
                                   onTap: _busy ? null : _manageEmail,
                                 ),
@@ -776,7 +776,9 @@ class _TwoStepPasswordWizardState extends State<_TwoStepPasswordWizard> {
                         child: Text(
                           AppStrings.t(nextLabel),
                           style: AppTextStyle.bodyLarge(
-                            onNext == null ? c.textTertiary : AppTheme.brand,
+                            onNext == null
+                                ? c.textTertiary
+                                : context.colors.action,
                             weight: AppTextWeight.semibold,
                           ),
                         ),
@@ -854,7 +856,9 @@ class _TwoStepSinglePasswordPageState
                   child: Text(
                     AppStrings.t(AppStringKeys.twoStepNext),
                     style: AppTextStyle.bodyLarge(
-                      _password.text.isEmpty ? c.textTertiary : AppTheme.brand,
+                      _password.text.isEmpty
+                          ? c.textTertiary
+                          : context.colors.action,
                       weight: AppTextWeight.semibold,
                     ),
                   ),
@@ -954,7 +958,7 @@ class _TwoStepEmailInputPageState extends State<_TwoStepEmailInputPage> {
                         style: AppTextStyle.bodyLarge(
                           _email.text.trim().isEmpty
                               ? c.textTertiary
-                              : AppTheme.brand,
+                              : context.colors.action,
                           weight: AppTextWeight.semibold,
                         ),
                       ),
@@ -1086,7 +1090,7 @@ class _TwoStepEmailCodePageState extends State<_TwoStepEmailCodePage> {
                   child: Text(
                     AppStrings.t(AppStringKeys.twoStepDone),
                     style: AppTextStyle.bodyLarge(
-                      AppTheme.brand,
+                      context.colors.action,
                       weight: AppTextWeight.semibold,
                     ),
                   ),
@@ -1226,7 +1230,7 @@ class _TwoStepRecoverPasswordPageState
                   child: Text(
                     AppStrings.t(AppStringKeys.twoStepDone),
                     style: AppTextStyle.bodyLarge(
-                      AppTheme.brand,
+                      context.colors.action,
                       weight: AppTextWeight.semibold,
                     ),
                   ),

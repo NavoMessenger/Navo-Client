@@ -15,6 +15,7 @@ import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../tdlib/telegram_entity_store.dart';
 import '../tdlib/service_message_event.dart';
+import '../theme/app_theme.dart';
 import '../theme/background_store.dart';
 import '../theme/td_background_preview.dart';
 import 'link_handler.dart';
@@ -610,7 +611,7 @@ class _ServiceMessageRowState extends State<ServiceMessageRow> {
           style: TextStyle(
             fontFamily: DefaultTextStyle.of(context).style.fontFamily,
             fontFamilyFallback: const ['Apple Color Emoji', 'Noto Color Emoji'],
-            fontSize: 14,
+            fontSize: AppTextSize.callout,
             height: 1.25,
             color: foreground,
           ),
@@ -663,7 +664,7 @@ class _ServiceMessageRowState extends State<ServiceMessageRow> {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: background,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(AppRadius.control),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -678,7 +679,10 @@ class _ServiceMessageRowState extends State<ServiceMessageRow> {
                   (s) => Text(
                     s,
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: foreground, fontSize: 14),
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: AppTextSize.callout,
+                    ),
                   ),
                 ),
                 TextButton(

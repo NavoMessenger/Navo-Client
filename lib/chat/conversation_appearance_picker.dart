@@ -4,11 +4,13 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../components/app_icons.dart';
 import '../components/desktop.dart';
 import '../components/navo_glass_components.dart';
 import '../components/toast.dart';
 import '../l10n/app_localizations.dart';
 import '../tdlib/json_helpers.dart';
+import '../theme/app_theme.dart';
 import '../theme/appearance_apply_previews.dart';
 import '../theme/background_store.dart';
 import '../theme/conversation_appearance.dart';
@@ -275,7 +277,7 @@ class _ConversationAppearancePickerState
         clipBehavior: Clip.antiAlias,
         margin: const EdgeInsets.all(4),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           side: BorderSide(
             color: selected ? scheme.primary : scheme.outlineVariant,
             width: selected ? 2 : 1,
@@ -303,7 +305,9 @@ class _ConversationAppearancePickerState
                             margin: const EdgeInsets.only(right: 12),
                             decoration: BoxDecoration(
                               color: scheme.surface,
-                              borderRadius: BorderRadius.circular(7),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.small,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 6),
@@ -318,11 +322,16 @@ class _ConversationAppearancePickerState
                               gradient: colors.length > 1
                                   ? LinearGradient(colors: colors)
                                   : null,
-                              borderRadius: BorderRadius.circular(7),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.small,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 9),
-                          Text(name, style: const TextStyle(fontSize: 17)),
+                          Text(
+                            name,
+                            style: const TextStyle(fontSize: AppTextSize.title),
+                          ),
                         ],
                       ),
               ),
@@ -404,8 +413,8 @@ class _ConversationAppearancePickerState
                       onPressed: () => setState(() => _showWallpapers = false),
                     )
                   : null,
-              trailing: IconButton(
-                icon: const Icon(Icons.close),
+              trailing: NavoGlassIconButton(
+                icon: const Icon(NavoGlyph.xmark),
                 tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                 onPressed: _busy ? null : () => Navigator.of(context).pop(),
               ),
@@ -426,7 +435,7 @@ class _ConversationAppearancePickerState
                 ),
               ),
             if (!_showWallpapers && widget.permissions.peer)
-              SwitchListTile(
+              NavoGlassSwitchTile(
                 title: Text(AppStrings.t(AppStringKeys.chatAppearanceColorful)),
                 value: _useThemeColors,
                 onChanged: _busy
@@ -437,7 +446,7 @@ class _ConversationAppearancePickerState
                       },
               ),
             if (widget.canShareWallpaper)
-              SwitchListTile(
+              NavoGlassSwitchTile(
                 title: Text(
                   AppStrings.t(AppStringKeys.chatAppearanceShareWallpaper),
                 ),

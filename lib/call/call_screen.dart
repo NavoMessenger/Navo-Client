@@ -611,7 +611,7 @@ class _CallScreenState extends State<CallScreen> {
           _CallButton(
             icon: HeroAppIcons.phoneSlash.data,
             label: AppStrings.t(AppStringKeys.callDecline),
-            background: const Color(0xFFFF3B30),
+            background: AppTheme.dangerFill,
             onTap: m.end,
           ),
           _CallButton(
@@ -619,7 +619,7 @@ class _CallScreenState extends State<CallScreen> {
                 ? HeroAppIcons.video.data
                 : HeroAppIcons.phone.data,
             label: AppStrings.t(AppStringKeys.callAccept),
-            background: const Color(0xFF07C160),
+            background: AppColors.light.success,
             onTap: m.accept,
           ),
         ],
@@ -677,7 +677,7 @@ class _CallScreenState extends State<CallScreen> {
         _CallButton(
           icon: HeroAppIcons.phoneSlash.data,
           label: AppStrings.t(AppStringKeys.callHangUp),
-          background: const Color(0xFFFF3B30),
+          background: AppTheme.dangerFill,
           size: 66,
           onTap: m.end,
         ),
@@ -711,10 +711,12 @@ class _CallButton extends StatelessWidget {
             message: label,
             child: NavoGlassButton(
               onPressed: onTap,
+              prominent: true,
+              height: size,
               tint: background,
               foregroundColor: Colors.white,
               borderRadius: size / 2,
-              child: Icon(icon, size: size * 0.42, color: Colors.white),
+              child: Icon(icon, size: size * 0.42),
             ),
           ),
         ),

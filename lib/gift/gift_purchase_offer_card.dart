@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../chat/service_message_style.dart';
+import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
 import '../components/toast.dart';
@@ -268,7 +269,7 @@ class _GiftPurchaseOfferCardState extends State<GiftPurchaseOfferCard> {
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: background,
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -346,12 +347,14 @@ class _GiftPurchaseOfferCardState extends State<GiftPurchaseOfferCard> {
                             backgroundColor: background,
                             minimumSize: const Size(0, 44),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.control,
+                              ),
                             ),
                           ),
                           onPressed: _busy ? null : () => _resolve(accept),
                           icon: Icon(
-                            accept ? Icons.check_circle : Icons.cancel,
+                            accept ? NavoGlyph.circleCheck : Icons.cancel,
                             size: 18,
                           ),
                           label: Text(

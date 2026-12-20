@@ -12,6 +12,7 @@ import 'package:navo/components/navo_glass_components.dart';
 import 'package:navo/components/page_layout.dart';
 import 'package:navo/components/ui_components.dart';
 import 'package:navo/theme/app_theme.dart';
+import 'package:navo/theme/navo_component_theme.dart';
 import 'package:navo/theme/theme_controller.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -56,7 +57,7 @@ class _PreviewPage extends StatelessWidget {
                       value: 'System',
                       leading: _icon(
                         HeroAppIcons.circleHalfStroke,
-                        const Color(0xFF6E64DF),
+                        c.textSecondary,
                       ),
                       onTap: () {},
                     ),
@@ -64,17 +65,14 @@ class _PreviewPage extends StatelessWidget {
                     SettingsRow(
                       title: 'Language',
                       value: 'English',
-                      leading: _icon(HeroAppIcons.globe, AppTheme.brand),
+                      leading: _icon(HeroAppIcons.globe, c.action),
                       onTap: () {},
                     ),
                     const InsetDivider(leadingInset: 56),
                     SettingsRow(
                       title: 'Chat folders',
                       value: '4 folders',
-                      leading: _icon(
-                        HeroAppIcons.solidFolder,
-                        const Color(0xFFDB9343),
-                      ),
+                      leading: _icon(HeroAppIcons.solidFolder, c.textSecondary),
                       onTap: () {},
                     ),
                   ],
@@ -89,15 +87,12 @@ class _PreviewPage extends StatelessWidget {
                       title: 'Message notifications',
                       value: true,
                       onChanged: (_) {},
-                      leading: _icon(
-                        HeroAppIcons.bell,
-                        const Color(0xFF3F9D87),
-                      ),
+                      leading: _icon(HeroAppIcons.bell, c.textSecondary),
                     ),
                     const InsetDivider(leadingInset: 56),
                     SettingsRow(
                       title: 'Privacy and security',
-                      leading: _icon(HeroAppIcons.shieldHalved, AppTheme.brand),
+                      leading: _icon(HeroAppIcons.shieldHalved, c.action),
                       onTap: () {},
                     ),
                   ],
@@ -115,13 +110,15 @@ class _PreviewPage extends StatelessWidget {
                         width: 44,
                         height: 44,
                         decoration: BoxDecoration(
-                          color: AppTheme.brand.withValues(alpha: .1),
-                          borderRadius: BorderRadius.circular(14),
+                          color: c.action.withValues(alpha: .1),
+                          borderRadius: BorderRadius.circular(
+                            AppRadius.control,
+                          ),
                         ),
                         child: Center(
                           child: AppIcon(
                             HeroAppIcons.cloudArrowDown,
-                            color: AppTheme.brand,
+                            color: c.action,
                           ),
                         ),
                       ),
@@ -163,7 +160,7 @@ class _PreviewPage extends StatelessWidget {
     height: 30,
     decoration: BoxDecoration(
       color: color.withValues(alpha: .12),
-      borderRadius: BorderRadius.circular(9),
+      borderRadius: BorderRadius.circular(AppRadius.small),
     ),
     child: Center(child: AppIcon(icon, size: 18, color: color)),
   );
@@ -205,11 +202,16 @@ void main() {
         ChangeNotifierProvider(
           create: (_) => ThemeController(prefs),
           child: MaterialApp(
-            theme: ThemeData(
-              brightness: dark ? Brightness.dark : Brightness.light,
-              fontFamily: 'NavoPreview',
-              extensions: [palette],
-              scaffoldBackgroundColor: palette.background,
+            theme: navoComponentTheme(
+              ThemeData(
+                colorScheme: navoColorScheme(
+                  palette,
+                  dark ? Brightness.dark : Brightness.light,
+                ),
+                fontFamily: 'NavoPreview',
+                extensions: [palette],
+                scaffoldBackgroundColor: palette.background,
+              ),
             ),
             home: RepaintBoundary(
               key: key,

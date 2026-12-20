@@ -96,7 +96,11 @@ class _PillInputFieldState extends State<PillInputField> {
         children: [
           SizedBox(
             width: 22,
-            child: Icon(widget.systemImage, size: 20, color: AppTheme.brand),
+            child: Icon(
+              widget.systemImage,
+              size: 20,
+              color: context.colors.action,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -119,7 +123,10 @@ class _PillInputFieldState extends State<PillInputField> {
               onSubmitted: widget.onSubmitted,
               autocorrect: false,
               enableSuggestions: false,
-              style: TextStyle(color: c.textPrimary, fontSize: 16),
+              style: TextStyle(
+                color: c.textPrimary,
+                fontSize: AppTextSize.bodyLarge,
+              ),
               decoration: InputDecoration(
                 hintText: widget.placeholder,
                 border: InputBorder.none,

@@ -183,7 +183,7 @@ class _NavoSearchFieldState extends State<NavoSearchField> {
         onChanged: widget.onChanged,
         onSubmitted: widget.onSubmitted,
         textInputAction: widget.textInputAction,
-        cursorColor: AppTheme.brand,
+        cursorColor: c.linkBlue,
         style: widget.textStyle ?? AppTextStyle.body(c.textPrimary),
         decoration: InputDecoration(
           hintText: widget.placeholder,

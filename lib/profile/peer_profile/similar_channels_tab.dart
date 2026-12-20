@@ -365,7 +365,7 @@ class _SimilarChannelsTabState extends State<SimilarChannelsTab> {
                         }),
                         style: TextStyle(
                           color: context.colors.textSecondary,
-                          fontSize: 14,
+                          fontSize: AppTextSize.callout,
                         ),
                       ),
                 onTap: () => NavoRouter.openChatById(

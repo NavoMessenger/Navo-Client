@@ -518,7 +518,7 @@ class _ChatJoinRequestsViewState extends State<ChatJoinRequestsView> {
                   icon: AppIcon(
                     HeroAppIcons.check,
                     size: 18,
-                    color: AppTheme.brand,
+                    color: context.colors.action,
                   ),
                 ),
             ],

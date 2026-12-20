@@ -491,7 +491,7 @@ class _ProfileViewState extends State<ProfileView> {
                                 nameStyle: AppTextStyle.display(
                                   c.textPrimary,
                                   weight: AppTextWeight.semibold,
-                                ).copyWith(fontSize: 20),
+                                ).copyWith(fontSize: AppTextSize.sectionTitle),
                                 isPremium: user?.isPremium ?? false,
                                 emojiStatusId: user?.emojiStatusId ?? 0,
                                 badgeSize: 18,
@@ -563,16 +563,16 @@ class _ProfileViewState extends State<ProfileView> {
                 height: 24,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppTheme.brand.withValues(alpha: 0.10),
+                  color: context.colors.action.withValues(alpha: 0.10),
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: AppTheme.brand.withValues(alpha: 0.20),
+                    color: context.colors.action.withValues(alpha: 0.20),
                   ),
                 ),
                 child: AppIcon(
                   HeroAppIcons.plus,
                   size: 16,
-                  color: AppTheme.brand,
+                  color: context.colors.action,
                 ),
               ),
       ),
@@ -588,14 +588,14 @@ class _ProfileViewState extends State<ProfileView> {
           _row(
             context,
             HeroAppIcons.thumbtack,
-            AppTheme.brand,
+            context.colors.action,
             AppStrings.t(AppStringKeys.savedMessagesTitle),
             _openSaved,
           ),
           _row(
             context,
             HeroAppIcons.clock,
-            AppTheme.brand,
+            context.colors.action,
             AppStrings.t(AppStringKeys.readLaterTitle),
             _openReadLater,
             badge: context.watch<ReadLaterStore>().unreadCount,
@@ -603,7 +603,7 @@ class _ProfileViewState extends State<ProfileView> {
           _row(
             context,
             HeroAppIcons.folder,
-            AppTheme.brand,
+            context.colors.action,
             telegramText(AppStringKeys.sharedMediaChatFiles),
             () => _openPage(
               SharedMediaView(
@@ -644,13 +644,13 @@ class _ProfileViewState extends State<ProfileView> {
           : Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
               decoration: BoxDecoration(
-                color: AppTheme.brand,
-                borderRadius: BorderRadius.circular(10),
+                color: context.colors.action,
+                borderRadius: BorderRadius.circular(AppRadius.control),
               ),
               child: Text(
                 badge > 99 ? '99+' : '$badge',
                 style: AppTextStyle.tiny(
-                  AppTheme.brandForeground,
+                  context.colors.onAction,
                   weight: AppTextWeight.semibold,
                 ),
               ),
@@ -706,18 +706,18 @@ class _ProfileViewState extends State<ProfileView> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: AppTheme.brand.withValues(alpha: 0.12),
+                        color: context.colors.action.withValues(alpha: 0.12),
                       ),
                       child: AppIcon(
                         HeroAppIcons.plus,
                         size: 18,
-                        color: AppTheme.brand,
+                        color: context.colors.action,
                       ),
                     ),
                     const SizedBox(width: 12),
                     Text(
                       AppStrings.t(AppStringKeys.profileAddAccount),
-                      style: AppTextStyle.body(AppTheme.brand),
+                      style: AppTextStyle.body(context.colors.action),
                     ),
                   ],
                 ),
@@ -879,12 +879,12 @@ class _ProfileViewState extends State<ProfileView> {
                   child: AppIcon(
                     HeroAppIcons.check,
                     size: 16,
-                    color: AppTheme.brand,
+                    color: context.colors.action,
                   ),
                 ),
               if (_switchingAccountSlot == null)
                 GlassPopupMenu<VoidCallback>(
-                  trigger: const Icon(Icons.more_horiz),
+                  trigger: const Icon(NavoGlyph.ellipsis),
                   tooltip: MaterialLocalizations.of(context).showMenuTooltip,
                   onSelected: (action) => action(),
                   items: [
@@ -901,7 +901,7 @@ class _ProfileViewState extends State<ProfileView> {
               else
                 const NavoGlassIconButton.compact(
                   onPressed: null,
-                  icon: Icon(Icons.more_horiz),
+                  icon: Icon(NavoGlyph.ellipsis),
                 ),
             ],
           ),
@@ -1002,12 +1002,12 @@ class _SwipeAccountRowState extends State<_SwipeAccountRow> {
                   children: [
                     _SwipeActionButton(
                       label: AppStrings.t(AppStringKeys.chatInfoRemove),
-                      color: const Color(0xFFFF9500),
+                      color: c.warning,
                       onTap: () => _run(widget.onRemove),
                     ),
                     _SwipeActionButton(
                       label: AppStrings.t(AppStringKeys.profileLogOutAccount),
-                      color: AppTheme.tagRed,
+                      color: c.danger,
                       onTap: () => _run(widget.onLogout),
                     ),
                   ],

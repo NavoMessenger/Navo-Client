@@ -187,7 +187,10 @@ class _ContactsViewState extends State<ContactsView> {
         right: AppSpacing.xxl,
       ),
       leading: AccountMenuAvatar(title: _meName, photo: _mePhoto),
-      title: Text(AppStringKeys.tabContacts.l10n(context)),
+      title: Text(
+        AppStringKeys.tabContacts.l10n(context),
+        style: AppTextStyle.pageTitle(context),
+      ),
       trailing: NavoGlassIconButton(
         onPressed: _showAddMenu,
         icon: const AppIcon(HeroAppIcons.userPlus, size: AppIconSize.toolbar),
@@ -247,7 +250,7 @@ class _ContactsViewState extends State<ContactsView> {
                     ? AppIcon(
                         HeroAppIcons.check,
                         size: 16,
-                        color: AppTheme.brand,
+                        color: context.colors.action,
                       )
                     : null,
                 onTap: () => setState(() => _tab = i),

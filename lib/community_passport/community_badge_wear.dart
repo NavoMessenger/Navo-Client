@@ -238,7 +238,7 @@ class _CommunityBadgeWearChipState extends State<CommunityBadgeWearChip> {
             ? Icon(
                 Icons.workspace_premium_rounded,
                 size: 12,
-                color: AppTheme.brand,
+                color: context.colors.action,
               )
             : ClipOval(
                 child: DisplayImage.network(
@@ -249,7 +249,7 @@ class _CommunityBadgeWearChipState extends State<CommunityBadgeWearChip> {
                   errorBuilder: (_, _, _) => Icon(
                     Icons.workspace_premium_rounded,
                     size: 12,
-                    color: AppTheme.brand,
+                    color: context.colors.action,
                   ),
                 ),
               );
@@ -257,9 +257,11 @@ class _CommunityBadgeWearChipState extends State<CommunityBadgeWearChip> {
           constraints: const BoxConstraints(minHeight: 18),
           padding: EdgeInsets.symmetric(horizontal: widget.compact ? 2 : 5),
           decoration: BoxDecoration(
-            color: AppTheme.brand.withValues(alpha: .12),
-            borderRadius: BorderRadius.circular(9),
-            border: Border.all(color: AppTheme.brand.withValues(alpha: .24)),
+            color: context.colors.action.withValues(alpha: .12),
+            borderRadius: BorderRadius.circular(AppRadius.small),
+            border: Border.all(
+              color: context.colors.action.withValues(alpha: .24),
+            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -270,7 +272,7 @@ class _CommunityBadgeWearChipState extends State<CommunityBadgeWearChip> {
                 Text(
                   wear.serialNumber.toString().padLeft(4, '0'),
                   style: TextStyle(
-                    color: AppTheme.brand,
+                    color: context.colors.action,
                     fontSize: 9,
                     height: 1,
                     fontWeight: FontWeight.w800,
@@ -285,7 +287,7 @@ class _CommunityBadgeWearChipState extends State<CommunityBadgeWearChip> {
               '${wear.badgeTitle} · ${wear.chatTitle} '
               '#${wear.serialNumber.toString().padLeft(4, '0')}',
           child: DesktopClickable(
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: BorderRadius.circular(AppRadius.small),
             onTap: widget.onTap == null ? null : () => widget.onTap!(wear),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),

@@ -227,13 +227,16 @@ class _StarsReactionSheetState extends State<_StarsReactionSheet> {
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.brand.withValues(alpha: 0.14),
+                        color: context.colors.action.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(AppRadius.pill),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text('⭐', style: TextStyle(fontSize: 13)),
+                          const Text(
+                            '⭐',
+                            style: TextStyle(fontSize: AppTextSize.footnote),
+                          ),
                           const SizedBox(width: 4),
                           Text(
                             StarsBalance.shared.isKnown ? '$balance' : '…',
@@ -430,19 +433,19 @@ class _StarsReactionSheetState extends State<_StarsReactionSheet> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           color: selected
-              ? AppTheme.brand.withValues(alpha: 0.16)
+              ? context.colors.action.withValues(alpha: 0.16)
               : c.divider.withValues(alpha: 0.35),
           borderRadius: BorderRadius.circular(AppRadius.pill),
           border: Border.all(
             color: selected
-                ? AppTheme.brand.withValues(alpha: 0.5)
+                ? context.colors.action.withValues(alpha: 0.5)
                 : Colors.transparent,
           ),
         ),
         child: Text(
           label,
           style: AppTextStyle.footnote(
-            selected ? AppTheme.brand : c.textSecondary,
+            selected ? context.colors.action : c.textSecondary,
             weight: AppTextWeight.semibold,
           ),
         ),

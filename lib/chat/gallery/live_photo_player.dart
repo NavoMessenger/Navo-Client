@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../app/resource_recovery_coordinator.dart';
+import '../../components/app_icons.dart';
 import '../../components/navo_feedback.dart';
 import '../../l10n/app_localizations.dart';
 import '../../media/media_session_coordinator.dart';
@@ -185,7 +186,7 @@ class _LivePhotoPlayerState extends State<LivePhotoPlayer>
                     backgroundColor: Colors.black87,
                     foregroundColor: Colors.white,
                   ),
-                  icon: const Icon(Icons.refresh_rounded),
+                  icon: const Icon(NavoGlyph.arrowsRotate),
                   onPressed: () {
                     setState(() => _failed = false);
                     unawaited(_load());

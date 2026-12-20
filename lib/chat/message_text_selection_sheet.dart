@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:navo/components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../l10n/app_localizations.dart';
 import '../tdlib/td_models.dart';
@@ -99,7 +100,7 @@ class _MessageTextSelectionSheetState extends State<MessageTextSelectionSheet> {
                     NavoGlassIconButton(
                       tooltip: AppStrings.t(AppStringKeys.countryPickerCancel),
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: Icon(Icons.close, color: c.textSecondary),
+                      icon: Icon(NavoGlyph.xmark, color: c.textSecondary),
                     ),
                   ],
                 ),

@@ -417,7 +417,7 @@ class _HashtagSearchViewState extends State<HashtagSearchView> {
     final selected = _tab == tab;
     return DesktopClickable(
       onTap: () => _selectTab(tab),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppRadius.small),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10),
         child: SizedBox(
@@ -446,7 +446,7 @@ class _HashtagSearchViewState extends State<HashtagSearchView> {
                     width: selected ? 28 : 0,
                     height: 3,
                     decoration: BoxDecoration(
-                      color: AppTheme.brand,
+                      color: context.colors.action,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),

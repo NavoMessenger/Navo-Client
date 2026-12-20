@@ -23,7 +23,6 @@ import '../theme/app_theme.dart';
 import 'forum_topic_controller.dart';
 import 'forum_topic_edit_sheet.dart';
 
-const _destructive = Color(0xFFFF6961);
 
 class _TopicAction {
   const _TopicAction(
@@ -244,12 +243,12 @@ Widget _sheetActionTile(BuildContext context, _TopicAction action) {
     leading: AppIcon(
       action.icon,
       size: 22,
-      color: action.destructive ? _destructive : c.textPrimary,
+      color: action.destructive ? c.danger : c.textPrimary,
     ),
     title: Text(
       AppStrings.t(action.labelKey),
       style: AppTextStyle.bodyLarge(
-        action.destructive ? _destructive : c.textPrimary,
+        action.destructive ? c.danger : c.textPrimary,
       ),
     ),
     onTap: () {
@@ -308,7 +307,7 @@ class _DesktopTopicMenu extends StatelessWidget {
           width: geometry.rect.width,
           height: geometry.rect.height,
           child: glassCard(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(AppRadius.control),
             child: Material(
               type: MaterialType.transparency,
               child: SingleChildScrollView(
@@ -350,7 +349,7 @@ class _DesktopTopicMenu extends StatelessWidget {
                                     action.icon,
                                     size: 18,
                                     color: action.destructive
-                                        ? _destructive
+                                        ? c.danger
                                         : c.textPrimary,
                                   ),
                                   const SizedBox(width: 10),
@@ -361,7 +360,7 @@ class _DesktopTopicMenu extends StatelessWidget {
                                       overflow: TextOverflow.ellipsis,
                                       style: AppTextStyle.callout(
                                         action.destructive
-                                            ? _destructive
+                                            ? c.danger
                                             : c.textPrimary,
                                       ),
                                     ),

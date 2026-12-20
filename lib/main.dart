@@ -106,6 +106,7 @@ import 'tdlib/telegram_entity_store.dart';
 import 'theme/adaptive_glass.dart';
 import 'theme/app_theme.dart';
 import 'theme/chat_wallpaper.dart';
+import 'theme/navo_component_theme.dart';
 import 'theme/navo_motion.dart';
 import 'theme/system_appearance.dart';
 import 'theme/theme_controller.dart';
@@ -275,6 +276,8 @@ void _runBootstrapFailureApp() {
       reason: StartupSplashReleaseReason.bootstrapError,
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
+        theme: navoWindowTheme(Brightness.light),
+        darkTheme: navoWindowTheme(Brightness.dark),
         home: Scaffold(
           body: Center(
             child: Padding(
@@ -533,28 +536,7 @@ class _NavoAppState extends State<NavoApp> {
           ? families.skip(1).toList()
           : null,
       scaffoldBackgroundColor: colors.background,
-      colorScheme:
-          ColorScheme.fromSeed(
-            seedColor: AppTheme.brand,
-            brightness: brightness,
-          ).copyWith(
-            surface: colors.background,
-            onSurface: colors.textPrimary,
-            onSurfaceVariant: colors.textSecondary,
-            surfaceContainerLow: compositeSurfaceColor(
-              colors.card,
-              colors.background,
-            ),
-            surfaceContainer: compositeSurfaceColor(
-              colors.card,
-              colors.background,
-            ),
-            surfaceContainerHigh: compositeSurfaceColor(
-              colors.panelBackground,
-              colors.background,
-            ),
-            outlineVariant: colors.divider,
-          ),
+      colorScheme: navoColorScheme(colors, brightness),
       // Explicit builders for every platform — a partial map makes Flutter's
       // duration fallback (Cupertino on macOS) disagree with the visual
       // fallback (Zoom on macOS), which stretches Zoom to 500ms.
@@ -577,14 +559,6 @@ class _NavoAppState extends State<NavoApp> {
       ),
       extensions: [colors],
       splashFactory: NoSplash.splashFactory,
-      highlightColor: colors.pressed,
-      hoverColor: colors.hover,
-      focusColor: colors.selectedRow,
-      textSelectionTheme: TextSelectionThemeData(
-        cursorColor: colors.linkBlue,
-        selectionColor: colors.linkBlue.withValues(alpha: .24),
-        selectionHandleColor: colors.linkBlue,
-      ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: colors.textPrimary,
         contentTextStyle: AppTextStyle.callout(colors.background),
@@ -601,9 +575,11 @@ class _NavoAppState extends State<NavoApp> {
         ),
       ),
     );
-    return base.copyWith(
-      textTheme: theme.applyAppTextTheme(base.textTheme),
-      primaryTextTheme: theme.applyAppTextTheme(base.primaryTextTheme),
+    return navoComponentTheme(
+      base.copyWith(
+        textTheme: theme.applyAppTextTheme(base.textTheme),
+        primaryTextTheme: theme.applyAppTextTheme(base.primaryTextTheme),
+      ),
     );
   }
 

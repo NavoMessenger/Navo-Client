@@ -101,7 +101,7 @@ class _PersonalChannelPickerViewState extends State<PersonalChannelPickerView> {
                                 leading: AppIcon(
                                   HeroAppIcons.ban,
                                   size: 22,
-                                  color: AppTheme.tagRed,
+                                  color: context.colors.danger,
                                 ),
                                 title: Text(
                                   AppStrings.t(
@@ -109,7 +109,7 @@ class _PersonalChannelPickerViewState extends State<PersonalChannelPickerView> {
                                         .editProfilePersonalChannelRemove,
                                   ),
                                   style: AppTextStyle.bodyLarge(
-                                    AppTheme.tagRed,
+                                    context.colors.danger,
                                   ),
                                 ),
                                 onTap: () => Navigator.of(context).pop(0),
@@ -163,7 +163,7 @@ class _PersonalChannelPickerViewState extends State<PersonalChannelPickerView> {
         style: AppTextStyle.bodyLarge(c.textPrimary),
       ),
       trailing: selected
-          ? AppIcon(HeroAppIcons.check, size: 20, color: AppTheme.brand)
+          ? AppIcon(HeroAppIcons.check, size: 20, color: context.colors.action)
           : null,
       onTap: () => Navigator.of(context).pop(item.chatId),
     );

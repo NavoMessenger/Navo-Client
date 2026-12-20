@@ -79,13 +79,13 @@ class _TermsSheet extends StatelessWidget {
                       height: 48,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: AppTheme.brand,
+                        color: context.colors.action,
                         borderRadius: BorderRadius.circular(AppRadius.card),
                       ),
                       child: Text(
                         'N',
                         style: AppTextStyle.display(
-                          AppTheme.brandForeground,
+                          context.colors.onAction,
                           weight: AppTextWeight.semibold,
                         ),
                       ),
@@ -179,11 +179,11 @@ class _LegalLinkTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         decoration: BoxDecoration(
           color: c.searchFill,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Row(
           children: [
-            AppIcon(HeroAppIcons.link, size: 19, color: AppTheme.brand),
+            AppIcon(HeroAppIcons.link, size: 19, color: context.colors.action),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -233,7 +233,7 @@ class _TermsAcceptButtonState extends State<_TermsAcceptButton> {
       child: DecoratedBox(
         decoration: BoxDecoration(
           gradient: AppTheme.brandGradient,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(AppRadius.card),
         ),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,

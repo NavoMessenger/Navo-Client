@@ -102,7 +102,7 @@ void main() {
           ].indexed) {
             await tester.enterText(fields.at(index), value);
           }
-          await tester.tap(find.byType(FilledButton));
+          await tester.tap(find.byKey(const ValueKey('mini-app-submit-card')));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 300));
         }, createHttpClient: (_) => transport);

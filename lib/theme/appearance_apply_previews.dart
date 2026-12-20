@@ -15,6 +15,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:navo/l10n/app_localizations.dart';
 
 import '../components/confirm_dialog.dart';
+import '../components/navo_glass_components.dart';
 import '../components/toast.dart';
 import 'app_theme.dart';
 import 'background_store.dart';
@@ -26,7 +27,6 @@ import 'wallpaper_image_codec.dart';
 import 'wallpaper_photo.dart';
 import 'wallpaper_source.dart';
 import 'package:navo/app/navo_router.dart';
-import 'package:navo/components/navo_glass_components.dart';
 
 /// Result of the official-style wallpaper preview sheet.
 class WallpaperApplyDecision {
@@ -259,7 +259,7 @@ class _FullscreenWallpaperPreviewState
                         ),
                         const SizedBox(height: 12),
                       ],
-                      _ApplyPillButton(
+                      _ApplyWallpaperButton(
                         label: AppStringKeys.wallpaperApplyConfirm.l10n(
                           context,
                         ),
@@ -481,35 +481,20 @@ class _EditorToggle extends StatelessWidget {
   }
 }
 
-class _ApplyPillButton extends StatelessWidget {
-  const _ApplyPillButton({required this.label, required this.onTap});
+class _ApplyWallpaperButton extends StatelessWidget {
+  const _ApplyWallpaperButton({required this.label, required this.onTap});
 
   final String label;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: double.infinity,
-        height: 52,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppTheme.brand,
-          borderRadius: BorderRadius.circular(26),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: AppTheme.brandForeground,
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => NavoGlassButton(
+    width: double.infinity,
+    height: 52,
+    prominent: true,
+    label: label,
+    onPressed: onTap,
+  );
 }
 
 class _PreviewChatBubbles extends StatelessWidget {
@@ -558,8 +543,11 @@ class _FakeBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = outgoing ? const Color(0xFFEEFFDE) : Colors.white;
-    const fg = Color(0xFF111111);
+    final colors = context.colors;
+    final sent = colors.outgoingBubble;
+    final bg = outgoing ? sent.fill : colors.bubbleIncoming;
+    final fg = outgoing ? sent.primary : colors.bubbleIncomingText;
+    final metadata = outgoing ? sent.secondary : colors.textSecondary;
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 240),
       child: Container(
@@ -567,18 +555,15 @@ class _FakeBubble extends StatelessWidget {
         decoration: BoxDecoration(
           color: bg,
           borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(16),
-            topRight: const Radius.circular(16),
-            bottomLeft: Radius.circular(outgoing ? 16 : 4),
-            bottomRight: Radius.circular(outgoing ? 4 : 16),
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.12),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
+            topLeft: const Radius.circular(AppRadius.bubble),
+            topRight: const Radius.circular(AppRadius.bubble),
+            bottomLeft: Radius.circular(
+              outgoing ? AppRadius.bubble : AppRadius.bubbleSm,
             ),
-          ],
+            bottomRight: Radius.circular(
+              outgoing ? AppRadius.bubbleSm : AppRadius.bubble,
+            ),
+          ),
         ),
         child: Stack(
           children: [
@@ -586,7 +571,7 @@ class _FakeBubble extends StatelessWidget {
               padding: EdgeInsets.only(right: showChecks ? 52 : 36, bottom: 2),
               child: Text(
                 text,
-                style: TextStyle(color: fg, fontSize: 15.5, height: 1.25),
+                style: AppTextStyle.bodyLarge(fg).copyWith(height: 1.25),
               ),
             ),
             Positioned(
@@ -595,20 +580,10 @@ class _FakeBubble extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    time,
-                    style: TextStyle(
-                      color: Colors.black.withValues(alpha: 0.35),
-                      fontSize: 11,
-                    ),
-                  ),
+                  Text(time, style: AppTextStyle.caption(metadata)),
                   if (showChecks) ...[
                     const SizedBox(width: 3),
-                    Icon(
-                      Icons.done_all_rounded,
-                      size: 14,
-                      color: AppTheme.brand.withValues(alpha: 0.85),
-                    ),
+                    Icon(Icons.done_all_rounded, size: 14, color: sent.status),
                   ],
                 ],
               ),

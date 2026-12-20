@@ -196,10 +196,10 @@ class CollectibleGiftCard extends StatelessWidget {
     ).withValues(alpha: 0.28);
 
     return DesktopClickable(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       onTap: onTap,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -257,7 +257,7 @@ class CollectibleGiftCard extends StatelessWidget {
                     child: Text(
                       '#${data.number}',
                       style: const TextStyle(
-                        fontSize: 10,
+                        fontSize: AppTextSize.tiny,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
                         height: 1,
@@ -279,7 +279,7 @@ class CollectibleGiftCard extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.42),
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(AppRadius.sheet),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -293,7 +293,7 @@ class CollectibleGiftCard extends StatelessWidget {
                         Text(
                           '${data.starCount}',
                           style: const TextStyle(
-                            fontSize: 12,
+                            fontSize: AppTextSize.caption,
                             fontWeight: FontWeight.w700,
                             color: Colors.white,
                             height: 1,
@@ -317,12 +317,12 @@ class CollectibleGiftCard extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.42),
-                      borderRadius: BorderRadius.circular(20),
+                      borderRadius: BorderRadius.circular(AppRadius.sheet),
                     ),
                     child: Text(
                       _formatTon(data.tonCoinCentCount),
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: AppTextSize.caption,
                         fontWeight: FontWeight.w700,
                         color: Colors.white,
                         height: 1,
@@ -342,7 +342,7 @@ class CollectibleGiftCard extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.4),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(AppRadius.small),
                   ),
                   child: Text(
                     previewLabel,

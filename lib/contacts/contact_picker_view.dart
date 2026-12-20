@@ -259,7 +259,7 @@ class _ContactPickerViewState extends State<ContactPickerView> {
                   widget.skipLabel ??
                       AppStrings.t(AppStringKeys.createWizardSkip),
                   style: AppTextStyle.body(
-                    _busy ? c.textTertiary : AppTheme.brand,
+                    _busy ? c.textTertiary : context.colors.action,
                   ),
                 ),
               ),
@@ -276,7 +276,7 @@ class _ContactPickerViewState extends State<ContactPickerView> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyle.body(
-                    canSubmit ? AppTheme.brand : c.textTertiary,
+                    canSubmit ? context.colors.action : c.textTertiary,
                     weight: AppTextWeight.semibold,
                   ),
                 ),
@@ -394,7 +394,7 @@ class _ContactPickerViewState extends State<ContactPickerView> {
                   ? HeroAppIcons.circleCheck.data
                   : HeroAppIcons.circle.data,
               size: 22,
-              color: selected ? AppTheme.brand : c.textTertiary,
+              color: selected ? context.colors.action : c.textTertiary,
             ),
             const SizedBox(width: 12),
             PhotoAvatar(title: u.name, photo: u.photo, size: 42),

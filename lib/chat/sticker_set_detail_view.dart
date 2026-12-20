@@ -176,7 +176,7 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
       onEscape: () => Navigator.of(context).maybePop(),
       child: Material(
         color: c.background,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadius.sheet),
         clipBehavior: Clip.antiAlias,
         child: SafeArea(
           child: Column(
@@ -312,8 +312,8 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
         padding: const EdgeInsets.symmetric(horizontal: 10),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: _installed ? c.searchFill : AppTheme.brand,
-          borderRadius: BorderRadius.circular(14),
+          color: _installed ? c.searchFill : context.colors.action,
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: _working
             ? SizedBox(
@@ -322,14 +322,14 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
                   valueColor: AlwaysStoppedAnimation(
-                    _installed ? c.textSecondary : AppTheme.brandForeground,
+                    _installed ? c.textSecondary : context.colors.onAction,
                   ),
                 ),
               )
             : Text(
                 label,
                 style: AppTextStyle.caption(
-                  _installed ? c.textSecondary : AppTheme.brandForeground,
+                  _installed ? c.textSecondary : context.colors.onAction,
                   weight: AppTextWeight.semibold,
                 ),
               ),
@@ -349,8 +349,8 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
             height: 44,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppTheme.brand,
-              borderRadius: BorderRadius.circular(22),
+              color: context.colors.action,
+              borderRadius: BorderRadius.circular(AppRadius.sheet),
             ),
             child: _working
                 ? SizedBox(
@@ -359,7 +359,7 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
                       valueColor: AlwaysStoppedAnimation(
-                        AppTheme.brandForeground,
+                        context.colors.onAction,
                       ),
                     ),
                   )
@@ -368,7 +368,7 @@ class _StickerSetDetailViewState extends State<StickerSetDetailView> {
                       'value1': count,
                     }),
                     style: AppTextStyle.body(
-                      AppTheme.brandForeground,
+                      context.colors.onAction,
                       weight: AppTextWeight.semibold,
                     ),
                   ),

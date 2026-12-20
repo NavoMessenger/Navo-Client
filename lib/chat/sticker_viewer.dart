@@ -173,7 +173,7 @@ class _StickerViewerState extends State<StickerViewer> {
     return AppIcon(
       HeroAppIcons.solidFaceSmile,
       size: 96,
-      color: AppTheme.brand,
+      color: context.colors.action,
     );
   }
 
@@ -184,7 +184,7 @@ class _StickerViewerState extends State<StickerViewer> {
       return AppIcon(
         HeroAppIcons.solidFaceSmile,
         size: 34,
-        color: AppTheme.brand,
+        color: context.colors.action,
       );
     }
     if (_message.animatedSticker != null) {

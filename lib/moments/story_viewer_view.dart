@@ -13,6 +13,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:navo/l10n/app_localizations.dart';
+import 'package:navo/theme/app_theme.dart';
 import 'package:video_player/video_player.dart';
 
 import '../components/app_icons.dart';
@@ -376,7 +377,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontSize: 15,
+                              fontSize: AppTextSize.body,
                               fontWeight: FontWeight.w500,
                               color: Colors.white,
                             ),
@@ -409,7 +410,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
                         child: Text(
                           _current!.caption,
                           style: const TextStyle(
-                            fontSize: 15,
+                            fontSize: AppTextSize.body,
                             color: Colors.white,
                           ),
                         ),
@@ -448,7 +449,10 @@ class _StoryViewerViewState extends State<StoryViewerView>
         child: Center(
           child: Text(
             AppStringKeys.storyLoadFailed.l10n(context),
-            style: const TextStyle(fontSize: 15, color: Colors.white70),
+            style: const TextStyle(
+              fontSize: AppTextSize.body,
+              color: Colors.white70,
+            ),
           ),
         ),
       );
@@ -469,7 +473,10 @@ class _StoryViewerViewState extends State<StoryViewerView>
       return Center(
         child: Text(
           AppStringKeys.storyUnsupported.l10n(context),
-          style: const TextStyle(fontSize: 15, color: Colors.white70),
+          style: const TextStyle(
+            fontSize: AppTextSize.body,
+            color: Colors.white70,
+          ),
         ),
       );
     }

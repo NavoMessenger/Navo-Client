@@ -284,7 +284,7 @@ class _NavLanguageRow extends StatelessWidget {
       onTap: onTap,
       minHeight: 58,
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      leading: AppIcon(icon, size: 22, color: AppTheme.brand),
+      leading: AppIcon(icon, size: 22, color: context.colors.action),
       title: Text(
         title,
         maxLines: 1,
@@ -351,7 +351,11 @@ class _LanguageRow extends StatelessWidget {
                 ),
               ),
               if (selected)
-                AppIcon(HeroAppIcons.check, size: 18, color: AppTheme.brand),
+                AppIcon(
+                  HeroAppIcons.check,
+                  size: 18,
+                  color: context.colors.action,
+                ),
             ],
           ),
         ),
@@ -380,7 +384,7 @@ class _StatusRow extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppTextStyle.callout(
-              isError ? AppTheme.tagRed : c.textSecondary,
+              isError ? context.colors.danger : c.textSecondary,
             ),
           ),
         ),

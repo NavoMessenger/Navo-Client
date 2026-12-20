@@ -118,7 +118,10 @@ void main() {
           final selected = decoration('chat-folder-top--1-All');
           final idle = decoration('chat-folder-top--1-Private');
 
-          expect(selected.borderRadius, BorderRadius.circular(13));
+          expect(
+            selected.borderRadius,
+            BorderRadius.circular(AppRadius.control),
+          );
           expect(selected.color?.a, greaterThan(0));
           expect(idle.color?.a, 0);
           expect(selected.border, isNull);

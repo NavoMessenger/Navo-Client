@@ -148,7 +148,7 @@ class _PremiumGiftDetailSheetState extends State<PremiumGiftDetailSheet> {
                 Icon(
                   Icons.card_giftcard_rounded,
                   size: 74,
-                  color: AppTheme.brand,
+                  color: context.colors.action,
                 ),
               const SizedBox(height: 10),
               Text(

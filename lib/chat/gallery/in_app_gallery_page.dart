@@ -625,12 +625,16 @@ class _InAppGalleryPageState extends State<InAppGalleryPage> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               child: Row(
                 children: [
-                  AppIcon(HeroAppIcons.images, size: 18, color: AppTheme.brand),
+                  AppIcon(
+                    HeroAppIcons.images,
+                    size: 18,
+                    color: context.colors.action,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       AppStrings.t(AppStringKeys.galleryAddPhotos),
-                      style: AppTextStyle.callout(AppTheme.brand),
+                      style: AppTextStyle.callout(context.colors.action),
                     ),
                   ),
                   if (_extraLocalPaths.isNotEmpty)
@@ -638,7 +642,7 @@ class _InAppGalleryPageState extends State<InAppGalleryPage> {
                       padding: const EdgeInsets.only(right: 8),
                       child: Text(
                         '+${_extraLocalPaths.length}',
-                        style: AppTextStyle.caption(AppTheme.brand),
+                        style: AppTextStyle.caption(context.colors.action),
                       ),
                     ),
                   AppIcon(
@@ -658,12 +662,16 @@ class _InAppGalleryPageState extends State<InAppGalleryPage> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               child: Row(
                 children: [
-                  AppIcon(HeroAppIcons.images, size: 18, color: AppTheme.brand),
+                  AppIcon(
+                    HeroAppIcons.images,
+                    size: 18,
+                    color: context.colors.action,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       AppStrings.t(AppStringKeys.galleryManageSelected),
-                      style: AppTextStyle.callout(AppTheme.brand),
+                      style: AppTextStyle.callout(context.colors.action),
                     ),
                   ),
                   AppIcon(
@@ -683,12 +691,16 @@ class _InAppGalleryPageState extends State<InAppGalleryPage> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               child: Row(
                 children: [
-                  AppIcon(HeroAppIcons.gear, size: 18, color: AppTheme.brand),
+                  AppIcon(
+                    HeroAppIcons.gear,
+                    size: 18,
+                    color: context.colors.action,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       AppStrings.t(AppStringKeys.galleryUpgradeAccess),
-                      style: AppTextStyle.callout(AppTheme.brand),
+                      style: AppTextStyle.callout(context.colors.action),
                     ),
                   ),
                   AppIcon(
@@ -708,7 +720,10 @@ class _InAppGalleryPageState extends State<InAppGalleryPage> {
   Widget _buildBody(AppColors c, EdgeInsets insets) {
     if (_loadingAlbums) {
       return Center(
-        child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.brand),
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          color: context.colors.action,
+        ),
       );
     }
     if (_albumPickerOpen) {
@@ -776,7 +791,11 @@ class _InAppGalleryPageState extends State<InAppGalleryPage> {
               ),
             ),
             trailing: selected
-                ? AppIcon(HeroAppIcons.check, color: AppTheme.brand, size: 18)
+                ? AppIcon(
+                    HeroAppIcons.check,
+                    color: context.colors.action,
+                    size: 18,
+                  )
                 : null,
             onTap: () => unawaited(_selectAlbum(album)),
           ),
@@ -842,7 +861,7 @@ class _InAppGalleryPageState extends State<InAppGalleryPage> {
                   const Positioned(
                     top: 8,
                     right: 8,
-                    child: Icon(Icons.check_circle, color: Colors.white),
+                    child: Icon(NavoGlyph.circleCheck, color: Colors.white),
                   ),
                   if (_live.isLive(source))
                     Positioned(
@@ -1067,9 +1086,11 @@ class _SelectionBadge extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: selected ? AppTheme.brand : Colors.black.withValues(alpha: 0.25),
+        color: selected
+            ? context.colors.action
+            : Colors.black.withValues(alpha: 0.25),
         border: Border.all(
-          color: selected ? AppTheme.brandForeground : Colors.white,
+          color: selected ? context.colors.onAction : Colors.white,
           width: 1.5,
         ),
       ),
@@ -1077,8 +1098,8 @@ class _SelectionBadge extends StatelessWidget {
           ? Text(
               '$order',
               style: TextStyle(
-                color: AppTheme.brandForeground,
-                fontSize: 12,
+                color: context.colors.onAction,
+                fontSize: AppTextSize.caption,
                 fontWeight: FontWeight.w700,
               ),
             )

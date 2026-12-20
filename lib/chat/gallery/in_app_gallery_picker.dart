@@ -143,7 +143,11 @@ Future<_GuideAction?> _showPermissionGuide({
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AppIcon(HeroAppIcons.images, size: 40, color: AppTheme.brand),
+              AppIcon(
+                HeroAppIcons.images,
+                size: 40,
+                color: context.colors.action,
+              ),
               const SizedBox(height: 16),
               Text(
                 AppStrings.t(AppStringKeys.galleryPermissionTitle),
@@ -180,7 +184,7 @@ Future<_GuideAction?> _showPermissionGuide({
                       Navigator.of(context).pop(_GuideAction.openSettings),
                   child: Text(
                     AppStrings.t(AppStringKeys.galleryPermissionOpenSettings),
-                    style: AppTextStyle.callout(AppTheme.brand),
+                    style: AppTextStyle.callout(context.colors.action),
                   ),
                 ),
               ],
@@ -190,7 +194,7 @@ Future<_GuideAction?> _showPermissionGuide({
                     Navigator.of(context).pop(_GuideAction.systemPicker),
                 child: Text(
                   AppStrings.t(AppStringKeys.galleryPermissionUseSystemPicker),
-                  style: AppTextStyle.callout(AppTheme.brand),
+                  style: AppTextStyle.callout(context.colors.action),
                 ),
               ),
               TextButton(

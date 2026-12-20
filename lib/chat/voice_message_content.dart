@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../components/desktop.dart';
 import '../l10n/app_localizations.dart';
 import '../tdlib/td_models.dart';
+import '../theme/app_theme.dart';
 import 'voice_recognition_controller.dart';
 
 String voiceDurationString(int seconds) =>
@@ -165,7 +166,10 @@ class _VoiceMessageContentState extends State<VoiceMessageContent> {
     final playForeground = widget.accent.computeLuminance() > .5
         ? Colors.black87
         : Colors.white;
-    final caption = TextStyle(fontSize: 13, color: widget.secondary);
+    final caption = TextStyle(
+      fontSize: AppTextSize.footnote,
+      color: widget.secondary,
+    );
     final metadata = widget.metadata;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -177,7 +181,7 @@ class _VoiceMessageContentState extends State<VoiceMessageContent> {
               button: true,
               label: AppStrings.t(widget.playing ? 'voicePause' : 'voicePlay'),
               child: DesktopClickable(
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(AppRadius.sheet),
                 onTap: widget.onPlay,
                 child: Container(
                   width: 48,
@@ -232,13 +236,17 @@ class _VoiceMessageContentState extends State<VoiceMessageContent> {
                             message: AppStrings.t('voiceTranscribe'),
                             child: InkWell(
                               onTap: _toggleText,
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.control,
+                              ),
                               child: Container(
                                 width: 36,
                                 height: 36,
                                 decoration: BoxDecoration(
                                   color: widget.accent.withValues(alpha: .09),
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.control,
+                                  ),
                                 ),
                                 alignment: Alignment.center,
                                 child: controller!.busy
@@ -297,7 +305,7 @@ class _VoiceMessageContentState extends State<VoiceMessageContent> {
             SelectableText(
               result.text,
               style: TextStyle(
-                fontSize: 15,
+                fontSize: AppTextSize.body,
                 color:
                     widget.textColor ?? Theme.of(context).colorScheme.onSurface,
               ),
@@ -384,7 +392,7 @@ class VoiceWaveform extends StatelessWidget {
             builder: (context) => DecoratedBox(
               position: DecorationPosition.foreground,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(AppRadius.small),
                 border: Focus.of(context).hasPrimaryFocus
                     ? Border.all(color: active, width: 2)
                     : null,

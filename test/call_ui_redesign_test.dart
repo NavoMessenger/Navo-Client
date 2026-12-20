@@ -14,6 +14,7 @@ import 'package:navo/call/call_screen.dart';
 import 'package:navo/call/call_session_coordinator.dart';
 import 'package:navo/call/group/group_call_manager.dart';
 import 'package:navo/call/group/group_call_ui.dart';
+import 'package:navo/components/navo_glass_components.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:navo/theme/app_theme.dart';
 import 'package:navo/theme/theme_controller.dart';
@@ -222,6 +223,19 @@ void main() {
         find.text(AppStrings.t(AppStringKeys.callDecline)),
         findsOneWidget,
       );
+      void checkCallAction(Color fill) {
+        final control = find.byWidgetPredicate(
+          (w) => w is NavoGlassButton && w.tint == fill,
+        );
+        expect(control, findsOneWidget);
+        expect(tester.widget<NavoGlassButton>(control).prominent, isTrue);
+        final icon = find.descendant(of: control, matching: find.byType(Icon));
+        final foreground = IconTheme.of(tester.element(icon)).color!;
+        expect(contrastRatio(foreground, fill), greaterThanOrEqualTo(4.5));
+      }
+
+      checkCallAction(AppTheme.dangerFill);
+      checkCallAction(AppColors.light.success);
       await capture(tester, boundary, 'private-incoming-light');
       manager.call!.phase = CallPhase.connecting;
       manager.notifyListeners();
@@ -231,6 +245,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(CallActionControl), findsNWidgets(3));
+      checkCallAction(AppTheme.dangerFill);
       await capture(tester, boundary, 'private-controls-light');
       manager.call!.phase = CallPhase.active;
       manager.call!.startedAt = DateTime.now().subtract(

@@ -572,7 +572,7 @@ class _SummarySheetState extends State<_SummarySheet> {
               color: selected
                   ? brand.withValues(alpha: 0.15)
                   : c.groupedBackground,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(AppRadius.control),
               border: Border.all(color: selected ? brand : c.divider),
             ),
             child: Text(
@@ -605,7 +605,7 @@ class _SummarySheetState extends State<_SummarySheet> {
     if (_streaming && _streamText.isNotEmpty) {
       return glassCard(
         enableBlur: false,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -622,7 +622,7 @@ class _SummarySheetState extends State<_SummarySheet> {
                   Text(
                     AppStrings.t(AppStringKeys.aiGenerating),
                     style: AppTextStyle.footnote(
-                      AppTheme.brand,
+                      context.colors.action,
                       weight: AppTextWeight.semibold,
                     ),
                   ),

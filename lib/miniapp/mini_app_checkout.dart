@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../components/navo_glass_components.dart';
 import '../l10n/app_localizations.dart';
 import '../tdlib/json_helpers.dart';
 import 'mini_app_bridge.dart';
@@ -252,7 +253,7 @@ class _MiniAppCheckoutState extends State<MiniAppCheckout> {
       }
     }
     if (card) return;
-    yield OutlinedButton(
+    yield NavoGlassButton(
       onPressed: busy
           ? null
           : () async {
@@ -286,12 +287,12 @@ class _MiniAppCheckoutState extends State<MiniAppCheckout> {
     return PopScope<String>(
       canPop: !busy,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: NavoGlassAppBar(
           title: Text(
             url == null ? t(AppStringKeys.miniAppInvoice) : Uri.parse(url).host,
           ),
-          automaticallyImplyLeading: false,
-          leading: IconButton(
+          leading: NavoGlassIconButton(
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
             icon: const Icon(Icons.close),
             onPressed: busy
                 ? null
@@ -361,7 +362,8 @@ class _MiniAppCheckoutState extends State<MiniAppCheckout> {
                                     : v.trim(),
                               ),
                           if (invalid) Text(t(AppStringKeys.miniAppInvalid)),
-                          FilledButton(
+                          NavoGlassButton(
+                            prominent: true,
                             onPressed: _validate,
                             child: Text(t(AppStringKeys.createGroupNext)),
                           ),
@@ -412,7 +414,8 @@ class _MiniAppCheckoutState extends State<MiniAppCheckout> {
                                     setState(() => accepted = v == true),
                               ),
                             ],
-                            FilledButton(
+                            NavoGlassButton(
+                              prominent: true,
                               onPressed: terms != null && !accepted
                                   ? null
                                   : _pay,

@@ -376,7 +376,7 @@ class _EditProfileViewState extends State<EditProfileView> {
                       AppStrings.t(AppStringKeys.editProfileChooseAvatarType),
                       style: AppTextStyle.title(
                         c.textPrimary,
-                      ).copyWith(fontSize: 17),
+                      ).copyWith(fontSize: AppTextSize.title),
                     ),
                   ),
                 ),
@@ -417,10 +417,12 @@ class _EditProfileViewState extends State<EditProfileView> {
         width: 38,
         height: 38,
         decoration: BoxDecoration(
-          color: AppTheme.brand.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(12),
+          color: context.colors.action.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
-        child: Center(child: AppIcon(icon, size: 21, color: AppTheme.brand)),
+        child: Center(
+          child: AppIcon(icon, size: 21, color: context.colors.action),
+        ),
       ),
       title: Text(
         AppStrings.t(title),
@@ -561,7 +563,9 @@ class _EditProfileViewState extends State<EditProfileView> {
                                     AppStrings.t(
                                       AppStringKeys.editProfileChangeAvatar,
                                     ),
-                                    style: AppTextStyle.callout(AppTheme.brand),
+                                    style: AppTextStyle.callout(
+                                      context.colors.action,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -824,7 +828,7 @@ class _BirthdayPickerSheetState extends State<_BirthdayPickerSheet> {
                 child: Text(
                   AppStrings.t(AppStringKeys.addMembersDone),
                   style: AppTextStyle.body(
-                    AppTheme.brand,
+                    context.colors.action,
                     weight: AppTextWeight.semibold,
                   ),
                 ),
@@ -905,7 +909,7 @@ class _BirthdayPickerSheetState extends State<_BirthdayPickerSheet> {
                   Navigator.of(context).pop(const _BdayResult.clear()),
               child: Text(
                 AppStrings.t(AppStringKeys.editProfileClearBirthday),
-                style: AppTextStyle.body(AppTheme.tagRed),
+                style: AppTextStyle.body(context.colors.danger),
               ),
             ),
         ],

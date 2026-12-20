@@ -101,7 +101,7 @@ void main() {
     expect(button.shape, isA<glass.LiquidRoundedSuperellipse>());
     expect(
       (button.shape as glass.LiquidRoundedSuperellipse).borderRadius,
-      closeTo(13.2, 0.01),
+      AppRadius.button,
     );
     expect(button.shape, isNot(isA<glass.LiquidOval>()));
     expect(tester.getSize(find.byType(glass.GlassButton)).width, 640);
@@ -112,9 +112,11 @@ void main() {
     final foreground = DefaultTextStyle.of(
       tester.element(find.text('Continue')),
     ).style.color!;
-    expect(foreground, readableForeground(AppTheme.brand));
+    final disabledFill = button.settings!.backerColor!;
+    expect(disabledFill, isNot(AppTheme.brand));
+    expect(foreground, readableForeground(disabledFill));
     expect(
-      contrastRatio(foreground, AppTheme.brand),
+      contrastRatio(foreground, disabledFill),
       greaterThanOrEqualTo(4.5),
     );
     // Prominent disabled actions use an explicit readable palette instead of

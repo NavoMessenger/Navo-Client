@@ -47,10 +47,10 @@ class ProfileActionsBar extends StatelessWidget {
                 // White-on-white (light surface over a light page background)
                 // made colored-header buttons unreadable.
                 accent: actions[i].destructive
-                    ? AppTheme.tagRed
-                    : AppTheme.brand,
+                    ? context.colors.danger
+                    : context.colors.action,
                 labelColor: actions[i].destructive
-                    ? AppTheme.tagRed
+                    ? context.colors.danger
                     : c.textPrimary,
                 surface: surface,
               ),
@@ -82,11 +82,11 @@ class _ActionButton extends StatelessWidget {
     final color = accent;
     return DesktopClickable(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       child: glassSurface(
         semantic: GlassSemantic.control,
         blur: GlassBlur.thin,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         height: 58,
         fill: surface,
         child: Column(

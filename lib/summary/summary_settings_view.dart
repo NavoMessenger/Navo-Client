@@ -227,7 +227,7 @@ class _SummarySettingsViewState extends State<SummarySettingsView> {
                                   minHeight: 6,
                                   backgroundColor: c.divider,
                                   valueColor: AlwaysStoppedAnimation(
-                                    AppTheme.brand,
+                                    context.colors.action,
                                   ),
                                 ),
                               ),
@@ -258,7 +258,7 @@ class _SummarySettingsViewState extends State<SummarySettingsView> {
                                             : _testErrorText(_testResult!),
                                         style: AppTextStyle.footnote(
                                           _testResult == 'ok'
-                                              ? AppTheme.brand
+                                              ? context.colors.action
                                               : c.textSecondary,
                                         ),
                                       ),

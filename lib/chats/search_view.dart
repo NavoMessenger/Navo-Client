@@ -540,7 +540,7 @@ Only use ids from the corpus. No preamble.
           if (row.onClear != null)
             DesktopClickable(
               onTap: () => unawaited(_confirmClearRecent(row.onClear!)),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(AppRadius.small),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 child: Text(
@@ -587,7 +587,7 @@ Only use ids from the corpus. No preamble.
               : hit.title;
           return DesktopClickable(
             onTap: () => unawaited(_open(hit)),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.control),
             child: SizedBox(
               width: 72,
               child: Column(
@@ -597,14 +597,14 @@ Only use ids from the corpus. No preamble.
                       width: 56,
                       height: 56,
                       decoration: BoxDecoration(
-                        color: AppTheme.brand,
+                        color: context.colors.action,
                         shape: BoxShape.circle,
                       ),
                       alignment: Alignment.center,
                       child: AppIcon(
                         HeroAppIcons.thumbtack,
                         size: 26,
-                        color: AppTheme.brandForeground,
+                        color: context.colors.onAction,
                       ),
                     )
                   else
@@ -779,7 +779,7 @@ Only use ids from the corpus. No preamble.
                 width: 10,
                 height: 10,
                 decoration: BoxDecoration(
-                  color: AppTheme.unreadBadge,
+                  color: context.colors.action,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -787,7 +787,7 @@ Only use ids from the corpus. No preamble.
           if (recent && chat != null)
             DesktopClickable(
               onTap: () => unawaited(_vm.removeRecentlyFound(chat.id)),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.small),
               child: Padding(
                 padding: const EdgeInsets.all(6),
                 child: AppIcon(
@@ -821,7 +821,7 @@ Only use ids from the corpus. No preamble.
     }
     if (image != null) {
       return ClipRRect(
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(AppRadius.small),
         child: SizedBox(
           width: 54,
           height: 54,
@@ -857,7 +857,7 @@ Only use ids from the corpus. No preamble.
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: hit.tint.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(AppRadius.control),
       ),
       child: Icon(hit.icon, size: 24, color: hit.tint),
     );
@@ -898,7 +898,7 @@ Only use ids from the corpus. No preamble.
         _searchDebounce = null;
         _vm.search(_query, tab);
       },
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(AppRadius.small),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10),
         child: SizedBox(
@@ -912,7 +912,7 @@ Only use ids from the corpus. No preamble.
                   const Duration(milliseconds: 160),
                 ),
                 style: AppTextStyle.body(
-                  selected ? AppTheme.brand : c.textSecondary,
+                  selected ? context.colors.action : c.textSecondary,
                   weight: selected ? AppTextWeight.bold : AppTextWeight.medium,
                 ),
                 child: Text(tab.label, maxLines: 1),
@@ -927,7 +927,7 @@ Only use ids from the corpus. No preamble.
                   width: selected ? 18 : 0,
                   height: 3,
                   decoration: BoxDecoration(
-                    color: AppTheme.brand,
+                    color: context.colors.action,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),

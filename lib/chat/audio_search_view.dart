@@ -244,7 +244,10 @@ class _AudioSearchViewState extends State<AudioSearchView> {
           ? null
           : NavoGlassIconButton(
               onPressed: _pickLocal,
-              icon: AppIcon(HeroAppIcons.solidFolder, color: AppTheme.brand),
+              icon: AppIcon(
+                HeroAppIcons.solidFolder,
+                color: context.colors.action,
+              ),
             ),
     );
   }
@@ -387,7 +390,7 @@ class _AudioSearchViewState extends State<AudioSearchView> {
                 : AppIcon(
                     HeroAppIcons.solidPaperPlane,
                     size: 19,
-                    color: AppTheme.brand,
+                    color: context.colors.action,
                   ),
           ],
         ),
@@ -405,8 +408,8 @@ class _AudioSearchViewState extends State<AudioSearchView> {
       height: 48,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: AppTheme.brand.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
+        color: context.colors.action.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(AppRadius.small),
       ),
       child: AppIcon(
         HeroAppIcons.compactDisc,

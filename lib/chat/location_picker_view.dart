@@ -287,13 +287,13 @@ class _LocationPickerViewState extends State<LocationPickerView> {
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: AppTheme.brand,
-                      borderRadius: BorderRadius.circular(6),
+                      color: context.colors.action,
+                      borderRadius: BorderRadius.circular(AppRadius.small),
                     ),
                     child: Text(
                       AppStrings.t(AppStringKeys.composerSend),
                       style: AppTextStyle.callout(
-                        AppTheme.brandForeground,
+                        context.colors.onAction,
                         weight: AppTextWeight.semibold,
                       ),
                     ),
@@ -313,7 +313,7 @@ class _LocationPickerViewState extends State<LocationPickerView> {
                         child: AppIcon(
                           HeroAppIcons.locationDot,
                           size: 38,
-                          color: AppTheme.brand,
+                          color: context.colors.action,
                         ),
                       ),
                     ),
@@ -332,7 +332,7 @@ class _LocationPickerViewState extends State<LocationPickerView> {
                           : AppIcon(
                               HeroAppIcons.locationDot,
                               size: 20,
-                              color: AppTheme.brand,
+                              color: context.colors.action,
                             ),
                     ),
                   ),
@@ -361,7 +361,11 @@ class _LocationPickerViewState extends State<LocationPickerView> {
       ),
       child: Row(
         children: [
-          AppIcon(HeroAppIcons.locationPin, size: 18, color: AppTheme.brand),
+          AppIcon(
+            HeroAppIcons.locationPin,
+            size: 18,
+            color: context.colors.action,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

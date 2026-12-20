@@ -358,30 +358,11 @@ Color opaqueSurfaceColor(
 }) {
   final colors = context.colors;
   final isLight = Theme.of(context).brightness == Brightness.light;
-  // The stock light background is intentionally very bright, but using it
-  // directly as every page canvas makes the opaque-surface migration look
-  // like one large white sheet.  Keep alpha at 1.0 while grounding daytime
-  // pages toward the grouped surface; this preserves contrast with cards and
-  // still respects custom theme colors.
-  final pageBase = isLight
-      ? Color.lerp(colors.background, colors.groupedBackground, 0.75)!
-      : colors.background;
-  if (!elevated) {
-    return Color.alphaBlend(
-      colors.panelBackground.withValues(alpha: .20),
-      pageBase,
-    ).withValues(alpha: 1);
-  }
-  // Resolidify the glass tint locally so reading surfaces never reveal
-  // scrolling text behind them. Match the previous palette near the midpoint.
-  final density = MediaQuery.highContrastOf(context)
-      ? .58
-      : GlassVisualPolicy.tintDensity(style ?? glassStyleOf(context));
-  final elevatedOpacity = isLight ? .25 + .42 * density : .34 + .60 * density;
-  return Color.alphaBlend(
-    colors.glassFillThick.withValues(alpha: elevatedOpacity),
-    pageBase,
-  ).withValues(alpha: 1);
+  if (!elevated) return isLight ? colors.groupedBackground : colors.background;
+  if (MediaQuery.highContrastOf(context)) return colors.card;
+  final density = GlassVisualPolicy.tintDensity(style ?? glassStyleOf(context));
+  // A subtle solid tint on reading surfaces, independent of the wallpaper.
+  return Color.lerp(colors.card, colors.searchFill, (1 - density) * .22)!;
 }
 
 /// A readable glass color for notices on arbitrary chat wallpapers. Repeated

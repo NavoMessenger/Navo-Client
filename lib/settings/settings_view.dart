@@ -98,6 +98,7 @@ class _SettingsViewState extends State<SettingsView> {
       backgroundColor: opaqueSurfaceColor(context),
       body: NavoFixedChrome(
         header: NavHeader(
+          rootTitle: true,
           title: AppStrings.t(AppStringKeys.profileSettings),
           onBack: widget.showBackButton ? widget.onBack : null,
           // A phone settings root may either be a StatefulShellRoute root or
@@ -124,9 +125,8 @@ class _SettingsViewState extends State<SettingsView> {
                     _navRow(
                       context,
                       'edit_profile',
-                      HeroAppIcons.solidCircleUser.data,
+                      HeroAppIcons.circleUser.data,
                       AppStrings.t(AppStringKeys.editProfileTitle),
-                      AppTheme.brand,
                       () => EditProfileView(showBackButton: !_split),
                     ),
                   ]),
@@ -140,7 +140,6 @@ class _SettingsViewState extends State<SettingsView> {
                       'community_passport',
                       Icons.workspace_premium_rounded,
                       AppStrings.t(AppStringKeys.communityPassportMine),
-                      AppTheme.brand,
                       () => const CommunityPassportView(),
                     ),
                   ]),
@@ -152,9 +151,8 @@ class _SettingsViewState extends State<SettingsView> {
                     _navRow(
                       context,
                       'notifications',
-                      HeroAppIcons.solidBell.data,
+                      HeroAppIcons.bell.data,
                       AppStrings.t(AppStringKeys.notificationTitle),
-                      AppTheme.brand,
                       () => const NotificationSettingsView(),
                     ),
                     _divider(context),
@@ -163,7 +161,6 @@ class _SettingsViewState extends State<SettingsView> {
                       'privacy',
                       HeroAppIcons.shieldHalved.data,
                       AppStrings.t(AppStringKeys.privacySecurityTitle),
-                      AppTheme.brand,
                       () => const PrivacySecurityView(),
                     ),
                   ]),
@@ -175,7 +172,6 @@ class _SettingsViewState extends State<SettingsView> {
                     'general',
                     HeroAppIcons.gear.data,
                     AppStrings.t(AppStringKeys.generalTitle),
-                    const Color(0xFF8E8E93),
                     () => const GeneralSettingsView(),
                   ),
                   _divider(context),
@@ -184,7 +180,6 @@ class _SettingsViewState extends State<SettingsView> {
                     'chat_folders',
                     HeroAppIcons.folder.data,
                     AppStrings.t(AppStringKeys.chatFoldersManageTitle),
-                    AppTheme.brand,
                     () => ChatFoldersView(showBackButton: !_split),
                   ),
                   _divider(context),
@@ -193,7 +188,6 @@ class _SettingsViewState extends State<SettingsView> {
                     'language',
                     HeroAppIcons.language.data,
                     AppStrings.t(AppStringKeys.languageTitle),
-                    AppTheme.brand,
                     () => const LanguageSettingsView(),
                   ),
                   _divider(context),
@@ -202,7 +196,6 @@ class _SettingsViewState extends State<SettingsView> {
                     'feature',
                     HeroAppIcons.grip.data,
                     AppStrings.t(AppStringKeys.featureTitle),
-                    AppTheme.brand,
                     () => const FeatureSettingsView(),
                   ),
                   _divider(context),
@@ -211,7 +204,6 @@ class _SettingsViewState extends State<SettingsView> {
                     'appearance',
                     HeroAppIcons.wandMagicSparkles.data,
                     AppStrings.t(AppStringKeys.appearanceTitle),
-                    AppTheme.brand,
                     () => const AppearanceView(),
                   ),
                   _divider(context),
@@ -220,7 +212,6 @@ class _SettingsViewState extends State<SettingsView> {
                     'display',
                     HeroAppIcons.eye.data,
                     AppStrings.t(AppStringKeys.appearanceDisplay),
-                    AppTheme.brand,
                     () => const DisplaySettingsView(),
                   ),
                   _divider(context),
@@ -229,7 +220,6 @@ class _SettingsViewState extends State<SettingsView> {
                     'translation',
                     HeroAppIcons.language.data,
                     telegramText(AppStringKeys.messageActionTranslate),
-                    AppTheme.brand,
                     () => const TranslationSettingsView(),
                   ),
                   _divider(context),
@@ -238,7 +228,6 @@ class _SettingsViewState extends State<SettingsView> {
                     'summary',
                     HeroAppIcons.wandMagicSparkles.data,
                     AppStrings.t(AppStringKeys.summarySettingsTitle),
-                    AppTheme.brand,
                     () => const SummarySettingsView(),
                   ),
                   _divider(context),
@@ -247,7 +236,6 @@ class _SettingsViewState extends State<SettingsView> {
                     'proxy',
                     HeroAppIcons.globe.data,
                     AppStrings.t(AppStringKeys.proxyTitle),
-                    AppTheme.brand,
                     () => ProxyView(showBackButton: !_split),
                   ),
                   _divider(context),
@@ -256,7 +244,6 @@ class _SettingsViewState extends State<SettingsView> {
                     'premium',
                     HeroAppIcons.star.data,
                     AppStrings.t(AppStringKeys.premiumTitle),
-                    const Color(0xFF8E8E93),
                     () => const PremiumFeaturesView(),
                   ),
                   _divider(context),
@@ -265,7 +252,6 @@ class _SettingsViewState extends State<SettingsView> {
                     'navoPlus',
                     HeroAppIcons.star.data,
                     'Navo Plus',
-                    AppTheme.brand,
                     () => const PlusView(),
                   ),
                   _divider(context),
@@ -302,8 +288,7 @@ class _SettingsViewState extends State<SettingsView> {
   Widget _rowLabel(
     BuildContext context,
     IconData icon,
-    String title,
-    Color color, {
+    String title, {
     String? trailing,
     bool selected = false,
     required VoidCallback onTap,
@@ -313,21 +298,20 @@ class _SettingsViewState extends State<SettingsView> {
     return AnimatedContainer(
       duration: AppMotion.duration(context, AppDuration.fast),
       decoration: selected
-          ? BoxDecoration(color: c.selectedRow, borderRadius: radius)
+          ? BoxDecoration(color: c.selectionFill, borderRadius: radius)
           : null,
       child: NavigationRow(
         onTap: onTap,
         hoverColor: selected ? Colors.transparent : null,
         minHeight: 52,
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        leading: Container(
-          width: 28,
-          height: 28,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(7),
+        leading: SizedBox.square(
+          dimension: 28,
+          child: Icon(
+            icon,
+            size: 21,
+            color: selected ? c.action : c.textSecondary,
           ),
-          child: Icon(icon, size: 15, color: Colors.white),
         ),
         title: Text(
           title.l10n(context),
@@ -361,7 +345,6 @@ class _SettingsViewState extends State<SettingsView> {
     String id,
     IconData icon,
     String title,
-    Color color,
     Widget Function() destination,
   ) {
     final selected = widget.selectedDetailId == id;
@@ -369,7 +352,6 @@ class _SettingsViewState extends State<SettingsView> {
       context,
       icon,
       title,
-      color,
       selected: selected,
       onTap: () => _open(id, destination),
     );
@@ -384,7 +366,6 @@ class _SettingsViewState extends State<SettingsView> {
         context,
         HeroAppIcons.circleInfo.data,
         AppStrings.t(AppStringKeys.settingsAboutNavo),
-        const Color(0xFF8E8E93),
         trailing: 'v${snapshot.data?.version ?? '...'}',
         selected: selected,
         onTap: () => _open(id, () => const AboutView()),
@@ -396,7 +377,7 @@ class _SettingsViewState extends State<SettingsView> {
     return DesktopClickable(
       enabled: !_loggingOut,
       onTap: () => unawaited(_logOut()),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       child: glassSurface(
         semantic: GlassSemantic.control,
         borderRadius: BorderRadius.circular(AppRadius.control),
@@ -418,7 +399,7 @@ class _SettingsViewState extends State<SettingsView> {
                       ? AppStringKeys.settingsLoggingOut
                       : AppStringKeys.settingsLogOut,
                 ),
-                style: AppTextStyle.bodyLarge(AppTheme.tagRed),
+                style: AppTextStyle.bodyLarge(context.colors.danger),
               ),
             ],
           ),

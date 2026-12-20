@@ -270,7 +270,7 @@ class _ForumTopicBrowserViewState extends State<ForumTopicBrowserView> {
             DesktopClickable(
               onTap: _createTopic,
               tooltip: AppStrings.t(AppStringKeys.forumTopicCreateTitle),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.small),
               child: Padding(
                 padding: const EdgeInsets.all(8),
                 child: AppIcon(
@@ -284,7 +284,7 @@ class _ForumTopicBrowserViewState extends State<ForumTopicBrowserView> {
           DesktopClickable(
             onTap: () => unawaited(_toggleViewAsMessages()),
             tooltip: AppStrings.t(AppStringKeys.forumTopicViewAsMessages),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(AppRadius.small),
             child: Padding(
               padding: const EdgeInsets.all(8),
               child: AppIcon(
@@ -395,7 +395,9 @@ class _ForumChatRailItem extends StatelessWidget {
                   ),
                   width: 4,
                   decoration: BoxDecoration(
-                    color: selected ? AppTheme.brand : Colors.transparent,
+                    color: selected
+                        ? context.colors.action
+                        : Colors.transparent,
                     borderRadius: const BorderRadius.horizontal(
                       right: Radius.circular(4),
                     ),
@@ -436,7 +438,9 @@ class _ForumChatRailItem extends StatelessWidget {
                   width: selected ? 18 : 0,
                   height: 3,
                   decoration: BoxDecoration(
-                    color: selected ? AppTheme.brand : Colors.transparent,
+                    color: selected
+                        ? context.colors.action
+                        : Colors.transparent,
                     borderRadius: BorderRadius.circular(3),
                   ),
                 ),
@@ -593,7 +597,7 @@ class _TopicEmojiIcon extends StatelessWidget {
     final bg = (color ?? AppTheme.avatarColor(topic.name)).withValues(
       alpha: Theme.of(context).brightness == Brightness.dark ? 0.32 : 0.16,
     );
-    final fg = color ?? AppTheme.brand;
+    final fg = color ?? context.colors.action;
     return Container(
       width: 36,
       height: 36,

@@ -294,7 +294,7 @@ class _ChatListContextMenuOverlayState
               else
                 DesktopClickable(
                   onTap: () => onEntryTap(entry),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(AppRadius.small),
                   hoverColor: c.hover.withValues(alpha: 0.35),
                   child: SizedBox(
                     height: _rowH,
@@ -307,7 +307,7 @@ class _ChatListContextMenuOverlayState
                               entry.icon!,
                               size: 18,
                               color: entry.destructive
-                                  ? AppTheme.tagRed
+                                  ? context.colors.danger
                                   : c.textSecondary,
                             ),
                           if (entry.icon != null) const SizedBox(width: 12),
@@ -318,7 +318,7 @@ class _ChatListContextMenuOverlayState
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyle.body(
                                 entry.destructive
-                                    ? AppTheme.tagRed
+                                    ? context.colors.danger
                                     : c.textPrimary,
                               ),
                             ),
@@ -327,7 +327,7 @@ class _ChatListContextMenuOverlayState
                             AppIcon(
                               HeroAppIcons.check,
                               size: 16,
-                              color: AppTheme.brand,
+                              color: context.colors.action,
                             ),
                           if (entry.hasSubmenu)
                             AppIcon(

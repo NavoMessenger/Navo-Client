@@ -141,7 +141,7 @@ class _ProxyConnectionButtonState extends State<ProxyConnectionButton>
   /// Connection problem → solid brand button + glow so it reads as “tap me”.
   Widget _buildCta(AppColors c) {
     const t = 0.5;
-    final brand = AppTheme.brand;
+    final brand = c.action;
     const scale = 0.94 + 0.08 * t;
     const glow = 0.35 + 0.45 * t;
 
@@ -212,7 +212,7 @@ class _ProxyConnectionButtonState extends State<ProxyConnectionButton>
                 BoxShadow(color: brand.withValues(alpha: 0.35), blurRadius: 3),
               ],
             ),
-            child: Icon(Icons.add, size: 11, color: brand),
+            child: Icon(NavoGlyph.plus, size: 11, color: brand),
           ),
         ),
       ],
@@ -250,7 +250,7 @@ class _ProxyConnectionButtonState extends State<ProxyConnectionButton>
               height: 8,
               decoration: BoxDecoration(
                 color: proxyOn
-                    ? AppTheme.onlineDot
+                    ? c.success
                     : c.textTertiary.withValues(alpha: 0.55),
                 shape: BoxShape.circle,
                 border: Border.all(color: c.listHeaderTint, width: 1.2),

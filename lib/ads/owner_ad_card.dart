@@ -113,7 +113,7 @@ class OwnerAdCard extends StatelessWidget {
               if (fill)
                 Expanded(
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(AppRadius.control),
                     child: DisplayImage.network(
                       creative.mediaUrl,
                       fit: BoxFit.cover,
@@ -125,7 +125,7 @@ class OwnerAdCard extends StatelessWidget {
                 AspectRatio(
                   aspectRatio: 16 / 9,
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(AppRadius.control),
                     child: DisplayImage.network(
                       creative.mediaUrl,
                       fit: BoxFit.cover,
@@ -269,7 +269,7 @@ class OwnerAdBannerCard extends StatelessWidget {
       child: glassSurface(
         semantic: GlassSemantic.card,
         showShadow: true,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         padding: const EdgeInsets.fromLTRB(10, 4, 4, 2),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -314,7 +314,7 @@ class OwnerAdBannerCard extends StatelessWidget {
                 children: [
                   if (creative.hasMedia) ...[
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(AppRadius.small),
                       child: DisplayImage.network(
                         creative.mediaUrl,
                         width: 28,
@@ -488,7 +488,7 @@ class OwnerAdInterstitialDialog extends StatelessWidget {
             AspectRatio(
               aspectRatio: 16 / 9,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.control),
                 child: DisplayImage.network(
                   creative.mediaUrl,
                   fit: BoxFit.cover,
@@ -503,7 +503,7 @@ class OwnerAdInterstitialDialog extends StatelessWidget {
               style: AppTextStyle.bodyLarge(
                 c.textPrimary,
                 weight: AppTextWeight.bold,
-              ).copyWith(fontSize: 17),
+              ).copyWith(fontSize: AppTextSize.title),
             ),
           ],
           if (creative.text.isNotEmpty) ...[

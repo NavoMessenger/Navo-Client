@@ -823,13 +823,13 @@ class _ProxyLinkSheetState extends State<_ProxyLinkSheet> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: AppTheme.brand.withValues(alpha: 0.14),
+              color: context.colors.action.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(999),
             ),
             child: Text(
               config.label,
               style: AppTextStyle.tiny(
-                AppTheme.brand,
+                context.colors.action,
                 weight: AppTextWeight.bold,
               ).copyWith(letterSpacing: 0.2),
             ),
@@ -886,8 +886,8 @@ class _ProxyLinkSheetState extends State<_ProxyLinkSheet> {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    AppTheme.brand.withValues(alpha: 0.18),
-                    AppTheme.brand.withValues(alpha: 0.08),
+                    context.colors.action.withValues(alpha: 0.18),
+                    context.colors.action.withValues(alpha: 0.08),
                   ],
                 ),
                 shape: BoxShape.circle,
@@ -896,7 +896,7 @@ class _ProxyLinkSheetState extends State<_ProxyLinkSheet> {
                 child: AppIcon(
                   HeroAppIcons.globe,
                   size: 24,
-                  color: AppTheme.brand,
+                  color: context.colors.action,
                 ),
               ),
             ),
@@ -951,15 +951,15 @@ class _ProxyLinkSheetState extends State<_ProxyLinkSheet> {
     final Color iconColor;
     final String label;
     if (_pinging) {
-      iconColor = AppTheme.brand;
+      iconColor = context.colors.action;
       label = AppStrings.t(AppStringKeys.proxyPinging);
     } else if (pingOk) {
-      iconColor = AppTheme.brand;
+      iconColor = context.colors.action;
       label = AppStrings.t(AppStringKeys.proxyPingMs, {
         'value1': '${_ping!.milliseconds}',
       });
     } else if (pingFailed) {
-      iconColor = AppTheme.tagRed;
+      iconColor = context.colors.danger;
       label = AppStrings.t(AppStringKeys.proxyPingFailed);
     } else {
       iconColor = c.textTertiary;
@@ -974,7 +974,7 @@ class _ProxyLinkSheetState extends State<_ProxyLinkSheet> {
             height: 14,
             child: CircularProgressIndicator.adaptive(
               strokeWidth: 2,
-              valueColor: AlwaysStoppedAnimation(AppTheme.brand),
+              valueColor: AlwaysStoppedAnimation(context.colors.action),
             ),
           )
         else
@@ -994,7 +994,7 @@ class _ProxyLinkSheetState extends State<_ProxyLinkSheet> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppTextStyle.footnote(
-              pingFailed ? AppTheme.tagRed : c.textSecondary,
+              pingFailed ? context.colors.danger : c.textSecondary,
               weight: pingOk ? AppTextWeight.semibold : AppTextWeight.regular,
             ),
           ),
@@ -1006,7 +1006,7 @@ class _ProxyLinkSheetState extends State<_ProxyLinkSheet> {
   Widget _pingActionChip(AppColors c) {
     final busy = _pinging;
     return Material(
-      color: AppTheme.brand.withValues(alpha: busy ? 0.08 : 0.12),
+      color: context.colors.action.withValues(alpha: busy ? 0.08 : 0.12),
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
@@ -1016,7 +1016,7 @@ class _ProxyLinkSheetState extends State<_ProxyLinkSheet> {
           child: Text(
             AppStrings.t(AppStringKeys.proxyPing),
             style: AppTextStyle.caption(
-              AppTheme.brand.withValues(alpha: busy ? 0.45 : 1),
+              context.colors.action.withValues(alpha: busy ? 0.45 : 1),
               weight: AppTextWeight.bold,
             ),
           ),
@@ -1048,7 +1048,7 @@ class _ProxyLinkButton extends StatelessWidget {
           )
         : c.groupedBackground;
     return Material(
-      color: filled ? AppTheme.brand : cancelBg,
+      color: filled ? context.colors.action : cancelBg,
       borderRadius: BorderRadius.circular(AppRadius.control),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.control),
@@ -1061,7 +1061,7 @@ class _ProxyLinkButton extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: AppTextStyle.body(
-                filled ? AppTheme.brandForeground : c.textPrimary,
+                filled ? context.colors.onAction : c.textPrimary,
                 weight: AppTextWeight.semibold,
               ),
             ),

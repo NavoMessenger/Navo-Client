@@ -14,6 +14,7 @@ import 'package:navo/l10n/app_localizations.dart';
 
 import '../components/modern_ui.dart';
 import 'summary_result.dart';
+import 'summary_share_palette.dart';
 
 const double kSummaryShareExportWidth = 1080;
 
@@ -28,7 +29,10 @@ Future<Uint8List?> buildSummarySharePng({
   String? footer,
 }) async {
   try {
-    final palette = _SharePalette(brightness: brightness, brand: brandColor);
+    final palette = SummarySharePalette(
+      brightness: brightness,
+      brand: brandColor,
+    );
     final footerText =
         (footer ?? AppStrings.t(AppStringKeys.summaryShareFooter)).trim();
     final title = result.title.trim().isNotEmpty
@@ -110,38 +114,6 @@ Future<ui.Image> _decodeAssetImage(String asset) async {
   }
 }
 
-class _SharePalette {
-  _SharePalette({required Brightness brightness, required this.brand})
-    : isDark = brightness == Brightness.dark,
-      bgTop = brightness == Brightness.dark
-          ? const Color(0xFF1A2233)
-          : const Color(0xFFF3F7FC),
-      bgBottom = brightness == Brightness.dark
-          ? const Color(0xFF0E141F)
-          : const Color(0xFFE8EEF7),
-      glassFill = brightness == Brightness.dark
-          ? const Color(0x33FFFFFF)
-          : const Color(0xE6FFFFFF),
-      glassBorder = brightness == Brightness.dark
-          ? const Color(0x40FFFFFF)
-          : const Color(0x99FFFFFF),
-      primary = brightness == Brightness.dark
-          ? const Color(0xFFF5F7FA)
-          : const Color(0xFF0F172A),
-      secondary = brightness == Brightness.dark
-          ? const Color(0xFFB8C0D0)
-          : const Color(0xFF64748B);
-
-  final bool isDark;
-  final Color brand;
-  final Color bgTop;
-  final Color bgBottom;
-  final Color glassFill;
-  final Color glassBorder;
-  final Color primary;
-  final Color secondary;
-}
-
 class _ShareLayout {
   const _ShareLayout({
     required this.size,
@@ -221,7 +193,7 @@ TextPainter _tp(
 }
 
 _ShareLayout _measureShareCard({
-  required _SharePalette palette,
+  required SummarySharePalette palette,
   required String title,
   required String chatTitle,
   required String rangeLabel,
@@ -423,7 +395,7 @@ void _paintOrb(Canvas canvas, Offset c, double r, Color color) {
 void _paintShareCard({
   required Canvas canvas,
   required _ShareLayout layout,
-  required _SharePalette palette,
+  required SummarySharePalette palette,
   required ui.Image? logo,
 }) {
   final rect = Offset.zero & layout.size;
@@ -448,9 +420,7 @@ void _paintShareCard({
 
   final w = layout.size.width;
   final h = layout.size.height;
-  final mist =
-      (palette.isDark ? const Color(0xFF7DD3FC) : const Color(0xFFBFDBFE))
-          .withValues(alpha: palette.isDark ? 0.18 : 0.45);
+  final mist = palette.mist;
   final brandSoft = palette.brand.withValues(
     alpha: palette.isDark ? 0.38 : 0.22,
   );
@@ -557,13 +527,13 @@ void _paintShareCard({
       ..color = Colors.black.withValues(alpha: palette.isDark ? 0.28 : 0.06)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
   );
-  canvas.drawRRect(cardRRect, Paint()..color = palette.glassFill);
+  canvas.drawRRect(cardRRect, Paint()..color = palette.panelFill);
   canvas.drawRRect(
     cardRRect,
     Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5
-      ..color = palette.glassBorder,
+      ..color = palette.panelBorder,
   );
 
   var cy = y + layout.cardPad;
@@ -635,6 +605,6 @@ void _paintShareCard({
     Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5
-      ..color = palette.glassBorder,
+      ..color = palette.panelBorder,
   );
 }

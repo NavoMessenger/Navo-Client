@@ -534,7 +534,7 @@ class _ChatBoostViewState extends State<ChatBoostView> {
                 value: fraction,
                 minHeight: 8,
                 backgroundColor: c.divider,
-                valueColor: AlwaysStoppedAnimation(AppTheme.brand),
+                valueColor: AlwaysStoppedAnimation(context.colors.action),
               ),
             ),
             if (!status.isMaxLevel) ...[
@@ -1047,7 +1047,7 @@ class _SlotTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.caption(
-                      boostingHere ? AppTheme.brand : c.textSecondary,
+                      boostingHere ? context.colors.action : c.textSecondary,
                     ),
                   ),
                 ],
@@ -1069,20 +1069,20 @@ class _SlotCheckbox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final fill = checked ? AppTheme.brand : Colors.transparent;
+    final fill = checked ? context.colors.action : Colors.transparent;
     final border = checked
-        ? AppTheme.brand
+        ? context.colors.action
         : c.divider.withValues(alpha: enabled ? 1 : 0.45);
     return Container(
       width: 24,
       height: 24,
       decoration: BoxDecoration(
         color: fill,
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: BorderRadius.circular(AppRadius.small),
         border: Border.all(color: border, width: 1.5),
       ),
       child: checked
-          ? Icon(Icons.check_rounded, size: 16, color: readableForeground(fill))
+          ? Icon(NavoGlyph.check, size: 16, color: readableForeground(fill))
           : null,
     );
   }
@@ -1104,17 +1104,17 @@ class _LinkAction extends StatelessWidget {
     final c = context.colors;
     return DesktopClickable(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
           color: c.divider.withValues(alpha: 0.35),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            AppIcon(icon, size: 18, color: AppTheme.brand),
+            AppIcon(icon, size: 18, color: context.colors.action),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
@@ -1149,7 +1149,7 @@ class _PerkLevelRow extends StatelessWidget {
             'value1': '${entry.level}',
           }),
           style: AppTextStyle.caption(
-            AppTheme.brand,
+            context.colors.action,
             weight: AppTextWeight.semibold,
           ),
         ),
@@ -1204,7 +1204,7 @@ class _AdminStatRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          AppIcon(icon, size: 20, color: AppTheme.brand),
+          AppIcon(icon, size: 20, color: context.colors.action),
           const SizedBox(width: 12),
           Expanded(child: Text(title, style: AppTextStyle.body(c.textPrimary))),
           const SizedBox(width: 8),
@@ -1307,12 +1307,12 @@ class _ShareSheetRow extends StatelessWidget {
     final c = context.colors;
     return DesktopClickable(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
         child: Row(
           children: [
-            AppIcon(icon, size: 20, color: AppTheme.brand),
+            AppIcon(icon, size: 20, color: context.colors.action),
             const SizedBox(width: 14),
             Text(AppStrings.t(label), style: AppTextStyle.body(c.textPrimary)),
           ],

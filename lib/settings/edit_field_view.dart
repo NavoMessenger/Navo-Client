@@ -79,7 +79,7 @@ class _EditFieldViewState extends State<EditFieldView> {
                       AppStringKeys.accentColorPickerSave,
                     ).l10n(context),
                     style: AppTextStyle.bodyLarge(
-                      AppTheme.brand,
+                      context.colors.action,
                       weight: AppTextWeight.semibold,
                     ),
                   ),

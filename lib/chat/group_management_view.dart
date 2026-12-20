@@ -643,7 +643,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
             ),
             NavoGlassSwitch(
               value: value,
-              activeColor: AppTheme.brand,
               onChanged: enabled ? onChanged : null,
             ),
           ],

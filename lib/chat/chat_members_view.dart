@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:navo/app/navo_router.dart';
+import 'package:navo/components/app_icons.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 
@@ -17,6 +18,7 @@ import '../components/auto_pagination_trigger.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
 import '../components/navo_feedback.dart';
+import '../components/navo_glass_components.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -537,10 +539,10 @@ class _ChatMembersViewState extends State<ChatMembersView> {
                     ),
                   )
                 else ...[
-                  IconButton(
+                  NavoGlassIconButton(
                     tooltip: AppStrings.t(AppStringKeys.botPermCancel),
                     onPressed: () => _selectionMode(false),
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(NavoGlyph.xmark),
                   ),
                   Text('${_selected.length}'),
                   TextButton(
@@ -771,10 +773,10 @@ class _ChatMembersViewState extends State<ChatMembersView> {
                         valueListenable: _selectionChanges,
                         builder: (_, _, _) => Icon(
                           _selected.contains(m.id)
-                              ? Icons.check_circle
+                              ? NavoGlyph.circleCheck
                               : Icons.radio_button_unchecked,
                           color: _selected.contains(m.id)
-                              ? AppTheme.brand
+                              ? context.colors.action
                               : c.textSecondary,
                         ),
                       )

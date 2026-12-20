@@ -6,6 +6,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/navo_glass_components.dart';
 import '../components/toast.dart';
@@ -137,7 +138,7 @@ class _ReportSheetHeader extends StatelessWidget {
           child: NavoGlassIconButton(
             tooltip: AppStringKeys.countryPickerCancel.l10n(context),
             onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.close),
+            icon: const Icon(NavoGlyph.xmark),
           ),
         ),
       ],

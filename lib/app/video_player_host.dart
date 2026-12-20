@@ -18,6 +18,7 @@ import '../components/desktop.dart';
 import '../components/navo_drag_feedback.dart';
 import '../desktop_aux/desktop_aux_window_protocol.dart';
 import '../tdlib/td_client.dart';
+import '../theme/app_theme.dart';
 import 'app_navigator.dart';
 import 'independent_window_coordinator.dart';
 import 'video_split_controller.dart';
@@ -360,7 +361,9 @@ class VideoPlayerHost extends ChangeNotifier {
                             );
                           }),
                           child: ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.control,
+                            ),
                             child: VideoPlayerView(
                               key: ValueKey('pip-${currentSession.video.id}'),
                               video: currentSession.video,

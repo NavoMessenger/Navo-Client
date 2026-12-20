@@ -248,7 +248,11 @@ class _GiftPickerViewState extends State<GiftPickerView> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AppIcon(HeroAppIcons.solidStar, size: 14, color: AppTheme.brand),
+          AppIcon(
+            HeroAppIcons.solidStar,
+            size: 14,
+            color: context.colors.action,
+          ),
           const SizedBox(width: 4),
           Text(
             GiftFormat.starCount(balance.starCount),
@@ -411,7 +415,7 @@ class _GiftSegmented extends StatelessWidget {
           child: Text(
             AppStrings.t(label),
             style: AppTextStyle.callout(
-              selected ? AppTheme.brand : c.textSecondary,
+              selected ? context.colors.action : c.textSecondary,
               weight: AppTextWeight.semibold,
             ),
           ),
@@ -434,7 +438,7 @@ class _GiftTile extends StatelessWidget {
     return ViewportVisibility(
       useGlobalBounds: true,
       builder: (context, visible) => DesktopClickable(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         onTap: onTap,
         child: Container(
           clipBehavior: Clip.antiAlias,
@@ -450,9 +454,11 @@ class _GiftTile extends StatelessWidget {
                   )
                 : null,
             color: collectible ? null : surfaceFill(context),
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             border: collectible
-                ? Border.all(color: AppTheme.brand.withValues(alpha: 0.25))
+                ? Border.all(
+                    color: context.colors.action.withValues(alpha: 0.25),
+                  )
                 : null,
           ),
           child: Stack(
@@ -479,7 +485,7 @@ class _GiftTile extends StatelessWidget {
                           AppIcon(
                             HeroAppIcons.solidStar,
                             size: 12,
-                            color: AppTheme.brand,
+                            color: context.colors.action,
                           ),
                           const SizedBox(width: 3),
                           Flexible(
@@ -509,13 +515,13 @@ class _GiftTile extends StatelessWidget {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: AppTheme.tagRed,
-                      borderRadius: BorderRadius.circular(6),
+                      color: context.colors.action,
+                      borderRadius: BorderRadius.circular(AppRadius.small),
                     ),
                     child: Text(
                       AppStrings.t(AppStringKeys.giftLimited),
                       style: AppTextStyle.tiny(
-                        Colors.white,
+                        context.colors.onAction,
                         weight: AppTextWeight.bold,
                       ).copyWith(fontSize: 9),
                     ),
@@ -700,7 +706,7 @@ class _GiftConfirmViewState extends State<_GiftConfirmView> {
                               AppIcon(
                                 HeroAppIcons.solidStar,
                                 size: 16,
-                                color: AppTheme.brand,
+                                color: context.colors.action,
                               ),
                               const SizedBox(width: 4),
                               Text(

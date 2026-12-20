@@ -269,7 +269,7 @@ class _OfficialWallpapersViewState extends State<OfficialWallpapersView> {
                                   leading: AppIcon(
                                     HeroAppIcons.solidImage,
                                     size: 20,
-                                    color: AppTheme.brand,
+                                    color: context.colors.action,
                                   ),
                                   onTap: _pickFromPhotos,
                                 ),
@@ -278,7 +278,7 @@ class _OfficialWallpapersViewState extends State<OfficialWallpapersView> {
                                   leading: AppIcon(
                                     HeroAppIcons.link,
                                     size: 20,
-                                    color: AppTheme.brand,
+                                    color: context.colors.action,
                                   ),
                                   onTap: _pasteBgLink,
                                 ),
@@ -286,10 +286,10 @@ class _OfficialWallpapersViewState extends State<OfficialWallpapersView> {
                                     WallpaperSource.customLocal)
                                   SettingsRow(
                                     title: AppStringKeys.wallpaperDelete,
-                                    leading: const AppIcon(
+                                    leading: AppIcon(
                                       HeroAppIcons.trash,
                                       size: 20,
-                                      color: Color(0xFFFF3B30),
+                                      color: context.colors.danger,
                                     ),
                                     onTap: _deleteCustomLocal,
                                   ),
@@ -394,7 +394,7 @@ class _BackgroundTile extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(AppRadius.control),
           border: Border.all(
-            color: selected ? AppTheme.brand : surfaceBorder(context),
+            color: selected ? context.colors.action : surfaceBorder(context),
             width: selected ? 2.5 : 1,
           ),
         ),
@@ -405,7 +405,7 @@ class _BackgroundTile extends StatelessWidget {
             TdBackgroundPreview(
               background: background,
               compact: true,
-              borderRadius: BorderRadius.circular(AppRadius.control - 1),
+              borderRadius: BorderRadius.circular(AppRadius.control),
             ),
             if (selected)
               Positioned(
@@ -417,22 +417,22 @@ class _BackgroundTile extends StatelessWidget {
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: AppTheme.brand,
-                    borderRadius: BorderRadius.circular(10),
+                    color: context.colors.action,
+                    borderRadius: BorderRadius.circular(AppRadius.control),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        Icons.check_rounded,
+                        NavoGlyph.check,
                         size: 11,
-                        color: AppTheme.brandForeground,
+                        color: context.colors.onAction,
                       ),
                       const SizedBox(width: 2),
                       Text(
                         AppStringKeys.wallpaperInUse.l10n(context),
                         style: TextStyle(
-                          color: AppTheme.brandForeground,
+                          color: context.colors.onAction,
                           fontSize: 9,
                           fontWeight: FontWeight.w600,
                           height: 1,

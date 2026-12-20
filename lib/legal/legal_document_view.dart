@@ -96,7 +96,9 @@ class _LegalDocumentViewState extends State<LegalDocumentView> {
                           height: 28,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation(AppTheme.brand),
+                            valueColor: AlwaysStoppedAnimation(
+                              context.colors.action,
+                            ),
                           ),
                         ),
                       );

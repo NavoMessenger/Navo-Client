@@ -359,7 +359,7 @@ class _PageDots extends StatelessWidget {
           height: 8,
           decoration: BoxDecoration(
             color: active
-                ? AppTheme.brand
+                ? context.colors.action
                 : c.textSecondary.withValues(alpha: 0.28),
             borderRadius: BorderRadius.circular(99),
           ),

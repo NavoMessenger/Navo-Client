@@ -284,7 +284,7 @@ class _PhotoAvatarState extends State<PhotoAvatar> {
               width: dot,
               height: dot,
               decoration: BoxDecoration(
-                color: AppTheme.onlineDot,
+                color: context.colors.success,
                 shape: BoxShape.circle,
                 border: Border.all(color: Colors.white, width: size * 0.05),
               ),

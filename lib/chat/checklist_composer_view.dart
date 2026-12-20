@@ -97,8 +97,8 @@ class _ChecklistComposerViewState extends State<ChecklistComposerView> {
                     AppStrings.t(AppStringKeys.composerSend),
                     style: AppTextStyle.bodyLarge(
                       _canSend
-                          ? AppTheme.brand
-                          : AppTheme.brand.withValues(alpha: 0.4),
+                          ? context.colors.action
+                          : context.colors.action.withValues(alpha: 0.4),
                       weight: AppTextWeight.semibold,
                     ),
                   ),
@@ -162,7 +162,7 @@ class _ChecklistComposerViewState extends State<ChecklistComposerView> {
         controller: controller,
         autofocus: autofocus,
         style: AppTextStyle.bodyLarge(c.textPrimary),
-        cursorColor: AppTheme.brand,
+        cursorColor: context.colors.action,
         decoration: InputDecoration(
           isCollapsed: true,
           border: InputBorder.none,
@@ -187,7 +187,7 @@ class _ChecklistComposerViewState extends State<ChecklistComposerView> {
               child: TextField(
                 controller: _tasks[i],
                 style: AppTextStyle.bodyLarge(c.textPrimary),
-                cursorColor: AppTheme.brand,
+                cursorColor: context.colors.action,
                 decoration: InputDecoration(
                   isCollapsed: true,
                   border: InputBorder.none,
@@ -208,7 +208,7 @@ class _ChecklistComposerViewState extends State<ChecklistComposerView> {
                   child: AppIcon(
                     HeroAppIcons.circleMinus,
                     size: 20,
-                    color: AppTheme.tagRed.withValues(alpha: 0.8),
+                    color: context.colors.danger.withValues(alpha: 0.8),
                   ),
                 ),
               ),
@@ -233,16 +233,16 @@ class _ChecklistComposerViewState extends State<ChecklistComposerView> {
                 HeroAppIcons.plus,
                 size: 18,
                 color: disabled
-                    ? AppTheme.brand.withValues(alpha: 0.4)
-                    : AppTheme.brand,
+                    ? context.colors.action.withValues(alpha: 0.4)
+                    : context.colors.action,
               ),
               const SizedBox(width: 8),
               Text(
                 AppStrings.t(AppStringKeys.checklistComposerAddTask),
                 style: AppTextStyle.bodyLarge(
                   disabled
-                      ? AppTheme.brand.withValues(alpha: 0.4)
-                      : AppTheme.brand,
+                      ? context.colors.action.withValues(alpha: 0.4)
+                      : context.colors.action,
                 ),
               ),
             ],

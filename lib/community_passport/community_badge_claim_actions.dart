@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
@@ -216,9 +217,7 @@ class _CommunityBadgePostClaimActionsState
           onPressed: editable ? _wear : null,
           prominent: true,
           height: 50,
-          icon: Icon(
-            _worn ? Icons.check_rounded : Icons.workspace_premium_rounded,
-          ),
+          icon: Icon(_worn ? NavoGlyph.check : Icons.workspace_premium_rounded),
           label: AppStrings.t(
             _worn
                 ? AppStringKeys.communityPassportWearDone
@@ -563,7 +562,7 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
               style: AppTextStyle.display(
                 context.colors.textPrimary,
                 weight: AppTextWeight.bold,
-              ).copyWith(fontSize: 24),
+              ).copyWith(fontSize: AppTextSize.largeDisplay),
             ),
             const SizedBox(height: 6),
             Text(
@@ -615,7 +614,7 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
                   fromCollector: true,
                 ),
                 prominent: true,
-                icon: const Icon(Icons.share_outlined),
+                icon: const Icon(NavoGlyph.share),
                 label: AppStrings.t('badgeInviteToClaim'),
               ),
               const SizedBox(height: 10),
@@ -699,7 +698,7 @@ class _ClaimFact extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 15, color: AppTheme.brand),
+        Icon(icon, size: 15, color: context.colors.action),
         const SizedBox(width: 5),
         Text(label, style: AppTextStyle.caption(context.colors.textSecondary)),
       ],
@@ -966,7 +965,7 @@ class _CommunityBadgeStorySheetState extends State<_CommunityBadgeStorySheet> {
                       AppStringKeys.communityPassportStoryPrivacy,
                     ),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadius.control),
                     ),
                   ),
                 ),
@@ -982,7 +981,7 @@ class _CommunityBadgeStorySheetState extends State<_CommunityBadgeStorySheet> {
                       AppStringKeys.communityPassportStoryCaption,
                     ),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppRadius.control),
                     ),
                   ),
                 ),

@@ -226,7 +226,7 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
       title: AppStrings.t(key),
       value: _blocker.isContentTypeEnabled(type),
       onChanged: (v) => _blocker.setContentTypeEnabled(type, v),
-      leading: AppIcon(icon, size: 20, color: AppTheme.brand),
+      leading: AppIcon(icon, size: 20, color: context.colors.action),
     );
   }
 
@@ -241,7 +241,7 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
           leading: AppIcon(
             HeroAppIcons.arrowsRotate,
             size: 20,
-            color: AppTheme.brand,
+            color: context.colors.action,
           ),
         ),
         _stepperRow(
@@ -259,7 +259,11 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
           title: AppStrings.t(AppStringKeys.spamFilterFlood),
           value: _blocker.isBehaviorEnabled('flood'),
           onChanged: (v) => _blocker.setRuleEnabled('bh.flood', v),
-          leading: AppIcon(HeroAppIcons.flash, size: 20, color: AppTheme.brand),
+          leading: AppIcon(
+            HeroAppIcons.flash,
+            size: 20,
+            color: context.colors.action,
+          ),
         ),
         _stepperRow(
           AppStrings.t(AppStringKeys.spamFilterFloodCount),
@@ -289,7 +293,11 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
           title: AppStrings.t(AppStringKeys.spamFilterAllCaps),
           value: _blocker.isBehaviorEnabled('allCaps'),
           onChanged: (v) => _blocker.setRuleEnabled('bh.allCaps', v),
-          leading: AppIcon(HeroAppIcons.font, size: 20, color: AppTheme.brand),
+          leading: AppIcon(
+            HeroAppIcons.font,
+            size: 20,
+            color: context.colors.action,
+          ),
         ),
         _stepperRow(
           AppStrings.t(AppStringKeys.spamFilterAllCapsRatio),
@@ -313,7 +321,7 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
           leading: AppIcon(
             HeroAppIcons.solidFaceSmile,
             size: 20,
-            color: AppTheme.brand,
+            color: context.colors.action,
           ),
         ),
         _stepperRow(
@@ -331,7 +339,11 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
           title: AppStrings.t(AppStringKeys.spamFilterSuspiciousDomain),
           value: _blocker.isBehaviorEnabled('suspiciousDomain'),
           onChanged: (v) => _blocker.setRuleEnabled('bh.suspiciousDomain', v),
-          leading: AppIcon(HeroAppIcons.globe, size: 20, color: AppTheme.brand),
+          leading: AppIcon(
+            HeroAppIcons.globe,
+            size: 20,
+            color: context.colors.action,
+          ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
@@ -361,7 +373,7 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
           leading: AppIcon(
             HeroAppIcons.shieldHalved,
             size: 20,
-            color: AppTheme.brand,
+            color: context.colors.action,
           ),
         ),
         const InsetDivider(leadingInset: 47),
@@ -465,13 +477,13 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: AppTheme.brand,
-                    borderRadius: BorderRadius.circular(15),
+                    color: context.colors.action,
+                    borderRadius: BorderRadius.circular(AppRadius.card),
                   ),
                   child: Text(
                     AppStrings.t(AppStringKeys.imageEditAdd),
                     style: AppTextStyle.footnote(
-                      AppTheme.brandForeground,
+                      context.colors.onAction,
                       weight: AppTextWeight.semibold,
                     ),
                   ),
@@ -501,7 +513,7 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
       padding: const EdgeInsets.only(left: 12, right: 4, top: 4, bottom: 4),
       decoration: BoxDecoration(
         color: c.searchFill,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -640,13 +652,13 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppTheme.brand,
-                  borderRadius: BorderRadius.circular(17),
+                  color: context.colors.action,
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                 ),
                 child: Text(
                   AppStrings.t(AppStringKeys.imageEditAdd),
                   style: AppTextStyle.callout(
-                    AppTheme.brandForeground,
+                    context.colors.onAction,
                     weight: AppTextWeight.semibold,
                   ),
                 ),
@@ -665,7 +677,7 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
         padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
         child: Row(
           children: [
-            AppIcon(HeroAppIcons.link, size: 19, color: AppTheme.brand),
+            AppIcon(HeroAppIcons.link, size: 19, color: context.colors.action),
             const SizedBox(width: 10),
             Expanded(
               child: TextField(
@@ -691,8 +703,8 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: _refreshing ? c.searchFill : AppTheme.brand,
-                  borderRadius: BorderRadius.circular(17),
+                  color: _refreshing ? c.searchFill : context.colors.action,
+                  borderRadius: BorderRadius.circular(AppRadius.card),
                 ),
                 child: _refreshing
                     ? const SizedBox(
@@ -703,7 +715,7 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
                     : Text(
                         AppStrings.t(AppStringKeys.keywordBlockerDownload),
                         style: AppTextStyle.callout(
-                          AppTheme.brandForeground,
+                          context.colors.onAction,
                           weight: AppTextWeight.semibold,
                         ),
                       ),
@@ -726,7 +738,11 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
                 children: [
-                  AppIcon(HeroAppIcons.ban, size: 19, color: AppTheme.tagRed),
+                  AppIcon(
+                    HeroAppIcons.ban,
+                    size: 19,
+                    color: context.colors.danger,
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(

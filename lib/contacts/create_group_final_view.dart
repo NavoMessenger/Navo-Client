@@ -173,7 +173,7 @@ class _CreateGroupFinalViewState extends State<CreateGroupFinalView> {
           child: Text(
             AppStrings.t(AppStringKeys.createWizardCreate),
             style: AppTextStyle.body(
-              canCreate ? AppTheme.brand : c.textTertiary,
+              canCreate ? context.colors.action : c.textTertiary,
               weight: AppTextWeight.semibold,
             ),
           ),
@@ -209,7 +209,7 @@ class _CreateGroupFinalViewState extends State<CreateGroupFinalView> {
                     child: AppIcon(
                       HeroAppIcons.camera,
                       size: 26,
-                      color: AppTheme.brand,
+                      color: context.colors.action,
                     ),
                   ),
           ),

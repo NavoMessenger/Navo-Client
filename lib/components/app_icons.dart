@@ -38,7 +38,7 @@ class HeroAppIcons {
   static const angleDown = AppIconData(HeroiconsOutline.chevronDown);
   static const arrowDown = AppIconData(HeroiconsOutline.arrowDown);
   static const arrowUp = AppIconData(HeroiconsOutline.arrowUp);
-  static const arrowsRotate = AppIconData(HeroiconsOutline.arrowPath);
+  static const arrowsRotate = AppIconData(NavoGlyph.arrowsRotate);
   static const arrowsUpDown = AppIconData(HeroiconsOutline.arrowsUpDown);
   static const at = AppIconData(HeroiconsOutline.atSymbol);
   static const ban = AppIconData(HeroiconsOutline.noSymbol);
@@ -46,34 +46,34 @@ class HeroAppIcons {
   static const bell = AppIconData(HeroiconsOutline.bell);
   static const bellSlash = AppIconData(HeroiconsOutline.bellSlash);
   static const camera = AppIconData(HeroiconsOutline.camera);
-  static const check = AppIconData(HeroiconsOutline.check);
+  static const check = AppIconData(NavoGlyph.check);
   static const checkDouble = AppIconData(HeroiconsOutline.check);
-  static const chevronDown = AppIconData(HeroiconsOutline.chevronDown);
+  static const chevronDown = AppIconData(NavoGlyph.chevronDown);
   static const chevronLeft = AppIconData(HeroiconsOutline.chevronLeft);
   static const chevronRight = AppIconData(HeroiconsOutline.chevronRight);
-  static const chevronUp = AppIconData(HeroiconsOutline.chevronUp);
+  static const chevronUp = AppIconData(NavoGlyph.chevronUp);
   static const circle = AppIconData(HeroiconsOutline.stopCircle);
-  static const circleCheck = AppIconData(HeroiconsOutline.checkCircle);
+  static const circleCheck = AppIconData(NavoGlyph.circleCheck);
   static const circleHalfStroke = AppIconData(HeroiconsOutline.moon);
   static const circleInfo = AppIconData(HeroiconsOutline.informationCircle);
   static const circleMinus = AppIconData(HeroiconsOutline.minusCircle);
   static const circleNotch = AppIconData(HeroiconsOutline.arrowPath);
   static const circlePlus = AppIconData(HeroiconsOutline.plusCircle);
-  static const circleUser = AppIconData(HeroiconsOutline.userCircle);
+  static const circleUser = AppIconData(NavoGlyph.circleUser);
   static const circleXmark = AppIconData(HeroiconsOutline.xCircle);
   static const collapse = AppIconData(HeroiconsOutline.arrowsPointingIn);
-  static const clock = AppIconData(HeroiconsOutline.clock);
+  static const clock = AppIconData(NavoGlyph.clock);
   static const code = AppIconData(HeroiconsOutline.codeBracket);
   static const cloudArrowDown = AppIconData(HeroiconsOutline.cloudArrowDown);
   static const comment = AppIconData(HeroiconsOutline.chatBubbleOvalLeft);
   static const comments = AppIconData(HeroiconsOutline.chatBubbleLeftRight);
   static const compactDisc = AppIconData(HeroiconsOutline.circleStack);
   static const computerDesktop = AppIconData(HeroiconsOutline.computerDesktop);
-  static const copy = AppIconData(HeroiconsOutline.documentDuplicate);
+  static const copy = AppIconData(NavoGlyph.copy);
   static const crop = AppIconData(HeroiconsOutline.viewfinderCircle);
-  static const download = AppIconData(HeroiconsOutline.arrowDownTray);
+  static const download = AppIconData(NavoGlyph.download);
   static const droplet = AppIconData(HeroiconsOutline.beaker);
-  static const ellipsis = AppIconData(HeroiconsOutline.ellipsisHorizontal);
+  static const ellipsis = AppIconData(NavoGlyph.ellipsis);
   static const ellipsisVertical = AppIconData(
     HeroiconsOutline.ellipsisVertical,
   );
@@ -91,17 +91,17 @@ class HeroAppIcons {
   static const hashtag = AppIconData(HeroiconsOutline.hashtag);
   static const heart = AppIconData(HeroiconsOutline.heart);
   static const idBadge = AppIconData(HeroiconsOutline.identification);
-  static const image = AppIconData(HeroiconsOutline.photo);
+  static const image = AppIconData(NavoGlyph.image);
   static const images = AppIconData(HeroiconsOutline.photo);
   static const inbox = AppIconData(HeroiconsOutline.inbox);
   static const language = AppIconData(HeroiconsOutline.language);
   static const key = AppIconData(HeroiconsOutline.key);
-  static const link = AppIconData(HeroiconsOutline.link);
+  static const link = AppIconData(NavoGlyph.link);
   static const listCheck = AppIconData(HeroiconsOutline.listBullet);
   static const locationDot = AppIconData(HeroiconsOutline.mapPin);
   static const locationPin = AppIconData(HeroiconsOutline.mapPin);
-  static const lock = AppIconData(HeroiconsOutline.lockClosed);
-  static const magnifyingGlass = AppIconData(HeroiconsOutline.magnifyingGlass);
+  static const lock = AppIconData(NavoGlyph.lock);
+  static const magnifyingGlass = AppIconData(NavoGlyph.magnifyingGlass);
   static const message = AppIconData(HeroiconsOutline.chatBubbleLeft);
   static const microphone = AppIconData(HeroiconsOutline.microphone);
   static const microphoneSlash = AppIconData(HeroiconsOutline.noSymbol);
@@ -114,15 +114,15 @@ class HeroAppIcons {
   static const networkWired = AppIconData(HeroiconsOutline.serverStack);
   static const objectGroup = AppIconData(HeroiconsOutline.square3Stack3d);
   static const palette = AppIconData(HeroiconsOutline.swatch);
-  static const paperPlane = AppIconData(HeroiconsOutline.paperAirplane);
+  static const paperPlane = AppIconData(NavoGlyph.paperPlane);
   static const pause = AppIconData(HeroiconsOutline.pause);
-  static const pen = AppIconData(HeroiconsOutline.pencil);
+  static const pen = AppIconData(NavoGlyph.pen);
   static const penToSquare = AppIconData(HeroiconsOutline.pencilSquare);
   static const phone = AppIconData(HeroiconsOutline.phone);
   static const phoneSlash = AppIconData(HeroiconsOutline.phoneXMark);
   static const pictureInPicture = AppIconData(HeroiconsOutline.rectangleStack);
   static const play = AppIconData(HeroiconsOutline.play);
-  static const plus = AppIconData(HeroiconsOutline.plus);
+  static const plus = AppIconData(NavoGlyph.plus);
   static const qrcode = AppIconData(HeroiconsOutline.qrCode);
   static const quoteLeft = AppIconData(
     HeroiconsOutline.chatBubbleBottomCenterText,
@@ -134,9 +134,9 @@ class HeroAppIcons {
   static const rotate = AppIconData(HeroiconsOutline.arrowPathRoundedSquare);
   static const rotateLeft = AppIconData(HeroiconsOutline.arrowUturnLeft);
   static const rotateRight = AppIconData(HeroiconsOutline.arrowUturnRight);
-  static const share = AppIconData(HeroiconsOutline.share);
+  static const share = AppIconData(NavoGlyph.share);
   static const shieldHalved = AppIconData(HeroiconsOutline.shieldCheck);
-  static const sliders = AppIconData(HeroiconsOutline.adjustmentsHorizontal);
+  static const sliders = AppIconData(NavoGlyph.sliders);
   static const solidBell = AppIconData(HeroiconsSolid.bell);
   static const solidCircle = AppIconData(HeroiconsSolid.stopCircle);
   static const solidCircleUser = AppIconData(HeroiconsSolid.userCircle);
@@ -161,17 +161,44 @@ class HeroAppIcons {
   static const thumbsUp = AppIconData(HeroiconsOutline.handThumbUp);
   static const thumbtack = AppIconData(HeroiconsOutline.bookmark);
   static const towerBroadcast = AppIconData(HeroiconsOutline.rss);
-  static const trash = AppIconData(HeroiconsOutline.trash);
+  static const trash = AppIconData(NavoGlyph.trash);
   static const triangleExclamation = AppIconData(
     HeroiconsOutline.exclamationTriangle,
   );
   static const upload = AppIconData(HeroiconsOutline.arrowUpTray);
   static const userPlus = AppIconData(HeroiconsOutline.userPlus);
-  static const users = AppIconData(HeroiconsOutline.userGroup);
+  static const users = AppIconData(NavoGlyph.users);
   static const video = AppIconData(HeroiconsOutline.videoCamera);
   static const volumeHigh = AppIconData(HeroiconsOutline.speakerWave);
   static const volumeXmark = AppIconData(HeroiconsOutline.speakerXMark);
-  static const wandMagicSparkles = AppIconData(HeroiconsOutline.sparkles);
+  static const wandMagicSparkles = AppIconData(NavoGlyph.wandMagicSparkles);
   static const window = AppIconData(HeroiconsOutline.window);
-  static const xmark = AppIconData(HeroiconsOutline.xMark);
+  static const xmark = AppIconData(NavoGlyph.xmark);
+}
+
+/// Const IconData counterparts for framework slots requiring an IconData.
+abstract final class NavoGlyph {
+  static const arrowsRotate = HeroiconsOutline.arrowPath;
+  static const check = HeroiconsOutline.check;
+  static const chevronDown = HeroiconsOutline.chevronDown;
+  static const chevronUp = HeroiconsOutline.chevronUp;
+  static const circleCheck = HeroiconsOutline.checkCircle;
+  static const circleUser = HeroiconsOutline.userCircle;
+  static const clock = HeroiconsOutline.clock;
+  static const copy = HeroiconsOutline.documentDuplicate;
+  static const download = HeroiconsOutline.arrowDownTray;
+  static const ellipsis = HeroiconsOutline.ellipsisHorizontal;
+  static const image = HeroiconsOutline.photo;
+  static const link = HeroiconsOutline.link;
+  static const lock = HeroiconsOutline.lockClosed;
+  static const magnifyingGlass = HeroiconsOutline.magnifyingGlass;
+  static const paperPlane = HeroiconsOutline.paperAirplane;
+  static const pen = HeroiconsOutline.pencil;
+  static const plus = HeroiconsOutline.plus;
+  static const share = HeroiconsOutline.share;
+  static const sliders = HeroiconsOutline.adjustmentsHorizontal;
+  static const trash = HeroiconsOutline.trash;
+  static const users = HeroiconsOutline.userGroup;
+  static const wandMagicSparkles = HeroiconsOutline.sparkles;
+  static const xmark = HeroiconsOutline.xMark;
 }

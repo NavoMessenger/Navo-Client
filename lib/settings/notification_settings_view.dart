@@ -178,7 +178,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
                       _card([
                         _toggle(
                           HeroAppIcons.circleUser.data,
-                          AppTheme.brand,
+                          context.colors.action,
                           AppStrings.t(
                             AppStringKeys.notificationPrivateMessages,
                           ),
@@ -188,7 +188,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
                         const InsetDivider(leadingInset: 56),
                         _toggle(
                           HeroAppIcons.users.data,
-                          AppTheme.brand,
+                          context.colors.action,
                           AppStrings.t(AppStringKeys.notificationGroupMessages),
                           _enabled(_group),
                           (value) => _toggleScope(_group, value),
@@ -196,7 +196,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
                         const InsetDivider(leadingInset: 56),
                         _toggle(
                           HeroAppIcons.grip.data,
-                          AppTheme.brand,
+                          context.colors.action,
                           AppStrings.t(AppStringKeys.topicChatChannelMessages),
                           _enabled(_channel),
                           (value) => _toggleScope(_channel, value),
@@ -210,7 +210,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
                       _card([
                         _toggle(
                           HeroAppIcons.file.data,
-                          AppTheme.brand,
+                          context.colors.action,
                           AppStrings.t(AppStringKeys.notificationPreview),
                           _scopes.every(_preview),
                           _togglePreviewForAll,
@@ -218,7 +218,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
                         const InsetDivider(leadingInset: 56),
                         _toggle(
                           HeroAppIcons.volumeHigh.data,
-                          AppTheme.brand,
+                          context.colors.action,
                           AppStrings.t(AppStringKeys.notificationSound),
                           _scopes.every(_hasSound),
                           _toggleSoundForAll,
@@ -265,7 +265,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
   Widget _systemSoundRow(String title, bool enabled, {String? channelId}) =>
       _navigationRow(
         HeroAppIcons.volumeHigh.data,
-        AppTheme.brand,
+        context.colors.action,
         AppStrings.t(title),
         AppStrings.t(
           enabled
@@ -317,7 +317,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
             _card([
               _deliveryToggle(
                 HeroAppIcons.bell.data,
-                AppTheme.brand,
+                context.colors.action,
                 zh ? '允许通知' : 'Allow notifications',
                 masterSubtitle,
                 anyDeliveryEnabled,
@@ -334,7 +334,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
               const InsetDivider(leadingInset: 56),
               _navigationRow(
                 HeroAppIcons.gear.data,
-                AppTheme.brand,
+                context.colors.action,
                 AppStrings.t(AppStringKeys.notificationSystemSettings),
                 permissionText,
                 () => unawaited(_openSystemNotificationSettings()),
@@ -401,7 +401,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
       String description,
     ) => _deliveryToggle(
       icon,
-      AppTheme.brand,
+      context.colors.action,
       title,
       description,
       preferences.allows(key),
@@ -448,7 +448,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
             const InsetDivider(leadingInset: 56),
             option(
               NotificationOption.media,
-              Icons.image_outlined,
+              NavoGlyph.image,
               zh ? '头像和缩略图' : 'Avatars and thumbnails',
               zh
                   ? '仅在允许预览时使用已缓存图片'
@@ -498,7 +498,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
           _card([
             _disclosureRow(
               HeroAppIcons.sliders.data,
-              const Color(0xFF64748B),
+              context.colors.textSecondary,
               zh ? '通知送达方式' : 'Notification delivery',
               !notifications.notificationsAvailable
                   ? (zh ? '系统通知未授权' : 'System notifications unavailable')
@@ -517,7 +517,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
               const InsetDivider(leadingInset: 56),
               _deliveryToggle(
                 HeroAppIcons.bell.data,
-                AppTheme.brand,
+                context.colors.action,
                 zh ? '应用内通知' : 'In-app notifications',
                 zh ? 'Navo 正在运行时显示提醒' : 'Show alerts while Navo is running',
                 preferences.localAlertsEnabled,
@@ -527,7 +527,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
                 const InsetDivider(leadingInset: 56),
                 _deliveryToggle(
                   HeroAppIcons.cloudArrowDown.data,
-                  AppTheme.brand,
+                  context.colors.action,
                   zh ? '后台远程推送' : 'Background remote push',
                   _remotePushStatusText(
                     push.remotePushDeliveryState.value,
@@ -573,7 +573,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
               height: 28,
               decoration: BoxDecoration(
                 color: color,
-                borderRadius: BorderRadius.circular(7),
+                borderRadius: BorderRadius.circular(AppRadius.small),
               ),
               child: Icon(
                 icon,
@@ -607,7 +607,6 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
             ),
             NavoGlassSwitch(
               value: value,
-              activeColor: AppTheme.brand,
               onChanged: onChanged == null
                   ? null
                   : (next) => unawaited(onChanged(next)),
@@ -672,7 +671,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
         height: 28,
         decoration: BoxDecoration(
           color: color,
-          borderRadius: BorderRadius.circular(7),
+          borderRadius: BorderRadius.circular(AppRadius.small),
         ),
         child: Icon(
           icon,
@@ -738,7 +737,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
               height: 28,
               decoration: BoxDecoration(
                 color: color,
-                borderRadius: BorderRadius.circular(7),
+                borderRadius: BorderRadius.circular(AppRadius.small),
               ),
               child: Icon(
                 icon,
@@ -749,11 +748,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
             const SizedBox(width: 12),
             Text(title, style: AppTextStyle.bodyLarge(colors.textPrimary)),
             const Spacer(),
-            NavoGlassSwitch(
-              value: value,
-              activeColor: AppTheme.brand,
-              onChanged: onChanged,
-            ),
+            NavoGlassSwitch(value: value, onChanged: onChanged),
           ],
         ),
       ),

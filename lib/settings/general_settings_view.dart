@@ -186,7 +186,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
     return _card([
       _navRow(
         HeroAppIcons.cloudArrowDown.data,
-        AppTheme.brand,
+        context.colors.action,
         AppStrings.t(AppStringKeys.apiCredentialsTitle),
         '',
         () => NavoRouter.pushPage<void>(context, const ApiCredentialsView()),
@@ -206,7 +206,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
         _card([
           _toggleRowWithSubtitle(
             HeroAppIcons.image.data,
-            AppTheme.brand,
+            context.colors.action,
             AppStrings.t(AppStringKeys.generalAutoDownloadHighResImages),
             auto.mobileHighResImages
                 ? AppStrings.t(AppStringKeys.generalAutoDownloadHighResImages)
@@ -219,7 +219,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
           const InsetDivider(leadingInset: 56),
           _toggleRowWithSubtitle(
             HeroAppIcons.camera.data,
-            AppTheme.brand,
+            context.colors.action,
             AppStrings.t(AppStringKeys.sharedMediaVideos),
             '≤ 16 MB',
             auto.mobileVideos,
@@ -229,7 +229,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
           const InsetDivider(leadingInset: 56),
           _toggleRowWithSubtitle(
             HeroAppIcons.file.data,
-            AppTheme.brand,
+            context.colors.action,
             AppStrings.t(AppStringKeys.sharedMediaChatFiles),
             '≤ 8 MB',
             auto.mobileFiles,
@@ -239,7 +239,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
           const InsetDivider(leadingInset: 56),
           _toggleRowWithSubtitle(
             HeroAppIcons.music.data,
-            AppTheme.brand,
+            context.colors.action,
             AppStrings.t(AppStringKeys.generalAutoDownloadNextAudio),
             '',
             auto.mobileNextAudio,
@@ -252,7 +252,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
         _card([
           _toggleRowWithSubtitle(
             HeroAppIcons.image.data,
-            AppTheme.brand,
+            context.colors.action,
             AppStrings.t(AppStringKeys.generalAutoDownloadHighResImages),
             auto.wifiHighResImages
                 ? AppStrings.t(AppStringKeys.generalAutoDownloadHighResImages)
@@ -264,7 +264,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
           const InsetDivider(leadingInset: 56),
           _toggleRowWithSubtitle(
             HeroAppIcons.camera.data,
-            AppTheme.brand,
+            context.colors.action,
             AppStrings.t(AppStringKeys.sharedMediaVideos),
             '≤ 64 MB',
             auto.wifiVideos,
@@ -274,7 +274,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
           const InsetDivider(leadingInset: 56),
           _toggleRowWithSubtitle(
             HeroAppIcons.file.data,
-            AppTheme.brand,
+            context.colors.action,
             AppStrings.t(AppStringKeys.sharedMediaChatFiles),
             '≤ 32 MB',
             auto.wifiFiles,
@@ -284,7 +284,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
           const InsetDivider(leadingInset: 56),
           _toggleRowWithSubtitle(
             HeroAppIcons.music.data,
-            AppTheme.brand,
+            context.colors.action,
             AppStrings.t(AppStringKeys.generalAutoDownloadNextAudio),
             '',
             auto.wifiNextAudio,
@@ -300,7 +300,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
           _card([
             _toggleRowWithSubtitle(
               HeroAppIcons.image.data,
-              AppTheme.brand,
+              context.colors.action,
               AppStrings.t(AppStringKeys.generalAutoDownloadHighResImages),
               '≤ 20 MB',
               auto.otherHighResImages,
@@ -311,7 +311,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
             const InsetDivider(leadingInset: 56),
             _toggleRowWithSubtitle(
               HeroAppIcons.camera.data,
-              AppTheme.brand,
+              context.colors.action,
               AppStrings.t(AppStringKeys.sharedMediaVideos),
               '≤ 100 MB',
               auto.otherVideos,
@@ -321,7 +321,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
             const InsetDivider(leadingInset: 56),
             _toggleRowWithSubtitle(
               HeroAppIcons.file.data,
-              AppTheme.brand,
+              context.colors.action,
               AppStrings.t(AppStringKeys.sharedMediaChatFiles),
               '≤ 100 MB',
               auto.otherFiles,
@@ -331,7 +331,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
             const InsetDivider(leadingInset: 56),
             _toggleRowWithSubtitle(
               HeroAppIcons.music.data,
-              AppTheme.brand,
+              context.colors.action,
               AppStrings.t(AppStringKeys.generalAutoDownloadNextAudio),
               '',
               auto.otherNextAudio,
@@ -372,7 +372,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
     height: 28,
     decoration: BoxDecoration(
       color: color,
-      borderRadius: BorderRadius.circular(7),
+      borderRadius: BorderRadius.circular(AppRadius.small),
     ),
     child: Icon(icon, size: 15, color: Colors.white),
   );
@@ -394,7 +394,10 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
                 children: [
-                  _iconBadge(HeroAppIcons.solidFolder.data, AppTheme.brand),
+                  _iconBadge(
+                    HeroAppIcons.solidFolder.data,
+                    context.colors.action,
+                  ),
                   const SizedBox(width: 12),
                   Text(
                     AppStrings.t(AppStringKeys.generalCacheSize),
@@ -427,7 +430,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
                       _clearing
                           ? AppStrings.t(AppStringKeys.generalClearingCache)
                           : AppStrings.t(AppStringKeys.generalClearCache),
-                      style: AppTextStyle.bodyLarge(AppTheme.tagRed),
+                      style: AppTextStyle.bodyLarge(context.colors.danger),
                     ),
                     const Spacer(),
                     if (_clearing)
@@ -444,7 +447,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
           const InsetDivider(leadingInset: 56),
           _navRow(
             HeroAppIcons.download.data,
-            AppTheme.brand,
+            context.colors.action,
             AppStrings.t(AppStringKeys.downloadManagerTitle),
             '',
             () => openDownloadsManager(context),
@@ -479,7 +482,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _iconBadge(HeroAppIcons.link.data, AppTheme.brand),
+                _iconBadge(HeroAppIcons.link.data, context.colors.action),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -542,7 +545,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
         _card([
           _toggleRow(
             HeroAppIcons.reply.data,
-            AppTheme.brand,
+            context.colors.action,
             AppStrings.t(AppStringKeys.generalSendMessageWithEnter),
             theme.enterToSend,
             (v) => theme.enterToSend = v,
@@ -550,7 +553,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
           const InsetDivider(leadingInset: 56),
           _toggleRow(
             HeroAppIcons.download.data,
-            AppTheme.brand,
+            context.colors.action,
             AppStrings.t(AppStringKeys.generalOpenChatAtLatestMessage),
             theme.openChatsAtLatest,
             (v) => theme.openChatsAtLatest = v,
@@ -581,11 +584,7 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
               style: AppTextStyle.bodyLarge(c.textPrimary),
             ),
             const Spacer(),
-            NavoGlassSwitch(
-              value: value,
-              activeColor: AppTheme.brand,
-              onChanged: onChanged,
-            ),
+            NavoGlassSwitch(value: value, onChanged: onChanged),
           ],
         ),
       ),
@@ -634,7 +633,6 @@ class _GeneralSettingsViewState extends State<GeneralSettingsView>
             const SizedBox(width: 12),
             NavoGlassSwitch(
               value: value,
-              activeColor: AppTheme.brand,
               onChanged: disabled ? null : onChanged,
             ),
           ],

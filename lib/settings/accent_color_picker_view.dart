@@ -166,7 +166,7 @@ class _AccentColorPickerViewState extends State<AccentColorPickerView> {
         ),
         child: selected
             ? Icon(
-                Icons.check,
+                NavoGlyph.check,
                 color: color == null
                     ? context.colors.textPrimary
                     : readableForeground(color),

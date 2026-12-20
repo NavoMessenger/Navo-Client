@@ -88,9 +88,9 @@ class OverlayVisualSpec {
   }
   final glass.GlassQuality quality;
   final bool plain;
-  static const radius = 28.0;
+  static const radius = AppRadius.sheet;
   static const title = TextStyle(fontSize: 18, fontWeight: FontWeight.w600);
-  static const body = TextStyle(fontSize: 16, height: 1.4);
+  static const body = TextStyle(fontSize: AppTextSize.bodyLarge, height: 1.4);
   static double availableHeight(BuildContext context) {
     final m = MediaQuery.of(context);
     return math.max(
@@ -341,7 +341,7 @@ class OverlayActions extends StatelessWidget {
     builder: (context, box) {
       final textStyle = Theme.of(
         context,
-      ).textTheme.labelLarge!.copyWith(fontSize: 16);
+      ).textTheme.labelLarge!.copyWith(fontSize: AppTextSize.bodyLarge);
       final fits =
           actions.length <= 2 &&
           actions.every((a) {
@@ -384,4 +384,16 @@ class OverlayActions extends StatelessWidget {
             );
     },
   );
+}
+
+/// A full-screen modal operation owned by a transient host (including child
+/// engines without a GoRouter). The host may dismiss its own route on teardown.
+Future<T?> showOwnedFullscreenDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  required ValueChanged<ModalRoute<T>> onRoute,
+}) {
+  final route = MaterialPageRoute<T>(fullscreenDialog: true, builder: builder);
+  onRoute(route);
+  return Navigator.of(context, rootNavigator: true).push<T>(route);
 }

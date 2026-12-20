@@ -905,7 +905,9 @@ class EmojiTextEditingController extends TextEditingController {
           );
         case 'textEntityTypeTextUrl':
         case 'textEntityTypeDateTime':
-          style = (style ?? const TextStyle()).copyWith(color: AppTheme.brand);
+          style = (style ?? const TextStyle()).copyWith(
+            color: context.colors.action,
+          );
           decorations.add(TextDecoration.underline);
       }
     }

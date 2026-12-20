@@ -686,16 +686,16 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                 onTap: () => _select(i),
                 child: glassPill(
                   height: 34,
-                  tint: _tab == i ? AppTheme.brand : null,
+                  tint: _tab == i ? context.colors.action : null,
                   fill: _tab == i
-                      ? AppTheme.brand.withValues(alpha: 0.16)
+                      ? context.colors.action.withValues(alpha: 0.16)
                       : surfaceFill(context),
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: Center(
                     child: Text(
                       AppStrings.t(_tabs[i].label),
                       style: AppTextStyle.footnote(
-                        _tab == i ? AppTheme.brand : c.textSecondary,
+                        _tab == i ? context.colors.action : c.textSecondary,
                         weight: _tab == i
                             ? AppTextWeight.semibold
                             : AppTextWeight.regular,
@@ -767,13 +767,13 @@ class _SharedMediaViewState extends State<SharedMediaView> {
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: selected ? AppTheme.brand : c.searchFill,
-          borderRadius: BorderRadius.circular(14),
+          color: selected ? context.colors.action : c.searchFill,
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Text(
           label,
           style: AppTextStyle.footnote(
-            selected ? AppTheme.brandForeground : c.textSecondary,
+            selected ? context.colors.onAction : c.textSecondary,
             weight: selected ? AppTextWeight.semibold : AppTextWeight.regular,
           ),
         ),
@@ -1222,7 +1222,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                   height: 42,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: AppTheme.brand.withValues(alpha: 0.12),
+                    color: context.colors.action.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
                   child: _voice.isLoading && active
@@ -1238,7 +1238,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                               ? HeroAppIcons.pause
                               : HeroAppIcons.play,
                           size: 16,
-                          color: AppTheme.brand,
+                          color: context.colors.action,
                         ),
                 ),
                 const SizedBox(width: 12),
@@ -1323,11 +1323,13 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                         ? TDImage(photo: music.cover)
                         : Container(
                             alignment: Alignment.center,
-                            color: AppTheme.brand.withValues(alpha: 0.14),
+                            color: context.colors.action.withValues(
+                              alpha: 0.14,
+                            ),
                             child: AppIcon(
                               HeroAppIcons.music,
                               size: 23,
-                              color: AppTheme.brand,
+                              color: context.colors.action,
                             ),
                           ),
                   ),
@@ -1363,7 +1365,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                 Text(
                   _duration(music.duration),
                   style: AppTextStyle.caption(
-                    active ? AppTheme.brand : c.textTertiary,
+                    active ? context.colors.action : c.textTertiary,
                   ),
                 ),
                 _rowMenu(message),
@@ -1392,7 +1394,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
         icon: AppIcon(
           inPlaylist ? HeroAppIcons.circleCheck : HeroAppIcons.plus,
           size: 18,
-          color: inPlaylist ? AppTheme.brand : c.textTertiary,
+          color: inPlaylist ? context.colors.action : c.textTertiary,
         ),
       ),
     );
@@ -1440,7 +1442,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
               width: 86,
               height: 56,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(7),
+                borderRadius: BorderRadius.circular(AppRadius.small),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -1550,9 +1552,9 @@ class _SharedMediaViewState extends State<SharedMediaView> {
           height: 44,
           decoration: BoxDecoration(
             color: state?.completed == true
-                ? AppTheme.brand.withValues(alpha: 0.16)
-                : AppTheme.brand.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(9),
+                ? context.colors.success.withValues(alpha: 0.16)
+                : context.colors.action.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(AppRadius.small),
           ),
           child: Icon(
             isVoice
@@ -1561,7 +1563,9 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                 ? HeroAppIcons.link.data
                 : HeroAppIcons.solidFile.data,
             size: 21,
-            color: state?.completed == true ? AppTheme.brand : AppTheme.brand,
+            color: state?.completed == true
+                ? context.colors.success
+                : context.colors.action,
           ),
         ),
         if (state?.completed == true)
@@ -1573,14 +1577,14 @@ class _SharedMediaViewState extends State<SharedMediaView> {
               height: 18,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: AppTheme.brand,
+                color: context.colors.action,
                 shape: BoxShape.circle,
                 border: Border.all(color: c.background, width: 2),
               ),
               child: AppIcon(
                 HeroAppIcons.check,
                 size: 11,
-                color: AppTheme.brandForeground,
+                color: context.colors.onAction,
               ),
             ),
           ),
@@ -1594,13 +1598,13 @@ class _SharedMediaViewState extends State<SharedMediaView> {
       margin: const EdgeInsets.only(left: 8),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: AppTheme.brand.withValues(alpha: 0.16),
+        color: context.colors.action.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(5),
       ),
       child: Text(
         AppStrings.t(AppStringKeys.sharedMediaFilterDownloaded),
         style: AppTextStyle.tiny(
-          AppTheme.brand,
+          context.colors.action,
           weight: AppTextWeight.semibold,
         ),
       ),
@@ -1618,7 +1622,9 @@ class _SharedMediaViewState extends State<SharedMediaView> {
         text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: AppTextStyle.tiny(Colors.white).copyWith(fontSize: 10),
+        style: AppTextStyle.tiny(
+          Colors.white,
+        ).copyWith(fontSize: AppTextSize.tiny),
       ),
     );
   }

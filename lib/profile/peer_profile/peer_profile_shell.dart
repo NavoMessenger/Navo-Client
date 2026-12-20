@@ -306,7 +306,7 @@ class _PeerProfileShellState extends State<PeerProfileShell>
     // than guessing from a luminance threshold.
     final chromeColor = readableForeground(
       appBarBg,
-      preferred: AppTheme.brand,
+      preferred: context.colors.action,
       minimumContrast: 3,
     );
     final titleColor = readableForeground(appBarBg, preferred: c.textPrimary);
@@ -698,7 +698,7 @@ class _HeaderExpandedState extends State<_HeaderExpanded> {
                         nameStyle: AppTextStyle.display(
                           nameColor,
                           weight: AppTextWeight.bold,
-                        ).copyWith(fontSize: 20),
+                        ).copyWith(fontSize: AppTextSize.sectionTitle),
                         isPremium: widget.isPremium,
                         emojiStatusId: widget.emojiStatusId,
                         isVerified: widget.isVerified,

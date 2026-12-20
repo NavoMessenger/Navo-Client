@@ -1,4 +1,3 @@
-import '../plus/plus_entitlement_store.dart';
 //
 //  channel_native_ad_loader.dart
 //
@@ -11,6 +10,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
+import '../plus/plus_entitlement_store.dart';
 import '../theme/app_theme.dart';
 import 'ad_config.dart';
 import 'ads_bootstrap.dart';
@@ -172,14 +172,14 @@ class ChannelNativeAdLoader extends ChangeNotifier {
     final dark =
         WidgetsBinding.instance.platformDispatcher.platformBrightness ==
         Brightness.dark;
-    // Opaque blend of theme bubbleIncoming over solid chat chrome so the
-    // Google template matches channel posts without transparency artifacts.
-    final bg = dark
-        ? Color.alphaBlend(const Color(0xC73A3A3C), const Color(0xFF000000))
-        : Color.alphaBlend(const Color(0xB8FFFFFF), const Color(0xFFF2F2F7));
-    final primary = dark ? Colors.white : const Color(0xFF000000);
-    final secondary = dark ? const Color(0xFFAEAEB2) : const Color(0xFF8E8E93);
-    final ctaBg = AppTheme.brand;
+    // Native templates require opaque colors even over a chat wallpaper.
+    final colors = (dark ? AppColors.dark : AppColors.light).withAccent(
+      AppTheme.brand,
+    );
+    final bg = colors.bubbleIncoming;
+    final primary = colors.bubbleIncomingText;
+    final secondary = colors.textSecondary;
+    final ctaBg = colors.action;
 
     final ad = NativeAd(
       adUnitId: unitId,
@@ -240,7 +240,7 @@ class ChannelNativeAdLoader extends ChangeNotifier {
         mainBackgroundColor: bg,
         cornerRadius: AppRadius.bubble,
         callToActionTextStyle: NativeTemplateTextStyle(
-          textColor: AppTheme.brandForeground,
+          textColor: colors.onAction,
           backgroundColor: ctaBg,
           style: NativeTemplateFontStyle.bold,
           size: 14,

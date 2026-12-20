@@ -304,11 +304,11 @@ class _DraftsSheetState extends State<_DraftsSheet> {
         padding: const EdgeInsets.only(bottom: 10),
         child: glassCard(
           enableBlur: false,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(AppRadius.control),
               onTap: () => _pick(body),
               child: Padding(
                 padding: const EdgeInsets.all(14),
@@ -318,7 +318,7 @@ class _DraftsSheetState extends State<_DraftsSheet> {
                     Text(
                       title,
                       style: AppTextStyle.caption(
-                        AppTheme.brand,
+                        context.colors.action,
                         weight: AppTextWeight.semibold,
                       ),
                     ),

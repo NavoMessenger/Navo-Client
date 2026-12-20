@@ -10,11 +10,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
 import 'package:navo/l10n/app_localizations.dart';
-import '../theme/app_theme.dart';
 
 import '../theme/child_engine_glass.dart';
-import '../theme/glass_profile.dart';
 import '../theme/glass_performance_controller.dart';
+import '../theme/glass_profile.dart';
+import '../theme/navo_component_theme.dart';
 import '../theme/system_appearance.dart';
 import 'mini_app_os_window.dart';
 import 'mini_app_page.dart';
@@ -120,23 +120,8 @@ class MiniAppWindowApp extends StatelessWidget {
   final Locale locale;
   final ThemeMode themeMode;
 
-  ThemeData _theme(Brightness brightness) {
-    final colors =
-        (brightness == Brightness.dark ? AppColors.dark : AppColors.light)
-            .withAccent(AppTheme.brand);
-    return ThemeData(
-      brightness: brightness,
-      useMaterial3: true,
-      scaffoldBackgroundColor: colors.background,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: AppTheme.brand,
-        brightness: brightness,
-      ),
-      extensions: [colors],
-      splashFactory: NoSplash.splashFactory,
-      highlightColor: Colors.transparent,
-    );
-  }
+  ThemeData _theme(Brightness brightness) =>
+      navoWindowTheme(brightness, noSplash: true);
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<int>(

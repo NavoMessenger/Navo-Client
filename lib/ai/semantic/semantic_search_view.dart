@@ -4,6 +4,7 @@
 //  Work-memory search UI over auto-indexed summaries / briefings / notes.
 //
 
+import 'package:navo/components/app_icons.dart';
 import 'package:navo/components/page_layout.dart';
 import 'dart:async';
 
@@ -179,7 +180,10 @@ class _SemanticSearchViewState extends State<SemanticSearchView> {
                       onPressed: semantic.isRunning ? null : _run,
                       icon: semantic.isRunning
                           ? const NavoBusyIndicator(size: 20)
-                          : Icon(Icons.search, color: AppTheme.brand),
+                          : Icon(
+                              NavoGlyph.magnifyingGlass,
+                              color: context.colors.action,
+                            ),
                     ),
                   ],
                 ),

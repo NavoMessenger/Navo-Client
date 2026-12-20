@@ -210,7 +210,7 @@ class _AboutLinkRow extends StatelessWidget {
           onLongPress: onLongPress,
           minHeight: 52,
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          leading: Icon(icon, size: 20, color: AppTheme.brand),
+          leading: Icon(icon, size: 20, color: context.colors.action),
           title: Text(
             title,
             maxLines: 1,

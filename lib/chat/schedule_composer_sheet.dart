@@ -167,7 +167,6 @@ class _ScheduleComposerSheetState extends State<_ScheduleComposerSheet> {
                         style: AppTextStyle.body(c.textPrimary),
                       ),
                       value: _whenOnline,
-                      activeColor: AppTheme.brand,
                       onChanged: (v) => setState(() => _whenOnline = v),
                     ),
                   ],
@@ -224,18 +223,18 @@ class _ScheduleComposerSheetState extends State<_ScheduleComposerSheet> {
     final c = context.colors;
     return Material(
       color: selected
-          ? AppTheme.brand.withValues(alpha: 0.18)
+          ? context.colors.action.withValues(alpha: 0.18)
           : surfaceFill(context),
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(AppRadius.sheet),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(AppRadius.sheet),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Text(
             label,
             style: AppTextStyle.footnote(
-              selected ? AppTheme.brand : c.textPrimary,
+              selected ? context.colors.action : c.textPrimary,
               weight: selected ? AppTextWeight.semibold : AppTextWeight.medium,
             ),
           ),

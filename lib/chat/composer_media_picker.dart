@@ -505,7 +505,9 @@ class _ComposerMediaPickerState extends State<ComposerMediaPicker>
           child: AppIcon(
             HeroAppIcons.clock,
             size: 18,
-            color: _emojiSection == 'recent' ? AppTheme.brand : c.textSecondary,
+            color: _emojiSection == 'recent'
+                ? context.colors.action
+                : c.textSecondary,
           ),
         ),
         for (var i = 0; i < cats.length; i++)
@@ -579,13 +581,17 @@ class _ComposerMediaPickerState extends State<ComposerMediaPicker>
                 ? AppIcon(
                     HeroAppIcons.heart,
                     size: 18,
-                    color: active == pack.id ? AppTheme.brand : c.textSecondary,
+                    color: active == pack.id
+                        ? context.colors.action
+                        : c.textSecondary,
                   )
                 : pack.id == StickerStore.recentPackId
                 ? AppIcon(
                     HeroAppIcons.clock,
                     size: 18,
-                    color: active == pack.id ? AppTheme.brand : c.textSecondary,
+                    color: active == pack.id
+                        ? context.colors.action
+                        : c.textSecondary,
                   )
                 : (pack.cover != null
                       ? StickerPreview(item: pack.cover!, staticOnly: true)
@@ -640,7 +646,9 @@ class _ComposerMediaPickerState extends State<ComposerMediaPicker>
             child: AppIcon(
               HeroAppIcons.heart,
               size: 18,
-              color: _gifSection == 'saved' ? AppTheme.brand : c.textSecondary,
+              color: _gifSection == 'saved'
+                  ? context.colors.action
+                  : c.textSecondary,
             ),
           ),
         _stripIcon(
@@ -660,7 +668,7 @@ class _ComposerMediaPickerState extends State<ComposerMediaPicker>
             HeroAppIcons.magnifyingGlass,
             size: 18,
             color: (_gifSection == 'trend' || querying)
-                ? AppTheme.brand
+                ? context.colors.action
                 : c.textSecondary,
           ),
         ),
@@ -675,7 +683,7 @@ class _ComposerMediaPickerState extends State<ComposerMediaPicker>
   }) {
     return DesktopClickable(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.control - 1),
+      borderRadius: BorderRadius.circular(AppRadius.control),
       child: Container(
         width: 40,
         height: 40,
@@ -683,7 +691,7 @@ class _ComposerMediaPickerState extends State<ComposerMediaPicker>
         margin: const EdgeInsets.symmetric(horizontal: 2),
         decoration: BoxDecoration(
           color: selected ? context.colors.searchFill : Colors.transparent,
-          borderRadius: BorderRadius.circular(AppRadius.control - 1),
+          borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: SizedBox(width: 28, height: 28, child: Center(child: child)),
       ),
@@ -739,7 +747,7 @@ class _ComposerMediaPickerState extends State<ComposerMediaPicker>
           for (final e in _emotionEmojis)
             DesktopClickable(
               onTap: () => _setEmotion(e),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(AppRadius.small),
               child: Container(
                 width: 32,
                 height: 32,
@@ -747,7 +755,7 @@ class _ComposerMediaPickerState extends State<ComposerMediaPicker>
                 margin: const EdgeInsets.symmetric(horizontal: 1),
                 decoration: BoxDecoration(
                   color: _emotion == e ? c.searchFill : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(AppRadius.small),
                 ),
                 child: Text(e, style: const TextStyle(fontSize: 18)),
               ),
@@ -884,7 +892,10 @@ class _ComposerMediaPickerState extends State<ComposerMediaPicker>
                 widget.onInsertEmoji(emoji);
               },
               child: Center(
-                child: Text(emoji, style: const TextStyle(fontSize: 26)),
+                child: Text(
+                  emoji,
+                  style: const TextStyle(fontSize: AppTextSize.pageTitle),
+                ),
               ),
             );
           }, childCount: emojis.length),
@@ -918,7 +929,7 @@ class _ComposerMediaPickerState extends State<ComposerMediaPicker>
         return Center(
           child: TextButton.icon(
             onPressed: () => unawaited(store.reloadInstalled()),
-            icon: const Icon(Icons.refresh_rounded, size: 18),
+            icon: const Icon(NavoGlyph.arrowsRotate, size: 18),
             label: Text(AppStrings.t(AppStringKeys.resourceCatalogRetry)),
           ),
         );
@@ -964,7 +975,7 @@ class _ComposerMediaPickerState extends State<ComposerMediaPicker>
                               userInitiated: true,
                             ),
                           ),
-                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          icon: const Icon(NavoGlyph.arrowsRotate, size: 18),
                           label: Text(
                             AppStrings.t(AppStringKeys.resourceCatalogRetry),
                           ),
@@ -1027,7 +1038,7 @@ class _ComposerMediaPickerState extends State<ComposerMediaPicker>
             child: Center(
               child: TextButton.icon(
                 onPressed: () => unawaited(store.reloadInstalled()),
-                icon: const Icon(Icons.refresh_rounded, size: 18),
+                icon: const Icon(NavoGlyph.arrowsRotate, size: 18),
                 label: Text(AppStrings.t(AppStringKeys.resourceCatalogRetry)),
               ),
             ),
@@ -1284,7 +1295,7 @@ class _ComposerMediaPickerState extends State<ComposerMediaPicker>
           child: Text(
             label,
             style: AppTextStyle.footnote(
-              selected ? AppTheme.brand : c.textSecondary,
+              selected ? context.colors.action : c.textSecondary,
               weight: selected ? AppTextWeight.semibold : AppTextWeight.medium,
             ),
           ),

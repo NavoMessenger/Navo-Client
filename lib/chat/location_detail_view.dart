@@ -183,7 +183,7 @@ class _LocationDetailViewState extends State<LocationDetailView> {
               child: AppIcon(
                 HeroAppIcons.locationPin,
                 size: 38,
-                color: AppTheme.brand,
+                color: context.colors.action,
               ),
             ),
           ],
@@ -222,7 +222,7 @@ class _LocationDetailViewState extends State<LocationDetailView> {
                     AppIcon(
                       HeroAppIcons.locationPin,
                       size: 20,
-                      color: AppTheme.brand,
+                      color: context.colors.action,
                     ),
                     const SizedBox(width: 10),
                     Expanded(

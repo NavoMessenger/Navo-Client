@@ -5,6 +5,7 @@
 //
 
 import 'package:flutter/material.dart';
+import 'package:navo/components/app_icons.dart';
 import '../../auth/local_account_scope.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
@@ -75,7 +76,7 @@ class ChatMemoryCard extends StatelessWidget {
     final store = context.watch<ChatMemoryStore>();
     final note = store.noteFor(chatId);
     final c = context.colors;
-    final brand = AppTheme.brand;
+    final brand = context.colors.action;
     final text = note?.text.trim() ?? '';
 
     if (text.isEmpty) {
@@ -154,7 +155,7 @@ class ChatMemoryCard extends StatelessWidget {
                     );
                     onAddToReadLater?.call();
                   },
-                  icon: Icon(Icons.schedule, color: c.textSecondary),
+                  icon: Icon(NavoGlyph.clock, color: c.textSecondary),
                 ),
               ],
             ),

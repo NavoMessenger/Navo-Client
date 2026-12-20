@@ -340,7 +340,7 @@ class PlusOffer extends StatelessWidget {
           key: ValueKey('plus-plan-${value.name}'),
           selected: selected,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.control),
             side: BorderSide(
               color: selected
                   ? Theme.of(context).colorScheme.primary
@@ -441,7 +441,7 @@ class PlusOffer extends StatelessWidget {
                           '${plusText('plusBuy')}${price == null ? '' : ' · $price ${plusText(period == PlusBillingPeriod.annual ? 'plusPerYear' : 'plusPerMonth')}'}',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
-                            fontSize: 17,
+                            fontSize: AppTextSize.title,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -632,7 +632,7 @@ class _PlusSalesHero extends StatelessWidget {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: .18),
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(AppRadius.sheet),
               ),
               child: const Icon(
                 Icons.forum_rounded,
@@ -653,7 +653,10 @@ class _PlusSalesHero extends StatelessWidget {
             Text(
               plusText('plusDescription'),
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, fontSize: 16),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: AppTextSize.bodyLarge,
+              ),
             ),
           ],
         ),
@@ -739,7 +742,7 @@ class _ExampleChat extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: colors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(AppRadius.control),
               ),
               child: Text(
                 plusText('plusDemoAd'),
@@ -761,7 +764,7 @@ class _ExampleChat extends StatelessWidget {
         color: outgoing
             ? Theme.of(context).colorScheme.primaryContainer
             : Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.control),
       ),
       child: Text(text, style: Theme.of(context).textTheme.bodySmall),
     ),

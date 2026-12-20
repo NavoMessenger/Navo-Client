@@ -365,7 +365,6 @@ class _ChannelReactionsViewState extends State<ChannelReactionsView> {
                               trailing: NavoGlassSwitch(
                                 value: _mode != _ReactionsMode.none,
                                 onChanged: _toggleEnabled,
-                                activeColor: AppTheme.brand,
                               ),
                             ),
                           ],
@@ -542,15 +541,18 @@ class _EmojiToggle extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected
-              ? AppTheme.brand.withValues(alpha: 0.16)
+              ? context.colors.action.withValues(alpha: 0.16)
               : c.searchFill,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           border: Border.all(
-            color: selected ? AppTheme.brand : c.divider,
+            color: selected ? context.colors.action : c.divider,
             width: selected ? 1.4 : 0.8,
           ),
         ),
-        child: Text(emoji, style: const TextStyle(fontSize: 24)),
+        child: Text(
+          emoji,
+          style: const TextStyle(fontSize: AppTextSize.largeDisplay),
+        ),
       ),
     );
   }
