@@ -52,7 +52,7 @@ class _EditProfileViewState extends State<EditProfileView> {
   final TdClient _client = TdClient.shared;
   String _firstName = '';
   String _lastName = '';
-  String _username = '';
+  PeerUsernames _names = const PeerUsernames();
   String _bio = '';
   String _phone = '';
   int _accentColorId = 0;
@@ -75,7 +75,7 @@ class _EditProfileViewState extends State<EditProfileView> {
       final uid = me.int64('id');
       _firstName = me.str('first_name') ?? '';
       _lastName = me.str('last_name') ?? '';
-      _username = me.obj('usernames')?.str('editable_username') ?? '';
+      _names = PeerUsernames.fromPeer(me);
       _phone = me.str('phone_number') ?? '';
       _accentColorId = me.integer('accent_color_id') ?? 0;
       _profileAccentColorId = me.integer('profile_accent_color_id') ?? -1;
@@ -173,7 +173,7 @@ class _EditProfileViewState extends State<EditProfileView> {
   Future<void> _editUsername() async {
     final value = await _edit(
       AppStrings.t(AppStringKeys.editProfileChangeUsername),
-      _username,
+      _names.editable,
       prefix: '@',
       hint: AppStrings.t(AppStringKeys.editProfileSetUsername),
       keyboardType: TextInputType.visiblePassword,
@@ -181,7 +181,8 @@ class _EditProfileViewState extends State<EditProfileView> {
     if (value == null) return;
     try {
       await _client.query({'@type': 'setUsername', 'username': value});
-      setState(() => _username = value);
+      if (!mounted) return;
+      setState(() => _names = _names.afterEdit(value));
     } catch (_) {
       _toast(AppStrings.t(AppStringKeys.editProfileUsernameUnavailable));
     }
@@ -288,7 +289,7 @@ class _EditProfileViewState extends State<EditProfileView> {
       context,
       LocalPeerStyleSettingsView(
         displayName: '$_firstName $_lastName'.trim().isEmpty
-            ? _username
+            ? _names.primary
             : '$_firstName $_lastName'.trim(),
         photo: _photo,
       ),
@@ -304,7 +305,7 @@ class _EditProfileViewState extends State<EditProfileView> {
         initialNameColorId: _accentColorId,
         initialProfileColorId: _profileAccentColorId,
         displayName: '$_firstName $_lastName'.trim().isEmpty
-            ? _username
+            ? _names.primary
             : '$_firstName $_lastName'.trim(),
         photo: _photo,
       ),
@@ -578,13 +579,14 @@ class _EditProfileViewState extends State<EditProfileView> {
                           ),
                           _field(
                             AppStrings.t(AppStringKeys.editProfileUsername),
-                            _username.isEmpty
+                            _names.active.isEmpty
                                 ? AppStrings.t(
                                     AppStringKeys
                                         .editProfileUsernameUnsetHandle,
                                   )
-                                : '@$_username',
+                                : _names.label,
                             _editUsername,
+                            multiline: true,
                           ),
                           _field(
                             AppStrings.t(AppStringKeys.editProfilePhone),
@@ -672,6 +674,7 @@ class _EditProfileViewState extends State<EditProfileView> {
     String value,
     VoidCallback onTap, {
     bool faded = false,
+    bool multiline = false,
   }) {
     final c = context.colors;
     return glassCard(
@@ -686,8 +689,8 @@ class _EditProfileViewState extends State<EditProfileView> {
         ),
         title: Text(
           value,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+          maxLines: multiline ? null : 2,
+          overflow: multiline ? TextOverflow.clip : TextOverflow.ellipsis,
           style: AppTextStyle.bodyLarge(faded ? c.textTertiary : c.textPrimary),
         ),
       ),

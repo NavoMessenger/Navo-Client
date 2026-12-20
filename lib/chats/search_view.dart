@@ -42,6 +42,7 @@ import '../settings/download_list_tiles.dart';
 import '../settings/download_manager_controller.dart';
 import '../summary/summary_controller.dart';
 import '../summary/summary_history.dart';
+import '../chat/chat_picker_search.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/telegram_entity_store.dart';
@@ -697,6 +698,7 @@ Only use ids from the corpus. No preamble.
     final c = context.colors;
     final chat = hit.chat;
     final thumb = _hitThumb(hit);
+    final showNames = hit.showsUsernames;
     final showUnread =
         recent &&
         chat != null &&
@@ -704,7 +706,7 @@ Only use ids from the corpus. No preamble.
             chat.isMarkedUnread ||
             chat.unreadMentionCount > 0);
     return Container(
-      height: 66,
+      constraints: const BoxConstraints(minHeight: 66),
       padding: const EdgeInsets.symmetric(horizontal: 14),
       color: c.background,
       child: Row(
@@ -741,8 +743,10 @@ Only use ids from the corpus. No preamble.
                   const SizedBox(height: 4),
                   Text(
                     hit.subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    maxLines: showNames ? null : 1,
+                    overflow: showNames
+                        ? TextOverflow.clip
+                        : TextOverflow.ellipsis,
                     style: AppTextStyle.footnote(c.textSecondary),
                   ),
                 ],
@@ -1263,6 +1267,7 @@ class _SearchViewModel extends ChangeNotifier {
     String? subtitle,
   }) {
     var changed = false;
+    final names = subtitle == null ? null : _cachedNames(summary);
     List<_SearchHit> replace(List<_SearchHit> hits) {
       List<_SearchHit>? updated;
       for (var i = 0; i < hits.length; i++) {
@@ -1270,7 +1275,14 @@ class _SearchViewModel extends ChangeNotifier {
         if (hit.chat?.id != chatId) continue;
         (updated ??= [...hits])[i] = _SearchHit.chat(
           summary,
-          subtitle: subtitle ?? hit.subtitle,
+          subtitle: hit.showsUsernames
+              ? names == null
+                    ? hit.subtitle
+                    : names.isEmpty
+                    ? subtitle
+                    : TDParse.usernameLabel(names)
+              : subtitle ?? hit.subtitle,
+          showsUsernames: hit.showsUsernames && names?.isEmpty != true,
         );
       }
       changed |= updated != null;
@@ -1637,10 +1649,36 @@ class _SearchViewModel extends ChangeNotifier {
     }
   }
 
-  Future<_SearchHit?> _chatHit(int id, {String? subtitle}) async {
+  List<String>? _cachedNames(ChatSummary s) {
+    if (!_currentAccount) return null;
+    final type = _chatTypes[s];
+    final group = type?.int64('supergroup_id');
+    final user = type?.int64('user_id');
+    final store = TelegramEntityStore.shared;
+    final entity = group != null
+        ? store.cached(TelegramEntityType.supergroup, group)
+        : user != null
+        ? store.cached(TelegramEntityType.user, user)
+        : null;
+    return entity == null ? null : TDParse.allActiveUsernames(entity);
+  }
+
+  Future<_SearchHit?> _chatHit(
+    int id, {
+    String? subtitle,
+    bool publicResult = false,
+  }) async {
     final s = await _chatSummary(id);
     if (s == null) return null;
-    return _SearchHit.chat(s, subtitle: subtitle);
+    if (publicResult && _currentAccount) {
+      final names = _cachedNames(s) ?? const <String>[];
+      if (names.isNotEmpty) subtitle = TDParse.usernameLabel(names);
+    }
+    return _SearchHit.chat(
+      s,
+      subtitle: subtitle,
+      showsUsernames: subtitle?.startsWith('@') == true,
+    );
   }
 
   /// Recent-row hit with official-style subtitle (members / status / bot).
@@ -1862,7 +1900,9 @@ class _SearchViewModel extends ChangeNotifier {
       final seenChats = <int>{};
       final seenUsers = <int>{};
 
-      final term = trimmed.replaceFirst(RegExp(r'^@+'), '');
+      final term =
+          publicUsernameQuery(trimmed) ??
+          trimmed.replaceFirst(RegExp(r'^@+'), '');
       final local = await TdClient.shared.query({
         '@type': 'searchChats',
         'query': term.isEmpty ? trimmed : term,
@@ -1919,6 +1959,7 @@ class _SearchViewModel extends ChangeNotifier {
           if (!seenChats.add(id)) continue;
           final hit = await _chatHit(
             id,
+            publicResult: true,
             subtitle: AppStrings.t(
               AppStringKeys.chatsSearchPublicGroupsAndChannels,
             ),
@@ -1929,7 +1970,7 @@ class _SearchViewModel extends ChangeNotifier {
         if (isRateLimited(err)) _flagRateLimited();
       }
 
-      final handle = _usernameOf(trimmed);
+      final handle = publicUsernameQuery(trimmed);
       if (handle != null) {
         try {
           var cid = TdClient.shared.cachedChatIdForUsername(handle);
@@ -1950,9 +1991,40 @@ class _SearchViewModel extends ChangeNotifier {
             });
           }
           final id = chat.int64('id');
-          if (id != null && seenChats.add(id)) {
-            final hit = await _chatHit(id, subtitle: '@$handle');
-            if (hit != null) chats.add(hit);
+          if (id != null && !_isStale(_SearchTab.chats, runId, trimmed)) {
+            // Exact matches can already be present in the local results.
+            // Enrich that row in place instead of dropping the matched alias.
+            final type = chat.obj('type');
+            final group = type?.int64('supergroup_id');
+            final user = type?.int64('user_id');
+            final store = TelegramEntityStore.shared;
+            var subtitle = '@$handle';
+            try {
+              final names = TDParse.allActiveUsernames(
+                group != null
+                    ? await store.getSupergroup(group)
+                    : user != null
+                    ? await store.getUser(user)
+                    : null,
+              );
+              if (names.isNotEmpty) subtitle = TDParse.usernameLabel(names);
+            } catch (_) {
+              // Keep the resolved handle if the entity is temporarily unavailable.
+            }
+            if (_isStale(_SearchTab.chats, runId, trimmed)) return;
+            final hit = await _chatHit(id, subtitle: subtitle);
+            if (hit != null) {
+              final index = chats.indexWhere((row) => row.chat?.id == id);
+              if (index >= 0) {
+                chats[index] = hit;
+              } else {
+                chats.add(hit);
+              }
+              contacts.removeWhere(
+                (row) =>
+                    row.chat?.id == id || (user != null && row.userId == user),
+              );
+            }
           }
         } catch (err) {
           if (isRateLimited(err)) _flagRateLimited();
@@ -2217,24 +2289,13 @@ class _SearchViewModel extends ChangeNotifier {
     _loading.remove(tab);
     _notify();
   }
-
-  String? _usernameOf(String q) {
-    var s = q.trim();
-    final link = RegExp(
-      r'(?:https?://)?(?:navo\.social|t\.me|telegram\.me)/(@?[A-Za-z0-9_]+)',
-      caseSensitive: false,
-    ).firstMatch(s);
-    if (link != null) s = link.group(1)!;
-    if (s.startsWith('@')) s = s.substring(1);
-    return RegExp(r'^[A-Za-z0-9_]{3,32}$').hasMatch(s) ? s : null;
-  }
 }
 
 /// People-section subtitle: @username when present, else online status.
 String _contactSubtitle(Map<String, dynamic> user) {
-  final username = user.obj('usernames')?.str('editable_username');
-  return username != null && username.isNotEmpty
-      ? '@$username'
+  final names = TDParse.allActiveUsernames(user);
+  return names.isNotEmpty
+      ? TDParse.usernameLabel(names)
       : TDParse.userStatus(user);
 }
 
@@ -2242,6 +2303,7 @@ class _SearchHit {
   _SearchHit({
     required this.title,
     required this.subtitle,
+    this.showsUsernames = false,
     this.timeLabel = '',
     this.date = 0,
     this.sourceTitle = '',
@@ -2256,11 +2318,16 @@ class _SearchHit {
   }) : _tint = tint,
        icon = icon ?? HeroAppIcons.message.data;
 
-  factory _SearchHit.chat(ChatSummary chat, {String? subtitle}) => _SearchHit(
+  factory _SearchHit.chat(
+    ChatSummary chat, {
+    String? subtitle,
+    bool showsUsernames = false,
+  }) => _SearchHit(
     title: chat.isSavedMessages
         ? AppStrings.t(AppStringKeys.savedMessagesTitle)
         : chat.title,
     subtitle: subtitle ?? _chatSubtitle(chat),
+    showsUsernames: showsUsernames,
     photo: chat.photo,
     chat: chat,
     userId: chat.peerUserId,
@@ -2270,6 +2337,7 @@ class _SearchHit {
     return _SearchHit(
       title: TDParse.userName(user),
       subtitle: _contactSubtitle(user),
+      showsUsernames: true,
       photo: TDParse.smallPhoto(user.obj('profile_photo')),
       userId: id,
     );
@@ -2301,6 +2369,7 @@ class _SearchHit {
 
   final String title;
   final String subtitle;
+  final bool showsUsernames;
   final String timeLabel;
   final int date;
   final String sourceTitle;

@@ -7,7 +7,6 @@
 //
 
 import 'package:navo/components/section_label.dart';
-import 'package:navo/chat/chat_invite.dart';
 import 'dart:async';
 import 'dart:developer' as developer;
 
@@ -782,10 +781,9 @@ class _ResourceTile extends StatelessWidget {
                       ).copyWith(fontSize: 12.5),
                     ),
                     const SizedBox(height: 2),
-                    if (entry.username.trim().isNotEmpty &&
-                        !entry.username.startsWith('entry-'))
+                    if (entry.shareLink case final link? when link.isPublic)
                       Text(
-                        'navo.social/${entry.username}',
+                        link.display,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyle.tiny(
@@ -1031,9 +1029,9 @@ class _PromoCard extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 4),
-                      if (entry.username.trim().isNotEmpty)
+                      if (entry.shareLink case final link? when link.isPublic)
                         Text(
-                          'navo.social/${entry.username.trim()}',
+                          link.display,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTextStyle.tiny(c.textSecondary),
@@ -1142,10 +1140,9 @@ class _ResourceDetailSheetState extends State<_ResourceDetailSheet> {
                               ).copyWith(fontSize: 18),
                             ),
                             const SizedBox(height: 2),
-                            if (e.username.trim().isNotEmpty &&
-                                !e.username.startsWith('entry-'))
+                            if (e.shareLink case final link? when link.isPublic)
                               Text(
-                                'navo.social/${e.username}',
+                                link.display,
                                 style: AppTextStyle.footnote(c.textSecondary),
                               ),
                             const SizedBox(height: 6),
@@ -1471,13 +1468,15 @@ Future<_JoinResult> _joinOnce(
       try {
         final info = await TdClient.shared.query({
           '@type': 'checkChatInviteLink',
-          'invite_link': TelegramLinkParser.parse(invite)?.normalizedUrl ?? invite,
+          'invite_link':
+              TelegramLinkParser.parse(invite)?.normalizedUrl ?? invite,
         });
         chatId = info.int64('chat_id') ?? 0;
         if (chatId == 0) throw StateError('resolve failed');
         await TdClient.shared.query({
           '@type': 'joinChatByInviteLink',
-          'invite_link': TelegramLinkParser.parse(invite)?.normalizedUrl ?? invite,
+          'invite_link':
+              TelegramLinkParser.parse(invite)?.normalizedUrl ?? invite,
         });
         joinedNow = true;
       } catch (_) {
@@ -2027,13 +2026,9 @@ class _LinkRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final isPublic =
-        entry.username.trim().isNotEmpty &&
-        !entry.username.startsWith('entry-');
-    final link = isPublic
-        ? ChatInvite.public(entry.username.trim()).url
-        : entry.inviteLink ?? '';
-    if (link.isEmpty) return const SizedBox.shrink();
+    final invite = entry.shareLink;
+    if (invite == null) return const SizedBox.shrink();
+    final link = invite.url;
     return Row(
       children: [
         Expanded(
@@ -2044,9 +2039,7 @@ class _LinkRow extends StatelessWidget {
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
-              link,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              invite.display,
               style: AppTextStyle.footnote(c.textSecondary),
             ),
           ),

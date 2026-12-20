@@ -73,7 +73,7 @@ class _ChatPickerViewState extends State<ChatPickerView> {
   final _contacts = <int, Contact>{};
   final _found = <int, ChatSummary>{};
   final _matchedContacts = <int, Contact>{};
-  final _usernames = <int, String>{};
+  final _usernames = <int, List<String>>{};
   final _excluded = <int>{};
   late final int _slot;
   late final int _clientId;
@@ -189,7 +189,15 @@ class _ChatPickerViewState extends State<ChatPickerView> {
     final result = <int, _PickerEntry>{};
     void add(ChatSummary chat, {bool hit = false}) {
       if (result.containsKey(chat.id) || !_accept(chat)) return;
-      final entry = _PickerEntry.chat(chat, _usernames[chat.id]);
+      final entry = _PickerEntry.chat(
+        chat,
+        _usernames[chat.id] ??
+            (q.isEmpty
+                ? null
+                : (_matchedContacts[chat.id] ?? _contacts[chat.id])
+                      ?.usernames) ??
+            const [],
+      );
       if (hit || q.isEmpty || entry.matches(q)) result[chat.id] = entry;
     }
 
@@ -293,7 +301,7 @@ class _ChatPickerViewState extends State<ChatPickerView> {
               users[id] = Contact(
                 id: id,
                 name: TDParse.userName(user),
-                username: _username(user),
+                usernames: TDParse.allActiveUsernames(user),
                 statusText: TDParse.userStatus(user),
                 photo: TDParse.smallPhoto(user.obj('profile_photo')),
                 isOnline: TDParse.isUserOnline(user),
@@ -319,8 +327,14 @@ class _ChatPickerViewState extends State<ChatPickerView> {
               chat.peerIsDeleted = user.obj('type')?.type == 'userTypeDeleted';
               chat.peerIsBot = user.obj('type')?.type == 'userTypeBot';
               if (chat.peerIsBot) chat.kind = ChatKind.bot;
-              final handle = _username(user);
-              if (handle != null) _usernames[id] = handle;
+              _usernames[id] = TDParse.allActiveUsernames(user);
+            } else if (raw.obj('type')?.int64('supergroup_id')
+                case final int groupId) {
+              final group = _client.cachedRead({
+                '@type': 'getSupergroup',
+                'supergroup_id': groupId,
+              }, clientId: _clientId);
+              _usernames[id] = TDParse.allActiveUsernames(group);
             }
             _found[id] = chat;
           } catch (_) {
@@ -330,14 +344,6 @@ class _ChatPickerViewState extends State<ChatPickerView> {
       );
       if (current()) setState(() {});
     }
-  }
-
-  String? _username(Map<String, dynamic> user) {
-    final names = user.obj('usernames');
-    final active = names?['active_usernames'];
-    return active is List && active.isNotEmpty
-        ? active.first.toString()
-        : names?.str('editable_username');
   }
 
   Future<void> _pick(_PickerEntry entry) async {
@@ -847,8 +853,10 @@ class _ChatPickerViewState extends State<ChatPickerView> {
                       const SizedBox(height: 2),
                       Text(
                         entry.subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        maxLines: entry.usernames.isEmpty ? 1 : null,
+                        overflow: entry.usernames.isEmpty
+                            ? TextOverflow.ellipsis
+                            : TextOverflow.clip,
                         style: AppTextStyle.caption(c.textTertiary),
                       ),
                     ],
@@ -876,9 +884,12 @@ class _ChatPickerViewState extends State<ChatPickerView> {
 }
 
 class _PickerEntry {
-  const _PickerEntry.chat(this.chat, this.username) : contact = null;
-  const _PickerEntry.contact(this.contact) : chat = null, username = null;
-  final String? username;
+  const _PickerEntry.chat(this.chat, this.usernames) : contact = null;
+  _PickerEntry.contact(Contact user)
+    : contact = user,
+      chat = null,
+      usernames = user.usernames;
+  final List<String> usernames;
   int get id => chat?.id ?? contact!.id;
 
   final ChatSummary? chat;
@@ -894,24 +905,15 @@ class _PickerEntry {
   TdFileRef? get photo => chat?.photo ?? contact?.photo;
   bool get squareAvatar => chat?.usesSquareAvatar ?? false;
 
-  String get subtitle {
-    final contact = this.contact;
-    if (contact == null) {
-      return username?.isNotEmpty == true
-          ? '@$username'
-          : chat?.lastMessage ?? '';
-    }
-    final handle = contact.username;
-    return handle == null || handle.isEmpty ? contact.statusText : '@$handle';
-  }
+  String get subtitle => usernames.isNotEmpty
+      ? TDParse.usernameLabel(usernames)
+      : contact?.statusText ?? chat?.lastMessage ?? '';
 
   bool matches(String query) {
-    final contact = this.contact;
     return [
       title,
       chat?.title,
-      username,
-      contact?.username,
+      ...usernames,
       if (chat?.isSavedMessages == true) 'Saved Messages 收藏夹 我的收藏',
     ].whereType<String>().any((value) => value.toLowerCase().contains(query));
   }

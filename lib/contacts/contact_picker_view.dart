@@ -98,7 +98,7 @@ class _ContactPickerViewState extends State<ContactPickerView> {
       final c = Contact(
         id: id,
         name: TDParse.userName(user),
-        username: user.obj('usernames')?.str('editable_username'),
+        usernames: TDParse.allActiveUsernames(user),
         statusText: TDParse.userStatus(user),
         photo: TDParse.smallPhoto(user.obj('profile_photo')),
       );
@@ -155,8 +155,7 @@ class _ContactPickerViewState extends State<ContactPickerView> {
     }
     _visible = _contacts.where((c) {
       final name = c.name.toLowerCase();
-      final user = (c.username ?? '').toLowerCase();
-      return name.contains(q) || user.contains(q);
+      return name.contains(q) || c.matchesUsername(q);
     }).toList();
   }
 
@@ -383,7 +382,7 @@ class _ContactPickerViewState extends State<ContactPickerView> {
   Widget _row(Contact u) {
     final c = context.colors;
     final selected = _selected.contains(u.id);
-    final username = (u.username ?? '').trim();
+    final username = u.usernameLabel;
     return DesktopClickable(
       onTap: _busy ? null : () => _toggle(u.id),
       child: Container(
@@ -412,9 +411,7 @@ class _ContactPickerViewState extends State<ContactPickerView> {
                   ),
                   if (username.isNotEmpty)
                     Text(
-                      '@$username',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      username,
                       style: AppTextStyle.footnote(c.textSecondary),
                     ),
                 ],

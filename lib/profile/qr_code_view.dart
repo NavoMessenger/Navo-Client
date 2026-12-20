@@ -8,13 +8,16 @@
 //
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'package:navo/theme/glass_surface_style.dart';
 import '../chat/chat_invite.dart';
+import '../components/desktop.dart';
 import '../components/photo_avatar.dart';
+import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
@@ -27,13 +30,13 @@ class QRCodeView extends StatefulWidget {
     super.key,
     this.name = AppStringKeys.chatMeLabel,
     this.chatId,
-    this.publicUsername,
+    this.invite,
     this.profilePhoto,
     this.isGroup = false,
     this.isChannel = false,
   });
   final String name;
-  final String? publicUsername;
+  final ChatInvite? invite;
   final TdFileRef? profilePhoto;
   final int? chatId; // non-null → render a group/chat QR instead of 我的二维码
   final bool isGroup;
@@ -45,7 +48,7 @@ class QRCodeView extends StatefulWidget {
 
 class _QRCodeViewState extends State<QRCodeView> {
   late String _name = widget.name;
-  String? _username;
+  String? _displayLink;
   TdFileRef? _photo;
   String? _link;
   bool _loadDone = false;
@@ -53,11 +56,11 @@ class _QRCodeViewState extends State<QRCodeView> {
   @override
   void initState() {
     super.initState();
-    final username = widget.publicUsername;
-    if (username != null && username.isNotEmpty) {
+    final invite = widget.invite;
+    if (invite != null) {
       // A peer profile must never fall through to the signed-in user's QR.
-      _username = username;
-      _link = ChatInvite.public(username).url;
+      _displayLink = invite.display;
+      _link = invite.url;
       _photo = widget.profilePhoto;
       _loadDone = true;
       return;
@@ -88,7 +91,9 @@ class _QRCodeViewState extends State<QRCodeView> {
       if (!mounted) return;
       setState(() {
         if (parsed.isNotEmpty) _name = parsed;
-        _username = username;
+        _displayLink = username.isEmpty
+            ? null
+            : ChatInvite.public(username).display;
         _photo = TDParse.smallPhoto(me.obj('profile_photo'));
         _link = link;
         _loadDone = true;
@@ -108,7 +113,7 @@ class _QRCodeViewState extends State<QRCodeView> {
         'chat_id': widget.chatId,
       });
     } catch (_) {}
-    String? link;
+    ChatInvite? link;
     final type = chat?.obj('type');
     try {
       if (type?.type == 'chatTypeSupergroup') {
@@ -119,15 +124,14 @@ class _QRCodeViewState extends State<QRCodeView> {
         });
         final uname = TDParse.primaryUsername(sg);
         if (uname.isNotEmpty) {
-          link = ChatInvite.public(uname).url;
+          link = ChatInvite.public(uname);
         } else {
           final full = await TdClient.shared.query({
             '@type': 'getSupergroupFullInfo',
             'supergroup_id': sgid,
           });
-          link =
-              full.str('invite_link') ??
-              full.obj('invite_link')?.str('invite_link');
+          final url = ChatInvite.originalUrl(full);
+          if (url != null && url.isNotEmpty) link = ChatInvite.original(url);
         }
       } else if (type?.type == 'chatTypeBasicGroup') {
         final gid = type?.int64('basic_group_id');
@@ -135,9 +139,8 @@ class _QRCodeViewState extends State<QRCodeView> {
           '@type': 'getBasicGroupFullInfo',
           'basic_group_id': gid,
         });
-        link =
-            full.str('invite_link') ??
-            full.obj('invite_link')?.str('invite_link');
+        final url = ChatInvite.originalUrl(full);
+        if (url != null && url.isNotEmpty) link = ChatInvite.original(url);
       }
     } catch (_) {}
     if (!mounted) return;
@@ -145,7 +148,8 @@ class _QRCodeViewState extends State<QRCodeView> {
       final t = chat?.str('title');
       if (t != null && t.isNotEmpty) _name = t;
       _photo = TDParse.smallPhoto(chat?.obj('photo'));
-      _link = link;
+      _displayLink = link?.display;
+      _link = link?.url;
       _loadDone = true;
     });
   }
@@ -172,7 +176,7 @@ class _QRCodeViewState extends State<QRCodeView> {
                   ? AppStringKeys.tabChannels
                   : widget.isGroup
                   ? AppStringKeys.qrCodeGroupTitle
-                  : widget.publicUsername != null
+                  : widget.invite != null
                   ? AppStringKeys.peerProfileActionQr
                   : AppStringKeys.qrCodeMineTitle,
               onBack: () => Navigator.of(context).pop(),
@@ -207,7 +211,7 @@ class _QRCodeViewState extends State<QRCodeView> {
                       ? AppStringKeys.chatJoinChannel
                       : widget.isGroup
                       ? AppStringKeys.qrCodeScanToJoinGroup
-                      : widget.publicUsername != null
+                      : widget.invite != null
                       ? AppStringKeys.chatInfoShareLink
                       : AppStringKeys.qrCodeScanToAddFriend)
                   .l10n(context),
@@ -224,7 +228,7 @@ class _QRCodeViewState extends State<QRCodeView> {
     final circleGroups = context.watch<ThemeController>().circularGroupAvatars;
     final squareGroupAvatar = widget.isGroup && !circleGroups;
     return Container(
-      height: 92,
+      constraints: const BoxConstraints(minHeight: 92),
       decoration: BoxDecoration(gradient: AppTheme.brandGradient),
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Row(
@@ -261,14 +265,27 @@ class _QRCodeViewState extends State<QRCodeView> {
                     weight: AppTextWeight.semibold,
                   ).copyWith(fontSize: 18),
                 ),
-                if ((_username ?? '').isNotEmpty) ...[
+                if ((_displayLink ?? '').isNotEmpty) ...[
                   const SizedBox(height: 3),
-                  Text(
-                    '${ChatInvite.publicPrefix}$_username',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.footnote(
-                      Colors.white.withValues(alpha: 0.85),
+                  DesktopClickable(
+                    tooltip: AppStrings.t(
+                      AppStringKeys.channelManagementInviteCopy,
+                    ),
+                    onTap: () async {
+                      final url = _link;
+                      if (url == null || url.isEmpty) return;
+                      await Clipboard.setData(ClipboardData(text: url));
+                      if (mounted)
+                        showToast(
+                          context,
+                          AppStringKeys.channelManagementInviteCopied,
+                        );
+                    },
+                    child: Text(
+                      _displayLink!,
+                      style: AppTextStyle.footnote(
+                        Colors.white.withValues(alpha: 0.85),
+                      ),
                     ),
                   ),
                 ],

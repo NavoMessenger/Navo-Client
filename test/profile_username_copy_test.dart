@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/chat/chat_info_view.dart';
+import 'package:navo/chat/chat_invite.dart';
 import 'package:navo/components/app_icons.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:navo/profile/peer_profile/profile_info_rows.dart';
@@ -41,12 +42,16 @@ void main() {
         update(['First', 'Second', 'Third']);
         expect(vm.usernames, ['First', 'Second', 'Third']);
         expect(vm.username, 'First');
+        expect(vm.invite?.url, 'https://navo.social/First');
         update(['Third', 'Second']);
         expect(vm.username, 'Third');
         expect(vm.usernames, ['Third', 'Second']);
         update([]);
         expect(vm.usernames, isEmpty);
         expect(vm.username, isNull);
+        expect(vm.invite, isNull);
+        vm.inviteLink = 'https://t.me/+Private';
+        expect(vm.invite?.url, vm.inviteLink);
       },
     );
   }
@@ -59,7 +64,10 @@ void main() {
         ChangeNotifierProvider(
           create: (_) => ThemeController(prefs),
           child: const MaterialApp(
-            home: QRCodeView(name: 'Peer', publicUsername: 'ExampleBot'),
+            home: QRCodeView(
+              name: 'Peer',
+              invite: ChatInvite.public('ExampleBot'),
+            ),
           ),
         ),
       );
@@ -67,6 +75,45 @@ void main() {
       expect(find.byType(QrImageView), findsOneWidget);
     },
   );
+  for (final invite in [
+    const ChatInvite.public('Alias'),
+    const ChatInvite.original('https://t.me/+Ab-c_01?x=%2B'),
+  ]) {
+    testWidgets('group QR keeps the selected link ${invite.display}', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        ChangeNotifierProvider(
+          create: (_) => ThemeController(prefs),
+          child: MaterialApp(
+            home: QRCodeView(
+              name: 'Group',
+              chatId: 77,
+              isGroup: true,
+              invite: invite,
+            ),
+          ),
+        ),
+      );
+      expect(find.text(invite.display), findsOneWidget);
+      expect(find.byType(QrImageView), findsOneWidget);
+      String? copied;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData')
+          copied = call.arguments['text'] as String;
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await tester.tap(find.text(invite.display));
+      await tester.pumpAndSettle(const Duration(seconds: 3));
+      expect(copied, invite.url);
+    });
+  }
   for (final names in [
     ['ExampleBot'],
     ['durov', 'rove', 'paul', 'snow', 'feed', 'lean'],

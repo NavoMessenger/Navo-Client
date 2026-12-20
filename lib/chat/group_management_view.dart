@@ -12,7 +12,6 @@ import 'package:flutter/material.dart';
 import '../theme/glass_surface_style.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
-
 import '../ads/owner_ad_slots_view.dart';
 import '../community_passport/community_passport_views.dart';
 import '../components/app_icons.dart';
@@ -57,7 +56,7 @@ class _GroupManagementViewState extends State<GroupManagementView> {
   final TdClient _client = TdClient.shared;
 
   String _title = '';
-  String _username = '';
+  PeerUsernames _names = const PeerUsernames();
   String _description = '';
   String _inviteLink = '';
   int? _supergroupId;
@@ -146,7 +145,7 @@ class _GroupManagementViewState extends State<GroupManagementView> {
             '@type': 'getSupergroup',
             'supergroup_id': _supergroupId,
           });
-          _username = TDParse.primaryUsername(sg);
+          _names = PeerUsernames.fromPeer(sg);
           _isForumGroup = sg.boolean('is_forum') ?? false;
           _joinToSend = sg.boolean('join_to_send_messages') ?? false;
           _joinByRequest = sg.boolean('join_by_request') ?? false;
@@ -294,7 +293,7 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                             CommunityPassportPromotionCard(
                               chatId: widget.chatId,
                               title: _title,
-                              username: _username,
+                              username: _names.primary,
                               isChannel: false,
                             ),
                             _gap(),
@@ -382,16 +381,28 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                               ),
                               if (_supergroupId != null) ...[
                                 _divider(),
-                                _navRow(
-                                  AppStrings.t(
-                                    AppStringKeys.groupManagementPublicUsername,
+                                NavigationRow(
+                                  title: Text(
+                                    AppStrings.t(
+                                      AppStringKeys
+                                          .groupManagementPublicUsername,
+                                    ),
+                                    style: AppTextStyle.body(
+                                      context.colors.textPrimary,
+                                    ),
                                   ),
-                                  value: _username.isEmpty
-                                      ? AppStrings.t(
-                                          AppStringKeys.groupManagementNotSet,
-                                        )
-                                      : '@$_username',
+                                  subtitle: Text(
+                                    _names.active.isEmpty
+                                        ? AppStrings.t(
+                                            AppStringKeys.groupManagementNotSet,
+                                          )
+                                        : _names.label,
+                                    style: AppTextStyle.callout(
+                                      context.colors.textSecondary,
+                                    ),
+                                  ),
                                   onTap: _canChangeInfo ? _editUsername : null,
+                                  showChevron: _canChangeInfo,
                                 ),
                               ],
                             ],
@@ -439,7 +450,7 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                                   builder: (context) {
                                     final canToggle =
                                         _canRestrictMembers &&
-                                        (_username.isNotEmpty ||
+                                        (_names.active.isNotEmpty ||
                                             _joinByRequest);
                                     final row = _switchRow(
                                       AppStrings.t(
@@ -704,19 +715,20 @@ class _GroupManagementViewState extends State<GroupManagementView> {
       context,
       EditFieldView(
         title: AppStringKeys.groupManagementPublicUsername,
-        initial: _username,
+        initial: _names.editable,
         prefix: '@',
         maxLength: 32,
       ),
     );
-    if (!mounted || value == null || value == _username) return;
+    if (!mounted || value == null || value == _names.editable) return;
     try {
       await _client.query({
         '@type': 'setSupergroupUsername',
         'supergroup_id': _supergroupId,
         'username': value,
       });
-      setState(() => _username = value);
+      if (!mounted) return;
+      setState(() => _names = _names.afterEdit(value));
     } catch (_) {
       if (mounted) {
         showToast(
@@ -749,7 +761,7 @@ class _GroupManagementViewState extends State<GroupManagementView> {
     final id = _supergroupId;
     if (id == null) return;
     // Server rejects with CHAT_PUBLIC_REQUIRED for private groups.
-    if (value && _username.trim().isEmpty) {
+    if (value && _names.active.isEmpty) {
       showToast(context, AppStringKeys.groupManagementAdminApprovalPublicOnly);
       return;
     }

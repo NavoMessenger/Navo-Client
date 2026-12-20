@@ -62,7 +62,7 @@ class _ChannelManagementViewState extends State<ChannelManagementView> {
   TdClient get _client => widget.client ?? TdClient.shared;
 
   String _title = '';
-  String _username = '';
+  PeerUsernames _names = const PeerUsernames();
   String _description = '';
   String _inviteLink = '';
   int? _supergroupId;
@@ -114,7 +114,7 @@ class _ChannelManagementViewState extends State<ChannelManagementView> {
             '@type': 'getSupergroup',
             'supergroup_id': _supergroupId,
           });
-          _username = TDParse.primaryUsername(sg);
+          _names = PeerUsernames.fromPeer(sg);
           final full = await _client.query({
             '@type': 'getSupergroupFullInfo',
             'supergroup_id': _supergroupId,
@@ -233,7 +233,7 @@ class _ChannelManagementViewState extends State<ChannelManagementView> {
                               CommunityPassportPromotionCard(
                                 chatId: widget.chatId,
                                 title: _title,
-                                username: _username,
+                                username: _names.primary,
                                 isChannel: true,
                               ),
                               _gap(),
@@ -311,19 +311,31 @@ class _ChannelManagementViewState extends State<ChannelManagementView> {
                                 ),
                                 if (_supergroupId != null) ...[
                                   _divider(),
-                                  _navRow(
-                                    AppStrings.t(
-                                      AppStringKeys
-                                          .groupManagementPublicUsername,
+                                  NavigationRow(
+                                    title: Text(
+                                      AppStrings.t(
+                                        AppStringKeys
+                                            .groupManagementPublicUsername,
+                                      ),
+                                      style: AppTextStyle.body(
+                                        context.colors.textPrimary,
+                                      ),
                                     ),
-                                    value: _username.isEmpty
-                                        ? AppStrings.t(
-                                            AppStringKeys.groupManagementNotSet,
-                                          )
-                                        : '@$_username',
+                                    subtitle: Text(
+                                      _names.active.isEmpty
+                                          ? AppStrings.t(
+                                              AppStringKeys
+                                                  .groupManagementNotSet,
+                                            )
+                                          : _names.label,
+                                      style: AppTextStyle.callout(
+                                        context.colors.textSecondary,
+                                      ),
+                                    ),
                                     onTap: _canChangeInfo
                                         ? _editUsername
                                         : null,
+                                    showChevron: _canChangeInfo,
                                   ),
                                 ],
                               ],
@@ -829,19 +841,20 @@ class _ChannelManagementViewState extends State<ChannelManagementView> {
       context,
       EditFieldView(
         title: AppStringKeys.groupManagementPublicUsername,
-        initial: _username,
+        initial: _names.editable,
         prefix: '@',
         maxLength: 32,
       ),
     );
-    if (!mounted || value == null || value == _username) return;
+    if (!mounted || value == null || value == _names.editable) return;
     try {
       await _client.query({
         '@type': 'setSupergroupUsername',
         'supergroup_id': _supergroupId,
         'username': value,
       });
-      setState(() => _username = value);
+      if (!mounted) return;
+      setState(() => _names = _names.afterEdit(value));
     } catch (_) {
       if (mounted) {
         showToast(

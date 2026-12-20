@@ -17,7 +17,7 @@ import '../theme/glass_surface_style.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:navo/l10n/app_localizations.dart';
-import 'package:share_plus/share_plus.dart';
+import '../components/share_text.dart';
 
 import '../app/navo_router.dart';
 import '../chat/chat_invite.dart';
@@ -155,7 +155,7 @@ class _CreateChannelViewState extends State<CreateChannelView> {
         '@type': 'getSupergroupFullInfo',
         'supergroup_id': sgid,
       });
-      var link = full.obj('invite_link')?.str('invite_link');
+      var link = ChatInvite.originalUrl(full);
       if (link == null || link.isEmpty) {
         final created = await _client.query({
           '@type': 'createChatInviteLink',
@@ -629,7 +629,7 @@ class _CreateChannelViewState extends State<CreateChannelView> {
             const SizedBox(height: 12),
             GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => SharePlus.instance.share(ShareParams(text: link)),
+              onTap: () => shareTextLink(context, link),
               child: Text(
                 AppStrings.t(AppStringKeys.channelManagementInviteShare),
                 style: AppTextStyle.body(

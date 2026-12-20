@@ -518,6 +518,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
         ProfileInfoRowData(
           title: AppStrings.t(AppStringKeys.chatInfoShareLink),
           value: _vm.inviteLink,
+          onQr: _openQR,
           accentValue: true,
           copyable: true,
         ),
@@ -998,7 +999,8 @@ class _ChatInfoViewState extends State<ChatInfoView>
   Future<void> _joinChat() async {
     try {
       await _vm.joinChat();
-      if (mounted && _vm.isMember) showToast(context, AppStringKeys.resourceJoined);
+      if (mounted && _vm.isMember)
+        showToast(context, AppStringKeys.resourceJoined);
     } catch (error) {
       if (mounted) showToast(context, inviteJoinNotice(error));
     }
@@ -1024,11 +1026,8 @@ class _ChatInfoViewState extends State<ChatInfoView>
     // 避免「分享」按钮静默失效；仍为空给用户明确提示。
     await _vm.ensureActionDataResolved();
     if (!mounted) return;
-    final username = _vm.username;
-    final invite = username != null && username.isNotEmpty
-        ? ChatInvite.public(username)
-        : ChatInvite.original(_vm.inviteLink);
-    if (invite.url.isEmpty) {
+    final invite = _vm.invite;
+    if (invite == null || invite.url.isEmpty) {
       showToast(context, AppStringKeys.groupManagementLoadFailed);
       return;
     }
@@ -1081,7 +1080,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
         chatId: widget.chatId,
         isGroup: _vm.isGroup,
         isChannel: _vm.isChannel,
-        publicUsername: _vm.username,
+        invite: _vm.invite,
         profilePhoto: _vm.photo,
       ),
     );
@@ -1204,6 +1203,11 @@ class ChatInfoViewModel extends ChangeNotifier {
   int? supergroupId;
   String description = '';
   String inviteLink = '';
+  ChatInvite? get invite => usernames.isNotEmpty
+      ? ChatInvite.public(usernames.first)
+      : inviteLink.isEmpty
+      ? null
+      : ChatInvite.original(inviteLink);
   int linkedChatId = 0;
   int directMessagesChatId = 0;
   bool hasDirectMessages = false;
@@ -1536,7 +1540,7 @@ class ChatInfoViewModel extends ChangeNotifier {
             store.memberCount(TelegramEntityType.supergroup, sgid) ??
             memberCount;
         description = full.str('description') ?? '';
-        inviteLink = full.obj('invite_link')?.str('invite_link') ?? '';
+        inviteLink = ChatInvite.originalUrl(full) ?? '';
         linkedChatId = full.int64('linked_chat_id') ?? 0;
         hasDirectMessages = sg.boolean('has_direct_messages_group') ?? false;
         paidMessageStarCount = sg.int64('paid_message_star_count') ?? 0;
@@ -1582,7 +1586,7 @@ class ChatInfoViewModel extends ChangeNotifier {
         );
         if (!_isCurrentAccount) return null;
         description = full.str('description') ?? '';
-        inviteLink = full.obj('invite_link')?.str('invite_link') ?? '';
+        inviteLink = ChatInvite.originalUrl(full) ?? '';
         memberCount =
             TelegramEntityStore.shared.memberCount(
               TelegramEntityType.basicGroup,
@@ -1628,7 +1632,7 @@ class ChatInfoViewModel extends ChangeNotifier {
           if (!_isCurrentAccount) return;
           usernames = TDParse.allActiveUsernames(sg);
           if (!_isCurrentAccount) return;
-          inviteLink = full.obj('invite_link')?.str('invite_link') ?? '';
+          inviteLink = ChatInvite.originalUrl(full) ?? '';
           linkedChatId = full.int64('linked_chat_id') ?? 0;
           // supergroupFullInfo.photo 是 chatPhoto：带视频/GIF 动画与动态表情
           // 贴纸，与私聊资料页一致（chat.photo 只有静态）。
@@ -1642,7 +1646,7 @@ class ChatInfoViewModel extends ChangeNotifier {
         if (gid != null) {
           final full = await store.getBasicGroupFullInfo(gid);
           if (!_isCurrentAccount) return;
-          inviteLink = full.obj('invite_link')?.str('invite_link') ?? '';
+          inviteLink = ChatInvite.originalUrl(full) ?? '';
           final fullPhoto = TDParse.chatPhotoAvatarRef(full.obj('photo'));
           if (fullPhoto != null && _isCurrentAccount) {
             photo = fullPhoto;
@@ -2236,13 +2240,13 @@ class ChatInfoViewModel extends ChangeNotifier {
         final full = update.obj('basic_group_full_info');
         memberCount = full?.integer('member_count') ?? memberCount;
         description = full?.str('description') ?? description;
-        inviteLink = full?.obj('invite_link')?.str('invite_link') ?? inviteLink;
+        inviteLink = ChatInvite.originalUrl(full) ?? inviteLink;
       case 'updateSupergroupFullInfo':
         if (update.int64('supergroup_id') != supergroupId) return;
         final full = update.obj('supergroup_full_info');
         description = full?.str('description') ?? description;
         memberCount = full?.integer('member_count') ?? memberCount;
-        inviteLink = full?.obj('invite_link')?.str('invite_link') ?? inviteLink;
+        inviteLink = ChatInvite.originalUrl(full) ?? inviteLink;
         linkedChatId = full?.int64('linked_chat_id') ?? linkedChatId;
         final fullPhoto = TDParse.chatPhotoAvatarRef(full?.obj('photo'));
         if (fullPhoto != null) photo = fullPhoto;

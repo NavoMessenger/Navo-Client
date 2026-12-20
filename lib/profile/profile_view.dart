@@ -18,6 +18,7 @@ import '../auth/account_backup_service.dart';
 import '../auth/account_store.dart';
 import '../auth/auth_manager.dart';
 import '../auth/me_profile_cache.dart';
+import '../chat/chat_invite.dart';
 import '../chat/shared_media_view.dart';
 import '../chats/saved_messages_tab_root.dart';
 import '../components/app_icons.dart';
@@ -82,7 +83,7 @@ class ProfileViewModel extends ChangeNotifier {
 
   void _seedFromCache(AccountStore accounts) {
     final slot = accounts.activeSlot;
-    final cached = MeProfileCache.load(accounts.prefs, slot);
+    var cached = MeProfileCache.load(accounts.prefs, slot);
     AccountSummary? summary;
     for (final s in accounts.summaries) {
       if (s.slot == slot) {
@@ -90,12 +91,17 @@ class ProfileViewModel extends ChangeNotifier {
         break;
       }
     }
+    if (summary != null &&
+        summary.userId > 0 &&
+        cached?.userId != summary.userId) {
+      cached = null;
+    }
     final name = (summary != null && summary.name.trim().isNotEmpty)
         ? summary.name.trim()
         : (cached?.name.trim() ?? '');
     if (name.isEmpty) return;
 
-    final username = cached?.username;
+    final usernames = cached?.usernames ?? const <String>[];
     // Rendering validates stale paths through PhotoAvatar's error recovery;
     // cached profile seeding must not perform synchronous filesystem I/O.
     final avatarPath = summary?.avatarPath?.isNotEmpty == true
@@ -106,7 +112,7 @@ class ProfileViewModel extends ChangeNotifier {
       id: summary?.userId ?? cached?.userId ?? 0,
       name: name,
       phoneNumber: summary?.phone ?? '',
-      username: username,
+      usernames: usernames,
       photo: user?.photo,
     );
     notifyListeners();
@@ -118,7 +124,7 @@ class ProfileViewModel extends ChangeNotifier {
       id: me.int64('id') ?? user?.id ?? 0,
       name: TDParse.userName(me),
       phoneNumber: TDParse.formatPhone(me.str('phone_number')),
-      username: me.obj('usernames')?.str('editable_username'),
+      usernames: TDParse.allActiveUsernames(me),
       photo: TDParse.smallPhoto(me.obj('profile_photo')),
       emojiStatusId: emoji.customEmojiId,
       emojiStatusGiftName: emoji.giftName,
@@ -153,7 +159,7 @@ class ProfileViewModel extends ChangeNotifier {
         MeProfileSeed(
           userId: current.id,
           name: current.name,
-          username: current.username,
+          usernames: current.usernames,
           avatarPath: avatarFallbackPath,
         ),
       ),
@@ -401,8 +407,12 @@ class _ProfileViewState extends State<ProfileView> {
   Widget _banner(BuildContext context) {
     final user = _vm.user;
     final hidePhone = context.watch<ThemeController>().hideSidebarPhone;
-    final username = (user?.username?.isNotEmpty ?? false)
-        ? '@${user!.username}'
+    final names = user?.usernames ?? const <String>[];
+    final username = names.isNotEmpty
+        ? [
+            ChatInvite.public(names.first).display,
+            if (names.length > 1) TDParse.usernameLabel(names.sublist(1)),
+          ].join('\n')
         : (hidePhone ? '' : (user?.phoneNumber ?? ''));
     final c = context.colors;
     return Padding(
@@ -434,6 +444,10 @@ class _ProfileViewState extends State<ProfileView> {
                   HeroAppIcons.qrcode,
                   () => _openPage(
                     QRCodeView(
+                      invite: names.isEmpty
+                          ? null
+                          : ChatInvite.public(names.first),
+                      profilePhoto: user?.photo,
                       name:
                           user?.name ?? AppStrings.t(AppStringKeys.chatMeLabel),
                     ),
@@ -493,8 +507,6 @@ class _ProfileViewState extends State<ProfileView> {
                           const SizedBox(height: 4),
                           Text(
                             username,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: AppTextStyle.footnote(c.textSecondary),
                           ),
                         ],

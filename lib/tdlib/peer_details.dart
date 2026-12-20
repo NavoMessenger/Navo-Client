@@ -105,20 +105,21 @@ abstract final class PeerDetailsParser {
 
   static List<String> allActiveUsernames(Map<String, dynamic>? object) {
     final usernames = object?.obj('usernames');
-    final active = usernames?['active_usernames'];
+    final active = usernames?.strs('active_usernames') ?? const <String>[];
+    final disabled = usernames?.strs('disabled_usernames') ?? const <String>[];
+    final seen = {for (final name in disabled) name.trim().toLowerCase()};
     final result = <String>[];
-    if (active is List) {
-      for (final value in active) {
-        final username = value is String ? value.trim() : '';
-        if (username.isNotEmpty) result.add(username);
-      }
+    for (final value in active) {
+      final name = value.trim();
+      if (name.isNotEmpty && seen.add(name.toLowerCase())) result.add(name);
     }
-    if (result.isEmpty) {
-      final fallback = (usernames?.str('editable_username') ??
-          object?.str('username') ??
-          '')
-          .trim();
-      if (fallback.isNotEmpty) result.add(fallback);
+    if (result.isEmpty && active.isEmpty) {
+      final fallback =
+          (usernames?.str('editable_username') ?? object?.str('username') ?? '')
+              .trim();
+      if (fallback.isNotEmpty && !seen.contains(fallback.toLowerCase())) {
+        result.add(fallback);
+      }
     }
     return result;
   }

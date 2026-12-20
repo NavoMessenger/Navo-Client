@@ -775,7 +775,7 @@ class AccountStore extends ChangeNotifier {
           unreadMessageCount: unread.messageCount,
         ),
       );
-      final username = me.obj('usernames')?.str('editable_username');
+      final usernames = TDParse.allActiveUsernames(me);
       unawaited(
         MeProfileCache.save(
           _prefs,
@@ -783,7 +783,7 @@ class AccountStore extends ChangeNotifier {
           MeProfileSeed(
             userId: selfId,
             name: name,
-            username: username,
+            usernames: usernames,
             avatarPath: avatarPath,
           ),
         ),

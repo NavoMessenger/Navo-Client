@@ -46,17 +46,17 @@ class ProfileInfoRowData {
     VoidCallback? onQr,
   }) {
     final primary = usernames.first;
-    final url = ChatInvite.public(primary).url;
+    final invite = ChatInvite.public(primary);
     return ProfileInfoRowData(
       title: AppStrings.t(AppStringKeys.chatInfoShareLink),
-      value: '${ChatInvite.publicPrefix}$primary',
+      value: invite.display,
       accentValue: true,
       copyable: true,
-      copyText: url,
+      copyText: invite.url,
       aliases: usernames.skip(1).toList(growable: false),
       onOpenAlias: onOpen,
       onQr: onQr,
-      onTap: () => onOpen(url),
+      onTap: () => onOpen(invite.url),
     );
   }
 

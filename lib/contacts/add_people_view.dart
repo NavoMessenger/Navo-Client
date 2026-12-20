@@ -24,6 +24,7 @@ import '../components/navo_glass_components.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
+import '../chat/chat_picker_search.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_flood_guard.dart';
@@ -125,7 +126,7 @@ class _AddPeopleViewState extends State<AddPeopleView>
     try {
       final res = await _client.query({
         '@type': 'searchContacts',
-        'query': q,
+        'query': publicUsernameQuery(q) ?? q,
         'limit': 30,
       });
       for (final id in res.int64Array('user_ids') ?? const <int>[]) {
@@ -135,7 +136,7 @@ class _AddPeopleViewState extends State<AddPeopleView>
     } catch (_) {}
     // searchContacts only covers saved contacts; if the input is an exact public
     // username (or t.me link), resolve it so any user shows up as a candidate.
-    final handle = _usernameOf(q);
+    final handle = publicUsernameQuery(q);
     if (handle != null) {
       try {
         var cid = _client.cachedChatIdForUsername(handle);
@@ -165,12 +166,27 @@ class _AddPeopleViewState extends State<AddPeopleView>
     _people = byId.values.toList();
   }
 
+  String _groupSubtitle(Map<String, dynamic> chat, ChatKind kind) {
+    final group = chat.obj('type')?.int64('supergroup_id');
+    if (group != null) {
+      final names = TDParse.allActiveUsernames(
+        _client.cachedRead({'@type': 'getSupergroup', 'supergroup_id': group}),
+      );
+      if (names.isNotEmpty) return TDParse.usernameLabel(names);
+    }
+    return AppStrings.t(
+      kind == ChatKind.channel
+          ? AppStringKeys.tabChannels
+          : AppStringKeys.linkHandlerGroupLabel,
+    );
+  }
+
   Future<void> _searchGroups(String q) async {
     final hits = <_ChatHit>[];
     try {
       final res = await _client.query({
         '@type': 'searchPublicChats',
-        'query': q,
+        'query': publicUsernameQuery(q) ?? q,
       });
       for (final id in (res.int64Array('chat_ids') ?? const <int>[])) {
         try {
@@ -182,9 +198,7 @@ class _AddPeopleViewState extends State<AddPeopleView>
               id,
               chat.str('title') ?? '—',
               TDParse.smallPhoto(chat.obj('photo')),
-              kind == ChatKind.channel
-                  ? AppStrings.t(AppStringKeys.tabChannels)
-                  : AppStrings.t(AppStringKeys.linkHandlerGroupLabel),
+              _groupSubtitle(chat, kind),
               true,
             ),
           );
@@ -193,7 +207,7 @@ class _AddPeopleViewState extends State<AddPeopleView>
     } catch (_) {}
     // searchPublicChats won't always surface an exact, lesser-known channel; if
     // the input is a valid public username/link, resolve it directly.
-    final handle = _usernameOf(q);
+    final handle = publicUsernameQuery(q);
     if (handle != null) {
       try {
         var cid = _client.cachedChatIdForUsername(handle);
@@ -218,9 +232,7 @@ class _AddPeopleViewState extends State<AddPeopleView>
               id,
               chat.str('title') ?? '—',
               TDParse.smallPhoto(chat.obj('photo')),
-              kind == ChatKind.channel
-                  ? AppStrings.t(AppStringKeys.tabChannels)
-                  : AppStrings.t(AppStringKeys.linkHandlerGroupLabel),
+              _groupSubtitle(chat, kind),
               true,
             ),
           );
@@ -235,26 +247,13 @@ class _AddPeopleViewState extends State<AddPeopleView>
     _groups = hits;
   }
 
-  /// Extracts a Telegram public username from raw input — bare handle, `@handle`,
-  /// or a t.me / telegram.me link — or null if it isn't a valid username shape.
-  String? _usernameOf(String q) {
-    var s = q.trim();
-    final link = RegExp(
-      r'(?:https?://)?(?:navo\.social|t\.me|telegram\.me)/(@?[A-Za-z0-9_]+)',
-      caseSensitive: false,
-    ).firstMatch(s);
-    if (link != null) s = link.group(1)!;
-    if (s.startsWith('@')) s = s.substring(1);
-    return RegExp(r'^[A-Za-z0-9_]{3,32}$').hasMatch(s) ? s : null;
-  }
-
   Future<Contact?> _contact(int id) async {
     try {
       final user = await _client.query({'@type': 'getUser', 'user_id': id});
       return Contact(
         id: id,
         name: TDParse.userName(user),
-        username: user.obj('usernames')?.str('editable_username'),
+        usernames: TDParse.allActiveUsernames(user),
         statusText: TDParse.userStatus(user),
         photo: TDParse.smallPhoto(user.obj('profile_photo')),
       );
@@ -543,7 +542,7 @@ class _AddPeopleViewState extends State<AddPeopleView>
     final theme = context.watch<ThemeController>();
     return _row(
       u.name,
-      (u.username ?? '').isNotEmpty ? '@${u.username}' : u.statusText,
+      u.usernames.isNotEmpty ? u.usernameLabel : u.statusText,
       PhotoAvatar(title: u.name, photo: u.photo, size: theme.avatarSize),
       () => _openUser(u),
     );
@@ -575,8 +574,8 @@ class _AddPeopleViewState extends State<AddPeopleView>
     final theme = context.watch<ThemeController>();
     return DesktopClickable.row(
       onTap: onTap,
-      child: SizedBox(
-        height: theme.rowHeight,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: theme.rowHeight),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: Row(
@@ -601,8 +600,7 @@ class _AddPeopleViewState extends State<AddPeopleView>
                       const SizedBox(height: 3),
                       Text(
                         subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+
                         style: AppTextStyle.footnote(c.textSecondary),
                       ),
                     ],

@@ -12,7 +12,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:navo/l10n/app_localizations.dart';
-import 'package:share_plus/share_plus.dart';
+import '../components/share_text.dart';
 
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
@@ -95,6 +95,8 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
   bool _loading = true;
   int? _meId;
   ChatInvite? _primaryLink;
+  List<ChatInvite> _aliases = const [];
+  TdFileRef? _chatPhoto;
   List<_InviteLinkRow> _additional = const [];
   List<_AdminLinkCount> _otherAdmins = const [];
 
@@ -105,13 +107,11 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
     _load();
   }
 
-  String _displayLink(String link) => link
-      .replaceFirst(RegExp(r'^https?://'), '')
-      .replaceFirst(RegExp(r'^www\.'), '');
-
   Future<void> _load() async {
     setState(() => _loading = true);
     ChatInvite? primary;
+    List<ChatInvite> aliases = const [];
+    TdFileRef? photo;
     final additional = <_InviteLinkRow>[];
     final admins = <_AdminLinkCount>[];
     String? loadError;
@@ -124,6 +124,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
         '@type': 'getChat',
         'chat_id': widget.chatId,
       });
+      photo = TDParse.smallPhoto(chat.obj('photo'));
       final type = chat.obj('type');
       final sgid = type?.int64('supergroup_id');
 
@@ -134,9 +135,13 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
             '@type': 'getSupergroup',
             'supergroup_id': sgid,
           });
-          final uname = TDParse.primaryUsername(sg);
-          if (uname.isNotEmpty) {
-            primary = ChatInvite.public(uname);
+          final names = TDParse.allActiveUsernames(sg);
+          if (names.isNotEmpty) {
+            primary = ChatInvite.public(names.first);
+            aliases = names
+                .skip(1)
+                .map(ChatInvite.public)
+                .toList(growable: false);
           }
         } catch (e) {
           debugPrint('[invite] getSupergroup failed: $e');
@@ -148,10 +153,10 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
             '@type': 'getSupergroupFullInfo',
             'supergroup_id': sgid,
           });
-          final inviteObj = full.obj('invite_link');
-          final fullLink =
-              inviteObj?.str('invite_link') ?? full.str('invite_link');
-          if (primary?.isPublic != true && fullLink != null && fullLink.isNotEmpty) {
+          final fullLink = ChatInvite.originalUrl(full);
+          if (primary?.isPublic != true &&
+              fullLink != null &&
+              fullLink.isNotEmpty) {
             primary = ChatInvite.original(fullLink);
           }
         } catch (e) {
@@ -190,7 +195,9 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
                 break;
               }
             }
-            primary ??= mine.isNotEmpty ? ChatInvite.original(mine.first.link) : null;
+            primary ??= mine.isNotEmpty
+                ? ChatInvite.original(mine.first.link)
+                : null;
           }
         } catch (e) {
           debugPrint('[invite] getChatInviteLinks(self) failed: $e');
@@ -247,6 +254,8 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
     if (!mounted) return;
     setState(() {
       _primaryLink = primary;
+      _aliases = aliases;
+      _chatPhoto = photo;
       _additional = additional;
       _otherAdmins = admins;
       _loading = false;
@@ -490,17 +499,19 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
   }
 
   Future<void> _share(String link) async {
-    await SharePlus.instance.share(ShareParams(text: link));
+    await shareTextLink(context, link);
   }
 
-  void _openQr() {
+  void _openQr(ChatInvite link) {
     NavoRouter.pushPage<void>(
       context,
       QRCodeView(
         name: widget.title,
         chatId: widget.chatId,
-        isGroup: true,
-        isChannel: true,
+        isGroup: widget.isGroup,
+        isChannel: !widget.isGroup,
+        invite: link,
+        profilePhoto: _chatPhoto,
       ),
     );
   }
@@ -562,7 +573,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
       case 'share':
         await _share(link.url);
       case 'qr':
-        _openQr();
+        _openQr(link);
       case 'revoke':
         await _revokePrimary();
     }
@@ -700,9 +711,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    _displayLink(link.url),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    link.display,
                     style: AppTextStyle.body(c.textPrimary),
                   ),
                 ),
@@ -718,6 +727,17 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
             ],
           ),
         ),
+        for (final alias in _aliases)
+          NavigationRow(
+            title: Text(alias.display, style: AppTextStyle.body(c.linkBlue)),
+            onTap: () => _showPrimaryMenu(alias),
+            onLongPress: () => _copy(alias.url),
+            showChevron: false,
+            trailing: NavoGlassIconButton(
+              onPressed: () => _copy(alias.url),
+              icon: AppIcon(HeroAppIcons.copy, size: 18, color: c.textTertiary),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           child: Row(
@@ -823,7 +843,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      row.name.isNotEmpty ? row.name : _displayLink(row.link),
+                      row.name.isNotEmpty ? row.name : row.link,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.body(c.textPrimary),
@@ -1230,10 +1250,6 @@ class _InviteLinkDetailPage extends StatefulWidget {
 }
 
 class _InviteLinkDetailPageState extends State<_InviteLinkDetailPage> {
-  String _display(String link) => link
-      .replaceFirst(RegExp(r'^https?://'), '')
-      .replaceFirst(RegExp(r'^www\.'), '');
-
   Future<void> _copy() async {
     await Clipboard.setData(ClipboardData(text: widget.row.link));
     if (!mounted) return;
@@ -1241,7 +1257,7 @@ class _InviteLinkDetailPageState extends State<_InviteLinkDetailPage> {
   }
 
   Future<void> _share() async {
-    await SharePlus.instance.share(ShareParams(text: widget.row.link));
+    await shareTextLink(context, widget.row.link);
   }
 
   Future<void> _revoke() async {
@@ -1312,9 +1328,7 @@ class _InviteLinkDetailPageState extends State<_InviteLinkDetailPage> {
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                   child: Text(
-                                    _display(widget.row.link),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                    widget.row.link,
                                     style: AppTextStyle.body(c.textPrimary),
                                   ),
                                 ),

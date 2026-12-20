@@ -7,6 +7,8 @@
 //  placeholder when the plaza opens.
 //
 
+import '../chat/chat_invite.dart';
+
 enum ResourceKind { channel, group, bot }
 
 /// 服务端二级分类（多语言标签），客户端展示与提交时使用。
@@ -126,7 +128,13 @@ class ResourceEntry {
     return started == null || !started.isAfter(now);
   }
 
-  String get tmeLink => 'https://navo.social/$username';
+  ChatInvite? get shareLink {
+    final name = username.trim();
+    if (name.isNotEmpty && !name.startsWith('entry-'))
+      return ChatInvite.public(name);
+    final url = inviteLink;
+    return url == null || url.isEmpty ? null : ChatInvite.original(url);
+  }
 
   factory ResourceEntry.fromJson(Map<String, dynamic> json) {
     final kind = switch ((json['kind'] as String?)?.trim().toLowerCase()) {

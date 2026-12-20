@@ -10,6 +10,28 @@ import 'package:navo/tdlib/td_models.dart';
 
 void main() {
   test(
+    'search accepts aliases and public URLs but never scans a foreign URL for embedded names',
+    () {
+      for (final value in [
+        'Alias',
+        '@Alias',
+        'https://navo.social/Alias',
+        't.me/Alias',
+      ]) {
+        expect(publicUsernameQuery(value), 'Alias');
+      }
+      expect(
+        publicUsernameQuery('https://other.test/navo.social/Alias'),
+        isNull,
+      );
+      expect(publicUsernameQuery('https://navo.social/+private'), isNull);
+      expect(
+        publicUsernameQuery('https://navo.social/proxy?server=example'),
+        isNull,
+      );
+    },
+  );
+  test(
     'new and edited outgoing messages preserve text and formatted links',
     () {
       const raw = '😀 @Alice t.me/channel/9 https://navo.social/me 点击';

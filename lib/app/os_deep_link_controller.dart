@@ -214,9 +214,9 @@ class _OsDeepLinkHostState extends State<OsDeepLinkHost> {
     final entry = await ResourceController.shared.resolveEntryBySlug(slug);
     if (!context.mounted) return;
     if (entry != null) {
-      final username = entry.username.trim();
-      if (username.isNotEmpty && !username.startsWith('entry-')) {
-        await openLink(context, entry.tmeLink);
+      final link = entry.shareLink;
+      if (link != null && link.isPublic) {
+        await openLink(context, link.url);
         return;
       }
       final chatId = entry.chatId;
@@ -226,9 +226,8 @@ class _OsDeepLinkHostState extends State<OsDeepLinkHost> {
         );
         return;
       }
-      final invite = entry.inviteLink?.trim() ?? '';
-      if (invite.isNotEmpty) {
-        await openLink(context, invite);
+      if (link != null) {
+        await openLink(context, link.url);
         return;
       }
     }

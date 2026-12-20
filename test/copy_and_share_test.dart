@@ -1,11 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/chat/chat_invite.dart';
+import 'package:navo/resource/resource_catalog.dart';
 import 'package:navo/summary/summary_result.dart';
 
 void main() {
   test('public invite uses one Navo URL for display, copy and share', () {
     final link = ChatInvite.public('Example_Group');
     expect(link.isPublic, isTrue);
+    expect(link.display, 'navo.social/Example_Group');
     expect(link.url, 'https://${ChatInvite.publicPrefix}Example_Group');
     expect(link.url, 'https://navo.social/Example_Group');
   });
@@ -19,7 +21,28 @@ void main() {
       final link = ChatInvite.original(url);
       expect(link.isPublic, isFalse);
       expect(link.url, url);
+      expect(link.display, url);
+      expect(ChatInvite.originalUrl({'invite_link': url}), url);
+      expect(
+        ChatInvite.originalUrl({
+          'invite_link': {'invite_link': url},
+        }),
+        url,
+      );
     }
+  });
+
+  test('resource cards never turn internal IDs into public usernames', () {
+    const raw = 'https://t.me/+aB_c-D?x=%2B';
+    ResourceEntry entry(String name) => ResourceEntry.fromJson({
+      'username': name,
+      'invite_link': raw,
+      'kind': 'channel',
+    });
+    expect(entry('entry-123').shareLink!.url, raw);
+    expect(entry('').shareLink!.display, raw);
+    expect(entry('@Example').shareLink!.display, 'navo.social/Example');
+    expect(entry('Example').shareLink!.url, 'https://navo.social/Example');
   });
 
   test('summary copy preserves content and adds no footer', () {

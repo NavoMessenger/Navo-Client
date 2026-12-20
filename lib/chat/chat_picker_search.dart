@@ -1,9 +1,16 @@
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import 'chat_send_permissions.dart';
+import 'telegram_link_parser.dart';
 
 typedef PickerQuery =
     Future<Map<String, dynamic>> Function(Map<String, dynamic>);
+
+/// Only public peer addresses are candidates for searchPublicChat. User
+/// message text and private invitations are never passed through this helper.
+String? publicUsernameQuery(String input) =>
+    TelegramLinkParser.normalizeUsername(input) ??
+    TelegramLinkParser.parse(input)?.username;
 
 String pickerQuery(String input) {
   final text = input.trim();

@@ -48,6 +48,7 @@ class TdFileRef {
   /// `file.local.path` — used as a fallback matcher for upload progress
   /// (`updateFile`) when the file id cannot be matched reliably.
   final String? localPath;
+
   /// TDLib included a local file snapshot, even when its progress is zero.
   final bool hasLocalState;
   final bool localIsCompleted;
@@ -1441,18 +1442,60 @@ class MessageVoice {
   final VoiceRecognitionResult recognition;
 }
 
+/// The first public name can be collectible and cannot be changed with
+/// setUsername / setSupergroupUsername. Only edit the designated name.
+@immutable
+class PeerUsernames {
+  const PeerUsernames({this.active = const [], this.editable = ''});
+
+  factory PeerUsernames.fromPeer(Map<String, dynamic> peer) => PeerUsernames(
+    active: TDParse.allActiveUsernames(peer),
+    editable:
+        (peer.obj('usernames')?.str('editable_username') ??
+                peer.str('username') ??
+                '')
+            .trim(),
+  );
+
+  final List<String> active;
+  final String editable;
+  String get primary => active.firstOrNull ?? '';
+  String get label => TDParse.usernameLabel(active);
+
+  PeerUsernames afterEdit(String value) {
+    final next = value.trim();
+    final names = [...active];
+    final index = names.indexWhere(
+      (name) => name.toLowerCase() == editable.toLowerCase(),
+    );
+    if (index >= 0) names.removeAt(index);
+    if (next.isNotEmpty &&
+        !names.any((name) => name.toLowerCase() == next.toLowerCase())) {
+      names.insert(index < 0 ? names.length : index, next);
+    }
+    return PeerUsernames(active: names, editable: next);
+  }
+}
+
 class Contact {
   Contact({
     required this.id,
     required this.name,
-    required this.username,
+    required this.usernames,
     required this.statusText,
     this.photo,
     this.isOnline = false,
   });
   final int id;
   final String name;
-  final String? username;
+  final List<String> usernames;
+  String? get username => usernames.firstOrNull;
+  String get usernameLabel => TDParse.usernameLabel(usernames);
+  bool matchesUsername(String query) {
+    final term = query.toLowerCase();
+    return usernames.any((name) => name.toLowerCase().contains(term));
+  }
+
   final String statusText;
   TdFileRef? photo;
   bool isOnline;
@@ -1463,7 +1506,7 @@ class CurrentUser {
     required this.id,
     required this.name,
     required this.phoneNumber,
-    this.username,
+    this.usernames = const [],
     this.photo,
     this.emojiStatusId = 0,
     this.emojiStatusGiftName = '',
@@ -1473,7 +1516,8 @@ class CurrentUser {
   int id;
   String name;
   String phoneNumber;
-  String? username;
+  final List<String> usernames;
+  String? get username => usernames.firstOrNull;
   TdFileRef? photo;
   int emojiStatusId; // display custom_emoji_id (or model id for hung gift)
   String emojiStatusGiftName;
@@ -1534,6 +1578,9 @@ abstract final class TDParse {
 
   static List<String> allActiveUsernames(Map<String, dynamic>? object) =>
       PeerDetailsParser.allActiveUsernames(object);
+
+  static String usernameLabel(List<String> names) =>
+      names.map((name) => '@$name').join('  ');
 
   static ChatKind chatKind(Map<String, dynamic> chat) {
     final t = chat.obj('type');
@@ -2286,11 +2333,13 @@ abstract final class TDParse {
     // outgoing originals are not painted at camera resolution then swapped.
     final largest = bestPhotoSize(sizes);
     final preferred = photoBubbleDisplaySize(sizes, largest);
-    final preferredArea = (preferred.integer('width') ?? 0) * (preferred.integer('height') ?? 0);
+    final preferredArea =
+        (preferred.integer('width') ?? 0) * (preferred.integer('height') ?? 0);
     final localSizes = sizes.where((size) {
       final file = size.obj('photo');
       final local = file?.obj('local');
-      return (size.integer('width') ?? 0) * (size.integer('height') ?? 0) >= preferredArea &&
+      return (size.integer('width') ?? 0) * (size.integer('height') ?? 0) >=
+              preferredArea &&
           (local?.str('path')?.isNotEmpty ?? false) &&
           (local?.boolean('is_downloading_completed') == true ||
               file?.obj('remote')?.boolean('is_uploading_active') == true);
@@ -4295,8 +4344,8 @@ abstract final class TDParse {
     final last = user.str('last_name') ?? '';
     final full = [first, last].where((s) => s.isNotEmpty).join(' ');
     if (full.isNotEmpty) return full;
-    final username = user.obj('usernames')?.str('editable_username');
-    if (username != null && username.isNotEmpty) return '@$username';
+    final username = primaryUsername(user);
+    if (username.isNotEmpty) return '@$username';
     return AppStrings.t(AppStringKeys.chatUserFallbackName, {
       'value1': user.int64('id') ?? 0,
     });

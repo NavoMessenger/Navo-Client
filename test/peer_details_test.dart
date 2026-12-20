@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:navo/auth/me_profile_cache.dart';
 import 'package:navo/tdlib/peer_details.dart';
+import 'package:navo/tdlib/td_models.dart';
 
 void main() {
   group('PeerDetailsParser', () {
@@ -43,6 +45,76 @@ void main() {
         ChatPeerKind.channel,
       );
     });
+
+    test(
+      'active aliases keep server order without repeats or disabled handles',
+      () {
+        expect(
+          PeerDetailsParser.allActiveUsernames({
+            'usernames': {
+              'active_usernames': [' First ', 'second', 'FIRST', ' ', 9],
+              'editable_username': 'other',
+              'disabled_usernames': ['hidden'],
+            },
+          }),
+          ['First', 'second'],
+        );
+        expect(
+          PeerDetailsParser.allActiveUsernames({
+            'usernames': {
+              'active_usernames': [],
+              'editable_username': 'Hidden',
+              'disabled_usernames': ['hidden'],
+            },
+          }),
+          isEmpty,
+        );
+      },
+    );
+
+    test('renaming the editable name preserves primary and other aliases', () {
+      final names = PeerUsernames.fromPeer({
+        'usernames': {
+          'active_usernames': ['Primary', 'EditMe', 'Last'],
+          'editable_username': 'EditMe',
+        },
+      });
+      expect(names.primary, 'Primary');
+      expect(names.editable, 'EditMe');
+      expect(names.afterEdit('Next').label, '@Primary  @Next  @Last');
+      expect(names.afterEdit('').active, ['Primary', 'Last']);
+      final contact = Contact(
+        id: 1,
+        name: 'User',
+        usernames: names.active,
+        statusText: '',
+      );
+      expect(contact.matchesUsername('LAST'), isTrue);
+      expect(contact.matchesUsername('absent'), isFalse);
+      expect(contact.usernameLabel, names.label);
+    });
+
+    test(
+      'cached profile keeps aliases and reads legacy primary-only entries',
+      () {
+        const seed = MeProfileSeed(
+          userId: 5,
+          name: 'Name',
+          usernames: ['Primary', 'Other'],
+        );
+        expect(
+          MeProfileSeed.fromJson(seed.toJson())!.usernames,
+          seed.usernames,
+        );
+        expect(
+          MeProfileSeed.fromJson({
+            'name': 'Name',
+            'username': 'Old',
+          })!.usernames,
+          ['Old'],
+        );
+      },
+    );
 
     test('uses active username before editable and legacy values', () {
       expect(

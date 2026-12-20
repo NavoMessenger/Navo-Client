@@ -278,7 +278,7 @@ class _ContactsViewState extends State<ContactsView> {
               .where(
                 (contact) =>
                     contact.name.toLowerCase().contains(query) ||
-                    (contact.username?.toLowerCase().contains(query) ?? false),
+                    contact.matchesUsername(query),
               )
               .toList();
     if (visible.isEmpty) {
@@ -585,7 +585,7 @@ class ContactsViewModel extends ChangeNotifier {
   Contact _contactFromUser(int id, Map<String, dynamic> user) => Contact(
     id: id,
     name: TDParse.userName(user),
-    username: user.obj('usernames')?.str('editable_username'),
+    usernames: TDParse.allActiveUsernames(user),
     statusText: _isBotUser(user)
         ? AppStringKeys.chatsSearchBots
         : TDParse.userStatus(user),

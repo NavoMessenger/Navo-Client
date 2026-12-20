@@ -1411,7 +1411,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
             context,
             QRCodeView(
               name: _name,
-              publicUsername: _usernames.first,
+              invite: ChatInvite.public(_usernames.first),
               profilePhoto: _photo,
             ),
           ),

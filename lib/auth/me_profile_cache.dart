@@ -14,22 +14,22 @@ class MeProfileSeed {
   const MeProfileSeed({
     required this.userId,
     required this.name,
-    this.username,
+    this.usernames = const [],
     this.avatarPath,
   });
 
   final int userId;
   final String name;
-  final String? username;
+  final List<String> usernames;
+  String? get username => usernames.firstOrNull;
   final String? avatarPath;
 
   Map<String, dynamic> toJson() => {
-        'userId': userId,
-        'name': name,
-        if (username != null && username!.isNotEmpty) 'username': username,
-        if (avatarPath != null && avatarPath!.isNotEmpty)
-          'avatarPath': avatarPath,
-      };
+    'userId': userId,
+    'name': name,
+    if (usernames.isNotEmpty) 'usernames': usernames,
+    if (avatarPath != null && avatarPath!.isNotEmpty) 'avatarPath': avatarPath,
+  };
 
   static MeProfileSeed? fromJson(Map<String, dynamic>? json) {
     if (json == null) return null;
@@ -41,8 +41,15 @@ class MeProfileSeed {
     return MeProfileSeed(
       userId: userId,
       name: name,
-      username: (username == null || username.isEmpty) ? null : username,
-      avatarPath: (avatarPath == null || avatarPath.isEmpty) ? null : avatarPath,
+      usernames: json['usernames'] is List
+          ? (json['usernames'] as List)
+                .whereType<String>()
+                .where((s) => s.isNotEmpty)
+                .toList()
+          : [if (username != null && username.isNotEmpty) username],
+      avatarPath: (avatarPath == null || avatarPath.isEmpty)
+          ? null
+          : avatarPath,
     );
   }
 }

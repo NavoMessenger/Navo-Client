@@ -549,7 +549,7 @@ class _BlockedUsersViewState extends State<BlockedUsersView> {
             Contact(
               id: uid,
               name: TDParse.userName(user),
-              username: user.obj('usernames')?.str('editable_username'),
+              usernames: TDParse.allActiveUsernames(user),
               statusText: '',
               photo: TDParse.smallPhoto(user.obj('profile_photo')),
             ),
