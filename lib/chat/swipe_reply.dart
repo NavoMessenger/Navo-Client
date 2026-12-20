@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../components/app_icons.dart';
 import '../theme/app_theme.dart';
+import '../theme/navo_motion.dart';
 
 /// The recognizer only owns touch drags. A mouse can still select text, and
 /// trackpad scroll events remain available to the transcript.
@@ -62,8 +63,10 @@ class _SwipeReplyState extends State<SwipeReply>
         (_offset.value < -_threshold || (d.primaryVelocity ?? 0) < -650);
     _offset.animateTo(
       0,
-      duration: AppMotion.duration(context, AppDuration.fast),
-      curve: Curves.easeOutCubic,
+      duration: MotionLevel.of(context).time(95, 155, 210),
+      curve: MotionLevel.of(context) == MotionLevel.rich
+          ? Curves.easeOutBack
+          : Curves.easeOutCubic,
     );
     if (reply) widget.onReply?.call();
   }

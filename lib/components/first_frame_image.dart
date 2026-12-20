@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import '../theme/navo_motion.dart';
+
 /// Keeps the preview visible until the replacement image has a decoded frame.
 /// A local file path alone does not mean the image is ready to paint.
 class FirstFrameImage extends StatelessWidget {
@@ -10,12 +12,14 @@ class FirstFrameImage extends StatelessWidget {
     this.fit = BoxFit.contain,
     this.mediaIdentity,
     this.onFrame,
+    this.blendPreview = false,
     this.filterQuality = FilterQuality.medium,
   });
 
   final VoidCallback? onFrame;
   final ImageProvider? image;
   final Widget placeholder;
+  final bool blendPreview;
   final BoxFit fit;
   final FilterQuality filterQuality;
 
@@ -40,6 +44,25 @@ class FirstFrameImage extends StatelessWidget {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (context.mounted) onFrame?.call();
           });
+        }
+        if (blendPreview &&
+            !synchronous &&
+            frame == 0 &&
+            MotionLevel.of(context) == MotionLevel.rich) {
+          return TweenAnimationBuilder<double>(
+            duration: const Duration(milliseconds: 140),
+            tween: Tween(begin: 0, end: 1),
+            child: child,
+            builder: (_, t, image) => Stack(
+              fit: StackFit.expand,
+              children: [
+                if (t < 1) Positioned.fill(child: placeholder),
+                Positioned.fill(
+                  child: Opacity(opacity: t, child: image),
+                ),
+              ],
+            ),
+          );
         }
         return Stack(
           fit: StackFit.expand,

@@ -2988,6 +2988,7 @@ class _DesktopZoomableImageState extends State<_DesktopZoomableImage> {
       child: SizedBox.expand(
         child: FirstFrameImage(
           image: widget.provider,
+          blendPreview: true,
           onFrame: widget.onFrame,
           placeholder: widget.placeholder,
         ),

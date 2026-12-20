@@ -1882,6 +1882,8 @@ class ChatViewModel extends ChangeNotifier {
   }
 
   bool get hasActiveChatAction => _chatActions.isNotEmpty;
+  bool get hasTypingAction =>
+      _chatActions.values.any((a) => a.actionType == 'chatActionTyping');
 
   bool isRead(ChatMessage m) =>
       m.isOutgoing && !m.isSending && !m.isFailed && m.id <= lastReadOutboxId;

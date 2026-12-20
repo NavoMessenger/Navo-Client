@@ -18,9 +18,22 @@ class LiveMessageMotion {
     _burst = 0;
   }
 
+  Offset? _gestureOrigin;
+
+  // Only synchronous dispatches from this gesture inherit its position.
+  void fromGesture(Offset? position, void Function() send) {
+    final previous = _gestureOrigin;
+    _gestureOrigin = position;
+    try {
+      send();
+    } finally {
+      _gestureOrigin = previous;
+    }
+  }
+
   void dispatch(int id, {Offset? origin}) {
     if (_local.length >= 32) _local.remove(_local.keys.first);
-    _local[id] = (_now(), origin);
+    _local[id] = (_now(), origin ?? _gestureOrigin);
   }
 
   void arrive(int row, {required bool outgoing, int? sendingId}) {

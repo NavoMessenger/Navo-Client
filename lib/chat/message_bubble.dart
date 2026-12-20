@@ -245,9 +245,12 @@ class _MessageBubbleState extends State<MessageBubble> {
   late final int _accountSlot = TdClient.shared.activeSlot;
   final GlobalKey _bubbleKey = GlobalKey();
   // Decisions belong to the mounted row, not to subsequent server IDs.
+  late final _sendShape = messageSendShape(widget.message);
   late final bool _enter = widget.animateEntry;
   bool _hasBuilt = false;
   bool _hadReactions = false;
+  bool _hadEdit = false;
+  bool _showEditCue = false;
   bool _reactionsAdded = false;
   late final Offset? _entryOrigin = widget.entryOrigin;
   bool _stickerReady = false;
@@ -406,6 +409,9 @@ class _MessageBubbleState extends State<MessageBubble> {
     _reactionsAdded =
         _hasBuilt && !_hadReactions && message.reactions.isNotEmpty;
     _hadReactions = message.reactions.isNotEmpty;
+    _showEditCue =
+        _hasBuilt && !_hadEdit && message.isEdited && widget.animationsActive;
+    _hadEdit = message.isEdited;
     _hasBuilt = true;
     return MessageTypographyScope(child: _buildMessage(context));
   }
@@ -445,6 +451,7 @@ class _MessageBubbleState extends State<MessageBubble> {
           : MotionCue(
               initial: true,
               origin: _entryOrigin,
+              shape: outgoing ? _sendShape : SendShape.text,
               kind: outgoing ? MotionKind.send : MotionKind.receive,
               anchor: outgoing ? Alignment.bottomRight : Alignment.bottomLeft,
               child: RepaintBoundary(child: body),
@@ -918,6 +925,7 @@ class _MessageBubbleState extends State<MessageBubble> {
     updates: MessageMetadataScope.of(context),
     builder: (current) => MessageMeta(
       message: MessageMetaSnapshot.fromMessage(current),
+      animateEdit: _showEditCue,
       outgoing: outgoing,
       color: color,
       isRead:
@@ -4174,4 +4182,25 @@ class _LatexView extends StatelessWidget {
       return Text(expression, style: style);
     }
   }
+}
+
+SendShape messageSendShape(ChatMessage m) {
+  if (m.forwardOrigin != null ||
+      m.forwardFromChatId != null ||
+      m.forwardFromUserId != null) {
+    return SendShape.forward;
+  }
+  if (m.isAnimatedEmoji) return SendShape.sticker;
+  return switch (m.contentType) {
+    'messageSticker' || 'messageAnimatedEmoji' => SendShape.sticker,
+    'messageVoiceNote' || 'messageAudio' => SendShape.voice,
+    'messageDocument' => SendShape.file,
+    'messageVideo' ||
+    'messageVideoNote' ||
+    'messageAnimation' => SendShape.video,
+    'messagePhoto' => SendShape.photo,
+    _ when m.replyToMessageId != null => SendShape.reply,
+    _ when m.text.length > 90 || m.text.contains('\n') => SendShape.paragraph,
+    _ => SendShape.text,
+  };
 }

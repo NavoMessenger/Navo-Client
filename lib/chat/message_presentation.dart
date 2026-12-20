@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../components/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../theme/date_text.dart';
+import '../theme/navo_motion.dart';
 import '../tdlib/td_models.dart';
 import 'message_delivery_ticks.dart';
 import 'package:provider/provider.dart';
@@ -122,12 +123,14 @@ class MessageMeta extends StatelessWidget {
     this.isChannel = false,
     this.maxWidth = 220,
     this.compactSignature = false,
+    this.animateEdit = false,
   });
   final MessageMetaSnapshot message;
   final bool outgoing, isRead, isChannel;
   final Color color;
   final double maxWidth;
   final bool compactSignature;
+  final bool animateEdit;
   @override
   Widget build(BuildContext context) {
     final time = DateText.bubbleLabel(message.date);
@@ -198,7 +201,10 @@ class MessageMeta extends StatelessWidget {
           ),
         ],
         if (message.isEdited) ...[
-          Icon(HeroAppIcons.pen.data, size: 11, color: color),
+          MotionCue(
+            initial: animateEdit,
+            child: Icon(HeroAppIcons.pen.data, size: 11, color: color),
+          ),
           const SizedBox(width: 3),
         ],
         if (time.isNotEmpty)

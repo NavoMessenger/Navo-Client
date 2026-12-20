@@ -42,6 +42,7 @@ import '../tdlib/td_client.dart';
 import '../tdlib/td_image_loader.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
+import '../theme/navo_motion.dart';
 import '../theme/theme_controller.dart';
 import 'emoji_status_picker.dart';
 import 'qr_code_view.dart';
@@ -873,7 +874,14 @@ class _ProfileViewState extends State<ProfileView> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               else if (selected)
-                AppIcon(HeroAppIcons.check, size: 16, color: AppTheme.brand),
+                MotionCue(
+                  initial: true,
+                  child: AppIcon(
+                    HeroAppIcons.check,
+                    size: 16,
+                    color: AppTheme.brand,
+                  ),
+                ),
               if (_switchingAccountSlot == null)
                 GlassPopupMenu<VoidCallback>(
                   trigger: const Icon(Icons.more_horiz),

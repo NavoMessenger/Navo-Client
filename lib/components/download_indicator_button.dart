@@ -209,10 +209,13 @@ class _DownloadIndicatorButtonState extends State<DownloadIndicatorButton>
                     ),
                   ),
                 ),
-                AppIcon(
-                  icon,
-                  size: onlyRecent || allPaused ? 13 : 14,
-                  color: iconColor,
+                MotionCue(
+                  event: (onlyRecent, allPaused, hasActive),
+                  child: AppIcon(
+                    icon,
+                    size: onlyRecent || allPaused ? 13 : 14,
+                    color: iconColor,
+                  ),
                 ),
                 if (state.badgeCount > 1)
                   Positioned(

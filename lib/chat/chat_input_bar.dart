@@ -268,6 +268,20 @@ class _ChatInputBarState extends State<ChatInputBar> {
       ? _desktopRecorderReady
       : _recorder != null;
   double _pressStartY = 0;
+  final _voiceDrag = ValueNotifier<double>(0);
+  Offset? _voiceOrigin;
+  Offset? _pickerOrigin;
+  Widget _observePicker(Widget child) => Listener(
+    onPointerDown: (e) => _pickerOrigin = e.position,
+    onPointerCancel: (_) => _pickerOrigin = null,
+    onPointerUp: (_) {
+      final start = _pickerOrigin;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (identical(start, _pickerOrigin)) _pickerOrigin = null;
+      });
+    },
+    child: child,
+  );
   Timer? _recTimer;
   Future<void>? _recStartFuture;
   final VoicePlayer _previewVoice = VoicePlayer();
@@ -1265,6 +1279,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
 
   @override
   void dispose() {
+    _voiceDrag.dispose();
     MobileComposerPasteBridge.deactivate(this);
     CallSessionCoordinator.shared.unregisterInterruption(this);
     PendingVoicePreviews.shared.removeListener(_previewsChanged);
@@ -1494,23 +1509,28 @@ class _ChatInputBarState extends State<ChatInputBar> {
                 // size of the popup. Only its rounded clip is needed here.
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(AppRadius.sheet),
-                  child: ComposerMediaPicker(
-                    chatId: vm.chatId,
-                    initialTab: _mediaPickerTab,
-                    allowedTabs: _allowedMediaPickerTabs,
-                    height: availableSize.height,
-                    onInsertEmoji: (emoji) {
-                      _controller.insertText(emoji);
-                    },
-                    onInsertCustomEmoji: (id, emoji) {
-                      _controller.insertCustomEmoji(id, emoji);
-                    },
-                    onSendSticker: (item) {
-                      widget.vm.sendSticker(item);
-                      _openSystemKeyboard(deferPanelCollapse: true);
-                    },
-                    onSendGif: _sendGifFromPicker,
-                    onClose: _openSystemKeyboard,
+                  child: _observePicker(
+                    ComposerMediaPicker(
+                      chatId: vm.chatId,
+                      initialTab: _mediaPickerTab,
+                      allowedTabs: _allowedMediaPickerTabs,
+                      height: availableSize.height,
+                      onInsertEmoji: (emoji) {
+                        _controller.insertText(emoji);
+                      },
+                      onInsertCustomEmoji: (id, emoji) {
+                        _controller.insertCustomEmoji(id, emoji);
+                      },
+                      onSendSticker: (item) {
+                        widget.vm.liveMotion.fromGesture(
+                          _pickerOrigin,
+                          () => widget.vm.sendSticker(item),
+                        );
+                        _openSystemKeyboard(deferPanelCollapse: true);
+                      },
+                      onSendGif: _sendGifFromPicker,
+                      onClose: _openSystemKeyboard,
+                    ),
                   ),
                 ),
               ),
@@ -1523,19 +1543,21 @@ class _ChatInputBarState extends State<ChatInputBar> {
   }
 
   void _sendGifFromPicker(GifItem item) {
-    if (item.isInline) {
-      widget.vm.sendInlineQueryResult(
-        queryId: item.inlineQueryId!,
-        resultId: item.resultId!,
-      );
-    } else {
-      widget.vm.sendAnimationFile(
-        fileId: item.id,
-        remoteId: item.remoteId,
-        width: item.width,
-        height: item.height,
-      );
-    }
+    widget.vm.liveMotion.fromGesture(_pickerOrigin, () {
+      if (item.isInline) {
+        widget.vm.sendInlineQueryResult(
+          queryId: item.inlineQueryId!,
+          resultId: item.resultId!,
+        );
+      } else {
+        widget.vm.sendAnimationFile(
+          fileId: item.id,
+          remoteId: item.remoteId,
+          width: item.width,
+          height: item.height,
+        );
+      }
+    });
     _openSystemKeyboard(deferPanelCollapse: true);
   }
 
@@ -1925,7 +1947,10 @@ class _ChatInputBarState extends State<ChatInputBar> {
         PendingVoicePreview(path, duration, waveform: _recordWaveform.encode()),
       );
     } else {
-      vm.sendVoice(path, duration, waveform: _recordWaveform.encode());
+      vm.liveMotion.fromGesture(
+        _voiceOrigin,
+        () => vm.sendVoice(path, duration, waveform: _recordWaveform.encode()),
+      );
     }
     _finishVoiceSession(session);
     _closePanel();
@@ -4649,24 +4674,29 @@ class _ChatInputBarState extends State<ChatInputBar> {
 
   Widget _mediaPickerPanel() {
     final height = _composerExpandedPanelHeight(360);
-    return ComposerMediaPicker(
-      chatId: vm.chatId,
-      initialTab: _mediaPickerTab,
-      allowedTabs: _allowedMediaPickerTabs,
-      height: height,
-      onInsertEmoji: (emoji) {
-        _controller.insertText(emoji);
-      },
-      onInsertCustomEmoji: (id, emoji) {
-        _controller.insertCustomEmoji(id, emoji);
-      },
-      onSendSticker: (item) {
-        _wantSoftKeyboard = false;
-        widget.vm.sendSticker(item);
-        _closePanel();
-      },
-      onSendGif: _sendGifFromPicker,
-      onClose: _openSystemKeyboard,
+    return _observePicker(
+      ComposerMediaPicker(
+        chatId: vm.chatId,
+        initialTab: _mediaPickerTab,
+        allowedTabs: _allowedMediaPickerTabs,
+        height: height,
+        onInsertEmoji: (emoji) {
+          _controller.insertText(emoji);
+        },
+        onInsertCustomEmoji: (id, emoji) {
+          _controller.insertCustomEmoji(id, emoji);
+        },
+        onSendSticker: (item) {
+          _wantSoftKeyboard = false;
+          widget.vm.liveMotion.fromGesture(
+            _pickerOrigin,
+            () => widget.vm.sendSticker(item),
+          );
+          _closePanel();
+        },
+        onSendGif: _sendGifFromPicker,
+        onClose: _openSystemKeyboard,
+      ),
     );
   }
 
@@ -4730,6 +4760,8 @@ class _ChatInputBarState extends State<ChatInputBar> {
                     _voicePhase = _VoiceRecordPhase.preparing;
                     _voicePointerDown = true;
                     _pressStartY = e.position.dy;
+                    _voiceOrigin = e.position;
+                    _voiceDrag.value = 0;
                     _releaseSession = null;
                     _cancelSession = null;
                     _recordCancelled = false;
@@ -4742,9 +4774,11 @@ class _ChatInputBarState extends State<ChatInputBar> {
                   },
                   onPointerMove: (e) {
                     if (_activeVoiceSession == null || !_recording) return;
-                    final cancel = e.position.dy - _pressStartY < -70;
+                    final distance = _pressStartY - e.position.dy;
+                    final cancel = distance > 70;
+                    _voiceDrag.value = (distance / 70).clamp(0.0, 1.0);
                     if (cancel != _recordCancelled) {
-                      _recordCancelled = cancel;
+                      setState(() => _recordCancelled = cancel);
                       if (cancel) {
                         _cancelSession = _activeVoiceSession;
                       } else if (_cancelSession == _activeVoiceSession) {
@@ -4753,6 +4787,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                     }
                   },
                   onPointerUp: (_) {
+                    _voiceDrag.value = 0;
                     final session = _activeVoiceSession;
                     if (session == null) return;
                     _voicePointerDown = false;
@@ -4769,6 +4804,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                     }
                   },
                   onPointerCancel: (_) {
+                    _voiceDrag.value = 0;
                     final session = _activeVoiceSession;
                     if (session == null) return;
                     _voicePointerDown = false;
@@ -4786,29 +4822,47 @@ class _ChatInputBarState extends State<ChatInputBar> {
                       unawaited(_prepareRecorder(session: session));
                     }
                   },
-                  child: AnimatedScale(
-                    scale: _recording ? 1.12 : 1,
-                    duration: AppMotion.duration(
-                      context,
-                      const Duration(milliseconds: 150),
-                    ),
-                    child: Container(
-                      width: buttonSize,
-                      height: buttonSize,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: _recordCancelled
-                            ? AppTheme.tagRed
-                            : context.chatThemeAccent,
-                        shape: BoxShape.circle,
+                  behavior: HitTestBehavior.opaque,
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _voiceDrag,
+                    builder: (context, distance, child) {
+                      final level = MotionLevel.of(context);
+                      return Transform.translate(
+                        offset: Offset(
+                          0,
+                          !level.spatial
+                              ? 0
+                              : -distance *
+                                    (level == MotionLevel.rich ? 22 : 12),
+                        ),
+                        transformHitTests: false,
+                        child: child,
+                      );
+                    },
+                    child: AnimatedScale(
+                      scale: _recording ? 1.12 : 1,
+                      duration: AppMotion.duration(
+                        context,
+                        const Duration(milliseconds: 150),
                       ),
-                      child: AppIcon(
-                        HeroAppIcons.microphone,
-                        size: 32,
-                        color: readableForeground(
-                          _recordCancelled
+                      child: Container(
+                        width: buttonSize,
+                        height: buttonSize,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: _recordCancelled
                               ? AppTheme.tagRed
                               : context.chatThemeAccent,
+                          shape: BoxShape.circle,
+                        ),
+                        child: AppIcon(
+                          HeroAppIcons.microphone,
+                          size: 32,
+                          color: readableForeground(
+                            _recordCancelled
+                                ? AppTheme.tagRed
+                                : context.chatThemeAccent,
+                          ),
                         ),
                       ),
                     ),

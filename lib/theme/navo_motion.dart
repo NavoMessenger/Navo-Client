@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'adaptive_glass.dart';
@@ -40,7 +42,34 @@ enum MotionLevel {
   bool get spatial => this == normal || this == rich;
 }
 
-enum MotionKind { pop, enter, send, receive, move, pane, expand, celebrate }
+enum SendShape {
+  text(.19),
+  paragraph(.045),
+  reply(.12),
+  forward(.15),
+  voice(.21),
+  file(.16),
+  sticker(.46),
+  photo(.26),
+  video(.23),
+  album(.14);
+
+  const SendShape(this.shrink);
+  final double shrink;
+}
+
+enum MotionKind {
+  call,
+  counter,
+  pop,
+  enter,
+  send,
+  receive,
+  move,
+  pane,
+  expand,
+  celebrate,
+}
 
 /// Keeps the real child mounted. Unlike a cross-fade, never retains an old
 /// editor, media player, account, or message. Idle rows own no ticker.
@@ -55,6 +84,7 @@ class MotionCue extends StatefulWidget {
     this.enabled = true,
     this.anchor = Alignment.center,
     this.origin,
+    this.shape = SendShape.text,
   });
   final Widget child;
   final Object? event;
@@ -63,6 +93,7 @@ class MotionCue extends StatefulWidget {
   final double distance;
   final AlignmentGeometry anchor;
   final Offset? origin;
+  final SendShape shape;
   @override
   State<MotionCue> createState() => _MotionCueState();
 }
@@ -120,7 +151,14 @@ class _MotionCueState extends State<MotionCue> with TickerProviderStateMixin {
         ? Offset.zero
         : switch (kind) {
             MotionKind.move => Offset(0, delta + _from.dy * _remaining),
-            MotionKind.send => Offset((rich ? -32 : -12) * dx, rich ? 38 : 22),
+            MotionKind.counter => Offset(0, rich ? 7 : 4),
+            MotionKind.send => switch (widget.shape) {
+              SendShape.paragraph => Offset(0, rich ? 22 : 12),
+              SendShape.forward => Offset((rich ? -42 : -18) * dx, 6),
+              SendShape.voice => Offset(0, rich ? 44 : 20),
+              SendShape.sticker => Offset(-18 * dx, rich ? 66 : 32),
+              _ => Offset((rich ? -32 : -12) * dx, rich ? 38 : 22),
+            },
             MotionKind.receive => Offset(-8 * dx, 8),
             MotionKind.pane => Offset((rich ? 28 : 14) * dx, 0),
             MotionKind.enter ||
@@ -130,8 +168,13 @@ class _MotionCueState extends State<MotionCue> with TickerProviderStateMixin {
     final controller = _controller ??= AnimationController(vsync: this)
       ..addStatusListener(_status);
     controller.duration = switch (kind) {
-      MotionKind.send => level.time(95, 195, 255),
+      MotionKind.send =>
+        widget.shape == SendShape.sticker
+            ? level.time(95, 220, 310)
+            : level.time(95, 195, 255),
+      MotionKind.counter => level.time(80, 125, 165),
       MotionKind.pop => level.time(80, 135, 190),
+      MotionKind.call => level.time(95, 190, 320),
       MotionKind.celebrate => level.time(100, 220, 320),
       _ => level.time(95, 175, 225),
     };
@@ -144,13 +187,14 @@ class _MotionCueState extends State<MotionCue> with TickerProviderStateMixin {
         if (box is! RenderBox ||
             !box.attached ||
             !box.hasSize ||
-            box.size.height > 156) {
+            box.size.height > 300 ||
+            widget.shape == SendShape.paragraph) {
           return;
         }
         final local = box.globalToLocal(origin);
         if (!local.isFinite) return;
         _from = Offset(
-          (local.dx - box.size.width / 2).clamp(-220.0, 0.0),
+          (local.dx - box.size.width / 2).clamp(-220.0, 220.0),
           (local.dy - box.size.height / 2).clamp(8.0, 100.0),
         );
       });
@@ -197,12 +241,21 @@ class _MotionCueState extends State<MotionCue> with TickerProviderStateMixin {
           ? 0.0
           : switch (kind) {
               MotionKind.pop => rich ? .24 : .12,
-              MotionKind.send => rich ? .19 : .06,
+              MotionKind.send => widget.shape.shrink * (rich ? 1 : .45),
               MotionKind.celebrate => rich ? .34 : .12,
-              MotionKind.expand => rich ? .14 : .06,
+              MotionKind.call || MotionKind.expand => rich ? .14 : .06,
               MotionKind.move => rich && _from.dy > 0 ? -.012 : 0.0,
               _ => 0.0,
             };
+      final sending = kind == MotionKind.send;
+      final tilt = rich && sending
+          ? switch (widget.shape) {
+              SendShape.sticker => -.22,
+              SendShape.file => .06,
+              SendShape.photo => -.045,
+              _ => 0.0,
+            }
+          : 0.0;
       final offset = _from * k;
       final opacity =
           move ||
@@ -210,16 +263,33 @@ class _MotionCueState extends State<MotionCue> with TickerProviderStateMixin {
               kind == MotionKind.expand && _level.spatial
           ? 1.0
           : (t * (_level == MotionLevel.light ? 1.0 : 2.8)).clamp(0.0, 1.0);
+      final matrix = Matrix4.identity()
+        ..translateByDouble(offset.dx, offset.dy, 0, 1);
+      if (tilt != 0 && k != 0) matrix.rotateZ(tilt * k);
+      final horizontal =
+          sending &&
+          (widget.shape == SendShape.voice || widget.shape == SendShape.reply);
       return Transform(
         alignment: widget.anchor,
-        transform: Matrix4.identity()
-          ..translateByDouble(offset.dx, offset.dy, 0, 1)
-          ..scaleByDouble(1 - amount * k, 1 - amount * k, 1, 1),
+        transform: matrix
+          ..scaleByDouble(
+            1 - amount * k,
+            1 - amount * k * (horizontal ? .32 : 1),
+            1,
+            1,
+          ),
         child: Opacity(
           opacity: opacity,
-          child: kind == MotionKind.send
+          child: kind == MotionKind.call
               ? CustomPaint(
-                  foregroundPainter: rich && t < 1 ? _SendGlint(t) : null,
+                  painter: rich && t < 1 ? _CallRing(t) : null,
+                  child: child,
+                )
+              : sending || kind == MotionKind.celebrate
+              ? CustomPaint(
+                  foregroundPainter: rich && t < 1
+                      ? _SendGlint(t, sending ? widget.shape : null)
+                      : null,
                   child: child,
                 )
               : child,
@@ -311,11 +381,85 @@ class _TracePainter extends CustomPainter {
 }
 
 class _SendGlint extends CustomPainter {
-  const _SendGlint(this.t);
+  const _SendGlint(this.t, this.shape);
+  final SendShape? shape;
   final double t;
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.height > 140 || size.width < 28) return;
+    if (size.height < 12 || size.width < 28) return;
+    final paint = Paint()
+      ..color = Colors.white.withValues(alpha: 2.4 * t * (1 - t))
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    final center = size.center(Offset.zero);
+    if (shape == null || shape == SendShape.sticker) {
+      final radius = math.min(center.dx, center.dy);
+      for (var i = 0; i < 12; i++) {
+        paint.color = [
+          const Color(0xffffbd47),
+          const Color(0xff51caff),
+          const Color(0xfffe83b8),
+        ][i % 3].withValues(alpha: 4 * t * (1 - t));
+        final angle = i * math.pi / 6 + t * .28;
+        final direction = Offset(math.cos(angle), math.sin(angle));
+        final point = center + direction * radius * (.46 + .46 * t);
+        canvas.drawLine(
+          point,
+          point + direction * math.min(4, radius * .08),
+          paint,
+        );
+      }
+      return;
+    }
+    if (shape == SendShape.voice) {
+      for (var i = 0; i < 11; i++) {
+        final h =
+            math.min(8.0, center.dy * .6) *
+            (.6 + .4 * math.sin(i * 1.6 - 10 * t));
+        final p = Offset(size.width * (.34 + .04 * i), center.dy);
+        canvas.drawLine(p - Offset(0, h), p + Offset(0, h), paint);
+      }
+      return;
+    }
+    if (shape == SendShape.album) {
+      final inset = (1 - t) * .18;
+      canvas.drawLine(
+        Offset(center.dx, size.height * inset),
+        Offset(center.dx, size.height * (1 - inset)),
+        paint,
+      );
+      canvas.drawLine(
+        Offset(size.width * inset, center.dy),
+        Offset(size.width * (1 - inset), center.dy),
+        paint,
+      );
+      return;
+    }
+    if (shape == SendShape.video) {
+      paint.style = PaintingStyle.stroke;
+      canvas.drawArc(
+        Rect.fromCircle(
+          center: center,
+          radius: math.min(24, math.min(center.dx, center.dy) * .65),
+        ),
+        -math.pi / 2,
+        math.pi * 2 * t,
+        false,
+        paint,
+      );
+      return;
+    }
+    if (shape == SendShape.reply ||
+        shape == SendShape.file ||
+        shape == SendShape.paragraph) {
+      canvas.drawLine(
+        const Offset(5, 6),
+        Offset(5, 6 + (size.height - 12) * t),
+        paint,
+      );
+      return;
+    }
+    if (size.height > 140) return;
     final width = size.width * .26;
     final x = 6 + (size.width - width - 12) * t;
     canvas.drawLine(
@@ -329,5 +473,142 @@ class _SendGlint extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SendGlint old) => old.t != t;
+  bool shouldRepaint(_SendGlint old) => old.t != t || old.shape != shape;
+}
+
+class _CallRing extends CustomPainter {
+  const _CallRing(this.t);
+  final double t;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        (Offset.zero & size).inflate(13 * t),
+        Radius.circular(24 + 13 * t),
+      ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = Colors.white.withValues(alpha: .5 * (1 - t)),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CallRing old) => t != old.t;
+}
+
+/// Finite burst per typing session, including when status updates repeat.
+class TypingCue extends StatelessWidget {
+  const TypingCue({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final level = MotionLevel.of(context);
+    if (!level.spatial) return const SizedBox.shrink();
+    return SizedBox(
+      width: 21,
+      height: 12,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: level.time(0, 600, 960),
+        builder: (context, t, _) => CustomPaint(
+          painter: _Dots(t, level == MotionLevel.rich, context.colors.linkBlue),
+        ),
+      ),
+    );
+  }
+}
+
+class _Dots extends CustomPainter {
+  const _Dots(this.t, this.rich, this.color);
+  final double t;
+  final bool rich;
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    for (var i = 0; i < 3; i++) {
+      final lift =
+          math.sin(math.pi * t) *
+          math.sin((rich ? 4 : 2) * math.pi * t - i * 1.2);
+      canvas.drawCircle(Offset(3 + i * 5, 6 - 2.8 * lift), 1.75, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Dots old) =>
+      t != old.t || color != old.color || rich != old.rich;
+}
+
+class ReactionFlight extends StatelessWidget {
+  const ReactionFlight({
+    super.key,
+    required this.start,
+    required this.end,
+    required this.emoji,
+    required this.onEnd,
+  });
+  final Offset start, end;
+  final String emoji;
+  final VoidCallback onEnd;
+  @override
+  Widget build(BuildContext context) {
+    final level = MotionLevel.of(context);
+    return Align(
+      alignment: Alignment.topLeft,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: level.time(0, 165, 245),
+        curve: Curves.easeOutCubic,
+        onEnd: onEnd,
+        child: SizedBox.square(
+          dimension: 32,
+          child: Center(
+            child: Text(
+              emoji,
+              style: const TextStyle(fontSize: 24),
+              textScaler: TextScaler.noScaling,
+            ),
+          ),
+        ),
+        builder: (context, t, child) {
+          final arc = level == MotionLevel.rich ? math.sin(t * math.pi) : 0.0;
+          return Transform.translate(
+            offset: Offset.lerp(start, end, t)! - Offset(16, 16 + arc * 34),
+            child: Transform.scale(
+              scale: 1 + .3 * arc - .4 * t,
+              child: Opacity(
+                opacity: level.spatial ? 1 - t * t * t : 0,
+                child: child,
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class JumpHighlight extends StatelessWidget {
+  const JumpHighlight({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final level = MotionLevel.of(context);
+    final color = context.colors.linkBlue;
+    Widget highlight(double alpha) => DecoratedBox(
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: alpha),
+        borderRadius: BorderRadius.circular(12),
+      ),
+    );
+    if (!level.spatial) return highlight(.18);
+    return TweenAnimationBuilder<double>(
+      duration: const Duration(milliseconds: 680),
+      tween: Tween(begin: 0, end: 1),
+      builder: (context, t, _) => highlight(
+        (level == MotionLevel.rich ? .24 : .19) *
+            math.min(1, .5 + 4 * t) *
+            math.min(1, 2.5 * (1 - t)),
+      ),
+    );
+  }
 }

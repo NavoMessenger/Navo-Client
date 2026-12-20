@@ -165,8 +165,11 @@ class UnreadBadge extends StatelessWidget {
       : AppTheme.unreadBadge;
 
   @override
-  Widget build(BuildContext context) =>
-      MotionCue(event: (count, mention, reaction), child: _body(context));
+  Widget build(BuildContext context) => MotionCue(
+    kind: mention || reaction ? MotionKind.pop : MotionKind.counter,
+    event: (count, mention, reaction),
+    child: _body(context),
+  );
   Widget _body(BuildContext context) {
     if (!mention && !reaction && count <= 0) return const SizedBox.shrink();
     if (mention && count <= 0) return const SizedBox.shrink();

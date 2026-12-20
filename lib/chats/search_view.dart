@@ -515,7 +515,12 @@ Only use ids from the corpus. No preamble.
       child: Scrollbar(
         controller: _scrollController,
         thumbVisibility: isDesktopPlatform,
-        child: list,
+        child: MotionCue(
+          initial: !emptyQuery,
+          event: (_tab, emptyQuery),
+          kind: MotionKind.pane,
+          child: list,
+        ),
       ),
     );
   }

@@ -2715,6 +2715,7 @@ class _ChatViewState extends State<ChatView>
   }
 
   Rect? _dismissal;
+  ({String emoji, Offset start, Offset end, int chat})? _reactionFlight;
 
   Future<void> _runDeleteAction(Future<void> Function() action) async {
     try {
@@ -3339,6 +3340,25 @@ class _ChatViewState extends State<ChatView>
                       ),
                       if (_actionTarget != null && !_isSelecting)
                         _actionMenuOverlay(),
+                      if (_reactionFlight case final flight?
+                          when flight.chat == _vm.chatId)
+                        Positioned.fill(
+                          key: ObjectKey(flight.start),
+                          child: IgnorePointer(
+                            child: ExcludeSemantics(
+                              child: ReactionFlight(
+                                start: flight.start,
+                                end: flight.end,
+                                emoji: flight.emoji,
+                                onEnd: () {
+                                  if (mounted && _reactionFlight == flight) {
+                                    setState(() => _reactionFlight = null);
+                                  }
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
                       if (_dismissal case final bounds?)
                         Positioned.fromRect(
                           rect: bounds,
@@ -4940,15 +4960,38 @@ class _ChatViewState extends State<ChatView>
           children: [
             title,
             if (line.isNotEmpty)
-              Text(
-                line,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTextStyle.caption(
-                  overlay != null
-                      ? c.textSecondary
-                      : (actionActive ? AppTheme.brand : c.textSecondary),
-                ).copyWith(height: 1.15),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (overlay == null && actionActive && _vm.hasTypingAction)
+                    const TypingCue()
+                  else if (overlay == null && !actionActive && _vm.peerOnline)
+                    const MotionCue(
+                      initial: true,
+                      child: Padding(
+                        padding: EdgeInsetsDirectional.only(end: 4),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Color(0xff34be78),
+                            shape: BoxShape.circle,
+                          ),
+                          child: SizedBox.square(dimension: 6),
+                        ),
+                      ),
+                    ),
+                  Flexible(
+                    child: Text(
+                      line,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyle.caption(
+                        overlay != null
+                            ? c.textSecondary
+                            : (actionActive ? AppTheme.brand : c.textSecondary),
+                      ).copyWith(height: 1.15),
+                    ),
+                  ),
+                ],
               ),
           ],
         );
@@ -6248,65 +6291,71 @@ class _ChatViewState extends State<ChatView>
     final text = pinned.text.trim().isEmpty
         ? AppStringKeys.chatSearchMessageResultLabel
         : pinned.text.replaceAll('\n', ' ');
-    return glassSurface(
-      semantic: GlassSemantic.notice,
-      showShadow: true,
-      height: height,
-      borderRadius: BorderRadius.circular(14),
-      padding: const EdgeInsets.only(left: 10, right: 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _cyclePinnedFromBar,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    AppStrings.t(AppStringKeys.chatPinnedMessageBar),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.tiny(c.textTertiary),
-                  ),
-                  Text(
-                    text,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.callout(c.textPrimary),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _openPinnedMessagesList,
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: SizedBox(
-                width: 20,
-                height: 18,
-                child: CustomPaint(
-                  painter: _PinnedMessagesGlyphPainter(color: c.textTertiary),
+    return MotionCue(
+      initial: true,
+      event: pinned.id,
+      kind: MotionKind.expand,
+      anchor: Alignment.topCenter,
+      child: glassSurface(
+        semantic: GlassSemantic.notice,
+        showShadow: true,
+        height: height,
+        borderRadius: BorderRadius.circular(14),
+        padding: const EdgeInsets.only(left: 10, right: 2),
+        child: Row(
+          children: [
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _cyclePinnedFromBar,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppStrings.t(AppStringKeys.chatPinnedMessageBar),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyle.tiny(c.textTertiary),
+                    ),
+                    Text(
+                      text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyle.callout(c.textPrimary),
+                    ),
+                  ],
                 ),
               ),
             ),
-          ),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _dismissPinnedBar,
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: AppIcon(
-                HeroAppIcons.circleXmark,
-                size: 18,
-                color: c.textTertiary,
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _openPinnedMessagesList,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: SizedBox(
+                  width: 20,
+                  height: 18,
+                  child: CustomPaint(
+                    painter: _PinnedMessagesGlyphPainter(color: c.textTertiary),
+                  ),
+                ),
               ),
             ),
-          ),
-        ],
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _dismissPinnedBar,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: AppIcon(
+                  HeroAppIcons.circleXmark,
+                  size: 18,
+                  color: c.textTertiary,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -6590,6 +6639,8 @@ class _ChatViewState extends State<ChatView>
                     entry,
                     MotionCue(
                       initial: animate,
+                      shape: SendShape.album,
+                      origin: cue?.origin,
                       kind: message.isOutgoing
                           ? MotionKind.send
                           : MotionKind.receive,
@@ -6722,14 +6773,18 @@ class _ChatViewState extends State<ChatView>
           content = ListenableBuilder(
             listenable: _ui.highlightRevision,
             child: content,
-            builder: (context, child) => DecoratedBox(
-              decoration: BoxDecoration(
-                color: entry.messages.any((m) => m.id == _highlightMessageId)
-                    ? context.colors.linkBlue.withValues(alpha: 0.18)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: child,
+            builder: (context, child) => Stack(
+              fit: StackFit.passthrough,
+              children: [
+                child!,
+                if (_highlightMessageId != null &&
+                    entry.messages.any((m) => m.id == _highlightMessageId))
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: JumpHighlight(key: ValueKey(_highlightMessageId)),
+                    ),
+                  ),
+              ],
             ),
           );
           return KeyedSubtree(
@@ -8397,8 +8452,37 @@ class _ChatViewState extends State<ChatView>
     '😴',
   ];
 
-  void _react(String emoji) {
+  void _react(String emoji, BuildContext button) {
     final target = _actionTarget;
+    final bounds = _actionRect;
+    if (target != null && bounds != null && MotionLevel.of(context).spatial) {
+      final box = _actionMenuHostKey.currentContext?.findRenderObject();
+      final source = button.findRenderObject();
+      if (box is RenderBox &&
+          source is RenderBox &&
+          box.hasSize &&
+          source.hasSize &&
+          box.attached &&
+          source.attached) {
+        final start = box.globalToLocal(
+          source.localToGlobal(source.size.center(Offset.zero)),
+        );
+        final end = box.globalToLocal(
+          bounds.isEmpty
+              ? bounds.center
+              : Offset(bounds.center.dx, bounds.bottom - 8),
+        );
+        final region = Offset.zero & box.size;
+        if (region.contains(start) && region.contains(end)) {
+          _reactionFlight = (
+            emoji: emoji,
+            start: start,
+            end: end,
+            chat: _vm.chatId,
+          );
+        }
+      }
+    }
     setState(() {
       _actionTarget = null;
       _actionSource = MessageActionSource.normal;
@@ -8680,15 +8764,17 @@ class _ChatViewState extends State<ChatView>
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final e in _quickReactionEmojis)
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _react(e),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
+              Builder(
+                builder: (button) => GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _react(e, button),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    child: Text(e, style: const TextStyle(fontSize: 28)),
                   ),
-                  child: Text(e, style: const TextStyle(fontSize: 28)),
                 ),
               ),
             if (_paidReactionAvailable) ...[
@@ -8795,13 +8881,15 @@ class _ChatViewState extends State<ChatView>
       padding: const EdgeInsets.all(10),
       children: [
         for (final e in _allReactionEmojis)
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _react(e),
-            child: Center(
-              child: Text(
-                e,
-                style: const TextStyle(fontSize: reactionEmojiSize),
+          Builder(
+            builder: (button) => GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _react(e, button),
+              child: Center(
+                child: Text(
+                  e,
+                  style: const TextStyle(fontSize: reactionEmojiSize),
+                ),
               ),
             ),
           ),

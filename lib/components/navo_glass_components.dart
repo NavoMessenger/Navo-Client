@@ -45,6 +45,7 @@ class _GlassControlFrameState extends State<_GlassControlFrame>
   bool _hovered = false, _active = true;
   int? _pointer;
   Offset _origin = Offset.zero;
+  Offset _pressPoint = Offset.zero;
   bool get _pressed => _pointer != null;
 
   @override
@@ -108,6 +109,7 @@ class _GlassControlFrameState extends State<_GlassControlFrame>
                 setState(() {
                   _pointer = event.pointer;
                   _origin = event.position;
+                  _pressPoint = event.localPosition;
                   if (event.kind == PointerDeviceKind.touch) _hovered = false;
                 });
               }
@@ -135,7 +137,12 @@ class _GlassControlFrameState extends State<_GlassControlFrame>
           curve: level == MotionLevel.rich && !_pressed
               ? Curves.easeOutBack
               : AppMotion.enter,
-          child: widget.child,
+          child: CustomPaint(
+            foregroundPainter: motion && _pressed && level == MotionLevel.rich
+                ? _TouchLight(_pressPoint)
+                : null,
+            child: widget.child,
+          ),
         ),
       ),
     );
@@ -2147,4 +2154,29 @@ class NavoGlassListTile extends StatelessWidget {
       contentPadding: contentPadding,
     );
   }
+}
+
+class _TouchLight extends CustomPainter {
+  const _TouchLight(this.at);
+  final Offset at;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = (size.shortestSide * .48).clamp(0.0, 52.0);
+    if (radius <= 0) return;
+    final center = Offset(
+      at.dx.clamp(radius, size.width - radius),
+      at.dy.clamp(radius, size.height - radius),
+    );
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    canvas.drawOval(
+      rect,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [Color(0x32ffffff), Color(0x00ffffff)],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TouchLight old) => old.at != at;
 }

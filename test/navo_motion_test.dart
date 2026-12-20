@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:navo/app/page_transitions.dart';
 import 'package:navo/chat/live_message_motion.dart';
+import 'package:navo/chat/message_bubble.dart';
+import 'package:navo/tdlib/td_models.dart';
 import 'package:navo/theme/adaptive_glass.dart';
 import 'package:navo/theme/glass_performance_controller.dart';
 import 'package:navo/theme/navo_motion.dart';
@@ -33,6 +35,53 @@ Widget host(
   ),
 );
 void main() {
+  test('gesture origins are scoped to dispatch and cleared on errors', () {
+    final ledger = LiveMessageMotion();
+    expect(
+      () => ledger.fromGesture(const Offset(10, 20), () {
+        ledger.dispatch(1);
+        throw StateError('cancel');
+      }),
+      throwsStateError,
+    );
+    ledger.dispatch(2);
+    ledger.arrive(1, outgoing: true, sendingId: 1);
+    ledger.arrive(2, outgoing: true, sendingId: 2);
+    expect(ledger.take(1)?.origin, const Offset(10, 20));
+    expect(ledger.take(2)!.origin, isNull);
+  });
+  test('selects send motion without changing message text', () {
+    for (final entry in {
+      'messagePhoto': SendShape.photo,
+      'messageSticker': SendShape.sticker,
+      'messageVoiceNote': SendShape.voice,
+      'messageDocument': SendShape.file,
+      'messageAudio': SendShape.voice,
+      'messageVideoNote': SendShape.video,
+      'messageVideo': SendShape.video,
+      'messageAnimation': SendShape.video,
+      'messageAnimatedEmoji': SendShape.sticker,
+      'messageText': SendShape.text,
+    }.entries) {
+      const original = 't.me/hello @hello';
+      final m = ChatMessage(
+        id: 1,
+        isOutgoing: true,
+        text: original,
+        date: 1,
+        contentType: entry.key,
+      );
+      expect(messageSendShape(m), entry.value);
+      expect(m.text, original);
+    }
+    final m = ChatMessage(id: 2, isOutgoing: true, text: 'a\nb', date: 1);
+    expect(messageSendShape(m), SendShape.paragraph);
+    m.replyToMessageId = 1;
+    expect(messageSendShape(m), SendShape.reply);
+    m.forwardFromUserId = 2;
+    expect(messageSendShape(m), SendShape.forward);
+  });
+
   test('dispatch, merge and ack consume one motion on the stable row', () {
     var elapsed = Duration.zero;
     final ledger = LiveMessageMotion(now: () => elapsed);
@@ -64,6 +113,49 @@ void main() {
     TargetPlatform.macOS,
     TargetPlatform.windows,
   ]) {
+    testWidgets(
+      '$platform typed sends and transient cues settle with no idle ticker',
+      (tester) async {
+        for (final mode in GlassPerformanceMode.values) {
+          var completed = 0;
+          final key = UniqueKey();
+          await tester.pumpWidget(
+            host(
+              Stack(
+                key: key,
+                children: [
+                  for (final shape in SendShape.values)
+                    MotionCue(
+                      initial: true,
+                      kind: MotionKind.send,
+                      shape: shape,
+                      origin: const Offset(270, 400),
+                      child: const SizedBox(width: 100, height: 60),
+                    ),
+                  const TypingCue(),
+                  const Positioned.fill(child: JumpHighlight()),
+                  Positioned.fill(
+                    child: ReactionFlight(
+                      start: const Offset(20, 5),
+                      end: const Offset(50, 40),
+                      emoji: '👍',
+                      onEnd: () => completed++,
+                    ),
+                  ),
+                ],
+              ),
+              platform: platform,
+              mode: mode,
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 55));
+          expect(tester.takeException(), isNull);
+          await tester.pumpAndSettle();
+          expect(completed, 1);
+          expect(tester.binding.transientCallbackCount, 0);
+        }
+      },
+    );
     testWidgets(
       '$platform applies all three preferences, memory and accessibility',
       (tester) async {

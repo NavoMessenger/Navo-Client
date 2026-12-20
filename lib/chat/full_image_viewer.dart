@@ -657,8 +657,21 @@ class _FullImageViewerState extends State<FullImageViewer> {
                               setState(() => _dragY = 0);
                             }
                           },
-                    child: Transform.translate(
-                      offset: Offset(0, _dragY),
+                    onVerticalDragCancel: _zoomed
+                        ? null
+                        : () => setState(() => _dragY = 0),
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(end: _dragY),
+                      duration: _dragY == 0
+                          ? MotionLevel.of(context).time(0, 155, 225)
+                          : Duration.zero,
+                      curve: MotionLevel.of(context) == MotionLevel.rich
+                          ? Curves.easeOutBack
+                          : Curves.easeOutCubic,
+                      builder: (context, y, child) => Transform.translate(
+                        offset: Offset(0, y),
+                        child: child,
+                      ),
                       child: NotificationListener<ScrollEndNotification>(
                         onNotification: (notification) {
                           if (notification.depth == 0 &&
@@ -1124,6 +1137,7 @@ class _ViewerPageState extends State<_ViewerPage> {
         child: SizedBox.expand(
           child: FirstFrameImage(
             image: _stillProvider,
+            blendPreview: widget.active,
             onFrame: () {
               if (widget.active) widget.onContentFrame();
             },

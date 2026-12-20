@@ -518,7 +518,7 @@ class _CallScreenState extends State<CallScreen> {
         MotionCue(
           initial: true,
           event: call.phase,
-          kind: MotionKind.expand,
+          kind: MotionKind.call,
           child: PhotoAvatar(
             title: call.peerName,
             photo: call.peerPhoto,
