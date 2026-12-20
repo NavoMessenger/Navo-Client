@@ -5,6 +5,7 @@
 //  TDLib's searchMessagesFilterPinned and can jump back to the original message.
 //
 
+import '../components/navo_feedback.dart';
 import '../tdlib/chat_search_cursor.dart';
 import 'dart:async';
 
@@ -239,13 +240,7 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
 
   Widget _body() {
     if (_loading) {
-      return const Center(
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-        ),
-      );
+      return const Center(child: NavoBusyIndicator());
     }
     if (_loadFailed && _items.isEmpty) {
       return _loadError();
@@ -301,7 +296,7 @@ class _PinnedMessagesViewState extends State<PinnedMessagesView> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.error_outline, size: 30, color: c.textTertiary),
+          Icon(NavoGlyph.warning, size: 30, color: c.textTertiary),
           const SizedBox(height: 8),
           NavoGlassButton(
             onPressed: _load,

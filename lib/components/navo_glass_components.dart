@@ -289,7 +289,7 @@ class NavoGlassAppBar extends StatelessWidget implements PreferredSizeWidget {
         leading ??
         (canPop
             ? NavoGlassIconButton(
-                icon: const Icon(Icons.arrow_back),
+                icon: Icon(NavoGlyph.back(context)),
                 onPressed: () => Navigator.maybePop(context),
                 semanticLabel: MaterialLocalizations.of(
                   context,
@@ -1083,7 +1083,13 @@ class NavoGlassIconButton extends StatelessWidget {
           if (onPressed == null) WidgetState.disabled,
         });
     final snapshot = glassStyleOf(context);
+    // Resolve a translucent media tint against the same stable dark backing
+    // used for untinted controls. The video underneath can change every frame.
+    final solidMediaTint = media && surfaceTint != null
+        ? Color.alphaBlend(surfaceTint, NavoControlPalette.mediaWorstCase)
+        : null;
     final contrastBase =
+        solidMediaTint ??
         surfaceTint ??
         (media
             ? NavoControlPalette.mediaWorstCase
@@ -1155,9 +1161,16 @@ class NavoGlassIconButton extends StatelessWidget {
           iconSize: glyph,
           style: IconButton.styleFrom(
             foregroundColor: foreground,
+            // Busy controls reject taps, but their indicator still needs the
+            // same backplate as the enabled action in reduced/high contrast.
+            disabledBackgroundColor:
+                media && !grouped && icon is NavoBusyIndicator
+                ? solidMediaTint ?? Colors.black
+                : null,
             backgroundColor: grouped
                 ? Colors.transparent
-                : surfaceTint ??
+                : solidMediaTint ??
+                      surfaceTint ??
                       (media
                           ? Colors.black
                           : opaqueSurfaceColor(
@@ -1177,7 +1190,9 @@ class NavoGlassIconButton extends StatelessWidget {
       enableBlur: false,
       semantic: role,
       style: snapshot,
-      fill: surfaceTint,
+      fill: solidMediaTint ?? surfaceTint,
+      backerColor: solidMediaTint,
+      platformViewFallbackColor: solidMediaTint,
       showShadow: role == GlassSemantic.navigation,
     );
     final quality = glassQualityFor(context, snapshot, semantic: role);
@@ -1202,7 +1217,14 @@ class NavoGlassIconButton extends StatelessWidget {
             iconSize: glyph,
             focusNode: focusNode,
             // A shared media layer already supplies its own dark reading base.
-            settings: media && !shared && surfaceTint == null
+            settings: solidMediaTint != null
+                ? optics.copyWith(
+                    glassColor: solidMediaTint,
+                    bodyMode: glass.GlassBodyMode.clear,
+                    saturation: 1,
+                    frostOpacity: 0,
+                  )
+                : media && !shared
                 ? optics.copyWith(backerColor: NavoControlPalette.mediaBacker)
                 : optics,
             quality: quality,
@@ -1684,7 +1706,7 @@ class NavoGlassBottomBar extends StatelessWidget {
       compositeSurfaceColor(selection, background),
     );
     final glow = motion && GlassVisualPolicy.vivid(style)
-        ? AppTheme.brand.withValues(alpha: .18)
+        ? context.colors.action.withValues(alpha: .18)
         : Colors.transparent;
     if (embedded) {
       return Padding(
@@ -1874,7 +1896,7 @@ class _NavoGlassTabBarState extends State<NavoGlassTabBar> {
       enableBlur: true,
       material: GlassMaterial.elevated,
       semantic: GlassSemantic.control,
-      tint: AppTheme.brand,
+      tint: context.colors.action,
       style: style,
     );
     final indicatorSettings = GlassVisualPolicy.indicator(style, tinted);

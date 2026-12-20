@@ -2593,7 +2593,7 @@ class _OpeningPrivateChatPageState extends State<_OpeningPrivateChatPage> {
             id: 'back',
             label: MaterialLocalizations.of(context).backButtonTooltip,
             onTap: () => Navigator.of(context).maybePop(),
-            icon: AppIcon(HeroAppIcons.chevronLeft, color: c.textPrimary),
+            icon: AppIcon(HeroAppIcons.back(context), color: c.textPrimary),
           ),
         ],
         title: Text(

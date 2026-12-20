@@ -1071,7 +1071,10 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
                             context,
                           ),
                         ),
-                        icon: const Icon(Icons.call, color: Colors.greenAccent),
+                        icon: Icon(
+                          HeroAppIcons.phone.data,
+                          color: AppColors.dark.success,
+                        ),
                         label: Text(
                           call.peerName,
                           style: const TextStyle(color: Colors.white),
@@ -1092,9 +1095,10 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
                       NavoGlassIconButton(
                         tooltip: AppStrings.t(AppStringKeys.callHangUp),
                         onPressed: _calls.end,
-                        icon: const Icon(
-                          Icons.call_end,
-                          color: Colors.redAccent,
+                        tint: AppTheme.dangerFill,
+                        icon: Icon(
+                          HeroAppIcons.phoneSlash.data,
+                          color: Colors.white,
                         ),
                       ),
                     ],

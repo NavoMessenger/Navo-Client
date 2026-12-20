@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../components/navo_feedback.dart';
 import '../theme/glass_surface_style.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
@@ -95,7 +96,7 @@ class _SavedMessagesTabRootState extends State<SavedMessagesTabRoot> {
       return _statusPage(
         context,
         title: title,
-        child: const Center(child: CircularProgressIndicator.adaptive()),
+        child: const Center(child: NavoBusyIndicator()),
       );
     }
     final chatId = _chatId;

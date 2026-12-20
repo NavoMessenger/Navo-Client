@@ -630,9 +630,6 @@ class _ComposerLinkDialogState extends State<_ComposerLinkDialog> {
       decoration: InputDecoration(
         prefixIcon: const Icon(NavoGlyph.link),
         errorMaxLines: 3,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.control),
-        ),
         hintText: AppStrings.t(AppStringKeys.composerFormatLinkHint),
         errorText: _error,
       ),

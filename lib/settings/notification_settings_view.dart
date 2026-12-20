@@ -16,6 +16,7 @@ import 'package:navo/components/navo_glass_components.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
 import '../components/app_icons.dart';
+import '../components/navo_feedback.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../notifications/android_notification_channels.dart';
@@ -154,15 +155,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
           children: [
             NavHeader(title: AppStrings.t(AppStringKeys.notificationTitle)),
             if (_loading)
-              const Expanded(
-                child: Center(
-                  child: SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                  ),
-                ),
-              )
+              const Expanded(child: Center(child: NavoBusyIndicator()))
             else
               Expanded(
                 child: NavoPageContent(
@@ -441,7 +434,7 @@ class _NotificationSettingsViewState extends State<NotificationSettingsView> {
           _card([
             option(
               NotificationOption.sender,
-              Icons.person_outline_rounded,
+              NavoGlyph.person,
               zh ? '显示发送者' : 'Show sender',
               zh ? '关闭后同时隐藏正文和图片' : 'Turn off to also hide text and images',
             ),

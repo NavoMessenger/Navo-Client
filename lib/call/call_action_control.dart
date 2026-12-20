@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 
-import '../theme/glass_surface_style.dart';
+import '../theme/app_theme.dart';
 
 /// A labelled call action shared by private calls, group calls and live streams.
 /// The media surface stays opaque; only the action itself uses the app's glass.
@@ -30,53 +30,44 @@ class CallActionControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final color = danger
-        ? scheme.error
+    final c = context.colors;
+    final tint = danger
+        ? AppTheme.dangerFill
         : active
-        ? scheme.primary
-        : onDarkMedia
-        ? Colors.white
-        : scheme.onSurface;
+        ? c.action
+        : null;
+    final foreground = active && !danger ? c.onAction : Colors.white;
     return Semantics(
       button: true,
       enabled: onPressed != null && !busy,
       toggled: danger ? null : active,
       label: label,
-      child: Tooltip(
-        message: label,
-        child: SizedBox(
-          width: size + 30,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              NavoGlassIconButton(
-                semantic: GlassSemantic.mediaControl,
-                size: size,
-                tint: danger
-                    ? scheme.error
-                    : active
-                    ? scheme.primary
-                    : null,
-                semanticLabel: label,
-                onPressed: busy ? null : onPressed,
-                icon: busy
-                    ? NavoBusyIndicator(size: 22, foreground: color)
-                    : Icon(icon, color: color, size: size * .43),
+      child: SizedBox(
+        width: size + 30,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            NavoGlassIconButton.media(
+              size: size,
+              tint: tint,
+              semanticLabel: label,
+              onPressed: busy ? null : onPressed,
+              icon: busy
+                  ? NavoBusyIndicator(size: 22, foreground: foreground)
+                  : Icon(icon, color: foreground, size: size * .43),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: onDarkMedia ? Colors.white : c.textPrimary,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
               ),
-              const SizedBox(height: 6),
-              Text(
-                label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: onDarkMedia ? Colors.white : scheme.onSurface,
-                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

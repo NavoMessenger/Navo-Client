@@ -35,6 +35,15 @@ class AppIcon extends StatelessWidget {
 class HeroAppIcons {
   const HeroAppIcons._();
 
+  static AppIconData next(BuildContext context) =>
+      Directionality.of(context) == TextDirection.rtl
+      ? chevronLeft
+      : chevronRight;
+  static AppIconData back(BuildContext context) =>
+      Directionality.of(context) == TextDirection.rtl
+      ? chevronRight
+      : chevronLeft;
+
   static const angleDown = AppIconData(HeroiconsOutline.chevronDown);
   static const arrowDown = AppIconData(HeroiconsOutline.arrowDown);
   static const arrowUp = AppIconData(HeroiconsOutline.arrowUp);
@@ -56,7 +65,7 @@ class HeroAppIcons {
   static const circleCheck = AppIconData(NavoGlyph.circleCheck);
   static const circleHalfStroke = AppIconData(HeroiconsOutline.moon);
   static const circleInfo = AppIconData(HeroiconsOutline.informationCircle);
-  static const circleMinus = AppIconData(HeroiconsOutline.minusCircle);
+  static const circleMinus = AppIconData(NavoGlyph.circleMinus);
   static const circleNotch = AppIconData(HeroiconsOutline.arrowPath);
   static const circlePlus = AppIconData(HeroiconsOutline.plusCircle);
   static const circleUser = AppIconData(NavoGlyph.circleUser);
@@ -78,8 +87,8 @@ class HeroAppIcons {
     HeroiconsOutline.ellipsisVertical,
   );
   static const expand = AppIconData(HeroiconsOutline.arrowsPointingOut);
-  static const eye = AppIconData(HeroiconsOutline.eye);
-  static const eyeSlash = AppIconData(HeroiconsOutline.eyeSlash);
+  static const eye = AppIconData(NavoGlyph.eye);
+  static const eyeSlash = AppIconData(NavoGlyph.eyeSlash);
   static const file = AppIconData(HeroiconsOutline.document);
   static const filter = AppIconData(HeroiconsOutline.funnel);
   static const flash = AppIconData(HeroiconsOutline.bolt);
@@ -178,6 +187,19 @@ class HeroAppIcons {
 
 /// Const IconData counterparts for framework slots requiring an IconData.
 abstract final class NavoGlyph {
+  // Heroicons chevrons have a fixed direction. Resolve navigation from the
+  // local reading order, including RTL panels in auxiliary windows.
+  static IconData next(BuildContext context) => HeroAppIcons.next(context).data;
+  static IconData back(BuildContext context) => HeroAppIcons.back(context).data;
+
+  static const circleMinus = HeroiconsOutline.minusCircle;
+  static const ellipsisVertical = HeroiconsOutline.ellipsisVertical;
+  static const eye = HeroiconsOutline.eye;
+  static const eyeSlash = HeroiconsOutline.eyeSlash;
+  static const grid = HeroiconsOutline.squares2x2;
+  static const person = HeroiconsOutline.user;
+  static const personAdd = HeroiconsOutline.userPlus;
+  static const warning = HeroiconsOutline.exclamationTriangle;
   static const arrowsRotate = HeroiconsOutline.arrowPath;
   static const check = HeroiconsOutline.check;
   static const chevronDown = HeroiconsOutline.chevronDown;
@@ -199,6 +221,7 @@ abstract final class NavoGlyph {
   static const sliders = HeroiconsOutline.adjustmentsHorizontal;
   static const trash = HeroiconsOutline.trash;
   static const users = HeroiconsOutline.userGroup;
+  static const usersSolid = HeroiconsSolid.userGroup;
   static const wandMagicSparkles = HeroiconsOutline.sparkles;
   static const xmark = HeroiconsOutline.xMark;
 }

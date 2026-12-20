@@ -68,7 +68,7 @@ class _LocalLivePhotoPreviewState extends State<LocalLivePhotoPreview> {
         ),
         fit: BoxFit.contain,
         gaplessPlayback: true,
-        errorBuilder: (_, error, stack) => const Icon(Icons.image),
+        errorBuilder: (_, error, stack) => const Icon(NavoGlyph.image),
       ),
     );
     final still = isVideo

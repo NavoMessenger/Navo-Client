@@ -10,6 +10,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
+import '../components/navo_feedback.dart';
 import '../tdlib/message_search_pages.dart';
 import '../tdlib/chat_search_cursor.dart';
 import '../app/navo_router.dart';
@@ -462,7 +463,7 @@ class _HashtagSearchViewState extends State<HashtagSearchView> {
   Widget _body() {
     final c = context.colors;
     if (_loading && _results.isEmpty) {
-      return const Center(child: CupertinoActivityIndicator());
+      return const Center(child: NavoBusyIndicator());
     }
     if (_results.isEmpty && _pageOffset.isEmpty) {
       return Center(

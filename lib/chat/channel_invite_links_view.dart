@@ -12,6 +12,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:navo/l10n/app_localizations.dart';
+import '../components/navo_feedback.dart';
 import '../components/share_text.dart';
 
 import '../components/app_icons.dart';
@@ -594,7 +595,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
             Expanded(
               child: NavoPageContent(
                 child: _loading
-                    ? const Center(child: CupertinoActivityIndicator())
+                    ? const Center(child: NavoBusyIndicator())
                     : ListView(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
                         children: [
@@ -905,7 +906,7 @@ class _ChannelInviteLinksViewState extends State<ChannelInviteLinksView> {
                 ),
               ),
               AppIcon(
-                HeroAppIcons.chevronRight,
+                HeroAppIcons.next(context),
                 size: 14,
                 color: c.textTertiary,
               ),
@@ -1412,7 +1413,7 @@ class _InviteLinkDetailPageState extends State<_InviteLinkDetailPage> {
       leading: NavoGlassIconButton(
         onPressed: () => Navigator.of(context).pop(),
         tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-        icon: const AppIcon(HeroAppIcons.chevronLeft, size: 20),
+        icon: AppIcon(HeroAppIcons.back(context), size: 20),
       ),
       title: Text(widget.title),
       subtitle: Text(widget.subtitle),

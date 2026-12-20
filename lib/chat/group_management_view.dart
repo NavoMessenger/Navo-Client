@@ -6,9 +6,9 @@
 //
 
 import 'package:navo/components/page_layout.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../components/navo_feedback.dart';
 import '../theme/glass_surface_style.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
@@ -280,7 +280,7 @@ class _GroupManagementViewState extends State<GroupManagementView> {
             Expanded(
               child: NavoPageContent(
                 child: _loading
-                    ? const Center(child: CupertinoActivityIndicator())
+                    ? const Center(child: NavoBusyIndicator())
                     : ListView(
                         padding: const EdgeInsets.fromLTRB(
                           AppSpacing.xxl,

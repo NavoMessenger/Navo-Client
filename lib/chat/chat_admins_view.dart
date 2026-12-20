@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:navo/components/app_icons.dart';
+import '../components/navo_feedback.dart';
 import '../theme/glass_surface_style.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
@@ -402,7 +403,7 @@ class _ChatAdminsViewState extends State<ChatAdminsView> {
 
   Widget _body(AppColors c) {
     if (_loading && _admins.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(child: NavoBusyIndicator());
     }
     if (_loadFailed && _admins.isEmpty) {
       return Center(
@@ -489,7 +490,7 @@ class _ChatAdminsViewState extends State<ChatAdminsView> {
               ),
               trailing: (admin.isOwner && admin.id != widget.currentUserId)
                   ? null
-                  : Icon(Icons.chevron_right, color: c.textTertiary),
+                  : Icon(NavoGlyph.next(context), color: c.textTertiary),
               onTap: (admin.isOwner && admin.id != widget.currentUserId)
                   ? null
                   : () => _openEdit(admin),
@@ -605,7 +606,7 @@ class _AddAdminPickerPageState extends State<_AddAdminPickerPage> {
             ),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Center(child: NavoBusyIndicator())
                   : ListView.builder(
                       itemCount: _results.length,
                       itemBuilder: (context, i) {

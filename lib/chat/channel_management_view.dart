@@ -7,9 +7,10 @@
 //
 
 import 'package:navo/components/page_layout.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../components/modern_ui.dart';
+import '../components/navo_feedback.dart';
 import '../theme/glass_surface_style.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
@@ -220,7 +221,7 @@ class _ChannelManagementViewState extends State<ChannelManagementView> {
               Expanded(
                 child: NavoPageContent(
                   child: _loading
-                      ? const Center(child: CupertinoActivityIndicator())
+                      ? const Center(child: NavoBusyIndicator())
                       : ListView(
                           padding: const EdgeInsets.fromLTRB(
                             AppSpacing.xxl,
@@ -1123,7 +1124,6 @@ class _DiscussionGroupPickerPageState extends State<DiscussionGroupPickerPage> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     return Scaffold(
       backgroundColor: opaqueSurfaceColor(context),
       body: ChatWallpaperLayer(
@@ -1138,15 +1138,13 @@ class _DiscussionGroupPickerPageState extends State<DiscussionGroupPickerPage> {
             Expanded(
               child: NavoPageContent(
                 child: _loading
-                    ? const Center(child: CupertinoActivityIndicator())
+                    ? const Center(child: NavoBusyIndicator())
                     : _items.isEmpty
-                    ? Center(
-                        child: Text(
-                          AppStrings.t(
+                    ? const EmptyState(
+                        title:
                             AppStringKeys.channelManagementNoDiscussionGroups,
-                          ),
-                          style: AppTextStyle.body(c.textSecondary),
-                        ),
+                        icon: HeroAppIcons.users,
+                        compact: true,
                       )
                     : ListView.separated(
                         itemCount: _items.length,

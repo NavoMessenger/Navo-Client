@@ -15,6 +15,7 @@ import '../app/split_layout.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
+import '../components/navo_feedback.dart';
 import '../components/presentation_change_set.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -259,7 +260,7 @@ class _ChatFoldersViewState extends State<ChatFoldersView> {
   Widget _foldersBody(BuildContext context, bool showLayoutChoice) {
     final c = context.colors;
     if (_loading) {
-      return const Center(child: CircularProgressIndicator.adaptive());
+      return const Center(child: NavoBusyIndicator());
     }
     if (_folders.isEmpty) {
       return Center(
@@ -332,10 +333,10 @@ class _ChatFoldersViewState extends State<ChatFoldersView> {
                             AppStringKeys.chatListDeleteChat,
                           ),
                           onPressed: () => unawaited(_delete(row)),
-                          icon: const AppIcon(
+                          icon: AppIcon(
                             HeroAppIcons.trash,
                             size: 18,
-                            color: Colors.redAccent,
+                            color: context.colors.danger,
                           ),
                         ),
                         ReorderableDragStartListener(
@@ -429,7 +430,7 @@ class _ChatFoldersViewState extends State<ChatFoldersView> {
     required VoidCallback onTap,
   }) {
     final c = context.colors;
-    final accent = AppTheme.brand;
+    final accent = context.colors.action;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,

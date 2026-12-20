@@ -632,17 +632,14 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
             if (_loadingWearState)
               const Padding(
                 padding: EdgeInsets.all(12),
-                child: Center(child: CircularProgressIndicator.adaptive()),
+                child: Center(child: NavoBusyIndicator()),
               ),
             for (final scope in CommunityBadgeWearScope.values)
               if (_wearSlots.any((slot) => slot.scope == scope)) ...[
                 const SizedBox(height: 10),
                 NavoGlassButton(
                   onPressed: _wearing ? null : () => _remove(scope),
-                  icon: const Icon(
-                    Icons.remove_circle_outline_rounded,
-                    size: 20,
-                  ),
+                  icon: const Icon(NavoGlyph.circleMinus, size: 20),
                   label: AppStrings.t(
                     scope == CommunityBadgeWearScope.featured
                         ? AppStringKeys.communityPassportWearRemoveFeatured
@@ -964,9 +961,6 @@ class _CommunityBadgeStorySheetState extends State<_CommunityBadgeStorySheet> {
                     labelText: AppStrings.t(
                       AppStringKeys.communityPassportStoryPrivacy,
                     ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.control),
-                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -979,9 +973,6 @@ class _CommunityBadgeStorySheetState extends State<_CommunityBadgeStorySheet> {
                   decoration: InputDecoration(
                     labelText: AppStrings.t(
                       AppStringKeys.communityPassportStoryCaption,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.control),
                     ),
                   ),
                 ),

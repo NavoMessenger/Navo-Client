@@ -670,12 +670,6 @@ class _TopicCommentsSheetState extends State<TopicCommentsSheet> {
                                             horizontal: 12,
                                             vertical: 12,
                                           ),
-                                      border: OutlineInputBorder(
-                                        borderSide: BorderSide.none,
-                                        borderRadius: BorderRadius.circular(
-                                          AppRadius.small,
-                                        ),
-                                      ),
                                       hintText: AppStrings.t(
                                         AppStringKeys.topicChatBeKindPrompt,
                                       ),

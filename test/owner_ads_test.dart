@@ -4,6 +4,7 @@ import 'package:navo/ads/owner_ad_card.dart';
 import 'package:navo/ads/owner_ad_carousel.dart';
 import 'package:navo/ads/owner_ad_controller.dart';
 import 'package:navo/ads/owner_ad_creative.dart';
+import 'package:navo/components/app_icons.dart';
 import 'package:navo/components/confirm_dialog.dart';
 import 'package:navo/components/display_image.dart';
 import 'package:navo/components/navo_glass_components.dart';
@@ -287,7 +288,7 @@ void main() {
         ),
       );
       expect(find.byType(DisplayImage), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.close));
+      await tester.tap(find.byIcon(NavoGlyph.xmark));
       expect(closes, 1);
     });
 
@@ -308,7 +309,7 @@ void main() {
         ),
       );
       expect(find.byType(DisplayImage), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.close));
+      await tester.tap(find.byIcon(NavoGlyph.xmark));
       expect(closes, 1);
     });
 
@@ -338,7 +339,7 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
       expect(find.byType(DisplayImage), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.close));
+      await tester.tap(find.byIcon(NavoGlyph.xmark));
       await tester.pumpAndSettle();
       expect(result, OwnerAdInterstitialAction.dismissed);
     });

@@ -9,6 +9,8 @@ import '../chats/chat_list_view_model.dart';
 import '../components/app_icons.dart';
 import '../components/auto_pagination_trigger.dart';
 import '../components/confirm_dialog.dart';
+import '../components/modern_ui.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../components/photo_avatar.dart';
 import '../components/search_field.dart';
@@ -550,13 +552,10 @@ class _ChatPickerViewState extends State<ChatPickerView> {
                     );
                   }
                   if (rows.isEmpty) {
-                    return Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Center(
-                        child: Text(
-                          AppStrings.t(AppStringKeys.chatsSearchNoResults),
-                        ),
-                      ),
+                    return const EmptyState(
+                      title: AppStringKeys.chatsSearchNoResults,
+                      icon: HeroAppIcons.magnifyingGlass,
+                      compact: true,
                     );
                   }
                   return const SizedBox.shrink();
@@ -910,10 +909,9 @@ class _ForwardTopicsState extends State<_ForwardTopics> {
           NavHeader(title: AppStrings.t(AppStringKeys.forumTopicSelectHint)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: TextField(
-              decoration: InputDecoration(
-                hintText: AppStrings.t(AppStringKeys.topicChatSearch),
-              ),
+            child: NavoSearchField(
+              placeholder: AppStrings.t(AppStringKeys.topicChatSearch),
+              autocorrect: true,
               onChanged: (text) =>
                   setState(() => filter = text.trim().toLowerCase()),
             ),
@@ -935,9 +933,7 @@ class _ForwardTopicsState extends State<_ForwardTopics> {
                     if (i == topics.length) {
                       if (controller.isLoading(id) ||
                           controller.isLoadingMore(id)) {
-                        return const Center(
-                          child: CircularProgressIndicator.adaptive(),
-                        );
+                        return const Center(child: NavoBusyIndicator());
                       }
                       if (controller.canLoadMore(id)) {
                         return AutoPaginationTrigger(

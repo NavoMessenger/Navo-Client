@@ -35,7 +35,9 @@ NavoMenuItem<T> _chatMenuItem<T>(
   value: value,
   icon: AppIcon(icon, size: 18),
   trailing: opensSubmenu
-      ? const AppIcon(HeroAppIcons.chevronRight, size: 14)
+      ? Builder(
+          builder: (context) => AppIcon(HeroAppIcons.next(context), size: 14),
+        )
       : null,
   enabled: enabled,
   destructive: destructive,

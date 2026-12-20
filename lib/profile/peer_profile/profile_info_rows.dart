@@ -256,7 +256,11 @@ class ProfileInfoRow extends StatelessWidget {
           ],
           if (data.showChevron) ...[
             const SizedBox(width: 4),
-            AppIcon(HeroAppIcons.chevronRight, size: 16, color: c.textTertiary),
+            AppIcon(
+              HeroAppIcons.next(context),
+              size: 16,
+              color: c.textTertiary,
+            ),
           ],
         ],
       ),

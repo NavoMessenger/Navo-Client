@@ -1262,11 +1262,6 @@ class _ImageEditViewState extends State<ImageEditView> {
           hintText: AppStrings.t(AppStringKeys.imageEditDescriptionPlaceholder),
           hintStyle: AppTextStyle.body(c.textTertiary),
           filled: true,
-          fillColor: surfaceFill(context),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(18),
-            borderSide: BorderSide.none,
-          ),
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 14,
@@ -1319,7 +1314,7 @@ class _ImageEditViewState extends State<ImageEditView> {
                     ? AppStrings.t(AppStringKeys.imageEditProcessing)
                     : AppStrings.t(AppStringKeys.addMembersDone),
                 style: TextStyle(
-                  color: _saving ? c.textTertiary : AppTheme.brand,
+                  color: _saving ? c.textTertiary : context.colors.action,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -1401,7 +1396,7 @@ class _ImageEditViewState extends State<ImageEditView> {
               value: value,
               min: isMask ? 18 : 3,
               max: isMask ? 72 : 24,
-              activeColor: AppTheme.brand,
+              activeColor: context.colors.action,
               onChanged: (next) => setState(() {
                 if (isMask) {
                   _maskSize = next;
@@ -1429,13 +1424,17 @@ class _ImageEditViewState extends State<ImageEditView> {
             Icon(
               icon,
               size: 24,
-              color: active ? AppTheme.brand : context.colors.textPrimary,
+              color: active
+                  ? context.colors.action
+                  : context.colors.textPrimary,
             ),
             const SizedBox(height: 5),
             Text(
               label,
               style: TextStyle(
-                color: active ? AppTheme.brand : context.colors.textSecondary,
+                color: active
+                    ? context.colors.action
+                    : context.colors.textSecondary,
                 fontSize: 12,
               ),
             ),

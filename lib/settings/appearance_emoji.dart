@@ -45,7 +45,7 @@ class _EmojiFontPickerViewState extends State<EmojiFontPickerView> {
                   future: _fonts,
                   builder: (context, snapshot) {
                     if (snapshot.connectionState != ConnectionState.done) {
-                      return const Center(child: CircularProgressIndicator());
+                      return const Center(child: NavoBusyIndicator());
                     }
                     if (snapshot.hasError && !snapshot.hasData) {
                       return Center(

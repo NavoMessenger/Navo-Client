@@ -14,6 +14,8 @@ import 'package:provider/provider.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
+import '../components/modern_ui.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../components/search_field.dart';
 import 'package:navo/theme/glass_surface_style.dart';
@@ -289,7 +291,7 @@ class _GiftPickerViewState extends State<GiftPickerView> {
 
   Widget _catalog(BuildContext context) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator.adaptive());
+      return const Center(child: NavoBusyIndicator());
     }
     if (_error != null) {
       return Center(
@@ -304,15 +306,12 @@ class _GiftPickerViewState extends State<GiftPickerView> {
       );
     }
     if (_visibleGifts.isEmpty) {
-      return Center(
-        child: Text(
-          AppStrings.t(
-            _tab == 1
-                ? AppStringKeys.giftCollectiblesEmpty
-                : AppStringKeys.giftCatalogEmpty,
-          ),
-          style: AppTextStyle.body(context.colors.textSecondary),
-        ),
+      return EmptyState(
+        title: _tab == 1
+            ? AppStringKeys.giftCollectiblesEmpty
+            : AppStringKeys.giftCatalogEmpty,
+        icon: HeroAppIcons.star,
+        compact: true,
       );
     }
     return GridView.builder(

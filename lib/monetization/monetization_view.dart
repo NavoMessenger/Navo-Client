@@ -14,6 +14,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:navo/theme/glass_surface_style.dart';
+import '../components/navo_feedback.dart';
 import '../components/statistics_chart.dart';
 import '../components/navo_glass_components.dart';
 import '../components/toast.dart';
@@ -413,7 +414,7 @@ class _MonetizationViewState extends State<MonetizationView> {
     required ChatRevenueAmount? chatAmount,
   }) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator.adaptive());
+      return const Center(child: NavoBusyIndicator());
     }
     if (_failed) {
       return Center(

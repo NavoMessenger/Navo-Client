@@ -19,6 +19,8 @@ import 'package:navo/l10n/app_localizations.dart';
 import '../components/app_icons.dart';
 import '../components/auto_pagination_trigger.dart';
 import '../components/confirm_dialog.dart';
+import '../components/modern_ui.dart';
+import '../components/navo_feedback.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -174,15 +176,7 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
               ),
             ),
             if (_loading)
-              const Expanded(
-                child: Center(
-                  child: SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                  ),
-                ),
-              )
+              const Expanded(child: Center(child: NavoBusyIndicator()))
             else
               Expanded(
                 child: NavoPageContent(
@@ -224,7 +218,7 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
                                     ),
                                   ),
                                   AppIcon(
-                                    HeroAppIcons.chevronRight,
+                                    HeroAppIcons.next(context),
                                     size: 14,
                                     color: c.textTertiary,
                                   ),
@@ -366,7 +360,11 @@ class _ActiveSessionsViewState extends State<ActiveSessionsView> {
               ),
             ),
             const SizedBox(width: 12),
-            AppIcon(HeroAppIcons.chevronRight, size: 14, color: c.textTertiary),
+            AppIcon(
+              HeroAppIcons.next(context),
+              size: 14,
+              color: c.textTertiary,
+            ),
           ],
         ),
       ),
@@ -602,7 +600,6 @@ class _BlockedUsersViewState extends State<BlockedUsersView> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     return Scaffold(
       backgroundColor: opaqueSurfaceColor(context),
       body: ChatWallpaperLayer(
@@ -610,22 +607,13 @@ class _BlockedUsersViewState extends State<BlockedUsersView> {
           children: [
             NavHeader(title: AppStrings.t(AppStringKeys.privacyBlockedUsers)),
             if (_loading)
-              const Expanded(
-                child: Center(
-                  child: SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                  ),
-                ),
-              )
+              const Expanded(child: Center(child: NavoBusyIndicator()))
             else if (_blocked.isEmpty && !_hasMore)
-              Expanded(
-                child: Center(
-                  child: Text(
-                    AppStrings.t(AppStringKeys.privacyBlockedUsersEmpty),
-                    style: AppTextStyle.callout(c.textSecondary),
-                  ),
+              const Expanded(
+                child: EmptyState(
+                  title: AppStringKeys.privacyBlockedUsersEmpty,
+                  icon: HeroAppIcons.ban,
+                  compact: true,
                 ),
               )
             else

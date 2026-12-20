@@ -5,6 +5,7 @@ import 'package:navo/chat/custom_emoji.dart';
 import 'package:navo/chat/sticker_item.dart';
 import 'package:navo/chat/sticker_preview.dart';
 import 'package:navo/chat/sticker_store.dart';
+import 'package:navo/components/app_icons.dart';
 import 'package:navo/tdlib/td_models.dart';
 
 void main() {
@@ -83,7 +84,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(StickerPreview).last,
-        matching: find.byIcon(Icons.refresh_rounded),
+        matching: find.byIcon(NavoGlyph.arrowsRotate),
       ),
       findsOneWidget,
     );

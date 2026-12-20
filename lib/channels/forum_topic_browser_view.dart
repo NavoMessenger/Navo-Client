@@ -16,6 +16,7 @@ import 'package:provider/provider.dart';
 
 import '../app/navo_router.dart';
 import '../chat/custom_emoji.dart';
+import '../components/navo_feedback.dart';
 import '../components/search_field.dart';
 import '../components/app_icons.dart';
 import '../components/navo_glass_components.dart';
@@ -184,7 +185,7 @@ class _ForumTopicBrowserViewState extends State<ForumTopicBrowserView> {
               _chatRail(c),
               Expanded(
                 child: loading
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Center(child: NavoBusyIndicator())
                     : topics.isEmpty && hidden.isEmpty
                     ? _empty(c, controller)
                     : ListView(

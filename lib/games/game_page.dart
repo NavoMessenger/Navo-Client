@@ -5,6 +5,7 @@ import 'package:navo/l10n/app_localizations.dart';
 
 import '../app/navo_router.dart';
 import '../chat/chat_picker_view.dart';
+import '../components/app_icons.dart';
 import '../components/navo_glass_components.dart';
 import '../components/toast.dart';
 import '../miniapp/mini_app_bridge.dart';
@@ -127,7 +128,7 @@ class _GamePageState extends State<GamePage> {
         NavoGlassIconButton(
           tooltip: AppStrings.t(AppStringKeys.miniAppReload),
           onPressed: _retry,
-          icon: const Icon(Icons.refresh),
+          icon: const Icon(NavoGlyph.arrowsRotate),
         ),
         NavoGlassIconButton(
           tooltip: AppStrings.t(AppStringKeys.topicChatShare),

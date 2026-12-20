@@ -124,7 +124,7 @@ class SearchToolbar extends StatelessWidget {
                 NavoGlassIconButton(
                   onPressed: onBack,
                   tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                  icon: const AppIcon(HeroAppIcons.chevronLeft, size: 20),
+                  icon: AppIcon(HeroAppIcons.back(context), size: 20),
                 ),
                 const SizedBox(width: AppSpacing.md),
               ],
@@ -182,7 +182,9 @@ class EmptyState extends StatelessWidget {
                     height: compact ? 52 : 68,
                     decoration: BoxDecoration(
                       color: context.colors.selectionFill,
-                      borderRadius: BorderRadius.circular(compact ? 18 : 22),
+                      borderRadius: BorderRadius.circular(
+                        compact ? AppRadius.card : AppRadius.sheet,
+                      ),
                     ),
                     child: Center(
                       child: AppIcon(

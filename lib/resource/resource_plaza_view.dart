@@ -624,11 +624,7 @@ class _ResourcePlazaViewState extends State<ResourcePlazaView> {
                 ),
               ),
               const SizedBox(width: 2),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: c.textTertiary,
-              ),
+              Icon(NavoGlyph.next(context), size: 18, color: c.textTertiary),
             ],
           ),
         ),

@@ -17,6 +17,7 @@ import 'package:navo/components/fixed_page_chrome.dart';
 import 'package:navo/components/scroll_under_chrome.dart';
 import 'package:navo/theme/glass_surface_style.dart';
 
+import '../components/navo_feedback.dart';
 import '../tdlib/chat_search_cursor.dart';
 import '../chats/chat_list_page_footer.dart';
 import '../app/branch_motion.dart';
@@ -390,7 +391,7 @@ class _MomentsViewState extends State<MomentsView> {
       onTap: onTap,
       child: glassPill(
         height: 40,
-        tint: AppTheme.brand,
+        tint: context.colors.action,
         fill: surfaceFill(context),
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
         child: Row(
@@ -1461,7 +1462,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
         alpha: Theme.of(context).brightness == Brightness.dark ? 0.30 : 0.17,
       );
     }
-    return AppTheme.brand.withValues(
+    return context.colors.action.withValues(
       alpha: Theme.of(context).brightness == Brightness.dark ? 0.25 : 0.13,
     );
   }
@@ -2042,41 +2043,28 @@ class _ChannelMomentsSearchViewState extends State<ChannelMomentsSearchView> {
   }
 
   Widget _body(EdgeInsets insets) {
-    final c = context.colors;
     if (_channels.isEmpty && !_more) {
-      return Center(
-        child: Text(
-          AppStringKeys.momentsNoSearchableChannels.l10n(context),
-          style: AppTextStyle.callout(c.textSecondary),
-        ),
+      return const EmptyState(
+        title: AppStringKeys.momentsNoSearchableChannels,
+        icon: HeroAppIcons.towerBroadcast,
+        compact: true,
       );
     }
     if (_loading && _results.isEmpty) {
-      return const Center(
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-        ),
-      );
+      return const Center(child: NavoBusyIndicator());
     }
     if (_query.trim().isEmpty) {
-      return Center(
-        child: Text(
-          AppStringKeys.momentsSearchJoinedChannelPosts.l10n(context),
-          style: AppTextStyle.callout(c.textSecondary),
-        ),
+      return const EmptyState(
+        title: AppStringKeys.momentsSearchJoinedChannelPosts,
+        icon: HeroAppIcons.magnifyingGlass,
+        compact: true,
       );
     }
     if (_results.isEmpty && !_more && !_failed) {
-      return Center(
-        child: Text(
-          (_loading
-                  ? AppStringKeys.momentsSearching
-                  : AppStringKeys.momentsNoPostsFound)
-              .l10n(context),
-          style: AppTextStyle.callout(c.textSecondary),
-        ),
+      return const EmptyState(
+        title: AppStringKeys.momentsNoPostsFound,
+        icon: HeroAppIcons.magnifyingGlass,
+        compact: true,
       );
     }
     return ListView.builder(
@@ -2635,7 +2623,7 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
                 if (_loading && _comments.isEmpty)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 32),
-                    child: Center(child: CircularProgressIndicator()),
+                    child: Center(child: NavoBusyIndicator()),
                   )
                 else
                   _CommentThreadList(
@@ -3207,7 +3195,9 @@ class _ChannelPostComposerViewState extends State<ChannelPostComposerView> {
                   style: AppTextStyle.bodyLarge(
                     readableForeground(
                       compositeSurfaceColor(
-                        AppTheme.brand.withValues(alpha: _canSend ? 1 : 0.45),
+                        context.colors.action.withValues(
+                          alpha: _canSend ? 1 : 0.45,
+                        ),
                         context.colors.background,
                       ),
                     ),
@@ -4459,7 +4449,7 @@ class _StoriesViewState extends State<StoriesView> {
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: group.hasUnread ? AppTheme.brandGradient : null,
+                color: group.hasUnread ? context.colors.action : null,
               ),
               child: PhotoAvatar(
                 title: group.name,

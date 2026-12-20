@@ -1,7 +1,7 @@
 //
 //  pill_input_field.dart
 //
-//  Pill-shaped text field with optional render-time password masking.
+//  Shared sign-in field with optional render-time password masking.
 //  Extracted from login so settings (two-step verification) can reuse it.
 //
 
@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
+import 'navo_feedback.dart';
 import '../l10n/app_localizations.dart';
 import 'app_icons.dart';
 import 'package:navo/theme/glass_surface_style.dart';
@@ -82,77 +83,80 @@ class _PillInputFieldState extends State<PillInputField> {
         ? widget.controller as ObscuringController
         : null;
     maskCtrl?.reveal = !_obscure;
-    return glassSurface(
-      semantic: GlassSemantic.control,
-      blur: GlassBlur.regular,
-      showShadow: true,
-      height: (MediaQuery.textScalerOf(context).scale(16) + 24).clamp(
-        50,
-        double.infinity,
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      borderRadius: BorderRadius.circular(AppRadius.pill),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 22,
-            child: Icon(
-              widget.systemImage,
-              size: 20,
-              color: context.colors.action,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: TextField(
-              key: ValueKey<Object?>((
-                widget.placeholder,
-                widget.secure,
-                widget.keyboardType,
-              )),
-              controller: widget.controller,
-              focusNode: widget.focusNode,
-              autofocus: widget.autofocus,
-              textInputAction: widget.textInputAction,
-              obscureText: maskCtrl == null && _obscure,
-              keyboardType:
-                  widget.keyboardType ??
-                  (widget.secure ? TextInputType.text : null),
-              inputFormatters: widget.inputFormatters,
-              onChanged: widget.onChanged,
-              onSubmitted: widget.onSubmitted,
-              autocorrect: false,
-              enableSuggestions: false,
-              style: TextStyle(
-                color: c.textPrimary,
-                fontSize: AppTextSize.bodyLarge,
-              ),
-              decoration: InputDecoration(
-                hintText: widget.placeholder,
-                border: InputBorder.none,
-                isCollapsed: true,
+    return NavoFieldOutline(
+      child: glassSurface(
+        semantic: GlassSemantic.control,
+        blur: GlassBlur.regular,
+        height: (MediaQuery.textScalerOf(context).scale(16) + 24).clamp(
+          50,
+          double.infinity,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 22,
+              child: Icon(
+                widget.systemImage,
+                size: 20,
+                color: context.colors.action,
               ),
             ),
-          ),
-          if (widget.secure)
-            NavoGlassIconButton(
-              tooltip: AppStrings.t(
-                _obscure
-                    ? AppStringKeys.showPassword
-                    : AppStringKeys.hidePassword,
-              ),
-              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-              onPressed: () => setState(() => _obscure = !_obscure),
-              icon: Padding(
-                padding: EdgeInsets.zero,
-                child: Icon(
-                  _obscure ? HeroAppIcons.eyeSlash.data : HeroAppIcons.eye.data,
-                  size: 20,
-                  color: c.textTertiary,
+            const SizedBox(width: 12),
+            Expanded(
+              child: TextField(
+                key: ValueKey<Object?>((
+                  widget.placeholder,
+                  widget.secure,
+                  widget.keyboardType,
+                )),
+                controller: widget.controller,
+                focusNode: widget.focusNode,
+                autofocus: widget.autofocus,
+                textInputAction: widget.textInputAction,
+                obscureText: maskCtrl == null && _obscure,
+                keyboardType:
+                    widget.keyboardType ??
+                    (widget.secure ? TextInputType.text : null),
+                inputFormatters: widget.inputFormatters,
+                onChanged: widget.onChanged,
+                onSubmitted: widget.onSubmitted,
+                autocorrect: false,
+                enableSuggestions: false,
+                style: TextStyle(
+                  color: c.textPrimary,
+                  fontSize: AppTextSize.bodyLarge,
+                ),
+                decoration: InputDecoration(
+                  hintText: widget.placeholder,
+                  border: InputBorder.none,
+                  isCollapsed: true,
                 ),
               ),
             ),
-        ],
+            if (widget.secure)
+              NavoGlassIconButton(
+                tooltip: AppStrings.t(
+                  _obscure
+                      ? AppStringKeys.showPassword
+                      : AppStringKeys.hidePassword,
+                ),
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                onPressed: () => setState(() => _obscure = !_obscure),
+                icon: Padding(
+                  padding: EdgeInsets.zero,
+                  child: Icon(
+                    _obscure
+                        ? HeroAppIcons.eyeSlash.data
+                        : HeroAppIcons.eye.data,
+                    size: 20,
+                    color: c.textTertiary,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

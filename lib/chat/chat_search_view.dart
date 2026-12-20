@@ -6,6 +6,8 @@
 //  the chat-info screen.
 //
 
+import '../components/app_icons.dart';
+import '../components/navo_feedback.dart';
 import '../tdlib/chat_search_cursor.dart';
 import 'dart:async';
 
@@ -334,48 +336,30 @@ class _ChatSearchViewState extends State<ChatSearchView> {
   }
 
   Widget _body() {
-    final c = context.colors;
     if (_loading && _results.isEmpty) {
-      return const Center(
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-        ),
-      );
+      return const Center(child: NavoBusyIndicator());
     }
     if (_query.trim().isEmpty) {
-      return Center(
-        child: Text(
-          AppStrings.t(AppStringKeys.chatSearchMessagePlaceholder),
-          style: AppTextStyle.callout(c.textSecondary),
-        ),
+      return const EmptyState(
+        title: AppStringKeys.chatSearchMessagePlaceholder,
+        icon: HeroAppIcons.magnifyingGlass,
+        compact: true,
       );
     }
     if (_loadFailed && _results.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              AppStrings.t(AppStringKeys.groupManagementLoadFailed),
-              style: AppTextStyle.callout(c.textSecondary),
-            ),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: _retry,
-              child: Text(AppStrings.t(AppStringKeys.summaryRetry)),
-            ),
-          ],
-        ),
+      return EmptyState(
+        title: AppStringKeys.groupManagementLoadFailed,
+        icon: HeroAppIcons.triangleExclamation,
+        compact: true,
+        actionLabel: AppStringKeys.summaryRetry,
+        onAction: _retry,
       );
     }
     if (_results.isEmpty && !_hasMore) {
-      return Center(
-        child: Text(
-          AppStrings.t(AppStringKeys.chatSearchNoMessagesFound),
-          style: AppTextStyle.callout(c.textSecondary),
-        ),
+      return const EmptyState(
+        title: AppStringKeys.chatSearchNoMessagesFound,
+        icon: HeroAppIcons.magnifyingGlass,
+        compact: true,
       );
     }
     return ListView.builder(

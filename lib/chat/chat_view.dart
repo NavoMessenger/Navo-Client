@@ -7,6 +7,7 @@ import '../app/transition_idle_work.dart';
 //  input bar. Backed by ChatViewModel. Port of the Swift `ChatView`.
 //
 
+import '../components/modern_ui.dart';
 import '../components/navo_drag_feedback.dart';
 import 'dart:async';
 
@@ -3528,7 +3529,7 @@ class _ChatViewState extends State<ChatView>
                 Expanded(
                   child: _restrictedActionButton(
                     label: AppStringKeys.chatInfoLeaveGroup.l10n(context),
-                    color: Colors.redAccent,
+                    color: context.colors.danger,
                     onTap: _leaveRestrictedChat,
                   ),
                 ),
@@ -4443,7 +4444,7 @@ class _ChatViewState extends State<ChatView>
                 ),
               ),
               AppIcon(
-                HeroAppIcons.chevronRight,
+                HeroAppIcons.next(context),
                 size: 18,
                 color: c.textSecondary,
               ),
@@ -4555,13 +4556,13 @@ class _ChatViewState extends State<ChatView>
               height: 46,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                gradient: AppTheme.brandGradient,
-                borderRadius: BorderRadius.circular(AppRadius.sheet),
+                color: context.colors.action,
+                borderRadius: BorderRadius.circular(AppRadius.control),
               ),
               child: Text(
                 AppStringKeys.startButton.l10n(context),
                 style: AppTextStyle.bodyLarge(
-                  AppTheme.brandGradientForeground,
+                  context.colors.onAction,
                   weight: AppTextWeight.semibold,
                 ),
               ),
@@ -4639,16 +4640,13 @@ class _ChatViewState extends State<ChatView>
               height: 46,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                gradient: requested ? null : AppTheme.brandGradient,
-                color: requested ? c.searchFill : null,
-                borderRadius: BorderRadius.circular(AppRadius.sheet),
+                color: requested ? c.searchFill : c.action,
+                borderRadius: BorderRadius.circular(AppRadius.control),
               ),
               child: Text(
                 telegramText(label),
                 style: AppTextStyle.bodyLarge(
-                  requested
-                      ? c.textSecondary
-                      : AppTheme.brandGradientForeground,
+                  requested ? c.textSecondary : context.colors.onAction,
                   weight: AppTextWeight.semibold,
                 ),
               ),
@@ -4752,16 +4750,13 @@ class _ChatViewState extends State<ChatView>
                       alignment: Alignment.center,
                       padding: const EdgeInsets.symmetric(horizontal: 28),
                       decoration: BoxDecoration(
-                        gradient: requested ? null : AppTheme.brandGradient,
-                        color: requested ? c.searchFill : null,
-                        borderRadius: BorderRadius.circular(AppRadius.sheet),
+                        color: requested ? c.searchFill : c.action,
+                        borderRadius: BorderRadius.circular(AppRadius.control),
                       ),
                       child: Text(
                         telegramText(label),
                         style: AppTextStyle.bodyLarge(
-                          requested
-                              ? c.textSecondary
-                              : AppTheme.brandGradientForeground,
+                          requested ? c.textSecondary : context.colors.onAction,
                           weight: AppTextWeight.semibold,
                         ),
                       ),
@@ -4807,7 +4802,7 @@ class _ChatViewState extends State<ChatView>
                     children: [
                       if (widget.showBackButton) ...[
                         _headerGlassButton(
-                          icon: HeroAppIcons.chevronLeft,
+                          icon: HeroAppIcons.back(context),
                           onTap:
                               widget.onBack ??
                               () => NavoRouter.backFromChat(context),
@@ -6275,7 +6270,11 @@ class _ChatViewState extends State<ChatView>
                 ),
               ),
             ),
-            AppIcon(HeroAppIcons.chevronRight, size: 16, color: c.textTertiary),
+            AppIcon(
+              HeroAppIcons.next(context),
+              size: 16,
+              color: c.textTertiary,
+            ),
           ],
         ),
       ),
@@ -9137,11 +9136,10 @@ class _ReactionUsersSheetState extends State<_ReactionUsersSheet> {
         }
         final users = snapshot.data ?? const <MessageReactionUser>[];
         if (users.isEmpty) {
-          return Center(
-            child: Text(
-              AppStrings.t(AppStringKeys.sharedMediaEmpty),
-              style: AppTextStyle.callout(c.textSecondary),
-            ),
+          return const EmptyState(
+            title: AppStringKeys.sharedMediaEmpty,
+            icon: HeroAppIcons.users,
+            compact: true,
           );
         }
         return ListView.builder(

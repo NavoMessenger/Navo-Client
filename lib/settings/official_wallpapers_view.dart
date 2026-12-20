@@ -18,6 +18,7 @@ import '../chat/link_handler.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
+import '../components/navo_feedback.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../platform/navo_clipboard.dart';
@@ -246,7 +247,7 @@ class _OfficialWallpapersViewState extends State<OfficialWallpapersView> {
             ),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator.adaptive())
+                  ? const Center(child: NavoBusyIndicator())
                   : CustomScrollView(
                       slivers: [
                         SliverPadding(

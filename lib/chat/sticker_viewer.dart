@@ -240,7 +240,7 @@ class _StickerViewerState extends State<StickerViewer> {
                 ),
                 const SizedBox(width: 8),
                 AppIcon(
-                  HeroAppIcons.chevronRight,
+                  HeroAppIcons.next(context),
                   size: 18,
                   color: c.textTertiary,
                 ),

@@ -213,10 +213,11 @@ class _CallScreenState extends State<CallScreen> {
             Positioned(
               right: 6,
               bottom: 4,
-              child: NavoGlassIconButton(
+              child: NavoGlassIconButton.media(
                 tooltip: AppStrings.t(AppStringKeys.callHangUp),
                 onPressed: widget.manager.end,
-                icon: const Icon(Icons.call_end, color: Colors.redAccent),
+                tint: AppTheme.dangerFill,
+                icon: Icon(HeroAppIcons.phoneSlash.data, color: Colors.white),
               ),
             ),
           ],

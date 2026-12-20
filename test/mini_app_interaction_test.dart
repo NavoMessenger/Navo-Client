@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:navo/components/app_icons.dart';
 import 'package:navo/components/glass_popup_menu.dart';
 import 'package:navo/miniapp/mini_app_bridge.dart';
 import 'package:navo/miniapp/mini_app_page.dart';
@@ -506,13 +507,13 @@ void main() {
       expect(find.text('Mini content'), findsOneWidget);
       web.error('offline');
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.refresh));
+      await tester.tap(find.byIcon(NavoGlyph.arrowsRotate));
       await tester.pump();
       expect(web.reloads, 1);
       web.begin('next');
       web.finish('next');
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.refresh), findsNothing);
+      expect(find.byIcon(NavoGlyph.arrowsRotate), findsNothing);
     },
   );
 }

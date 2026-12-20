@@ -14,6 +14,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../components/navo_feedback.dart';
 import '../theme/glass_surface_style.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
@@ -352,7 +353,7 @@ class _ChannelReactionsViewState extends State<ChannelReactionsView> {
             ),
             Expanded(
               child: _loading
-                  ? const Center(child: CupertinoActivityIndicator())
+                  ? const Center(child: NavoBusyIndicator())
                   : ListView(
                       padding: const EdgeInsets.fromLTRB(12, 14, 12, 24),
                       children: [

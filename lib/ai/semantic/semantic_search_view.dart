@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:navo/components/fixed_page_chrome.dart';
 
+import '../../components/modern_ui.dart';
 import '../../theme/glass_surface_style.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
@@ -204,16 +205,12 @@ class _SemanticSearchViewState extends State<SemanticSearchView> {
             child: semantic.corpusSize == 0 && semantic.lastQuery.isEmpty
                 ? _emptyGuide(c)
                 : semantic.lastHits.isEmpty
-                ? Center(
-                    child: Text(
-                      AppStrings.t(
-                        semantic.lastQuery.isEmpty
-                            ? AppStringKeys.semanticSearchIdle
-                            : AppStringKeys.semanticSearchEmpty,
-                      ),
-                      textAlign: TextAlign.center,
-                      style: AppTextStyle.callout(c.textSecondary),
-                    ),
+                ? EmptyState(
+                    title: semantic.lastQuery.isEmpty
+                        ? AppStringKeys.semanticSearchIdle
+                        : AppStringKeys.semanticSearchEmpty,
+                    icon: HeroAppIcons.magnifyingGlass,
+                    compact: true,
                   )
                 : ListView.separated(
                     padding: EdgeInsets.only(

@@ -11,6 +11,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../components/modern_ui.dart';
 import '../theme/glass_surface_style.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:navo/l10n/app_localizations.dart';
@@ -1617,11 +1618,10 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     };
     if (mediaTab != null) {
       if (cid == null) {
-        return Center(
-          child: Text(
-            AppStrings.t(AppStringKeys.sharedMediaEmpty),
-            style: TextStyle(color: context.colors.textSecondary),
-          ),
+        return const EmptyState(
+          title: AppStringKeys.sharedMediaEmpty,
+          icon: HeroAppIcons.images,
+          compact: true,
         );
       }
       return SharedMediaView(

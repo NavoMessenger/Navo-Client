@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../components/app_icons.dart';
 import '../components/navo_glass_components.dart';
 import '../l10n/app_localizations.dart';
 import 'media_send_prepare.dart';
@@ -52,7 +53,7 @@ class LocalMediaTasks extends StatelessWidget {
           ),
           NavoGlassIconButton.compact(
             tooltip: AppStrings.t('mediaTaskRetry'),
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(NavoGlyph.arrowsRotate),
             onPressed: () => unawaited(
               OutgoingMediaQueue.shared.retry(job).catchError((Object _) {}),
             ),
@@ -65,11 +66,11 @@ class LocalMediaTasks extends StatelessWidget {
                     .retry(job, original: true)
                     .catchError((Object _) {}),
               ),
-              icon: const Icon(Icons.image_outlined),
+              icon: const Icon(NavoGlyph.image),
             ),
           NavoGlassIconButton.compact(
             tooltip: AppStrings.t('mediaTaskCancel'),
-            icon: const Icon(Icons.close),
+            icon: const Icon(NavoGlyph.xmark),
             onPressed: job.cancelled
                 ? null
                 : () => OutgoingMediaQueue.shared.cancel(job),

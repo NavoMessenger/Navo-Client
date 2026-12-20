@@ -6,6 +6,7 @@
 //  lists. Opened from the chat-info screen.
 //
 
+import '../components/navo_feedback.dart';
 import '../tdlib/message_search_pages.dart';
 import '../tdlib/chat_search_cursor.dart';
 import 'dart:async';
@@ -782,24 +783,16 @@ class _SharedMediaViewState extends State<SharedMediaView> {
   }
 
   Widget _body() {
-    final c = context.colors;
     final items = _cache[_tab];
     if (items == null) {
       if (_errors.contains(_tab)) return _loadError(() => _load(_tab));
-      return const Center(
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-        ),
-      );
+      return const Center(child: NavoBusyIndicator());
     }
     if (items.isEmpty && _hasMore[_tab] != true) {
-      return Center(
-        child: Text(
-          AppStringKeys.sharedMediaEmpty.l10n(context),
-          style: AppTextStyle.callout(c.textSecondary),
-        ),
+      return const EmptyState(
+        title: AppStringKeys.sharedMediaEmpty,
+        icon: HeroAppIcons.images,
+        compact: true,
       );
     }
     final filtered = _filteredItems(items);
@@ -807,11 +800,10 @@ class _SharedMediaViewState extends State<SharedMediaView> {
       if (_hasMore[_tab] == true) {
         return ListView(children: [_paginationTrigger(items)]);
       }
-      return Center(
-        child: Text(
-          telegramText(AppStringKeys.sharedMediaNoMatches),
-          style: AppTextStyle.callout(c.textSecondary),
-        ),
+      return const EmptyState(
+        title: AppStringKeys.sharedMediaNoMatches,
+        icon: HeroAppIcons.magnifyingGlass,
+        compact: true,
       );
     }
     final content = _tabs[_tab].grid && !_tabs[_tab].videoOnly
@@ -826,7 +818,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.error_outline, size: 30, color: c.textTertiary),
+          Icon(NavoGlyph.warning, size: 30, color: c.textTertiary),
           const SizedBox(height: 8),
           _retryButton(retry),
         ],
@@ -1262,9 +1254,7 @@ class _SharedMediaViewState extends State<SharedMediaView> {
                           value: fraction,
                           minHeight: 3,
                           backgroundColor: c.searchFill,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            AppTheme.brand,
-                          ),
+                          valueColor: AlwaysStoppedAnimation<Color>(c.action),
                         ),
                       ),
                       const SizedBox(height: 5),

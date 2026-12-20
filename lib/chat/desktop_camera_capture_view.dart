@@ -5,6 +5,7 @@
 //  Backed by package:camera + camera_desktop (macOS / Windows).
 //
 
+import '../components/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'dart:async';
 import 'dart:io';
@@ -310,7 +311,7 @@ class _DesktopCameraCaptureViewState extends State<DesktopCameraCaptureView> {
                       _close();
                     }
                   },
-            icon: const Icon(Icons.close, color: Colors.white70),
+            icon: const Icon(NavoGlyph.xmark, color: Colors.white70),
           ),
           Expanded(
             child: Text(

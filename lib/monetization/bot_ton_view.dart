@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:navo/theme/glass_surface_style.dart';
+import '../components/navo_feedback.dart';
 import '../components/statistics_chart.dart';
 import '../components/navo_glass_components.dart';
 import '../components/toast.dart';
@@ -183,7 +184,7 @@ class _BotTonViewState extends State<BotTonView> {
             ),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Center(child: NavoBusyIndicator())
                   : _failed
                   ? _unavailable(c)
                   : _content(c),

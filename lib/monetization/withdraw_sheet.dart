@@ -7,6 +7,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
@@ -75,9 +76,6 @@ class _WithdrawFormState extends State<_WithdrawForm> {
     errorText: error,
     errorMaxLines: 4,
     prefixIcon: Icon(icon),
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(AppRadius.control),
-    ),
   );
 
   @override
@@ -154,7 +152,7 @@ class _WithdrawFormState extends State<_WithdrawForm> {
           enableSuggestions: false,
           decoration: _decoration(
             AppStrings.t(AppStringKeys.monetizationWithdrawPasswordHint),
-            Icons.lock_outline_rounded,
+            NavoGlyph.lock,
             _passwordError,
           ),
         ),

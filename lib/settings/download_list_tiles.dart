@@ -18,6 +18,7 @@ import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
 import '../components/glass_popup_menu.dart';
+import '../components/modern_ui.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../l10n/app_localizations.dart';
@@ -57,7 +58,6 @@ class DownloadListBody extends StatelessWidget {
   }
 
   Widget _buildBody(BuildContext context) {
-    final c = context.colors;
     final q = query.trim().toLowerCase();
     final slot = TdClient.shared.activeSlot;
     final managedActive = controller.activeDownloads;
@@ -107,11 +107,10 @@ class DownloadListBody extends StatelessWidget {
           _itemFromRecord(record),
     ];
     if (active.isEmpty && recent.isEmpty) {
-      return Center(
-        child: Text(
-          AppStrings.t(AppStringKeys.downloadManagerEmpty),
-          style: AppTextStyle.body(c.textTertiary),
-        ),
+      return const EmptyState(
+        title: AppStringKeys.downloadManagerEmpty,
+        icon: HeroAppIcons.download,
+        compact: true,
       );
     }
     final items = [...active, ...recent];

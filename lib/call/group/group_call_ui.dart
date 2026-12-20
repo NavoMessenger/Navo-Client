@@ -11,6 +11,7 @@ import '../../components/confirm_dialog.dart'
 import '../../components/glass_popup_menu.dart';
 import '../../components/navo_glass_components.dart';
 import '../../components/navo_glass_dialog.dart';
+import '../../components/search_field.dart';
 import '../../components/toast.dart';
 import '../../l10n/app_localizations.dart';
 import '../../tdlib/json_helpers.dart';
@@ -424,10 +425,10 @@ class _GroupCallJoinDialogState extends State<_GroupCallJoinDialog> {
                     ? null
                     : Text(DateFormat.yMd().add_Hm().format(schedule!)),
                 trailing: schedule == null
-                    ? const Icon(Icons.schedule)
+                    ? const Icon(NavoGlyph.clock)
                     : NavoGlassIconButton(
                         onPressed: () => setState(() => schedule = null),
-                        icon: const Icon(Icons.close),
+                        icon: const Icon(NavoGlyph.xmark),
                       ),
                 onTap: busy
                     ? null
@@ -505,7 +506,7 @@ class _GroupCallJoinDialogState extends State<_GroupCallJoinDialog> {
                 title: Text(gc(context, 'Server')),
                 subtitle: SelectableText(credentials!.str('url') ?? ''),
                 trailing: NavoGlassIconButton(
-                  icon: const Icon(Icons.copy),
+                  icon: const Icon(NavoGlyph.copy),
                   onPressed: () => Clipboard.setData(
                     ClipboardData(text: credentials!.str('url') ?? ''),
                   ),
@@ -520,13 +521,11 @@ class _GroupCallJoinDialogState extends State<_GroupCallJoinDialog> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     NavoGlassIconButton(
-                      icon: Icon(
-                        showKey ? Icons.visibility_off : Icons.visibility,
-                      ),
+                      icon: Icon(showKey ? NavoGlyph.eyeSlash : NavoGlyph.eye),
                       onPressed: () => setState(() => showKey = !showKey),
                     ),
                     NavoGlassIconButton(
-                      icon: const Icon(Icons.copy),
+                      icon: const Icon(NavoGlyph.copy),
                       onPressed: () => Clipboard.setData(
                         ClipboardData(
                           text: credentials!.str('stream_key') ?? '',
@@ -868,10 +867,9 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
             height: 350,
             child: Column(
               children: [
-                TextField(
-                  decoration: InputDecoration(
-                    labelText: gc(c, 'SearchMembers'),
-                  ),
+                NavoSearchField(
+                  placeholder: gc(c, 'SearchMembers'),
+                  autocorrect: true,
                   onSubmitted: (text) => run(() async {
                     final result = await m.request('searchChatMembers', {
                       'chat_id': m.chatId,
@@ -1048,7 +1046,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
             padding: const EdgeInsets.fromLTRB(18, 14, 12, 8),
             child: Row(
               children: [
-                Icon(Icons.people_outline, color: scheme.primary),
+                Icon(NavoGlyph.users, color: scheme.primary),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -1100,7 +1098,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
                             ? Icons.front_hand
                             : p.boolean('is_speaking') == true
                             ? Icons.graphic_eq
-                            : Icons.person_outline,
+                            : NavoGlyph.person,
                       ),
                     ),
                     title: Text(
@@ -1252,7 +1250,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
                             unawaited(m.syncSubscriptions());
                             m.changed();
                           },
-                    icon: const Icon(Icons.chevron_left),
+                    icon: Icon(NavoGlyph.back(context)),
                   ),
                   Text('${m.videoPage + 1}'),
                   NavoGlassIconButton(
@@ -1264,7 +1262,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
                             unawaited(m.syncSubscriptions());
                             m.changed();
                           },
-                    icon: const Icon(Icons.chevron_right),
+                    icon: Icon(NavoGlyph.next(context)),
                   ),
                 ],
               ),
@@ -1430,7 +1428,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
             style: Theme.of(context).textTheme.titleMedium,
           ),
           leading: NavoGlassIconButton(
-            icon: const Icon(Icons.expand_more),
+            icon: const Icon(NavoGlyph.chevronDown),
             semanticLabel: gc(context, 'Minimize'),
             onPressed: () {
               m.expanded = false;
@@ -1444,7 +1442,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
                 _participantsVisible ? 'HideParticipants' : 'ShowParticipants',
               ),
               icon: Icon(
-                _participantsVisible ? Icons.people : Icons.people_outline,
+                _participantsVisible ? NavoGlyph.usersSolid : NavoGlyph.users,
               ),
               onPressed: () =>
                   setState(() => _showParticipants = !_participantsVisible),
@@ -1914,11 +1912,11 @@ class _ChatGroupCallBannerState extends State<ChatGroupCallBanner> {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.chevron_right_rounded),
+              Icon(NavoGlyph.next(context)),
               NavoGlassIconButton.compact(
                 key: const ValueKey('dismiss-chat-group-call-banner'),
                 tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                icon: const Icon(Icons.close_rounded, size: 20),
+                icon: const Icon(NavoGlyph.xmark, size: 20),
                 onPressed: _dismissCurrentCall,
               ),
             ],

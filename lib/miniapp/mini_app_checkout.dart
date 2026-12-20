@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../components/app_icons.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../l10n/app_localizations.dart';
 import '../tdlib/json_helpers.dart';
@@ -215,7 +217,7 @@ class _MiniAppCheckoutState extends State<MiniAppCheckout> {
         if (url != null) {
           yield ListTile(
             title: Text(option?.str('title') ?? Uri.parse(url).host),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: Icon(NavoGlyph.next(context)),
             onTap: () => setState(() => gateway = url),
           );
         }
@@ -247,7 +249,7 @@ class _MiniAppCheckoutState extends State<MiniAppCheckout> {
           title: Text(
             provider.type == 'paymentProviderStripe' ? 'Stripe' : 'SmartGlocal',
           ),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: Icon(NavoGlyph.next(context)),
           onTap: () => setState(() => card = true),
         );
       }
@@ -293,7 +295,7 @@ class _MiniAppCheckoutState extends State<MiniAppCheckout> {
           ),
           leading: NavoGlassIconButton(
             tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-            icon: const Icon(Icons.close),
+            icon: const Icon(NavoGlyph.xmark),
             onPressed: busy
                 ? null
                 : () {
@@ -346,7 +348,7 @@ class _MiniAppCheckoutState extends State<MiniAppCheckout> {
                           ),
                         const SizedBox(height: 16),
                         if (busy)
-                          const Center(child: CircularProgressIndicator())
+                          const Center(child: NavoBusyIndicator())
                         else if (needsInfo) ...[
                           for (final key in names)
                             if (requiredField(key))
@@ -373,7 +375,7 @@ class _MiniAppCheckoutState extends State<MiniAppCheckout> {
                               title: Text(option.str('title') ?? ''),
                               subtitle: Text(miniAppPrice(type, option)),
                               trailing: identical(option, shipping)
-                                  ? const Icon(Icons.check)
+                                  ? const Icon(NavoGlyph.check)
                                   : null,
                               onTap: () => setState(() => shipping = option),
                             ),
@@ -384,7 +386,7 @@ class _MiniAppCheckoutState extends State<MiniAppCheckout> {
                             if (credentials != null)
                               ListTile(
                                 title: Text(method ?? ''),
-                                trailing: const Icon(Icons.edit),
+                                trailing: const Icon(NavoGlyph.pen),
                                 onTap: () => setState(() {
                                   credentials = null;
                                   password.clear();

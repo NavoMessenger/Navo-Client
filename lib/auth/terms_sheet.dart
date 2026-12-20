@@ -232,7 +232,7 @@ class _TermsAcceptButtonState extends State<_TermsAcceptButton> {
       height: 54,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          gradient: AppTheme.brandGradient,
+          color: context.colors.action,
           borderRadius: BorderRadius.circular(AppRadius.card),
         ),
         child: GestureDetector(
@@ -246,14 +246,14 @@ class _TermsAcceptButtonState extends State<_TermsAcceptButton> {
                     child: CircularProgressIndicator(
                       strokeWidth: 2.2,
                       valueColor: AlwaysStoppedAnimation(
-                        AppTheme.brandGradientForeground,
+                        context.colors.onAction,
                       ),
                     ),
                   )
                 : Text(
                     AppStrings.t(AppStringKeys.loginTermsAccept),
                     style: AppTextStyle.bodyLarge(
-                      AppTheme.brandGradientForeground,
+                      context.colors.onAction,
                       weight: AppTextWeight.bold,
                     ),
                   ),

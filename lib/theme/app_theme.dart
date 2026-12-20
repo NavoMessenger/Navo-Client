@@ -899,6 +899,14 @@ class AppColors extends ThemeExtension<AppColors> {
     final resolved = standard && darkMode ? AppTheme.darkAccent : accent;
     var link = readableAccent(resolved, background);
     link = readableAccent(link, card);
+    // The same action ink appears on active rows and inside input controls.
+    // Derive these once with the palette, never during list-item builds.
+    final selected = Color.alphaBlend(
+      link.withValues(alpha: selectedRow.a),
+      card,
+    );
+    link = readableAccent(link, searchFill);
+    link = readableAccent(link, selected);
     return copyWith(
       linkBlue: link,
       action: link,
@@ -907,10 +915,7 @@ class AppColors extends ThemeExtension<AppColors> {
         preferred: darkMode ? AppTheme.darkOnAccent : Colors.white,
       ),
       selectedRow: resolved.withValues(alpha: selectedRow.a),
-      selectionFill: Color.alphaBlend(
-        link.withValues(alpha: selectedRow.a),
-        card,
-      ),
+      selectionFill: selected,
       outgoingBubble: OutgoingBubblePalette.derive(
         accent,
         darkMode ? Brightness.dark : Brightness.light,

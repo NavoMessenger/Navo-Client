@@ -15,6 +15,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
 import '../components/app_icons.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
@@ -403,7 +404,7 @@ class _OwnerAdSlotsViewState extends State<OwnerAdSlotsView> {
             ),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Center(child: NavoBusyIndicator())
                   : ListView(
                       padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
                       children: [
@@ -528,7 +529,7 @@ class _CreativeTile extends StatelessWidget {
                 onTap: onEdit,
                 child: const Padding(
                   padding: EdgeInsets.all(6),
-                  child: Icon(Icons.edit_outlined, size: 18),
+                  child: Icon(NavoGlyph.pen, size: 18),
                 ),
               ),
               GestureDetector(
@@ -536,7 +537,7 @@ class _CreativeTile extends StatelessWidget {
                 onTap: onDelete,
                 child: const Padding(
                   padding: EdgeInsets.all(6),
-                  child: Icon(Icons.delete_outline, size: 18),
+                  child: Icon(NavoGlyph.trash, size: 18),
                 ),
               ),
               NavoGlassSwitch(value: creative.enabled, onChanged: onToggle),
@@ -720,16 +721,9 @@ class _BottomBatchSheetState extends State<_BottomBatchSheet> {
                           decoration: InputDecoration(
                             hintText: AppStrings.t(AppStringKeys.ownerAdsCta),
                             filled: true,
-                            fillColor: c.divider.withValues(alpha: 0.35),
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 12,
                               vertical: 8,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.pill,
-                              ),
-                              borderSide: BorderSide.none,
                             ),
                             counterText: '',
                           ),
@@ -747,23 +741,16 @@ class _BottomBatchSheetState extends State<_BottomBatchSheet> {
                               AppStringKeys.ownerAdsLinkPlaceholder,
                             ),
                             filled: true,
-                            fillColor: c.divider.withValues(alpha: 0.35),
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 12,
                               vertical: 8,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.pill,
-                              ),
-                              borderSide: BorderSide.none,
                             ),
                           ),
                         ),
                       ),
                       NavoGlassIconButton(
                         onPressed: () => _removeRow(index),
-                        icon: const Icon(Icons.remove_circle_outline, size: 18),
+                        icon: const Icon(NavoGlyph.circleMinus, size: 18),
                         color: c.textTertiary,
                       ),
                     ],
@@ -779,7 +766,7 @@ class _BottomBatchSheetState extends State<_BottomBatchSheet> {
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
                 child: TextButton.icon(
                   onPressed: _addRow,
-                  icon: const Icon(Icons.add, size: 18),
+                  icon: const Icon(NavoGlyph.plus, size: 18),
                   label: Text(AppStrings.t(AppStringKeys.ownerAdsNew)),
                 ),
               ),
@@ -1134,14 +1121,9 @@ class _CreativeEditorSheetState extends State<_CreativeEditorSheet> {
           style: AppTextStyle.body(c.textPrimary),
           decoration: InputDecoration(
             filled: true,
-            fillColor: c.divider.withValues(alpha: 0.35),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 14,
               vertical: 10,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-              borderSide: BorderSide.none,
             ),
             counterText: maxLength == null ? null : '',
           ),

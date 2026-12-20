@@ -232,7 +232,9 @@ class _ScannerOverlay extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(28),
               border: Border.all(
-                color: accepting ? AppTheme.brand : const Color(0x99FFFFFF),
+                color: accepting
+                    ? context.colors.action
+                    : const Color(0x99FFFFFF),
                 width: 3,
               ),
             ),
@@ -244,7 +246,7 @@ class _ScannerOverlay extends StatelessWidget {
                       child: CircularProgressIndicator.adaptive(
                         strokeWidth: 2.8,
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          AppTheme.brand,
+                          context.colors.action,
                         ),
                       ),
                     ),
@@ -281,7 +283,7 @@ class _CircleButton extends StatelessWidget {
         width: 44,
         height: 44,
         decoration: BoxDecoration(
-          color: active ? AppTheme.brand : const Color(0x66000000),
+          color: active ? context.colors.action : const Color(0x66000000),
           shape: BoxShape.circle,
           border: Border.all(color: const Color(0x33FFFFFF)),
         ),
@@ -290,7 +292,7 @@ class _CircleButton extends StatelessWidget {
             icon,
             size: 22,
             color: active
-                ? AppTheme.brandForeground.withValues(
+                ? context.colors.onAction.withValues(
                     alpha: onTap == null ? 0.4 : 1,
                   )
                 : Colors.white.withValues(alpha: onTap == null ? 0.4 : 1),

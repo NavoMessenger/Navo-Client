@@ -15,6 +15,7 @@ import '../auth/account_store.dart';
 import '../auth/auth_manager.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../components/presentation_change_set.dart';
 import '../components/toast.dart';
@@ -520,7 +521,7 @@ class _AccountBackupViewState extends State<AccountBackupView> {
                         if (_loading)
                           const Padding(
                             padding: EdgeInsets.only(top: 24),
-                            child: Center(child: CupertinoActivityIndicator()),
+                            child: Center(child: NavoBusyIndicator()),
                           )
                         else if (!AccountBackupService.isPlatformSupported)
                           _empty(AppStringKeys.accountBackupUnsupportedPlatform)

@@ -17,6 +17,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../components/navo_feedback.dart';
 import '../theme/glass_surface_style.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:navo/l10n/app_localizations.dart';
@@ -368,7 +369,7 @@ class _BotEditViewState extends State<BotEditView> {
             Expanded(
               child: NavoPageContent(
                 child: _loading
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Center(child: NavoBusyIndicator())
                     : ListView(
                         padding: const EdgeInsets.fromLTRB(
                           AppSpacing.xxl,
@@ -502,9 +503,7 @@ class _BotEditViewState extends State<BotEditView> {
       leading: AppIcon(icon, size: 20, color: c.textSecondary),
       title: Text(
         AppStrings.t(title),
-        style: AppTextStyle.body(
-          destructive ? Colors.redAccent : c.textPrimary,
-        ),
+        style: AppTextStyle.body(destructive ? c.danger : c.textPrimary),
       ),
       showChevron: !_photoBusy,
     );

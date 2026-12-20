@@ -11,7 +11,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../components/app_icons.dart';
 import '../components/auto_pagination_trigger.dart';
+import '../components/navo_feedback.dart';
 import '../components/presentation_change_set.dart';
 import '../components/viewport_visibility.dart';
 import '../l10n/app_localizations.dart';
@@ -404,7 +406,7 @@ class _GiftWallSectionState extends State<GiftWallSection> {
         localOnlyCards.isEmpty) {
       return const Padding(
         padding: EdgeInsets.only(top: 8, bottom: 24),
-        child: Center(child: CircularProgressIndicator.adaptive()),
+        child: Center(child: NavoBusyIndicator()),
       );
     }
 
@@ -538,7 +540,7 @@ class _WallTile extends StatelessWidget {
                 right: 5,
                 top: 5,
                 child: Icon(
-                  Icons.visibility_off_outlined,
+                  NavoGlyph.eyeSlash,
                   size: 12,
                   color: c.textTertiary,
                 ),

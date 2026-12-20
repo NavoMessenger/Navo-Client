@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../../app/navo_router.dart';
 import '../../components/app_icons.dart';
+import '../../components/modern_ui.dart';
+import '../../components/navo_feedback.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/auto_pagination_trigger.dart';
 import '../../l10n/app_localizations.dart';
@@ -534,7 +536,7 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
     if (widget.kind == ProfileApiCollectionKind.similarChannels) {
       return SimilarChannelsTab(chatId: widget.chatId);
     }
-    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_loading) return const Center(child: NavoBusyIndicator());
     if (_failed) {
       return Center(
         child: TextButton(
@@ -546,11 +548,10 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
       );
     }
     if (_items.isEmpty) {
-      return Center(
-        child: Text(
-          AppStrings.t(AppStringKeys.sharedMediaEmpty),
-          style: TextStyle(color: context.colors.textSecondary),
-        ),
+      return const EmptyState(
+        title: AppStringKeys.sharedMediaEmpty,
+        icon: HeroAppIcons.images,
+        compact: true,
       );
     }
     if (widget.kind == ProfileApiCollectionKind.stories) {
@@ -663,7 +664,7 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
               chatId != 0 ||
               (widget.kind == ProfileApiCollectionKind.similarBots &&
                   userId != 0))
-          ? const Icon(Icons.chevron_right_rounded)
+          ? Icon(NavoGlyph.next(context))
           : null,
       onTap: widget.kind == ProfileApiCollectionKind.stories && storyId != 0
           ? () => NavoRouter.pushPage<void>(

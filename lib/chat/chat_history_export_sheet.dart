@@ -80,7 +80,7 @@ class _ChatHistoryExportSheetState extends State<_ChatHistoryExportSheet> {
       ),
       onTap: () => _chooseDate(start: start),
       trailing: date == null
-          ? const Icon(Icons.chevron_right)
+          ? Icon(NavoGlyph.next(context))
           : NavoGlassIconButton(
               tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
               icon: const Icon(NavoGlyph.xmark),

@@ -866,7 +866,7 @@ class _MiniAppPageState extends State<MiniAppPage> {
         prominent: true,
         tint:
             _parseWebColor(data['color']) ??
-            (primary ? AppTheme.brand : context.colors.card),
+            (primary ? null : context.colors.card),
         foregroundColor: _parseWebColor(data['text_color']),
         onPressed: data['is_active'] == false
             ? null
@@ -1020,7 +1020,7 @@ class _MiniAppPageState extends State<MiniAppPage> {
                           child: Center(
                             child: TextButton.icon(
                               onPressed: _reload,
-                              icon: const Icon(Icons.refresh),
+                              icon: const Icon(NavoGlyph.arrowsRotate),
                               label: Text(
                                 AppStrings.t(AppStringKeys.miniAppReload),
                               ),
@@ -1160,7 +1160,7 @@ class _MiniAppPageState extends State<MiniAppPage> {
                 ?leadingExtra,
                 if (_backVisible)
                   NavoGlassIconButton(
-                    icon: const Icon(Icons.arrow_back_ios_new, size: 18),
+                    icon: Icon(NavoGlyph.back(context), size: 18),
                     color: c.textPrimary,
                     onPressed: () => unawaited(_onBackButtonPressed()),
                   ),
@@ -1308,7 +1308,7 @@ class _MiniAppPageState extends State<MiniAppPage> {
           _buildChromeBar(
             context: context,
             leadingExtra: NavoGlassIconButton(
-              icon: const Icon(Icons.close),
+              icon: const Icon(NavoGlyph.xmark),
               tooltip: AppStrings.t(AppStringKeys.miniAppClose),
               color: c.textPrimary,
               onPressed: () => unawaited(_requestClose()),
@@ -1335,7 +1335,9 @@ class _MiniAppPageState extends State<MiniAppPage> {
         pinnedLeading: [
           glass.GlassBarItem.icon(
             id: _backVisible ? 'miniapp-back' : 'miniapp-close',
-            icon: Icon(_backVisible ? Icons.arrow_back_ios_new : Icons.close),
+            icon: Icon(
+              _backVisible ? NavoGlyph.back(context) : NavoGlyph.xmark,
+            ),
             label: _backVisible
                 ? MaterialLocalizations.of(context).backButtonTooltip
                 : AppStrings.t(AppStringKeys.countryPickerCancel),
@@ -1355,7 +1357,7 @@ class _MiniAppPageState extends State<MiniAppPage> {
           if (_backVisible)
             glass.GlassBarItem.icon(
               id: 'miniapp-close',
-              icon: const Icon(Icons.close),
+              icon: const Icon(NavoGlyph.xmark),
               label: AppStrings.t(AppStringKeys.miniAppClose),
               onTap: () => unawaited(_requestClose()),
             ),

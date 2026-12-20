@@ -7,13 +7,13 @@
 //
 
 import 'package:navo/components/page_layout.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
 import '../components/app_icons.dart';
 import '../components/desktop.dart';
 import 'package:navo/theme/glass_surface_style.dart';
+import '../components/navo_feedback.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
 import '../tdlib/json_helpers.dart';
@@ -84,7 +84,7 @@ class _PersonalChannelPickerViewState extends State<PersonalChannelPickerView> {
             Expanded(
               child: NavoPageContent(
                 child: _loading
-                    ? const Center(child: CupertinoActivityIndicator())
+                    ? const Center(child: NavoBusyIndicator())
                     : ListView(
                         padding: const EdgeInsets.fromLTRB(
                           AppSpacing.xxl,

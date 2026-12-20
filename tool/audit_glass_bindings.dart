@@ -1,7 +1,8 @@
 // Audit call sites, not just renderer-library imports. The earlier audit missed
 // stock controls and glassSurface's implicit opaque/card default.
-import 'dart:io';
 import 'dart:convert';
+import 'dart:io';
+
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
@@ -35,14 +36,35 @@ class _Audit extends RecursiveAstVisitor<void> {
     ArgumentList args, {
     bool playbackSlider = false,
   }) {
+    if (name == 'ThemeData' &&
+        path != 'lib/main.dart' &&
+        path != 'lib/theme/navo_component_theme.dart') {
+      failures.add('$path:$offset use navoWindowTheme or the shared app theme');
+    }
+    if (name == 'InputDecoration') {
+      for (final arg in args.arguments.whereType<NamedArgument>()) {
+        final key = arg.name.lexeme;
+        final value = arg.argumentExpression.toSource();
+        if ((key == 'labelText' || key == 'hintText') &&
+            RegExp(r'[Ss]earch|搜索').hasMatch(value)) {
+          failures.add(
+            '$path:$offset use NavoSearchField or NavoSearchSurface',
+          );
+        }
+        if (key == 'border' && value.contains('OutlineInputBorder(')) {
+          failures.add('$path:$offset inherit the shared form border');
+        }
+      }
+    }
     if (name.startsWith('NavoGlass')) {
       for (final argument in args.arguments.whereType<NamedArgument>()) {
         if (!{
           'activeColor',
           'selectedColor',
           'tint',
-        }.contains(argument.name.lexeme))
+        }.contains(argument.name.lexeme)) {
           continue;
+        }
         final color = argument.argumentExpression.toSource();
         if (RegExp(
           r'Color\(0x|Colors\.(?:green|blue|purple|teal|indigo|cyan)|AppTheme.onlineDot',
@@ -88,14 +110,48 @@ class _Audit extends RecursiveAstVisitor<void> {
     }
     // Playback overlays deliberately use thin, non-refractive controls over
     // video. Keep the exception confined to the seek and volume methods.
-    if (_stock.hasMatch(name) && !(name == 'Slider' && playbackSlider))
+    if (_stock.hasMatch(name) && !(name == 'Slider' && playbackSlider)) {
       failures.add('$path:$offset stock $name bypasses shared material');
+    }
     if ((name == 'glassSurface' || name == 'glassPanel') &&
         !args.arguments.whereType<NamedArgument>().any(
           (a) => a.name.lexeme == 'semantic',
         )) {
       failures.add('$path:$offset $name needs an explicit semantic role');
     }
+  }
+
+  @override
+  void visitConditionalExpression(ConditionalExpression node) {
+    final first = node.thenExpression;
+    if (first is PrefixedIdentifier &&
+        const {
+          'NavoGlyph',
+          'HeroAppIcons',
+          'Icons',
+        }.contains(first.prefix.name) &&
+        first.toSource() == node.elseExpression.toSource()) {
+      failures.add(
+        '$path:${node.offset} identical glyphs hide the state change',
+      );
+    }
+    super.visitConditionalExpression(node);
+  }
+
+  @override
+  void visitPrefixedIdentifier(PrefixedIdentifier node) {
+    if (node.prefix.name == 'Colors' &&
+        const {
+          'red',
+          'redAccent',
+          'green',
+          'greenAccent',
+          'orange',
+          'orangeAccent',
+        }.contains(node.identifier.name)) {
+      failures.add('$path:${node.offset} use a semantic status color');
+    }
+    super.visitPrefixedIdentifier(node);
   }
 
   @override
@@ -132,8 +188,9 @@ void main(List<String> args) {
           .whereType<File>()
           .where((f) => f.path.endsWith('.dart'))) {
     if (file.path == 'lib/components/navo_glass_components.dart' ||
-        file.path == 'lib/theme/glass_surface_style.dart')
+        file.path == 'lib/theme/glass_surface_style.dart') {
       continue;
+    }
     final source = file.readAsStringSync();
     final result = parseString(content: source, path: file.path);
     if (source.contains('class _AuxGlassIconButton') &&

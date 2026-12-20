@@ -14,6 +14,7 @@ import 'package:navo/l10n/app_localizations.dart';
 import '../components/app_icons.dart';
 import '../components/desktop.dart';
 import 'package:navo/theme/glass_surface_style.dart';
+import '../components/navo_feedback.dart';
 import '../components/photo_avatar.dart';
 import '../components/ui_components.dart';
 import '../tdlib/json_helpers.dart';
@@ -125,7 +126,7 @@ class _MyBoostsViewState extends State<MyBoostsView> {
   Widget _buildBody(BuildContext context) {
     final c = context.colors;
     if (_loading) {
-      return const Center(child: CircularProgressIndicator.adaptive());
+      return const Center(child: NavoBusyIndicator());
     }
     if (_records.isEmpty) {
       return Center(

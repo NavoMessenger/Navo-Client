@@ -246,7 +246,7 @@ class _LoginViewState extends State<LoginView> {
                     child: Padding(
                       padding: const EdgeInsets.all(10),
                       child: AppIcon(
-                        HeroAppIcons.chevronLeft,
+                        HeroAppIcons.back(context),
                         size: 26,
                         color: c.textPrimary,
                       ),

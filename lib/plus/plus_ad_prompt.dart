@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../components/app_icons.dart';
 import '../theme/app_theme.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -606,7 +607,7 @@ class _PlusInvitationState extends State<PlusInvitation> {
                   TextButton.icon(
                     key: const ValueKey('plus-quick-complete-purchase'),
                     onPressed: purchase.busy ? null : widget.onRetry,
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    icon: const Icon(NavoGlyph.arrowsRotate, size: 18),
                     label: Text(_plusText('plusCompletePurchase')),
                   )
                 else if (selectedPrice == null && !purchase.busy)

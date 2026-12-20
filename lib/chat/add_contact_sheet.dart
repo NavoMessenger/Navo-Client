@@ -225,10 +225,6 @@ class _AddContactSheetState extends State<_AddContactSheet> {
           horizontal: 14,
           vertical: 14,
         ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.control),
-          borderSide: BorderSide.none,
-        ),
       ),
     );
   }

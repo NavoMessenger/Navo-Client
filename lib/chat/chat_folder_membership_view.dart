@@ -6,6 +6,7 @@ import 'package:navo/l10n/app_localizations.dart';
 
 import '../app/navo_router.dart';
 import '../components/app_icons.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../components/presentation_change_set.dart';
 import '../components/toast.dart';
@@ -397,7 +398,7 @@ class _ChatFolderMembershipViewState extends State<ChatFolderMembershipView> {
             ),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator.adaptive())
+                  ? const Center(child: NavoBusyIndicator())
                   : _body(),
             ),
           ],

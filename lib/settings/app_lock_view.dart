@@ -200,11 +200,6 @@ Future<String?> _promptPin(
           context.colors.textTertiary,
         ).copyWith(letterSpacing: 0),
         filled: true,
-        fillColor: context.colors.groupedBackground.withValues(alpha: 0.7),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(AppRadius.control),
-          borderSide: BorderSide.none,
-        ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: 12,

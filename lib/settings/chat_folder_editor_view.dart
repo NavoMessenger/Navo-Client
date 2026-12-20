@@ -14,6 +14,7 @@ import 'package:navo/l10n/app_localizations.dart';
 
 import '../components/app_icons.dart';
 import '../components/desktop.dart';
+import '../components/navo_feedback.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../tdlib/chat_folder_payload.dart';
@@ -283,7 +284,7 @@ class _ChatFolderEditorViewState extends State<ChatFolderEditorView> {
             Expanded(
               child: NavoPageContent(
                 child: _loading
-                    ? const Center(child: CircularProgressIndicator.adaptive())
+                    ? const Center(child: NavoBusyIndicator())
                     : ListView(
                         padding: const EdgeInsets.fromLTRB(
                           AppSpacing.xxl,
@@ -466,7 +467,6 @@ class _ChatFolderEditorViewState extends State<ChatFolderEditorView> {
       contentPadding: const EdgeInsets.symmetric(horizontal: 14),
       title: Text(title, style: AppTextStyle.body(c.textPrimary)),
       value: value,
-      activeColor: AppTheme.brand,
       onChanged: onChanged,
     );
   }
@@ -577,7 +577,7 @@ class _ChatFolderEditorViewState extends State<ChatFolderEditorView> {
           shape: DesktopRowStyle.shape,
           title: Text(title, style: AppTextStyle.body(c.textPrimary)),
           trailing: AppIcon(
-            HeroAppIcons.chevronRight,
+            HeroAppIcons.next(context),
             size: AppIconSize.chevron,
             color: c.textTertiary,
           ),

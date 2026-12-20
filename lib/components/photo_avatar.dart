@@ -20,6 +20,7 @@ import '../tdlib/td_client.dart';
 import '../tdlib/td_image_loader.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
+import 'app_icons.dart';
 import 'viewport_visibility.dart';
 
 /// Clips its child to a circle or rounded square.
@@ -1040,7 +1041,7 @@ class _TDImageState extends State<TDImage> {
           onTap: _retry,
           child: Center(
             child: Icon(
-              Icons.refresh_rounded,
+              NavoGlyph.arrowsRotate,
               color: context.colors.textTertiary,
             ),
           ),

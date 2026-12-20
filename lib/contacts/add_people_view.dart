@@ -329,7 +329,7 @@ class _AddPeopleViewState extends State<AddPeopleView>
                           vertical: 6,
                         ),
                         child: AppIcon(
-                          HeroAppIcons.chevronLeft,
+                          HeroAppIcons.back(context),
                           size: AppIconSize.nav,
                           color: c.textPrimary,
                         ),

@@ -16,6 +16,7 @@ import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
 import '../components/display_image.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../components/navo_glass_dialog.dart';
 import '../components/share_text.dart';
@@ -166,7 +167,7 @@ class CommunityPassportPromotionCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right_rounded, color: Colors.white),
+                Icon(NavoGlyph.next(context), color: Colors.white),
               ],
             ),
           ),
@@ -2123,15 +2124,8 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         brief.toLowerCase() != title.toLowerCase();
   }
 
-  InputDecoration _inputDecoration(BuildContext context) => InputDecoration(
-    filled: true,
-    fillColor: context.colors.groupedBackground,
-    counterText: '',
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(AppRadius.control),
-      borderSide: BorderSide.none,
-    ),
-  );
+  InputDecoration _inputDecoration(BuildContext context) =>
+      const InputDecoration(filled: true, counterText: '');
 }
 
 class _CreativeChoiceGroup extends StatelessWidget {
@@ -2371,13 +2365,8 @@ class _ThemeColorPickerPanelState extends State<_ThemeColorPickerPanel> {
           onChanged: _updateFromHex,
           decoration: InputDecoration(
             filled: true,
-            fillColor: context.colors.groupedBackground,
             labelText: 'HEX',
             counterText: '',
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.control),
-              borderSide: BorderSide.none,
-            ),
             prefixIcon: Padding(
               padding: const EdgeInsets.all(13),
               child: DecoratedBox(
@@ -3150,7 +3139,7 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
               ),
             ),
       child: _loading
-          ? const Center(child: CupertinoActivityIndicator())
+          ? const Center(child: NavoBusyIndicator())
           : campaign == null
           ? _CenteredMessage(
               message:
@@ -3317,7 +3306,7 @@ class _CommunityBadgeWearDetailViewState
       return _CommunityBadgeSheetFrame(
         title: AppStrings.t(AppStringKeys.communityPassportViewCard),
         child: _error == null
-            ? const Center(child: CupertinoActivityIndicator())
+            ? const Center(child: NavoBusyIndicator())
             : _CenteredMessage(
                 icon: Icons.workspace_premium_outlined,
                 message: _friendlyError(_error!),
@@ -3328,7 +3317,7 @@ class _CommunityBadgeWearDetailViewState
       context,
       title: AppStrings.t(AppStringKeys.communityPassportViewCard),
       child: _error == null
-          ? const Center(child: CupertinoActivityIndicator())
+          ? const Center(child: NavoBusyIndicator())
           : _CenteredMessage(
               icon: Icons.workspace_premium_outlined,
               message: _friendlyError(_error!),
@@ -3712,7 +3701,7 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
           const NavoGlassAction(
             label: AppStringKeys.communityPassportWearRemoveChat,
             value: 'remove_chat',
-            icon: Icon(Icons.remove_circle_outline_rounded),
+            icon: Icon(NavoGlyph.circleMinus),
           ),
         if (featured)
           const NavoGlassAction(
@@ -3779,7 +3768,7 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
       context,
       title: AppStrings.t(AppStringKeys.communityPassportMine),
       child: _loading
-          ? const Center(child: CupertinoActivityIndicator())
+          ? const Center(child: NavoBusyIndicator())
           : _claims.isEmpty
           ? _CenteredMessage(
               icon: Icons.workspace_premium_outlined,
@@ -3989,7 +3978,7 @@ Widget _passportScaffold(
 class _CenteredMessage extends StatelessWidget {
   const _CenteredMessage({
     required this.message,
-    this.icon = Icons.error_outline_rounded,
+    this.icon = NavoGlyph.warning,
     this.actionLabel,
     this.onAction,
   });

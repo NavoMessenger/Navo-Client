@@ -26,6 +26,8 @@ import '../components/confirm_dialog.dart';
 import '../components/first_frame_image.dart';
 import '../components/glass_popup_menu.dart';
 import '../components/media_loading_backdrop.dart';
+import '../components/modern_ui.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../components/search_field.dart';
 import '../components/navo_glass_dialog.dart';
@@ -882,7 +884,6 @@ class _DesktopMediaWindowAppState extends State<_DesktopMediaWindowApp> {
       routerConfig: _router,
     );
   }
-
 }
 
 class _DesktopMediaWindow extends StatefulWidget {
@@ -1168,7 +1169,7 @@ class _DesktopMediaWindowState extends State<_DesktopMediaWindow> {
                       tooltip: AppStrings.t(AppStringKeys.fileDetailDownload),
                       onPressed: () =>
                           unawaited(_performMediaAction('download')),
-                      icon: const Icon(Icons.cloud_download_outlined),
+                      icon: const Icon(NavoGlyph.download),
                     ),
                   if (_currentItem != null &&
                       _currentItem!.kind != DesktopMediaKind.sticker &&
@@ -1208,7 +1209,7 @@ class _DesktopMediaWindowState extends State<_DesktopMediaWindow> {
                       tooltip: AppStrings.t(AppStringKeys.stickerViewerView),
                       onPressed: () =>
                           unawaited(_performMediaAction('openStickerSet')),
-                      icon: const Icon(Icons.grid_view_outlined),
+                      icon: const Icon(NavoGlyph.grid),
                     ),
                   ],
                   _AuxGlassIconButton(
@@ -1362,7 +1363,7 @@ class _DesktopMediaWindowState extends State<_DesktopMediaWindow> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.grid_view_outlined),
+                          const Icon(NavoGlyph.grid),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
@@ -1676,15 +1677,14 @@ class _DesktopForwardPickerState extends State<_DesktopForwardPicker> {
 
   Widget _body(ColorScheme colors) {
     if (_loading && _targets.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(child: NavoBusyIndicator());
     }
     final targets = _visibleTargets;
     if (targets.isEmpty && !_more) {
-      return Center(
-        child: Text(
-          AppStrings.t(AppStringKeys.chatsSearchNoResults),
-          style: TextStyle(color: colors.onSurfaceVariant),
-        ),
+      return const EmptyState(
+        title: AppStringKeys.chatsSearchNoResults,
+        icon: HeroAppIcons.magnifyingGlass,
+        compact: true,
       );
     }
     return Stack(
@@ -1836,10 +1836,6 @@ class _DesktopForwardPickerState extends State<_DesktopForwardPicker> {
               hintText: AppStrings.t('forwardComment'),
               filled: true,
               fillColor: glassFieldFill(context),
-              border: OutlineInputBorder(
-                borderSide: BorderSide.none,
-                borderRadius: BorderRadius.circular(AppRadius.card),
-              ),
             ),
           ),
         ),
@@ -2720,7 +2716,9 @@ class _DesktopMediaPageState extends State<_DesktopMediaPage> {
       final video = _video;
       if (video == null || !video.value.isInitialized) {
         return _loadingBackdrop(
-          child: const Center(child: CircularProgressIndicator()),
+          child: const Center(
+            child: NavoBusyIndicator(foreground: Colors.white),
+          ),
         );
       }
       final duration = video.value.duration;
@@ -2879,7 +2877,9 @@ class _DesktopMediaPageState extends State<_DesktopMediaPage> {
         path: imagePath,
         provider: imagePath == null ? null : _imageProviderFor(imagePath),
         placeholder: _loadingBackdrop(
-          child: const Center(child: CircularProgressIndicator()),
+          child: const Center(
+            child: NavoBusyIndicator(foreground: Colors.white),
+          ),
         ),
       ),
     );
@@ -3152,8 +3152,8 @@ class _DesktopCallWindow extends StatelessWidget {
                               child: Text(
                                 call.mediaError!,
                                 textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Colors.orangeAccent,
+                                style: AppTextStyle.callout(
+                                  AppColors.dark.warning,
                                 ),
                               ),
                             ),
@@ -3168,8 +3168,8 @@ class _DesktopCallWindow extends StatelessWidget {
                                   tooltip: AppStrings.t(
                                     AppStringKeys.callDecline,
                                   ),
-                                  icon: Icons.call_end,
-                                  color: Colors.red,
+                                  icon: HeroAppIcons.phoneSlash.data,
+                                  color: AppTheme.dangerFill,
                                   onPressed: client.callCommandPending('reject')
                                       ? null
                                       : () => client.callCommand('reject'),
@@ -3179,8 +3179,8 @@ class _DesktopCallWindow extends StatelessWidget {
                                   tooltip: AppStrings.t(
                                     AppStringKeys.callAccept,
                                   ),
-                                  icon: Icons.call,
-                                  color: Colors.green,
+                                  icon: HeroAppIcons.phone.data,
+                                  color: AppColors.light.success,
                                   onPressed: client.callCommandPending('accept')
                                       ? null
                                       : () => client.callCommand('accept'),
@@ -3295,8 +3295,8 @@ class _DesktopCallWindow extends StatelessWidget {
                             const SizedBox(height: 30),
                             _CallAction(
                               tooltip: AppStrings.t(AppStringKeys.callHangUp),
-                              icon: Icons.call_end,
-                              color: Colors.red,
+                              icon: HeroAppIcons.phoneSlash.data,
+                              color: AppTheme.dangerFill,
                               onPressed: client.callCommandPending('end')
                                   ? null
                                   : () => client.callCommand('end'),
@@ -3730,7 +3730,7 @@ class _DesktopGroupCallWindowState extends State<_DesktopGroupCallWindow> {
                         tooltip: tr('Manage'),
                         onSelected: (value) =>
                             command('participant:$value:$key'),
-                        trigger: const Icon(Icons.more_vert),
+                        trigger: const Icon(NavoGlyph.ellipsisVertical),
                         items: [
                           if (participant['canMute'] == true)
                             NavoMenuItem(value: 'mute', title: tr('Mute')),
@@ -3876,9 +3876,9 @@ class _DesktopGroupCallWindowState extends State<_DesktopGroupCallWindow> {
                   if (group['recording'] == true)
                     Tooltip(
                       message: tr('Recording'),
-                      child: const Icon(
+                      child: Icon(
                         Icons.fiber_manual_record,
-                        color: Colors.redAccent,
+                        color: AppColors.dark.danger,
                       ),
                     ),
                   NavoGlassIconButton.media(
@@ -3887,14 +3887,18 @@ class _DesktopGroupCallWindowState extends State<_DesktopGroupCallWindow> {
                         : tr('ShowParticipants'),
                     onPressed: () =>
                         setState(() => _showParticipants = !showParticipants),
+                    tint: showParticipants ? context.colors.action : null,
                     icon: Icon(
-                      showParticipants ? NavoGlyph.users : NavoGlyph.users,
+                      showParticipants ? NavoGlyph.usersSolid : NavoGlyph.users,
+                      color: showParticipants
+                          ? context.colors.onAction
+                          : Colors.white,
                     ),
                   ),
                   GlassPopupMenu<String>(
                     tooltip: tr('Manage'),
                     onSelected: (value) => _manage(value),
-                    trigger: const Icon(Icons.more_vert),
+                    trigger: const Icon(NavoGlyph.ellipsisVertical),
                     items: [
                       NavoMenuItem(value: 'copyLink', title: tr('CopyLink')),
                       if (managing) ...[
@@ -3949,7 +3953,7 @@ class _DesktopGroupCallWindowState extends State<_DesktopGroupCallWindow> {
                               'page:${(group['page'] as num).toInt() - 1}',
                             )
                           : null,
-                      icon: const Icon(Icons.chevron_left),
+                      icon: Icon(NavoGlyph.back(context)),
                     ),
                     Text('${(group['page'] as num? ?? 0).toInt() + 1}'),
                     NavoGlassIconButton.media(
@@ -3958,7 +3962,7 @@ class _DesktopGroupCallWindowState extends State<_DesktopGroupCallWindow> {
                               'page:${(group['page'] as num? ?? 0).toInt() + 1}',
                             )
                           : null,
-                      icon: const Icon(Icons.chevron_right),
+                      icon: Icon(NavoGlyph.next(context)),
                     ),
                   ],
                 ),
@@ -4262,15 +4266,12 @@ class _CallAction extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: tooltip,
-    child: NavoGlassIconButton.media(
-      semanticLabel: tooltip,
-      onPressed: onPressed,
-      size: 66,
-      tint: color,
-      icon: Icon(icon, color: foreground, size: 28),
-    ),
+  Widget build(BuildContext context) => NavoGlassIconButton.media(
+    tooltip: tooltip,
+    onPressed: onPressed,
+    size: 66,
+    tint: color,
+    icon: Icon(icon, color: foreground, size: 28),
   );
 }
 

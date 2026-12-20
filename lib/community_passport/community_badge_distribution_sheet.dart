@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../app/navo_router.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../components/toast.dart';
 import '../contacts/contact_picker_view.dart';
@@ -457,7 +458,6 @@ class _DistributionSheetState extends State<_DistributionSheet> {
                 maxLines: 5,
                 decoration: InputDecoration(
                   labelText: AppStrings.t('badgeCaptionLabel'),
-                  border: const OutlineInputBorder(),
                 ),
               ),
               NavoGlassButton(
@@ -498,7 +498,7 @@ class _DistributionSheetState extends State<_DistributionSheet> {
                 ),
               ],
             ),
-            if (_loading) const Center(child: CircularProgressIndicator()),
+            if (_loading) const Center(child: NavoBusyIndicator()),
             if (_error != null)
               TextButton(onPressed: _loadRecipients, child: Text(_error!)),
             if (_recipients.isNotEmpty) ...[

@@ -12,7 +12,6 @@ import 'package:navo/components/app_icons.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
 import '../components/confirm_dialog.dart';
-import '../components/desktop.dart';
 import '../components/navo_glass_components.dart';
 import 'package:navo/theme/glass_surface_style.dart';
 import '../components/photo_avatar.dart';
@@ -449,13 +448,6 @@ class _EditAdminRightsViewState extends State<EditAdminRightsView> {
                         decoration: InputDecoration(
                           hintText: _tagPlaceholder,
                           filled: true,
-                          fillColor: surfaceFill(context),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(
-                              AppRadius.control,
-                            ),
-                            borderSide: BorderSide.none,
-                          ),
                           isDense: true,
                           counterText: '',
                         ),
@@ -505,7 +497,7 @@ class _EditAdminRightsViewState extends State<EditAdminRightsView> {
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: NavoGlassButton(
                         onPressed: _saving ? null : _demote,
-                        foregroundColor: Colors.red,
+                        foregroundColor: context.colors.danger,
                         child: Text(
                           AppStrings.t(AppStringKeys.chatAdminsDismiss),
                         ),

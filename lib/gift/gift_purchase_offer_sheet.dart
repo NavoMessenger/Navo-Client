@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../components/confirm_dialog.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../components/toast.dart';
 import '../l10n/app_localizations.dart';
@@ -213,7 +214,7 @@ class _GiftPurchaseOfferSheetState extends State<GiftPurchaseOfferSheet> {
           if (_busy)
             const Padding(
               padding: EdgeInsets.all(12),
-              child: Center(child: CircularProgressIndicator()),
+              child: Center(child: NavoBusyIndicator()),
             ),
         ],
       ),

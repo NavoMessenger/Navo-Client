@@ -21,6 +21,7 @@ import '../chat/image_edit_view.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import 'package:navo/theme/glass_surface_style.dart';
+import '../components/navo_feedback.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
@@ -269,7 +270,7 @@ class _ContactEditViewState extends State<ContactEditView> {
             Expanded(
               child: NavoPageContent(
                 child: _loading
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Center(child: NavoBusyIndicator())
                     : ListView(
                         padding: const EdgeInsets.fromLTRB(
                           AppSpacing.xxl,
@@ -446,13 +447,9 @@ class _ContactEditViewState extends State<ContactEditView> {
             ),
             SettingsRow(
               title: AppStrings.t(AppStringKeys.contactDelete),
-              leading: const Padding(
-                padding: EdgeInsets.only(left: 14),
-                child: AppIcon(
-                  HeroAppIcons.trash,
-                  size: 20,
-                  color: Colors.redAccent,
-                ),
+              leading: Padding(
+                padding: const EdgeInsets.only(left: 14),
+                child: AppIcon(HeroAppIcons.trash, size: 20, color: c.danger),
               ),
               onTap: () => unawaited(_deleteContact()),
             ),

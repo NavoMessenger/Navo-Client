@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../components/navo_feedback.dart';
 import '../l10n/app_localizations.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_image_loader.dart';
@@ -609,8 +610,8 @@ class ChatWallpaperLayer extends StatelessWidget {
           configKey: configKey,
           clipBehavior: fullBleed ? Clip.none : Clip.hardEdge,
           fallbackColor: brightness == Brightness.dark
-              ? const Color(0xFF1C1C1E)
-              : const Color(0xFFE8EEF5),
+              ? AppColors.dark.background
+              : AppColors.light.background,
           child: child,
           backdropBuilder: (onReady) {
             Widget backdrop = _buildBackdrop(
@@ -1019,10 +1020,10 @@ class _ImageOrFillWallpaperState extends State<_ImageOrFillWallpaper> {
 
     return ColoredBox(
       color: widget.brightness == Brightness.dark
-          ? const Color(0xFF1C1C1E)
-          : const Color(0xFFE5E5EA),
+          ? AppColors.dark.background
+          : AppColors.light.background,
       child: widget.fileId > 0
-          ? const Center(child: CircularProgressIndicator.adaptive())
+          ? const Center(child: NavoBusyIndicator())
           : null,
     );
   }
@@ -1034,8 +1035,8 @@ class _ImageOrFillWallpaperState extends State<_ImageOrFillWallpaper> {
     bool softFail = false,
   }) {
     final fallback = widget.brightness == Brightness.dark
-        ? const Color(0xFF1C1C1E)
-        : const Color(0xFFE5E5EA);
+        ? AppColors.dark.background
+        : AppColors.light.background;
     return ColoredBox(
       // Keep the pending tree opaque even before ImageStream delivers its
       // first frame. This also protects the initial application frame.

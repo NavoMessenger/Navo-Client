@@ -559,21 +559,6 @@ class _NavoAppState extends State<NavoApp> {
       ),
       extensions: [colors],
       splashFactory: NoSplash.splashFactory,
-      snackBarTheme: SnackBarThemeData(
-        backgroundColor: colors.textPrimary,
-        contentTextStyle: AppTextStyle.callout(colors.background),
-        actionTextColor: colors.background,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.control),
-        ),
-      ),
-      popupMenuTheme: PopupMenuThemeData(
-        color: colors.panelBackground,
-        elevation: 8,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.control),
-        ),
-      ),
     );
     return navoComponentTheme(
       base.copyWith(

@@ -331,7 +331,7 @@ class _ChatListContextMenuOverlayState
                             ),
                           if (entry.hasSubmenu)
                             AppIcon(
-                              HeroAppIcons.chevronRight,
+                              HeroAppIcons.next(context),
                               size: 16,
                               color: c.textTertiary,
                             ),

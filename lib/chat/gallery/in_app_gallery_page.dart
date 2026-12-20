@@ -646,7 +646,7 @@ class _InAppGalleryPageState extends State<InAppGalleryPage> {
                       ),
                     ),
                   AppIcon(
-                    HeroAppIcons.chevronRight,
+                    HeroAppIcons.next(context),
                     size: 16,
                     color: c.textTertiary,
                   ),
@@ -675,7 +675,7 @@ class _InAppGalleryPageState extends State<InAppGalleryPage> {
                     ),
                   ),
                   AppIcon(
-                    HeroAppIcons.chevronRight,
+                    HeroAppIcons.next(context),
                     size: 16,
                     color: c.textTertiary,
                   ),
@@ -704,7 +704,7 @@ class _InAppGalleryPageState extends State<InAppGalleryPage> {
                     ),
                   ),
                   AppIcon(
-                    HeroAppIcons.chevronRight,
+                    HeroAppIcons.next(context),
                     size: 16,
                     color: c.textTertiary,
                   ),
@@ -856,7 +856,8 @@ class _InAppGalleryPageState extends State<InAppGalleryPage> {
                     File(path),
                     fit: BoxFit.cover,
                     cacheWidth: 300,
-                    errorBuilder: (_, error, stack) => const Icon(Icons.image),
+                    errorBuilder: (_, error, stack) =>
+                        const Icon(NavoGlyph.image),
                   ),
                   const Positioned(
                     top: 8,

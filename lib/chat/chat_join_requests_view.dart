@@ -8,7 +8,6 @@
 
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:navo/l10n/app_localizations.dart';
@@ -17,6 +16,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../components/app_icons.dart';
 import '../components/glass_popup_menu.dart';
 import 'package:navo/theme/glass_surface_style.dart';
+import '../components/modern_ui.dart';
+import '../components/navo_feedback.dart';
 import '../components/photo_avatar.dart';
 import '../components/auto_pagination_trigger.dart';
 import '../components/toast.dart';
@@ -397,16 +398,15 @@ class _ChatJoinRequestsViewState extends State<ChatJoinRequestsView> {
               ),
               Expanded(
                 child: _loading
-                    ? const Center(child: CupertinoActivityIndicator())
+                    ? const Center(child: NavoBusyIndicator())
                     : _items.isEmpty &&
                           !_hasMore &&
                           !_loadingMore &&
                           !_loadMoreFailed
-                    ? Center(
-                        child: Text(
-                          AppStringKeys.chatJoinRequestsEmpty.l10n(context),
-                          style: AppTextStyle.body(c.textSecondary),
-                        ),
+                    ? const EmptyState(
+                        title: AppStringKeys.chatJoinRequestsEmpty,
+                        icon: HeroAppIcons.userPlus,
+                        compact: true,
                       )
                     : ListView.builder(
                         controller: _scrollController,

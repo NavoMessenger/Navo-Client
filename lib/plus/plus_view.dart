@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../chat/link_handler.dart';
+import '../components/app_icons.dart';
 import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../components/ui_components.dart';
@@ -515,7 +516,7 @@ class PlusOffer extends StatelessWidget {
                   prominent: true,
                   key: const ValueKey('plus-complete-purchase'),
                   onPressed: busy ? null : onRetry,
-                  icon: const Icon(Icons.refresh_rounded, size: 19),
+                  icon: const Icon(NavoGlyph.arrowsRotate, size: 19),
                   label: plusText('plusCompletePurchase'),
                 ),
               ),

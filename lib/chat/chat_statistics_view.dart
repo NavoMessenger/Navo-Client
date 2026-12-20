@@ -466,7 +466,7 @@ class _ChatStatisticsViewState extends State<ChatStatisticsView> {
             NavHeader(
               title: AppStrings.t(AppStringKeys.channelStatsTitle),
               onBack: () => Navigator.of(context).pop(),
-              trailingIcon: Icons.refresh_rounded,
+              trailingIcon: NavoGlyph.arrowsRotate,
               onTrailing: _loading ? null : _load,
             ),
             Expanded(child: _body()),
@@ -709,7 +709,11 @@ class _ChatStatisticsViewState extends State<ChatStatisticsView> {
               ),
             ),
             const SizedBox(width: 8),
-            AppIcon(HeroAppIcons.chevronRight, size: 14, color: c.textTertiary),
+            AppIcon(
+              HeroAppIcons.next(context),
+              size: 14,
+              color: c.textTertiary,
+            ),
           ],
         ),
       ),

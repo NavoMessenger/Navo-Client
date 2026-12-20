@@ -14,6 +14,9 @@ import 'package:navo/components/scroll_under_chrome.dart';
 import 'package:provider/provider.dart';
 
 import '../components/auto_pagination_trigger.dart';
+import '../components/modern_ui.dart';
+import '../components/navo_feedback.dart';
+import '../components/search_field.dart';
 import '../tdlib/chat_search_cursor.dart';
 import '../tdlib/forum_topic_pages.dart';
 import '../app/navo_router.dart';
@@ -727,7 +730,7 @@ class _TopicChatViewState extends State<TopicChatView> {
                           horizontal: AppSpacing.sm,
                         ),
                         child: AppIcon(
-                          HeroAppIcons.chevronLeft,
+                          HeroAppIcons.back(context),
                           size: 24,
                           color: c.textPrimary,
                         ),
@@ -1289,88 +1292,54 @@ class _TopicSearchViewState extends State<_TopicSearchView> {
         child: SafeArea(
           child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 10, 14, 12),
-                child: NavoActionRow(
-                  children: [
-                    NavoGlassIconButton(
-                      icon: AppIcon(
-                        HeroAppIcons.chevronLeft,
-                        color: c.textPrimary,
-                      ),
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                    Expanded(
-                      child: Container(
-                        height: 42,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        decoration: BoxDecoration(
-                          color: glassFieldFill(context),
-                          borderRadius: BorderRadius.circular(AppRadius.small),
-                        ),
-                        child: TextField(
-                          controller: _controller,
-                          autofocus: true,
-                          onChanged: _changed,
-                          style: AppTextStyle.bodyLarge(c.textPrimary),
-                          decoration: InputDecoration(
-                            border: InputBorder.none,
-                            icon: AppIcon(
-                              HeroAppIcons.magnifyingGlass,
-                              color: glassFieldHintColor(context),
-                            ),
-                            hintText: AppStrings.t(
-                              AppStringKeys.topicChatSearch,
-                            ),
-                            hintStyle: TextStyle(
-                              color: glassFieldHintColor(context),
-                            ),
-                            suffixIcon: _controller.text.isEmpty
-                                ? null
-                                : NavoGlassIconButton(
-                                    icon: AppIcon(
-                                      HeroAppIcons.solidCircleXmark,
-                                      color: c.textTertiary,
-                                    ),
-                                    onPressed: () {
-                                      _controller.clear();
-                                      _changed('');
-                                    },
-                                  ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: Text(
-                        AppStringKeys.countryPickerCancel.l10n(context),
-                        style: AppTextStyle.body(context.colors.action),
-                      ),
-                    ),
-                  ],
+              SearchToolbar(
+                includeTopInset: false,
+                onBack: () => Navigator.of(context).pop(),
+                field: NavoSearchField(
+                  controller: _controller,
+                  autofocus: true,
+                  autocorrect: true,
+                  onChanged: _changed,
+                  placeholder: AppStrings.t(AppStringKeys.topicChatSearch),
+                  textStyle: AppTextStyle.bodyLarge(c.textPrimary),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
-                child: Row(
-                  children: [
-                    _filterPill(c, AppStringKeys.topicChatSelectSection),
-                    const SizedBox(width: 10),
-                    _filterPill(c, AppStringKeys.topicChatSelectTime),
-                    const Spacer(),
-                    Text(
-                      AppStringKeys.topicChatMostRelevant.l10n(context),
-                      style: AppTextStyle.body(c.textPrimary),
-                    ),
-                    const SizedBox(width: 3),
-                    const AppIcon(HeroAppIcons.arrowsUpDown, size: 17),
-                  ],
+                trailing: TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: Text(
+                    AppStringKeys.countryPickerCancel.l10n(context),
+                    style: AppTextStyle.body(c.action),
+                  ),
+                ),
+                bottom: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  child: Wrap(
+                    spacing: AppSpacing.md,
+                    runSpacing: AppSpacing.sm,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    alignment: WrapAlignment.spaceBetween,
+                    children: [
+                      _filterPill(c, AppStringKeys.topicChatSelectSection),
+                      _filterPill(c, AppStringKeys.topicChatSelectTime),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              AppStringKeys.topicChatMostRelevant.l10n(context),
+                              style: AppTextStyle.body(c.textPrimary),
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          const AppIcon(HeroAppIcons.arrowsUpDown, size: 17),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
               Expanded(
                 child: _loading && _results.isEmpty
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const Center(child: NavoBusyIndicator())
                     : ListView.separated(
                         padding: const EdgeInsets.symmetric(horizontal: 18),
                         itemCount:
@@ -1400,15 +1369,21 @@ class _TopicSearchViewState extends State<_TopicSearchView> {
 
   Widget _filterPill(AppColors c, String text) {
     return Container(
-      height: 34,
+      constraints: const BoxConstraints(minHeight: 34),
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
         border: Border.all(color: c.divider),
-        borderRadius: BorderRadius.circular(AppRadius.card),
+        borderRadius: BorderRadius.circular(AppRadius.control),
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(text.l10n(context), style: AppTextStyle.callout(c.textPrimary)),
+          Flexible(
+            child: Text(
+              text.l10n(context),
+              style: AppTextStyle.callout(c.textPrimary),
+            ),
+          ),
           const SizedBox(width: 6),
           AppIcon(HeroAppIcons.chevronDown, size: 14, color: c.textPrimary),
         ],
@@ -1722,7 +1697,7 @@ class _TopicChannelSettingsViewState extends State<_TopicChannelSettingsView> {
                     NavoGlassIconButton(
                       onPressed: () => Navigator.of(context).pop(),
                       icon: AppIcon(
-                        HeroAppIcons.chevronLeft,
+                        HeroAppIcons.back(context),
                         color: c.textPrimary,
                       ),
                     ),

@@ -22,8 +22,7 @@ int ownerCarouselNextIndex(int current, int count) {
 bool ownerCarouselAutoplay({
   required int count,
   required bool disableAnimations,
-}) =>
-    count > 1 && !disableAnimations;
+}) => count > 1 && !disableAnimations;
 
 enum OwnerAdDotsPosition { bottomRight, bottomCenter }
 
@@ -159,7 +158,7 @@ class _OwnerAdCarouselState extends State<OwnerAdCarousel> {
                         margin: const EdgeInsets.symmetric(horizontal: 2),
                         decoration: BoxDecoration(
                           color: i == _index
-                              ? AppTheme.brand
+                              ? c.action
                               : c.textTertiary.withValues(alpha: 0.5),
                           borderRadius: BorderRadius.circular(3),
                         ),

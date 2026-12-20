@@ -86,7 +86,7 @@ Future<String?> showMessageReportOptionSheet(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12),
                   title: Text(option.text),
                   trailing: Icon(
-                    Icons.chevron_right,
+                    NavoGlyph.next(ctx),
                     color: ctx.colors.textTertiary,
                   ),
                   onTap: () => Navigator.of(ctx).pop(option.id),
@@ -194,7 +194,6 @@ class _MessageReportTextSheetState extends State<_MessageReportTextSheet> {
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 hintText: AppStringKeys.chatReportDetailsHint.l10n(context),
-                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 12),

@@ -17,6 +17,8 @@ import '../app/visual_activity.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
+import '../components/navo_feedback.dart';
+import '../components/search_field.dart';
 import '../components/viewport_visibility.dart';
 import '../components/auto_pagination_trigger.dart';
 import '../media/media_session_coordinator.dart';
@@ -699,39 +701,22 @@ class _ComposerMediaPickerState extends State<ComposerMediaPicker>
   }
 
   Widget _searchRow(AppColors c) {
+    // Keep the pack strip and bottom tabs reachable with large system text
+    // in the compact keyboard-height picker.
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 0, 10, 4),
-      child: SizedBox(
-        height: 34,
-        child: TextField(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: widget.height - 48 - (widget.showBottomTabs ? 48 : 0) - 4,
+        ),
+        child: NavoSearchField(
           controller: _searchCtrl,
           focusNode: _searchFocus,
           onChanged: _onSearchChanged,
-          style: AppTextStyle.callout(c.textPrimary),
-          decoration: InputDecoration(
-            isDense: true,
-            filled: true,
-            fillColor: glassFieldFill(context),
-            hintText: AppStrings.t(AppStringKeys.composerPickerSearch),
-            hintStyle: AppTextStyle.callout(glassFieldHintColor(context)),
-            prefixIcon: Padding(
-              padding: const EdgeInsets.only(left: 8, right: 4),
-              child: AppIcon(
-                HeroAppIcons.magnifyingGlass,
-                size: 16,
-                color: c.textSecondary,
-              ),
-            ),
-            prefixIconConstraints: const BoxConstraints(minWidth: 28),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 10,
-              vertical: 8,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-              borderSide: BorderSide.none,
-            ),
-          ),
+          autocorrect: true,
+          placeholder: AppStrings.t(AppStringKeys.composerPickerSearch),
+          textStyle: AppTextStyle.callout(c.textPrimary),
+          placeholderStyle: AppTextStyle.callout(glassFieldHintColor(context)),
         ),
       ),
     );
@@ -912,13 +897,7 @@ class _ComposerMediaPickerState extends State<ComposerMediaPicker>
 
     if (searching) {
       if (store.searching && store.searchResults.isEmpty) {
-        return const Center(
-          child: SizedBox(
-            width: 24,
-            height: 24,
-            child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-          ),
-        );
+        return const Center(child: NavoBusyIndicator());
       }
       return _stickerSearchGrid(store.searchResults, c);
     }
@@ -1086,13 +1065,7 @@ class _ComposerMediaPickerState extends State<ComposerMediaPicker>
     if ((store.loadingSaved || store.searching) &&
         !showSaved &&
         trend.isEmpty) {
-      return const Center(
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-        ),
-      );
+      return const Center(child: NavoBusyIndicator());
     }
 
     if (!showSaved && trend.isEmpty) {

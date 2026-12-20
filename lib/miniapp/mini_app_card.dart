@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../l10n/app_localizations.dart';
 import '../tdlib/json_helpers.dart';
@@ -244,7 +245,7 @@ class _MiniAppCardState extends State<MiniAppCard> {
         if (_error) Text(AppStrings.t(AppStringKeys.miniAppInvalid)),
         const SizedBox(height: 12),
         if (_busy)
-          const Center(child: CircularProgressIndicator())
+          const Center(child: NavoBusyIndicator())
         else
           NavoGlassButton(
             prominent: true,

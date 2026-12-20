@@ -23,6 +23,7 @@ import '../chat/chat_picker_view.dart';
 import '../components/app_icons.dart';
 import '../components/modern_ui.dart';
 import '../components/navo_drag_feedback.dart';
+import '../components/navo_feedback.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../components/search_field.dart';

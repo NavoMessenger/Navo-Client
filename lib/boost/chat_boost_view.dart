@@ -19,6 +19,7 @@ import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
 import 'package:navo/theme/glass_surface_style.dart';
 import '../components/modern_ui.dart';
+import '../components/navo_feedback.dart';
 import '../components/photo_avatar.dart';
 import '../components/share_text.dart';
 import '../components/toast.dart';
@@ -315,7 +316,7 @@ class _ChatBoostViewState extends State<ChatBoostView> {
             ),
             const SizedBox(width: 4),
             AppIcon(
-              HeroAppIcons.chevronRight,
+              HeroAppIcons.next(context),
               size: 16,
               color: context.colors.textTertiary,
             ),
@@ -327,7 +328,7 @@ class _ChatBoostViewState extends State<ChatBoostView> {
 
   Widget _buildBody(BuildContext context) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator.adaptive());
+      return const Center(child: NavoBusyIndicator());
     }
     final error = _error;
     if (error != null) {
@@ -951,22 +952,18 @@ class _LevelBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        gradient: AppTheme.brandGradient,
+        color: context.colors.action,
         borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AppIcon(
-            HeroAppIcons.flash,
-            size: 12,
-            color: AppTheme.brandGradientForeground,
-          ),
+          AppIcon(HeroAppIcons.flash, size: 12, color: context.colors.onAction),
           const SizedBox(width: 4),
           Text(
             AppStrings.t(AppStringKeys.boostLevelBadge, {'value1': '$level'}),
             style: AppTextStyle.footnote(
-              AppTheme.brandGradientForeground,
+              context.colors.onAction,
               weight: AppTextWeight.semibold,
             ),
           ),

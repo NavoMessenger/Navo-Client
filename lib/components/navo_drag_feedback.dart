@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/glass_surface_style.dart';
+import 'app_icons.dart';
 
 /// Visual feedback only: the existing drop target owns validation and commit.
 /// Keep this mounted across enter/exit so a cancelled drag reverses in place.
@@ -47,11 +48,7 @@ class NavoDropFeedback extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          Icons.file_download_outlined,
-                          size: 36,
-                          color: c.linkBlue,
-                        ),
+                        Icon(NavoGlyph.download, size: 36, color: c.linkBlue),
                         const SizedBox(height: AppSpacing.md),
                         Text(
                           label,

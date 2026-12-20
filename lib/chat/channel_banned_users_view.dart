@@ -6,9 +6,11 @@
 
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../components/app_icons.dart';
+import '../components/modern_ui.dart';
+import '../components/navo_feedback.dart';
 import '../theme/glass_surface_style.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
@@ -209,31 +211,22 @@ class _ChannelBannedUsersViewState extends State<ChannelBannedUsersView> {
 
   Widget _body(AppColors c) {
     if (_loading && _users.isEmpty) {
-      return const Center(child: CupertinoActivityIndicator());
+      return const Center(child: NavoBusyIndicator());
     }
     if (_failed && _users.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              AppStrings.t(AppStringKeys.groupManagementLoadFailed),
-              style: TextStyle(color: c.textSecondary),
-            ),
-            TextButton(
-              onPressed: () => _load(reset: true),
-              child: Text(AppStrings.t(AppStringKeys.summaryRetry)),
-            ),
-          ],
-        ),
+      return EmptyState(
+        title: AppStringKeys.groupManagementLoadFailed,
+        icon: HeroAppIcons.triangleExclamation,
+        compact: true,
+        actionLabel: AppStringKeys.summaryRetry,
+        onAction: () => _load(reset: true),
       );
     }
     if (_users.isEmpty && !_hasMore) {
-      return Center(
-        child: Text(
-          AppStrings.t(AppStringKeys.channelManagementRemovedEmpty),
-          style: TextStyle(color: c.textSecondary),
-        ),
+      return const EmptyState(
+        title: AppStringKeys.channelManagementRemovedEmpty,
+        icon: HeroAppIcons.users,
+        compact: true,
       );
     }
     return ListView.builder(

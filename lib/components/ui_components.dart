@@ -72,7 +72,7 @@ class NavHeader extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               glassIconButton(
-                icon: HeroAppIcons.chevronLeft,
+                icon: HeroAppIcons.back(context),
                 onTap: backAction,
                 tooltip: MaterialLocalizations.of(context).backButtonTooltip,
               ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/navo_router.dart';
+import '../components/app_icons.dart';
 import '../components/navo_feedback.dart';
 import '../components/toast.dart';
 import '../l10n/app_localizations.dart';
@@ -98,7 +99,7 @@ class CommunityBadgesTab extends StatelessWidget {
                     leading: const Icon(Icons.redeem_outlined),
                     title: Text(AppStrings.t('badgeCatalogBind')),
                     subtitle: Text(AppStrings.t('badgeCatalogVerifyRecipient')),
-                    trailing: const Icon(Icons.chevron_right_rounded),
+                    trailing: Icon(NavoGlyph.next(context)),
                     onTap: () => bindCommunityBadgeIdentity(context, catalog),
                   ),
                 ),

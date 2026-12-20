@@ -16,6 +16,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../chat/custom_emoji.dart';
 import '../components/confirm_dialog.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../components/glass_popup_menu.dart';
 import '../components/photo_avatar.dart';
@@ -807,13 +808,13 @@ class _UpgradedGiftDetailSheetState extends State<UpgradedGiftDetailSheet> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: AppTheme.actionFill,
-        borderRadius: BorderRadius.circular(999),
+        color: context.colors.action,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Text(
         text,
         style: AppTextStyle.caption(
-          readableForeground(AppTheme.actionFill),
+          context.colors.onAction,
           weight: AppTextWeight.semibold,
         ),
       ),
@@ -882,7 +883,7 @@ class _UpgradedGiftDetailSheetState extends State<UpgradedGiftDetailSheet> {
       child: _loading
           ? const SizedBox(
               height: 280,
-              child: Center(child: CircularProgressIndicator()),
+              child: Center(child: NavoBusyIndicator()),
             )
           : _error != null
           ? Padding(
@@ -1108,7 +1109,6 @@ class _UpgradedGiftDetailSheetState extends State<UpgradedGiftDetailSheet> {
                     height: 50,
                     child: NavoGlassButton(
                       prominent: true,
-                      tint: AppTheme.actionFill,
                       onPressed: () => Navigator.pop(context),
                       child: Text(
                         AppStrings.t(AppStringKeys.giftConfirmOk),
@@ -1781,7 +1781,6 @@ class _RegularGiftSheetState extends State<_RegularGiftSheet> {
               height: 50,
               child: NavoGlassButton(
                 prominent: true,
-                tint: AppTheme.actionFill,
                 onPressed: () => Navigator.pop(context),
                 child: Text(
                   AppStrings.t(AppStringKeys.giftDone),

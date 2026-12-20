@@ -385,10 +385,10 @@ class _ChatRowViewState extends State<ChatRowView> {
         borderRadius: BorderRadius.circular(AppRadius.pill),
         child: Ink(
           decoration: BoxDecoration(
-            color: AppTheme.brand.withValues(alpha: 0.12),
+            color: context.colors.selectionFill,
             borderRadius: BorderRadius.circular(AppRadius.pill),
             border: Border.all(
-              color: AppTheme.brand.withValues(alpha: 0.35),
+              color: context.colors.action.withValues(alpha: 0.35),
               width: AppMetric.divider,
             ),
           ),
@@ -435,7 +435,7 @@ class _ChatRowViewState extends State<ChatRowView> {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(
-          color: AppTheme.brand.withValues(alpha: 0.36),
+          color: context.colors.action.withValues(alpha: 0.36),
           width: 1.5,
         ),
       ),

@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../components/navo_feedback.dart';
 import '../theme/glass_surface_style.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
@@ -235,15 +236,7 @@ class _PrivacyRuleViewState extends State<PrivacyRuleView> {
           children: [
             NavHeader(title: widget.title),
             if (_loading)
-              const Expanded(
-                child: Center(
-                  child: SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                  ),
-                ),
-              )
+              const Expanded(child: Center(child: NavoBusyIndicator()))
             else
               Expanded(
                 child: NavoPageContent(
@@ -505,9 +498,7 @@ class _PhonePrivacyViewState extends State<PhonePrivacyView> {
           children: [
             NavHeader(title: AppStringKeys.privacyPhoneNumber),
             if (_loading)
-              const Expanded(
-                child: Center(child: CircularProgressIndicator.adaptive()),
-              )
+              const Expanded(child: Center(child: NavoBusyIndicator()))
             else
               Expanded(
                 child: NavoPageContent(
@@ -721,7 +712,7 @@ class _PeerToPeerSectionState extends State<_PeerToPeerSection> {
     if (_loading) {
       return const SizedBox(
         height: 80,
-        child: Center(child: CircularProgressIndicator.adaptive()),
+        child: Center(child: NavoBusyIndicator()),
       );
     }
     return Column(
@@ -875,7 +866,7 @@ class _EmbeddedRuleEditorState extends State<_EmbeddedRuleEditor> {
     if (_loading) {
       return const SizedBox(
         height: 80,
-        child: Center(child: CircularProgressIndicator.adaptive()),
+        child: Center(child: NavoBusyIndicator()),
       );
     }
     return Column(
@@ -1012,9 +1003,7 @@ class _MessagesPrivacyViewState extends State<MessagesPrivacyView> {
           children: [
             NavHeader(title: AppStringKeys.privacyMessages),
             if (_loading)
-              const Expanded(
-                child: Center(child: CircularProgressIndicator.adaptive()),
-              )
+              const Expanded(child: Center(child: NavoBusyIndicator()))
             else
               Expanded(
                 child: NavoPageContent(
@@ -1171,7 +1160,7 @@ class _ExceptionSection extends StatelessWidget {
                 background: Container(
                   alignment: Alignment.centerRight,
                   padding: const EdgeInsets.only(right: 16),
-                  color: Colors.redAccent,
+                  color: AppTheme.dangerFill,
                   child: const Icon(NavoGlyph.trash, color: Colors.white),
                 ),
                 child: SizedBox(

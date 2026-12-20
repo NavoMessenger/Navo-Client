@@ -60,14 +60,11 @@ class GroupAssistantRow extends StatelessWidget {
             width: avatarSize,
             height: avatarSize,
             alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppTheme.actionFill,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: c.action, shape: BoxShape.circle),
             child: AppIcon(
               HeroAppIcons.solidMessage,
               size: theme.scaled(22),
-              color: Colors.white,
+              color: c.onAction,
             ),
           ),
           const SizedBox(width: AppSpacing.lg),

@@ -14,6 +14,7 @@ import 'package:provider/provider.dart';
 import '../app/chat_open_request.dart';
 import '../app/navo_router.dart';
 import '../components/confirm_dialog.dart';
+import '../components/modern_ui.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../theme/glass_surface_style.dart';
@@ -113,15 +114,9 @@ class ReadLaterInboxView extends StatelessWidget {
                 : null,
           ),
           body: items.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.xl),
-                    child: Text(
-                      AppStrings.t(AppStringKeys.readLaterEmpty),
-                      textAlign: TextAlign.center,
-                      style: AppTextStyle.body(c.textSecondary),
-                    ),
-                  ),
+              ? const EmptyState(
+                  title: AppStringKeys.readLaterEmpty,
+                  icon: HeroAppIcons.clock,
                 )
               : ListView.separated(
                   padding: EdgeInsets.fromLTRB(

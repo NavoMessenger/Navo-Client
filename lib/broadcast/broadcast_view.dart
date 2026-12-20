@@ -8,6 +8,7 @@ import '../app/navo_router.dart';
 import '../chat/telegram_rich_text.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../components/photo_avatar.dart';
 import '../components/toast.dart';
@@ -513,10 +514,7 @@ class _BroadcastViewState extends State<BroadcastView> {
       return _page(bt('Title'), Center(child: Text(failure)));
     }
     if (controller == null) {
-      return _page(
-        bt('Title'),
-        const Center(child: CircularProgressIndicator()),
-      );
+      return _page(bt('Title'), const Center(child: NavoBusyIndicator()));
     }
     if (TdClient.shared.activeSlot != slot) {
       return _page(bt('Title'), Center(child: Text(bt('accountChanged'))));
@@ -549,7 +547,7 @@ class _BroadcastViewState extends State<BroadcastView> {
                   t.kind == BroadcastKind.private
                       ? NavoGlyph.circleUser
                       : t.kind == BroadcastKind.group
-                      ? Icons.groups_outlined
+                      ? NavoGlyph.users
                       : Icons.campaign_outlined,
                   color: context.colors.action,
                 ),
@@ -557,7 +555,7 @@ class _BroadcastViewState extends State<BroadcastView> {
                 subtitle: Text(
                   '${bt(t.kind.name)} · ${bt(t.state.name)} · ${summary.total}',
                 ),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: Icon(NavoGlyph.next(context)),
                 onTap: () {
                   if (t.state == BroadcastTaskState.draft) {
                     unawaited(_edit(controller!.store.task(t.id)));
@@ -1479,7 +1477,7 @@ class _BroadcastEditorState extends State<BroadcastEditor>
             children: [
               _PrimaryButton.icon(
                 onPressed: busy ? null : () => _action(_pick),
-                icon: const Icon(Icons.person_add_alt),
+                icon: const Icon(NavoGlyph.personAdd),
                 label: Text(bt('Targets')),
               ),
               const SizedBox(height: 8),

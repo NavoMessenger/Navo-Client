@@ -14,6 +14,7 @@ import 'package:navo/call/call_screen.dart';
 import 'package:navo/call/call_session_coordinator.dart';
 import 'package:navo/call/group/group_call_manager.dart';
 import 'package:navo/call/group/group_call_ui.dart';
+import 'package:navo/components/app_icons.dart';
 import 'package:navo/components/navo_glass_components.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:navo/theme/app_theme.dart';
@@ -22,6 +23,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'group_call_test.dart' show FakeEngine, participant;
+import 'navo_review_theme.dart';
 
 Future<void> capture(WidgetTester tester, GlobalKey key, String name) async {
   final render =
@@ -89,10 +91,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           localizationsDelegates: const [AppLocalizations.delegate],
-          theme: ThemeData(
-            fontFamily: 'NavoReview',
-            extensions: [AppColors.light],
-          ),
+          theme: navoReviewTheme(Brightness.light),
           home: RepaintBoundary(
             key: boundary,
             child: ListenableBuilder(
@@ -111,7 +110,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('group-participants')), findsNothing);
       await capture(tester, boundary, 'group-video-light');
-      await tester.tap(find.byIcon(Icons.people_outline));
+      await tester.tap(find.byIcon(NavoGlyph.users));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('group-participants')), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -145,11 +144,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: const [AppLocalizations.delegate],
-        theme: ThemeData(
-          brightness: Brightness.dark,
-          fontFamily: 'NavoReview',
-          extensions: [AppColors.dark],
-        ),
+        theme: navoReviewTheme(Brightness.dark),
         home: MediaQuery(
           data: const MediaQueryData(
             size: Size(1280, 800),
@@ -203,10 +198,7 @@ void main() {
         ChangeNotifierProvider.value(
           value: theme,
           child: MaterialApp(
-            theme: ThemeData(
-              fontFamily: 'NavoReview',
-              extensions: [AppColors.light],
-            ),
+            theme: navoReviewTheme(Brightness.light),
             home: RepaintBoundary(
               key: boundary,
               child: ListenableBuilder(

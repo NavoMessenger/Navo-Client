@@ -165,7 +165,7 @@ class _ProxyConnectionButtonState extends State<ProxyConnectionButton>
             height: 32,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: AppTheme.brandGradient,
+              color: brand,
               boxShadow: [
                 BoxShadow(
                   color: brand.withValues(alpha: 0.55 * glow),
@@ -180,16 +180,14 @@ class _ProxyConnectionButtonState extends State<ProxyConnectionButton>
                 AppIcon(
                   HeroAppIcons.globe,
                   size: AppIconSize.toolbar,
-                  color: AppTheme.brandGradientForeground,
+                  color: c.onAction,
                 ),
                 if (_proxyOn && !ConnectionStatus.shared.isProxyConnected)
                   CustomPaint(
                     size: const Size(32, 32),
                     painter: _ProxySpinPainter(
                       progress: _spin.value,
-                      color: AppTheme.brandGradientForeground.withValues(
-                        alpha: 0.95,
-                      ),
+                      color: c.onAction.withValues(alpha: 0.95),
                       strokeWidth: 2.2,
                     ),
                   ),

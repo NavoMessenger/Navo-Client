@@ -293,17 +293,12 @@ class _StarsReactionSheetState extends State<_StarsReactionSheet> {
                       keyboardType: TextInputType.number,
                       onChanged: _onCustomChanged,
                       style: AppTextStyle.body(c.textPrimary),
-                      decoration: InputDecoration(
+                      decoration: const InputDecoration(
                         hintText: '1',
                         filled: true,
-                        fillColor: c.divider.withValues(alpha: 0.35),
-                        contentPadding: const EdgeInsets.symmetric(
+                        contentPadding: EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 10,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                          borderSide: BorderSide.none,
                         ),
                       ),
                     ),

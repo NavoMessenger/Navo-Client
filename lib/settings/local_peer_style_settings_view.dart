@@ -18,6 +18,7 @@ import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
 import '../components/entity_name_line.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import 'package:navo/theme/glass_surface_style.dart';
 import '../components/photo_avatar.dart';
@@ -1084,7 +1085,11 @@ class _LocalPeerStyleSettingsViewState extends State<LocalPeerStyleSettingsView>
                 AppStrings.t(AppStringKeys.peerColorNotSelected),
                 style: AppTextStyle.body(c.textTertiary),
               ),
-            AppIcon(HeroAppIcons.chevronRight, size: 14, color: c.textTertiary),
+            AppIcon(
+              HeroAppIcons.next(context),
+              size: 14,
+              color: c.textTertiary,
+            ),
           ],
         ),
       ),
@@ -1152,7 +1157,7 @@ class _LocalPeerStyleSettingsViewState extends State<LocalPeerStyleSettingsView>
             if (_giftsLoading)
               const Padding(
                 padding: EdgeInsets.all(20),
-                child: Center(child: CircularProgressIndicator.adaptive()),
+                child: Center(child: NavoBusyIndicator()),
               )
             else ...[
               SizedBox(
@@ -1219,7 +1224,7 @@ class _LocalPeerStyleSettingsViewState extends State<LocalPeerStyleSettingsView>
               if (categoryLoading)
                 const Padding(
                   padding: EdgeInsets.all(20),
-                  child: Center(child: CircularProgressIndicator.adaptive()),
+                  child: Center(child: NavoBusyIndicator()),
                 )
               else if (tiles.isEmpty)
                 _giftsError
@@ -1318,9 +1323,6 @@ class _LocalPeerStyleSettingsViewState extends State<LocalPeerStyleSettingsView>
                         AppStringKeys.peerColorGiftSlugHint,
                       ),
                       isDense: true,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(AppRadius.control),
-                      ),
                     ),
                   ),
                 ),

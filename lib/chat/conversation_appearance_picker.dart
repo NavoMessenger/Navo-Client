@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../components/app_icons.dart';
 import '../components/desktop.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../components/toast.dart';
 import '../l10n/app_localizations.dart';
@@ -346,7 +347,7 @@ class _ConversationAppearancePickerState
     future: _wallpapers,
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
-        return const Center(child: CircularProgressIndicator.adaptive());
+        return const Center(child: NavoBusyIndicator());
       }
       if (snapshot.hasError) {
         return Center(

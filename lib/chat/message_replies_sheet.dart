@@ -712,12 +712,6 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
                               horizontal: 12,
                               vertical: 12,
                             ),
-                            border: OutlineInputBorder(
-                              borderSide: BorderSide.none,
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.small,
-                              ),
-                            ),
                             hintText: AppStrings.t(
                               AppStringKeys.topicChatBeKindPrompt,
                             ),

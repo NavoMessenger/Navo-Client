@@ -13,6 +13,7 @@ import 'package:navo/l10n/app_localizations.dart';
 import '../chat/chat_picker_search.dart';
 import '../components/app_icons.dart';
 import '../components/desktop.dart';
+import '../components/modern_ui.dart';
 import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../components/photo_avatar.dart';
@@ -360,16 +361,13 @@ class _ContactPickerViewState extends State<ContactPickerView> {
 
   Widget _list() {
     if (_loading) {
-      return const Center(
-        child: SizedBox(width: 24, height: 24, child: NavoBusyIndicator()),
-      );
+      return const Center(child: NavoBusyIndicator());
     }
     if (_visible.isEmpty) {
-      return Center(
-        child: Text(
-          AppStrings.t(AppStringKeys.contactsNoContacts),
-          style: AppTextStyle.body(context.colors.textTertiary),
-        ),
+      return const EmptyState(
+        title: AppStringKeys.contactsNoContacts,
+        icon: HeroAppIcons.users,
+        compact: true,
       );
     }
     return ListView.builder(

@@ -64,8 +64,87 @@ ThemeData navoComponentTheme(ThemeData base) {
         ? BorderSide(color: c.action, width: AppMetric.focusRingWidth)
         : null,
   );
+  final selectedFill = WidgetStateProperty.resolveWith<Color?>((states) {
+    if (states.contains(WidgetState.disabled)) return null;
+    return states.contains(WidgetState.selected) ? c.action : null;
+  });
   return base.copyWith(
-    // Preserve local editor decorations, input padding and native gestures.
+    // Only supply the fallback border. Explicit InputBorder.none in embedded
+    // editors must also win while focused, disabled, or showing an error.
+    inputDecorationTheme: InputDecorationThemeData(
+      border: const OutlineInputBorder(
+        borderRadius: BorderRadius.all(Radius.circular(AppRadius.control)),
+      ),
+      activeIndicatorBorder: WidgetStateBorderSide.resolveWith((states) {
+        final focused = states.contains(WidgetState.focused);
+        final error = states.contains(WidgetState.error);
+        return BorderSide(
+          color: error
+              ? c.danger
+              : focused
+              ? c.action
+              : c.divider,
+          width: focused ? AppMetric.focusRingWidth : 1,
+        );
+      }),
+      fillColor: c.searchFill,
+      hintStyle: TextStyle(color: c.textTertiary),
+      helperStyle: TextStyle(color: c.textSecondary),
+      counterStyle: TextStyle(color: c.textSecondary),
+      errorStyle: TextStyle(color: c.danger),
+    ),
+    checkboxTheme: CheckboxThemeData(
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(4)),
+      ),
+      fillColor: selectedFill,
+      checkColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.disabled) ? null : c.onAction,
+      ),
+    ),
+    radioTheme: RadioThemeData(fillColor: selectedFill),
+    expansionTileTheme: ExpansionTileThemeData(
+      textColor: c.textPrimary,
+      collapsedTextColor: c.textPrimary,
+      iconColor: c.action,
+      collapsedIconColor: c.textSecondary,
+      shape: const Border(),
+      collapsedShape: const Border(),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: c.textPrimary,
+      contentTextStyle: AppTextStyle.callout(c.background),
+      actionTextColor: c.background,
+      shape: shape,
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: c.textPrimary,
+        borderRadius: BorderRadius.circular(AppRadius.small),
+      ),
+      textStyle: AppTextStyle.footnote(c.background),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: c.panelBackground,
+      elevation: 8,
+      shape: shape,
+    ),
+    menuTheme: MenuThemeData(
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(c.panelBackground),
+        shape: const WidgetStatePropertyAll(shape),
+      ),
+    ),
+    datePickerTheme: DatePickerThemeData(
+      backgroundColor: c.panelBackground,
+      shape: panel,
+      headerForegroundColor: c.textPrimary,
+      dividerColor: c.divider,
+    ),
+    timePickerTheme: TimePickerThemeData(
+      backgroundColor: c.panelBackground,
+      shape: panel,
+    ),
     iconTheme: base.iconTheme.copyWith(color: c.textPrimary),
     dividerColor: c.divider,
     dividerTheme: DividerThemeData(
@@ -117,6 +196,11 @@ ThemeData navoComponentTheme(ThemeData base) {
     chipTheme: base.chipTheme.copyWith(
       backgroundColor: c.searchFill,
       selectedColor: c.selectionFill,
+      checkmarkColor: c.textPrimary,
+      labelStyle: base.textTheme.labelLarge?.copyWith(color: c.textPrimary),
+      secondaryLabelStyle: base.textTheme.labelLarge?.copyWith(
+        color: c.textPrimary,
+      ),
       shape: shape,
       side: BorderSide.none,
     ),

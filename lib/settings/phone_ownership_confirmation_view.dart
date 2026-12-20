@@ -2,6 +2,7 @@ import 'package:navo/components/page_layout.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
@@ -201,7 +202,7 @@ class _PhoneOwnershipConfirmationViewState
                       ),
                     ),
                   ],
-                  if (_busy) const Center(child: CircularProgressIndicator()),
+                  if (_busy) const Center(child: NavoBusyIndicator()),
                 ],
               ),
             ),

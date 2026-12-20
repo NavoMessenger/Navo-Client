@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../components/app_icons.dart';
+import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import 'package:navo/theme/glass_surface_style.dart';
 import '../components/ui_components.dart';
@@ -240,7 +241,7 @@ class _PremiumFeaturesViewState extends State<PremiumFeaturesView> {
             Expanded(
               child: NavoPageContent(
                 child: _loading
-                    ? const Center(child: CircularProgressIndicator.adaptive())
+                    ? const Center(child: NavoBusyIndicator())
                     : ListView(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
                         children: [
@@ -253,14 +254,14 @@ class _PremiumFeaturesViewState extends State<PremiumFeaturesView> {
                                     width: 48,
                                     height: 48,
                                     decoration: BoxDecoration(
-                                      gradient: AppTheme.brandGradient,
+                                      color: context.colors.action,
                                       borderRadius: BorderRadius.circular(
                                         AppRadius.control,
                                       ),
                                     ),
                                     child: Icon(
                                       Icons.star_rounded,
-                                      color: AppTheme.brandGradientForeground,
+                                      color: context.colors.onAction,
                                       size: 28,
                                     ),
                                   ),

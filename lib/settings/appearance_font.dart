@@ -122,7 +122,7 @@ class _FontCacheManagementViewState extends State<FontCacheManagementView> {
                   future: _snapshot,
                   builder: (context, snapshot) {
                     if (!snapshot.hasData) {
-                      return const Center(child: CircularProgressIndicator());
+                      return const Center(child: NavoBusyIndicator());
                     }
                     final data = snapshot.data!;
                     return ListView(
@@ -1089,7 +1089,7 @@ class _FontAddViewState extends State<FontAddView> {
                 future: _fonts,
                 builder: (context, snapshot) {
                   if (!snapshot.hasData) {
-                    return const Center(child: CircularProgressIndicator());
+                    return const Center(child: NavoBusyIndicator());
                   }
                   final query = _query.toLowerCase();
                   final fonts = snapshot.data!
@@ -1391,7 +1391,7 @@ class _MonospaceFontPickerViewState extends State<MonospaceFontPickerView> {
                 future: _fonts,
                 builder: (context, snapshot) {
                   if (!snapshot.hasData) {
-                    return const Center(child: CircularProgressIndicator());
+                    return const Center(child: NavoBusyIndicator());
                   }
                   return _fontList(context, snapshot.data!, selectedKey);
                 },

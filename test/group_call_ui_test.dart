@@ -448,7 +448,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await tester.tap(find.byIcon(Icons.expand_more));
+      final minimize = gc(
+        tester.element(find.byType(GroupCallScreen)),
+        'Minimize',
+      );
+      await tester.tap(find.byTooltip(minimize));
       expect(manager.expanded, false);
       expect(manager.phase, GroupCallPhase.connected);
       await tester.pumpWidget(const SizedBox());

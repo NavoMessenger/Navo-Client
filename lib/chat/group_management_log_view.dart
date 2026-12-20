@@ -12,6 +12,8 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:navo/l10n/app_localizations.dart';
 
+import '../components/modern_ui.dart';
+import '../components/navo_feedback.dart';
 import '../components/page_layout.dart';
 import '../components/search_field.dart';
 import '../components/app_icons.dart';
@@ -298,7 +300,7 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
       leading: NavoGlassIconButton(
         onPressed: () => Navigator.of(context).pop(),
         tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-        icon: const AppIcon(HeroAppIcons.chevronLeft, size: 20),
+        icon: AppIcon(HeroAppIcons.back(context), size: 20),
       ),
       title: Text(widget.title),
       subtitle: Text(_subtitle),
@@ -342,22 +344,20 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
 
   Widget _body(AppColors c) {
     if (_loading) {
-      return const Center(child: CupertinoActivityIndicator());
+      return const Center(child: NavoBusyIndicator());
     }
     if (_failed) {
-      return Center(
-        child: Text(
-          AppStrings.t(AppStringKeys.groupManagementLogNoPermission),
-          style: AppTextStyle.callout(c.textSecondary),
-        ),
+      return const EmptyState(
+        title: AppStringKeys.groupManagementLogNoPermission,
+        icon: HeroAppIcons.lock,
+        compact: true,
       );
     }
     if (_events.isEmpty) {
-      return Center(
-        child: Text(
-          AppStrings.t(AppStringKeys.groupManagementLogEmpty),
-          style: AppTextStyle.callout(c.textSecondary),
-        ),
+      return const EmptyState(
+        title: AppStringKeys.groupManagementLogEmpty,
+        icon: HeroAppIcons.listCheck,
+        compact: true,
       );
     }
     return RefreshIndicator.adaptive(
@@ -670,7 +670,7 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
                         size: 22,
                         color: selected
                             ? context.colors.action
-                            : CupertinoColors.systemGrey3,
+                            : ctx.colors.textTertiary,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -682,14 +682,14 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
                       if (trailing != null)
                         Text(
                           trailing,
-                          style: AppTextStyle.body(CupertinoColors.systemGrey),
+                          style: AppTextStyle.body(ctx.colors.textSecondary),
                         ),
                       if (expandable) ...[
                         const SizedBox(width: 4),
-                        const Icon(
+                        Icon(
                           CupertinoIcons.chevron_down,
                           size: 14,
-                          color: CupertinoColors.systemGrey,
+                          color: ctx.colors.textSecondary,
                         ),
                       ],
                     ],
@@ -704,9 +704,7 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
                 child: Container(
                   width: 360,
                   margin: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: CupertinoColors.systemBackground.resolveFrom(ctx),
-                  ),
+                  decoration: BoxDecoration(color: ctx.colors.panelBackground),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -746,7 +744,7 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
                               AppStringKeys.recentActionsEventsSection,
                             ),
                             style: AppTextStyle.footnote(
-                              CupertinoColors.secondaryLabel.resolveFrom(ctx),
+                              ctx.colors.textSecondary,
                             ),
                           ),
                         ),
@@ -790,7 +788,7 @@ class _GroupManagementLogViewState extends State<GroupManagementLogView> {
                           child: Text(
                             AppStrings.t(AppStringKeys.chatAdminsTitle),
                             style: AppTextStyle.footnote(
-                              CupertinoColors.secondaryLabel.resolveFrom(ctx),
+                              ctx.colors.textSecondary,
                             ),
                           ),
                         ),

@@ -459,9 +459,6 @@ class _KeywordBlockerViewState extends State<KeywordBlockerView> {
                     isDense: true,
                     hintText: hint,
                     hintStyle: TextStyle(color: c.textTertiary),
-                    enabledBorder: UnderlineInputBorder(
-                      borderSide: BorderSide(color: c.divider),
-                    ),
                   ),
                 ),
               ),

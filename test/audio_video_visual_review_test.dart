@@ -8,7 +8,8 @@ import 'package:navo/components/navo_glass_dialog.dart';
 import 'package:navo/components/navo_glass_components.dart';
 import 'package:navo/call/group/group_call_screen_picker.dart';
 import 'package:navo/l10n/app_localizations.dart';
-import 'package:navo/theme/app_theme.dart';
+
+import 'navo_review_theme.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -31,10 +32,8 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         final boundary = GlobalKey();
-        final theme = ThemeData(
-          fontFamily: 'NavoReview',
-          extensions: [dark ? AppColors.dark : AppColors.light],
-          brightness: dark ? Brightness.dark : Brightness.light,
+        final theme = navoReviewTheme(
+          dark ? Brightness.dark : Brightness.light,
         );
         Widget dialog(bool glass) {
           final title = Text('End for everyone?');
@@ -106,6 +105,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       MaterialApp(
+        theme: navoReviewTheme(Brightness.light),
         localizationsDelegates: const [AppLocalizations.delegate],
         home: MediaQuery(
           data: const MediaQueryData(

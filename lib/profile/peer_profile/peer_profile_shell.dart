@@ -1,3 +1,4 @@
+import '../../components/navo_feedback.dart';
 import '../../tdlib/user_read_refresh.dart';
 //
 //  peer_profile_shell.dart
@@ -258,7 +259,7 @@ class _PeerProfileShellState extends State<PeerProfileShell>
   Widget build(BuildContext context) {
     final c = context.colors;
     if (widget.loading) {
-      return const Center(child: CircularProgressIndicator.adaptive());
+      return const Center(child: NavoBusyIndicator());
     }
     if (widget.errorKey != null) {
       return Center(
@@ -344,7 +345,7 @@ class _PeerProfileShellState extends State<PeerProfileShell>
                           : NavoGlassIconButton.compact(
                               onPressed: widget.onBack!,
                               icon: AppIcon(
-                                HeroAppIcons.chevronLeft,
+                                HeroAppIcons.back(context),
                                 color: chromeColor,
                               ),
                               semanticLabel: MaterialLocalizations.of(

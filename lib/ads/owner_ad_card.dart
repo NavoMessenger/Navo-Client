@@ -103,7 +103,7 @@ class OwnerAdCard extends StatelessWidget {
                     onTap: onClose,
                     child: const Padding(
                       padding: EdgeInsets.all(6),
-                      child: Icon(Icons.close, size: 16),
+                      child: Icon(NavoGlyph.xmark, size: 16),
                     ),
                   ),
               ],
@@ -294,7 +294,7 @@ class OwnerAdBannerCard extends StatelessWidget {
                     onTap: () => unawaited(onReport!()),
                     child: const Padding(
                       padding: EdgeInsets.all(2),
-                      child: Icon(Icons.more_horiz, size: 13),
+                      child: Icon(NavoGlyph.ellipsis, size: 13),
                     ),
                   ),
                 if (onClose != null)
@@ -303,7 +303,7 @@ class OwnerAdBannerCard extends StatelessWidget {
                     onTap: onClose,
                     child: const Padding(
                       padding: EdgeInsets.all(2),
-                      child: Icon(Icons.close, size: 13),
+                      child: Icon(NavoGlyph.xmark, size: 13),
                     ),
                   ),
               ],
@@ -478,7 +478,7 @@ class OwnerAdInterstitialDialog extends StatelessWidget {
                 ).pop(OwnerAdInterstitialAction.dismissed),
                 child: const Padding(
                   padding: EdgeInsets.all(4),
-                  child: Icon(Icons.close, size: 18),
+                  child: Icon(NavoGlyph.xmark, size: 18),
                 ),
               ),
             ],

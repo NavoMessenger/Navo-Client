@@ -10,6 +10,9 @@ import 'package:flutter/material.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
 import '../../app/navo_router.dart';
+import '../../components/app_icons.dart';
+import '../../components/modern_ui.dart';
+import '../../components/navo_feedback.dart';
 import '../../components/photo_avatar.dart';
 import '../../components/auto_pagination_trigger.dart';
 import '../../components/desktop.dart';
@@ -156,7 +159,7 @@ class _GroupsInCommonTabState extends State<GroupsInCommonTab> {
   Widget build(BuildContext context) {
     final c = context.colors;
     if (_loading) {
-      return const Center(child: CircularProgressIndicator.adaptive());
+      return const Center(child: NavoBusyIndicator());
     }
     if (_error != null) {
       return Center(
@@ -167,11 +170,10 @@ class _GroupsInCommonTabState extends State<GroupsInCommonTab> {
       );
     }
     if (_chats.isEmpty && !_hasMore) {
-      return Center(
-        child: Text(
-          AppStrings.t(AppStringKeys.peerProfileGroupsInCommonEmpty),
-          style: AppTextStyle.body(c.textSecondary),
-        ),
+      return const EmptyState(
+        title: AppStringKeys.peerProfileGroupsInCommonEmpty,
+        icon: HeroAppIcons.users,
+        compact: true,
       );
     }
     return ListView.separated(
