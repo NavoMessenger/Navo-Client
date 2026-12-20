@@ -5,6 +5,7 @@ import '../l10n/app_localizations.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/date_text.dart';
+import '../theme/navo_motion.dart';
 import 'message_presentation.dart';
 import 'message_text_content.dart';
 import 'message_text_selection.dart';
@@ -396,7 +397,13 @@ class MessageTranslationContent extends StatelessWidget {
   final Widget? hiddenBodyFooter;
   final VoidCallback? onToggle;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MotionCue(
+    kind: MotionKind.expand,
+    event: (message.isTranslating, message.showOriginal),
+    anchor: Alignment.topCenter,
+    child: _content(context),
+  );
+  Widget _content(BuildContext context) {
     final c = context.colors;
     final secondary = outgoing ? c.outgoingBubble.secondary : c.textSecondary;
     final link = outgoing ? c.outgoingBubble.link : c.linkBlue;

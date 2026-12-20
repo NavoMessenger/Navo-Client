@@ -102,6 +102,7 @@ import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
 import '../theme/conversation_appearance.dart';
 import '../theme/date_text.dart';
+import '../theme/navo_motion.dart';
 import '../theme/theme_controller.dart';
 import 'available_reactions.dart';
 import 'auto_translate_chat_store.dart';
@@ -270,7 +271,11 @@ class _ChatScopeHostState extends State<ChatView> {
     return ChatWorkspace(
       protected: protected,
       key: ValueKey((owner, widget.chatId, widget.messageThreadId)),
-      child: _ScopedChatView(widget, ValueKey((owner, widget.chatId))),
+      child: MotionCue(
+        initial: isDesktopPlatform && !widget.showBackButton,
+        kind: MotionKind.pane,
+        child: _ScopedChatView(widget, ValueKey((owner, widget.chatId))),
+      ),
     );
   }
 }
@@ -1494,8 +1499,9 @@ class _ChatViewState extends State<ChatView>
 
   Future<bool> _forwardToChats(List<int> ids) async {
     final selected = ids.toSet();
-    final hasCaption = _vm.allMessagesForJump.any((m) =>
-        selected.contains(m.id) && (m.mediaCaption?.isNotEmpty ?? false));
+    final hasCaption = _vm.allMessagesForJump.any(
+      (m) => selected.contains(m.id) && (m.mediaCaption?.isNotEmpty ?? false),
+    );
     final result = await NavoRouter.pushPage<String>(
       context,
       ChatPickerView(
@@ -1506,9 +1512,10 @@ class _ChatViewState extends State<ChatView>
       ),
     );
     if (result == null || !mounted) return false;
-    showToast(context, AppStrings.t(AppStringKeys.chatForwardedToName, {
-      'value1': result,
-    }));
+    showToast(
+      context,
+      AppStrings.t(AppStringKeys.chatForwardedToName, {'value1': result}),
+    );
     return true;
   }
 
@@ -1751,7 +1758,11 @@ class _ChatViewState extends State<ChatView>
 
   void _openImage(ChatMessage message) => _openMediaImage(message);
 
-  void _openMediaImage(ChatMessage message, {TdFileRef? selectedImage}) {
+  void _openMediaImage(
+    ChatMessage message, {
+    TdFileRef? selectedImage,
+    Rect? source,
+  }) {
     final candidates = [..._vm.messages];
     if (!candidates.any(
       (m) => m.chatId == message.chatId && m.id == message.id,
@@ -1766,6 +1777,7 @@ class _ChatViewState extends State<ChatView>
     if (sequence.isEmpty) return;
     unawaited(
       _showPlusMedia(
+        source: source,
         builder: (_) => FullImageViewer(
           items: sequence.items,
           videos: sequence.videos,
@@ -1833,7 +1845,10 @@ class _ChatViewState extends State<ChatView>
     );
   }
 
-  Future<void> _showPlusMedia({required WidgetBuilder builder}) async {
+  Future<void> _showPlusMedia({
+    required WidgetBuilder builder,
+    Rect? source,
+  }) async {
     // Preserve DesktopAuxMediaLaunchable discovery and independent windows.
     if (isDesktopPlatform) {
       await showAdaptiveMediaRoute<void>(
@@ -1850,6 +1865,7 @@ class _ChatViewState extends State<ChatView>
         context: context,
         maxWidthFraction: 0.86,
         maxHeightFraction: 0.9,
+        source: source,
         builder: (routeContext) =>
             PlusMediaScope(session: session, child: builder(routeContext)),
       );
@@ -2188,6 +2204,7 @@ class _ChatViewState extends State<ChatView>
 
   Future<void> _perform(MessageAction action, ChatMessage message) async {
     final selectedText = _actionSelectedText;
+    final actionBounds = _actionTarget?.id == message.id ? _actionRect : null;
     setState(() {
       _actionTarget = null;
       _actionSource = MessageActionSource.normal;
@@ -2358,7 +2375,7 @@ class _ChatViewState extends State<ChatView>
           );
         }
       case MessageAction.delete:
-        await _performDeleteAction(message);
+        await _performDeleteAction(message, actionBounds);
     }
   }
 
@@ -2658,7 +2675,7 @@ class _ChatViewState extends State<ChatView>
     );
   }
 
-  Future<void> _performDeleteAction(ChatMessage message) async {
+  Future<void> _performDeleteAction(ChatMessage message, Rect? bounds) async {
     if (_vm.isGroup &&
         !_vm.isChannel &&
         !message.isOutgoing &&
@@ -2677,8 +2694,27 @@ class _ChatViewState extends State<ChatView>
     if (!mounted || result == null) return;
     await _runDeleteAction(() async {
       _vm.deleteMessages(ids, revoke: _revokeForDelete(result));
+      if (ids.length == 1 && bounds != null && mounted && _canReadViewport) {
+        final box = _actionMenuHostKey.currentContext?.findRenderObject();
+        if (box is RenderBox && box.attached && box.hasSize) {
+          // Desktop context menus report a pointer position, touch reports a bubble.
+          final area = bounds.isEmpty
+              ? Rect.fromCenter(center: bounds.center, width: 72, height: 30)
+              : bounds;
+          final local = area
+              .shift(-box.localToGlobal(Offset.zero))
+              .intersect(Offset.zero & box.size);
+          if (local.isFinite &&
+              !local.isEmpty &&
+              MotionLevel.of(context).spatial) {
+            setState(() => _dismissal = local);
+          }
+        }
+      }
     });
   }
+
+  Rect? _dismissal;
 
   Future<void> _runDeleteAction(Future<void> Function() action) async {
     try {
@@ -3155,7 +3191,7 @@ class _ChatViewState extends State<ChatView>
             : null;
         _themeBubbleMotionEnabled =
             settings?.boolean('animate_outgoing_message_fill') == true &&
-            !AppMotion.reduced(context);
+            MotionLevel.of(context).spatial;
         final motion = _themeBubbleMotionEnabled
             ? (_themeBubbleMotion ??= AnimationController(
                 vsync: this,
@@ -3303,6 +3339,19 @@ class _ChatViewState extends State<ChatView>
                       ),
                       if (_actionTarget != null && !_isSelecting)
                         _actionMenuOverlay(),
+                      if (_dismissal case final bounds?)
+                        Positioned.fromRect(
+                          rect: bounds,
+                          child: IgnorePointer(
+                            child: DismissalTrace(
+                              key: ObjectKey(bounds),
+                              onEnd: () {
+                                if (mounted && identical(bounds, _dismissal))
+                                  setState(() => _dismissal = null);
+                              },
+                            ),
+                          ),
+                        ),
                       if (_vm.isTelegramTosRestricted) _restrictedChatOverlay(),
                       ListenableBuilder(
                         listenable: _ui.dragRevision,
@@ -3946,7 +3995,13 @@ class _ChatViewState extends State<ChatView>
     children: [
       ListenableBuilder(
         listenable: Listenable.merge([_vm.chromeListenable, _selection]),
-        builder: (context, _) => _isSelecting ? _selectionHeader() : _header(),
+        builder: (context, _) => _isSelecting
+            ? MotionCue(
+                initial: true,
+                kind: MotionKind.expand,
+                child: _selectionHeader(),
+              )
+            : _header(),
       ),
       if (_vm.isGroup || _vm.isChannel)
         ChatGroupCallBanner(
@@ -4933,11 +4988,17 @@ class _ChatViewState extends State<ChatView>
               padding: const EdgeInsets.fromLTRB(5, 2, 10, 2),
               child: Row(
                 children: [
-                  PhotoAvatar(
-                    title: _vm.peerTitle,
-                    photo: _vm.peerPhoto,
-                    size: 30,
-                    square: square,
+                  PeerAvatarFlight(
+                    chatId:
+                        widget.messageThreadId == null && widget.showBackButton
+                        ? widget.chatId
+                        : null,
+                    child: PhotoAvatar(
+                      title: _vm.peerTitle,
+                      photo: _vm.peerPhoto,
+                      size: 30,
+                      square: square,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(child: _headerTitleBlock(subtitle, actionActive)),
@@ -6493,6 +6554,14 @@ class _ChatViewState extends State<ChatView>
           }
           final message = entry.first;
           final messageIndex = entry.startIndex;
+          final cue = _vm.liveMotion.take(_vm.rowIdentityFor(message.id));
+          final animate =
+              cue != null &&
+              _initialRevealed &&
+              !_inOpenPhase &&
+              _canReadViewport &&
+              _isAtLoadedBottom(100) &&
+              !_isSelecting;
           Widget content = Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -6519,10 +6588,19 @@ class _ChatViewState extends State<ChatView>
                   entry,
                   (_) => _selectionEntry(
                     entry,
-                    ViewportVisibility(
-                      builder: (_, visible) => TickerMode(
-                        enabled: visible,
-                        child: _imageGroupBubble(entry.messages),
+                    MotionCue(
+                      initial: animate,
+                      kind: message.isOutgoing
+                          ? MotionKind.send
+                          : MotionKind.receive,
+                      anchor: message.isOutgoing
+                          ? Alignment.bottomRight
+                          : Alignment.bottomLeft,
+                      child: ViewportVisibility(
+                        builder: (_, visible) => TickerMode(
+                          enabled: visible,
+                          child: _imageGroupBubble(entry.messages),
+                        ),
                       ),
                     ),
                   ),
@@ -6538,6 +6616,8 @@ class _ChatViewState extends State<ChatView>
                       fileId: message.video?.id ?? 0,
                       isGif: message.isAnimation,
                       builder: (_, visible, gifActive) => MessageBubble(
+                        animateEntry: animate,
+                        entryOrigin: cue?.origin,
                         message: message,
                         peerTitle: _vm.peerTitle,
                         peerPhoto: _vm.peerPhoto,
@@ -6584,6 +6664,8 @@ class _ChatViewState extends State<ChatView>
                         onOpenComments: _openMessageComments,
                         showCommentAttachment: _vm.isChannel,
                         onOpenImage: _openImage,
+                        onOpenImageFrom: (m, source) =>
+                            _openMediaImage(m, source: source),
                         onOpenRichImage: (message, image) =>
                             _openMediaImage(message, selectedImage: image),
                         onOpenSticker: _openSticker,
@@ -6771,25 +6853,28 @@ class _ChatViewState extends State<ChatView>
           child: Row(
             children: [
               const SizedBox(width: 16),
-              Container(
-                width: 24,
-                height: 24,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: selected ? AppTheme.brand : Colors.transparent,
-                  border: Border.all(
-                    color: selected ? AppTheme.brand : c.textTertiary,
-                    width: selected ? 0 : 1.4,
+              MotionCue(
+                event: selected,
+                child: Container(
+                  width: 24,
+                  height: 24,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: selected ? AppTheme.brand : Colors.transparent,
+                    border: Border.all(
+                      color: selected ? AppTheme.brand : c.textTertiary,
+                      width: selected ? 0 : 1.4,
+                    ),
                   ),
+                  child: selected
+                      ? AppIcon(
+                          HeroAppIcons.check,
+                          size: 17,
+                          color: AppTheme.brandForeground,
+                        )
+                      : null,
                 ),
-                child: selected
-                    ? AppIcon(
-                        HeroAppIcons.check,
-                        size: 17,
-                        color: AppTheme.brandForeground,
-                      )
-                    : null,
               ),
               const SizedBox(width: 8),
               Expanded(child: IgnorePointer(child: child)),
@@ -8165,7 +8250,13 @@ class _ChatViewState extends State<ChatView>
             if (message.video != null) {
               _playVideo(message);
             } else {
-              _openImage(message);
+              final tile = tileContext.findRenderObject();
+              _openMediaImage(
+                message,
+                source: tile is RenderBox && tile.attached && tile.hasSize
+                    ? tile.localToGlobal(Offset.zero) & tile.size
+                    : null,
+              );
             }
           },
           onLongPress: _isSelecting ? null : showMenu,
@@ -8559,9 +8650,15 @@ class _ChatViewState extends State<ChatView>
                   left: 16,
                   right: 16,
                   height: math.min(clusterH, available),
-                  child: needsScroll
-                      ? SingleChildScrollView(child: clusterChild)
-                      : clusterChild,
+                  child: MotionCue(
+                    initial: true,
+                    event: _reactionExpanded,
+                    kind: MotionKind.expand,
+                    anchor: Alignment.topCenter,
+                    child: needsScroll
+                        ? SingleChildScrollView(child: clusterChild)
+                        : clusterChild,
+                  ),
                 ),
               ],
             ),

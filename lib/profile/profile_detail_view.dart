@@ -1294,6 +1294,9 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         backgroundColor: opaqueSurfaceColor(context, elevated: true),
         body: ChatWallpaperLayer(
           child: PeerProfileShell(
+            flightId: widget.onInspectorClose == null
+                ? widget.folderChatId ?? widget.userId
+                : null,
             title: _name,
             subtitle: _statusText,
             photo: _photo,

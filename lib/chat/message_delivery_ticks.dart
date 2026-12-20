@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import '../components/app_icons.dart';
 import '../l10n/app_localizations.dart';
+import '../theme/navo_motion.dart';
 
 /// Outgoing message delivery indicator: clock / ✓ / ✓✓ / failed.
 class MessageDeliveryTicks extends StatelessWidget {
@@ -28,7 +29,9 @@ class MessageDeliveryTicks extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      MotionCue(event: (isFailed, isSending, isRead), child: _body(context));
+  Widget _body(BuildContext context) {
     if (isFailed) {
       return AppIcon(
         HeroAppIcons.circleXmark,

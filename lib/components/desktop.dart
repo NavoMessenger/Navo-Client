@@ -24,6 +24,7 @@ import 'confirm_dialog.dart';
 import 'overlay_frame.dart';
 import '../theme/app_theme.dart';
 import '../theme/glass_surface_style.dart';
+import '../theme/navo_motion.dart';
 
 /// True on macOS / Windows / Linux (not web, not mobile).
 bool get isDesktopPlatform =>
@@ -344,8 +345,11 @@ class _DesktopClickableState extends State<DesktopClickable> {
               : AnimatedScale(
                   duration: duration,
                   curve: AppMotion.enter,
-                  scale: interactive && _pressed && !AppMotion.reduced(context)
-                      ? .985
+                  scale:
+                      interactive && _pressed && MotionLevel.of(context).spatial
+                      ? MotionLevel.of(context) == MotionLevel.rich
+                            ? .964
+                            : .985
                       : 1,
                   child: widget.child,
                 ),
@@ -500,6 +504,7 @@ Future<T?> showAdaptiveSheet<T>({
 /// mobile, or a centered floating panel on desktop so the chat window stays
 /// visible around the edges.
 Future<T?> showAdaptiveMediaRoute<T>({
+  Rect? source,
   required BuildContext context,
   required WidgetBuilder builder,
   bool barrierDismissible = true,
@@ -537,6 +542,7 @@ Future<T?> showAdaptiveMediaRoute<T>({
   }
   if (!isDesktopPlatform && !compactDialog) {
     return showFullscreenMediaPage<T>(
+      source: source,
       context: context,
       builder: (routeContext) => glass.GlassPage(
         enableBackgroundSampling: false,
@@ -590,6 +596,7 @@ Future<T?> showAdaptiveMediaRoute<T>({
 /// Media covers the shell's safe-area margins; controls own their safe insets.
 /// Capturing the originating theme retains page-specific appearance overrides.
 Future<T?> showFullscreenMediaPage<T>({
+  Rect? source,
   required BuildContext context,
   required WidgetBuilder builder,
   bool rootNavigator = true,
@@ -599,8 +606,12 @@ Future<T?> showFullscreenMediaPage<T>({
   return navigator.push<T>(
     MaterialPageRoute<T>(
       fullscreenDialog: true,
-      settings: const RouteSettings(
-        arguments: {'navo.navigation.category': 'media'},
+      settings: RouteSettings(
+        arguments: {
+          'navo.navigation.category': 'media',
+          if (source != null && source.isFinite && !source.isEmpty)
+            'navo.media.source': source,
+        },
       ),
       builder: (routeContext) => themes.wrap(builder(routeContext)),
     ),

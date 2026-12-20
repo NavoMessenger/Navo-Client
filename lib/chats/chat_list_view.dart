@@ -55,6 +55,7 @@ import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
+import '../theme/navo_motion.dart';
 import '../theme/theme_controller.dart';
 import 'archived_chats_view.dart';
 import 'chat_folder_tabs.dart';
@@ -1300,13 +1301,22 @@ class _ChatListViewState extends State<ChatListView> {
     }
     final isLast = chatIndex == chats.length - 1;
     // RepaintBoundary 把单行隔离成独立绘制层：行内容未变化时不触发整表重绘。
-    return RepaintBoundary(
+    return MotionCue(
       key: ValueKey<int>(chats[chatIndex].id),
-      child: BranchRow(
-        index: index,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [_swipeRow(chats[chatIndex]), if (!isLast) divider],
+      kind: MotionKind.move,
+      event: index,
+      enabled:
+          _scrollController.hasClients &&
+          !_scrollController.position.isScrollingNotifier.value &&
+          _ui.openSwipeChat == null,
+      distance: context.read<ThemeController>().rowHeight + AppMetric.divider,
+      child: RepaintBoundary(
+        child: BranchRow(
+          index: index,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [_swipeRow(chats[chatIndex]), if (!isLast) divider],
+          ),
         ),
       ),
     );

@@ -9,6 +9,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import '../theme/glass_motion_coordinator.dart';
 import '../theme/app_theme.dart';
 import '../theme/glass_surface_style.dart';
+import '../theme/navo_motion.dart';
 import 'overlay_frame.dart';
 
 /// Typed result; business logic runs after the menu route has exited.
@@ -268,13 +269,34 @@ Future<T?> showGlassPopupMenu<T>({
   final reduced =
       AppMotion.reduced(context) ||
       OverlayVisualSpec.of(context, listen: false).plain;
+  final level = MotionLevel.of(context);
+  final viewport = MediaQuery.sizeOf(context);
+  final anchor = Alignment(
+    ((position.left - position.right) / math.max(1, viewport.width)).clamp(
+      -1.0,
+      1.0,
+    ),
+    ((position.top - position.bottom) / math.max(1, viewport.height)).clamp(
+      -1.0,
+      1.0,
+    ),
+  );
   final route = RawDialogRoute<_MenuSelection>(
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.transparent,
-    transitionDuration: reduced ? Duration.zero : AppDuration.drawer,
+    transitionDuration: reduced ? Duration.zero : level.time(90, 155, 205),
     transitionBuilder: (ctx, animation, secondary, child) =>
-        reduced ? child : FadeTransition(opacity: animation, child: child),
+        reduced || !level.spatial
+        ? child
+        : ScaleTransition(
+            alignment: anchor,
+            scale: Tween(
+              begin: level == MotionLevel.rich ? .94 : .975,
+              end: 1.0,
+            ).chain(CurveTween(curve: AppMotion.enter)).animate(animation),
+            child: child,
+          ),
     pageBuilder: (ctx, animation, secondary) => LayoutBuilder(
       builder: (ctx, box) {
         final padding = MediaQuery.paddingOf(ctx);

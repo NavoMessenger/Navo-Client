@@ -27,6 +27,7 @@ import '../components/photo_avatar.dart'; // PhotoAvatar + TDImage
 import '../components/toast.dart';
 import '../platform/permission_settings_guide.dart';
 import '../theme/app_theme.dart';
+import '../theme/navo_motion.dart';
 import '../theme/theme_controller.dart';
 import 'call_action_control.dart';
 import 'call_duration_text.dart';
@@ -514,11 +515,16 @@ class _CallScreenState extends State<CallScreen> {
     }
     return Column(
       children: [
-        PhotoAvatar(
-          title: call.peerName,
-          photo: call.peerPhoto,
-          size: 104,
-          square: true,
+        MotionCue(
+          initial: true,
+          event: call.phase,
+          kind: MotionKind.expand,
+          child: PhotoAvatar(
+            title: call.peerName,
+            photo: call.peerPhoto,
+            size: 104,
+            square: true,
+          ),
         ),
         const SizedBox(height: 18),
         name,

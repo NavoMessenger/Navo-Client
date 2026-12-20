@@ -135,16 +135,16 @@ const esMessages = <String, String>{
   "appearanceGlassPerformance_autoDescription":
       "Se adapta al rendimiento del dispositivo para equilibrar detalle y fluidez.",
   "appearanceGlassPerformance_effectsDescription":
-      "Refuerza los reflejos del cristal, el degradado de los bordes y los efectos al pulsar en dispositivos compatibles.",
+      "Realza las transiciones, las animaciones de envío, la respuesta al pulsar y los reflejos.",
   "appearanceGlassPerformance_powerSaveDescription":
-      "Usa efectos de cristal más simples para reducir la carga del dispositivo.",
+      "Simplifica las animaciones y los efectos de cristal para reducir la carga.",
 
   "appearanceGlassPerformance": "Rendimiento de efectos",
   "appearanceGlassPerformance_auto": "Equilibrio automático",
   "appearanceGlassPerformance_effects": "Priorizar efectos",
   "appearanceGlassPerformance_powerSave": "Efectos simplificados",
   "appearanceGlassPerformanceHelp":
-      "Solo ajusta la complejidad de los efectos de cristal. La transparencia y los colores no cambian.",
+      "Ajusta las animaciones y los efectos de cristal sin cambiar tus colores ni la transparencia.",
 
   "broadcastChangeType": "Cambiar tipo",
   "broadcastNoMatchingTargets":

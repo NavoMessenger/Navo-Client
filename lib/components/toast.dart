@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
+import '../theme/navo_motion.dart';
 import 'package:navo/theme/glass_surface_style.dart';
 
 void showToast(
@@ -70,10 +71,7 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _c.duration = AppMotion.duration(
-      context,
-      const Duration(milliseconds: 220),
-    );
+    _c.duration = MotionLevel.of(context).time(90, 170, 220);
     if (!_started) {
       _started = true;
       _run();
@@ -119,7 +117,7 @@ class _ToastState extends State<_Toast> with SingleTickerProviderStateMixin {
       child: IgnorePointer(
         child: SlideTransition(
           position: Tween<Offset>(
-            begin: const Offset(0, 0.25),
+            begin: Offset(0, MotionLevel.of(context).spatial ? .25 : .08),
             end: Offset.zero,
           ).animate(CurvedAnimation(parent: _c, curve: Curves.easeOutCubic)),
           child: Center(

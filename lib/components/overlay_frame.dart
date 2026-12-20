@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../theme/glass_motion_coordinator.dart';
 import '../theme/glass_surface_style.dart';
 import '../theme/glass_visual_policy.dart';
+import '../theme/navo_motion.dart';
 
 enum OverlayPresentation { confirmation, form, selection, media, menu }
 
@@ -195,19 +196,16 @@ Future<T?> showOverlayRoute<T>({
       !overlayUsesDesktopLayout(context) &&
       presentation != OverlayPresentation.confirmation;
   final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  final level = MotionLevel.of(context);
   final preset = glassStyleOf(context, listen: false);
   late final _OverlayRoute<T> route;
   route = _OverlayRoute<T>(
     requestFocus: requestFocus,
-    exitDuration: reduced
-        ? Duration.zero
-        : GlassVisualPolicy.exitDuration(preset),
+    exitDuration: reduced ? Duration.zero : level.time(110, 190, 240),
     barrierDismissible: dismissible,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.black.withValues(alpha: .32),
-    transitionDuration: reduced
-        ? Duration.zero
-        : GlassVisualPolicy.enterDuration(preset),
+    transitionDuration: reduced ? Duration.zero : level.time(140, 235, 300),
     transitionBuilder: (c, a, secondary, child) {
       if (AppMotion.reduced(c) || reduced) return child;
       final curved = route.motion(a, GlassVisualPolicy.enterCurve(preset));
@@ -222,7 +220,10 @@ Future<T?> showOverlayRoute<T>({
           : FadeTransition(
               opacity: a,
               child: ScaleTransition(
-                scale: Tween(begin: .98, end: 1.0).animate(curved),
+                scale: Tween(
+                  begin: level == MotionLevel.rich ? .93 : .98,
+                  end: 1.0,
+                ).animate(curved),
                 child: child,
               ),
             );

@@ -81,16 +81,16 @@ const enMessages = <String, String>{
   "appearanceGlassPerformance_autoDescription":
       "Adapts to device performance to balance detail and smoothness.",
   "appearanceGlassPerformance_effectsDescription":
-      "Uses brighter glass edges, stronger edge shading and press effects.",
+      "Enhance page transitions, message animations, press feedback and glass highlights.",
   "appearanceGlassPerformance_powerSaveDescription":
-      "Uses simpler glass effects to reduce the workload on your device.",
+      "Use simpler animations and glass effects to reduce device load.",
 
   "appearanceGlassPerformance": "Effect performance",
   "appearanceGlassPerformance_auto": "Automatic balance",
   "appearanceGlassPerformance_effects": "Prefer effects",
   "appearanceGlassPerformance_powerSave": "Simplified effects",
   "appearanceGlassPerformanceHelp":
-      "Adjusts only the complexity of glass effects. Your transparency and colour settings stay unchanged.",
+      "Adjusts animations and glass effects. Your transparency and colour settings stay unchanged.",
 
   "broadcastChangeType": "Change task type",
   "broadcastNoMatchingTargets": "No matching recipients in this range",

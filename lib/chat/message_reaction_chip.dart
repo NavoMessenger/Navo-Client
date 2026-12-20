@@ -16,6 +16,7 @@ import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../tdlib/telegram_entity_store.dart';
 import '../theme/app_theme.dart';
+import '../theme/navo_motion.dart';
 import 'message_presentation.dart';
 import 'custom_emoji.dart';
 import 'sender_profile_cache.dart';
@@ -30,6 +31,7 @@ class MessageReactionChip extends StatelessWidget {
     required this.showAvatars,
     this.onService = false,
     this.active = true,
+    this.animateAddition = false,
     this.onTap,
     this.onLongPress,
     this.onSecondaryTap,
@@ -41,12 +43,19 @@ class MessageReactionChip extends StatelessWidget {
   final bool showAvatars;
   final bool onService;
   final bool active;
+  final bool animateAddition;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final VoidCallback? onSecondaryTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MotionCue(
+    initial: animateAddition,
+    enabled: active,
+    event: (reaction.chosen, reaction.count),
+    child: _body(context),
+  );
+  Widget _body(BuildContext context) {
     final c = context.colors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final chosen = reaction.chosen;

@@ -294,6 +294,21 @@ void main() {
       expect(controller.rasterP95, 3);
     },
   );
+  test(
+    'motion backs off on sustained CPU load without changing glass or preference',
+    () {
+      frames(270, build: 45);
+      expect(controller.motionLimited, isFalse);
+      frames(120, build: 45);
+      expect(controller.motionLimited, isTrue);
+      expect(controller.tier, GlassPerformanceTier.standard);
+      frames(480);
+      expect(controller.motionLimited, isTrue);
+      frames(120);
+      expect(controller.motionLimited, isFalse);
+      expect(controller.mode, GlassPerformanceMode.auto);
+    },
+  );
   test('sustained raster load falls one stage at a time with cooldown', () {
     controller.restore(GlassPerformanceTier.premium);
     frames(270, raster: 18);

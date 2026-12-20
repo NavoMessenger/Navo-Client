@@ -106,6 +106,7 @@ import 'tdlib/telegram_entity_store.dart';
 import 'theme/adaptive_glass.dart';
 import 'theme/app_theme.dart';
 import 'theme/chat_wallpaper.dart';
+import 'theme/navo_motion.dart';
 import 'theme/system_appearance.dart';
 import 'theme/theme_controller.dart';
 
@@ -702,6 +703,10 @@ class _NavoAppState extends State<NavoApp> {
                       );
                     }
                     return MaterialApp.router(
+                      themeAnimationDuration: MotionLevel.of(
+                        context,
+                      ).time(80, 170, 220),
+                      themeAnimationCurve: Curves.easeOutCubic,
                       // showPerformanceOverlay: true,
                       routerConfig: _routerFor(startup.activeSlot),
                       title: 'Navo',

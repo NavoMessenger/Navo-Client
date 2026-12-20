@@ -15,6 +15,7 @@ import '../l10n/app_localizations.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/date_text.dart';
+import '../theme/navo_motion.dart';
 import '../theme/theme_controller.dart';
 import 'app_icons.dart';
 import 'navo_glass_components.dart';
@@ -164,7 +165,9 @@ class UnreadBadge extends StatelessWidget {
       : AppTheme.unreadBadge;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      MotionCue(event: (count, mention, reaction), child: _body(context));
+  Widget _body(BuildContext context) {
     if (!mention && !reaction && count <= 0) return const SizedBox.shrink();
     if (mention && count <= 0) return const SizedBox.shrink();
     if (reaction && count <= 0) return const SizedBox.shrink();

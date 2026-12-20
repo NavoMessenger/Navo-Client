@@ -26,11 +26,15 @@ class GlassPerformanceScope extends InheritedWidget {
     required this.frostEnabled,
     required this.mode,
     this.avoidBackdrop = false,
+    this.motionTier = GlassPerformanceTier.standard,
+    this.motionLimited = false,
     required super.child,
   });
   final glass.GlassQuality quality;
   final bool frostEnabled;
   final bool avoidBackdrop;
+  final GlassPerformanceTier motionTier;
+  final bool motionLimited;
   final GlassPerformanceMode mode;
   static GlassPerformanceScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<GlassPerformanceScope>();
@@ -60,7 +64,9 @@ class GlassPerformanceScope extends InheritedWidget {
       oldWidget.quality != quality ||
       oldWidget.frostEnabled != frostEnabled ||
       oldWidget.avoidBackdrop != avoidBackdrop ||
-      oldWidget.mode != mode;
+      oldWidget.mode != mode ||
+      oldWidget.motionTier != motionTier ||
+      oldWidget.motionLimited != motionLimited;
 }
 
 /// One instance per engine/window. Preview widgets inherit it rather than
@@ -89,6 +95,8 @@ typedef _GlassRendering = ({
   bool limited,
   bool reduced,
   bool motion,
+  GlassPerformanceTier tier,
+  bool motionLimited,
 });
 
 class _NavoAdaptiveGlassState extends State<NavoAdaptiveGlass>
@@ -122,6 +130,8 @@ class _NavoAdaptiveGlassState extends State<NavoAdaptiveGlass>
             widget.mode == GlassPerformanceMode.auto),
     reduced: _reduced,
     motion: !_reduceMotion,
+    tier: _performance.tier,
+    motionLimited: _performance.motionLimited,
   );
   bool _memoryReadInFlight = false;
   bool _reportedConfiguration = false;
@@ -434,6 +444,8 @@ class _NavoAdaptiveGlassState extends State<NavoAdaptiveGlass>
       child: GlassPerformanceScope(
         quality: scope.quality,
         avoidBackdrop: _material.limited,
+        motionTier: _performance.tier,
+        motionLimited: _performance.motionLimited,
         frostEnabled: scope.frostEnabled,
         mode: widget.mode,
         child: glass.LiquidGlassWidgets.wrap(

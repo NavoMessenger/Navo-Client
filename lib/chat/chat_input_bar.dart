@@ -55,6 +55,7 @@ import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/conversation_appearance.dart';
+import '../theme/navo_motion.dart';
 import '../theme/theme_controller.dart';
 import 'audio_search_view.dart';
 import 'chat_auto_delete_settings.dart';
@@ -2088,9 +2089,21 @@ class _ChatInputBarState extends State<ChatInputBar> {
     _clearComposerText();
     _clearMentionSuggestions();
     _clearInlineQuery();
+    final editor = _editorRowKey.currentContext?.findRenderObject();
+    final origin =
+        editor is RenderBox &&
+            editor.attached &&
+            editor.hasSize &&
+            text.length < 90 &&
+            !text.contains('\n')
+        ? editor.localToGlobal(
+            Offset(editor.size.width * .28, editor.size.height / 2),
+          )
+        : null;
     vm.sendFormatted(
       text,
       entities,
+      motionOrigin: origin,
       previewUrl: _previewUrl,
       disableLinkPreview: _previewDisabled,
     );
@@ -2426,10 +2439,16 @@ class _ChatInputBarState extends State<ChatInputBar> {
             chatId: vm.chatId,
             threadId: vm.messageThreadId,
           ),
-          if (vm.editingMessage != null)
-            _editBanner(vm.editingMessage!)
-          else if (vm.replyTo != null)
-            _replyBanner(vm.replyTo!),
+          AnimatedSize(
+            duration: MotionLevel.of(context).time(0, 145, 200),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.bottomCenter,
+            child: vm.editingMessage != null
+                ? _editBanner(vm.editingMessage!)
+                : vm.replyTo != null
+                ? _replyBanner(vm.replyTo!)
+                : const SizedBox.shrink(),
+          ),
           if (_previewLoading) _linkPreviewLoadingRow(context),
           if (_linkPreview != null) _linkPreviewCard(context),
           if (_previewDisabled && _previewUrl != null)
@@ -2462,13 +2481,23 @@ class _ChatInputBarState extends State<ChatInputBar> {
                 if (replyKeyboard != null && keyboardHeight > 0)
                   _replyKeyboardBar(replyKeyboard, keyboardHeight),
                 if (attachmentSurface != null)
-                  _functionPanel(attachmentSurface),
+                  MotionCue(
+                    initial: true,
+                    kind: MotionKind.expand,
+                    anchor: Alignment.bottomCenter,
+                    child: _functionPanel(attachmentSurface),
+                  ),
               ],
             ),
           ),
           if (!isDesktopPlatform && _panel == _Panel.mediaPicker)
             _mediaPickerPanel(),
-          if (_panel == _Panel.voice) _voicePanel(),
+          if (_panel == _Panel.voice)
+            MotionCue(
+              initial: true,
+              kind: MotionKind.enter,
+              child: _voicePanel(),
+            ),
         ],
       ),
     );
@@ -4037,50 +4066,56 @@ class _ChatInputBarState extends State<ChatInputBar> {
                       : null,
                   tooltip: AppStrings.t(AppStringKeys.composerSend),
                   borderRadius: BorderRadius.circular(18),
-                  child: Container(
-                    width: vm.requiresPaidMessage ? 58 : _composerControlSize,
-                    height: _composerControlSize,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: context.chatThemeAccent,
-                      borderRadius: BorderRadius.circular(
-                        _composerControlSize / 2,
+                  child: MotionCue(
+                    initial: true,
+                    child: Container(
+                      width: vm.requiresPaidMessage ? 58 : _composerControlSize,
+                      height: _composerControlSize,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: context.chatThemeAccent,
+                        borderRadius: BorderRadius.circular(
+                          _composerControlSize / 2,
+                        ),
                       ),
-                    ),
-                    child: vm.requiresPaidMessage
-                        ? Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              AppIcon(
-                                HeroAppIcons.solidStar,
-                                size: 14,
-                                color: context.chatThemeAccentForeground,
-                              ),
-                              const SizedBox(width: 3),
-                              Text(
-                                'x${vm.paidMessageStarCount}',
-                                style: AppTextStyle.caption(
-                                  context.chatThemeAccentForeground,
-                                  weight: AppTextWeight.semibold,
+                      child: vm.requiresPaidMessage
+                          ? Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                AppIcon(
+                                  HeroAppIcons.solidStar,
+                                  size: 14,
+                                  color: context.chatThemeAccentForeground,
                                 ),
-                              ),
-                            ],
-                          )
-                        : AppIcon(
-                            HeroAppIcons.solidPaperPlane,
-                            size: 20,
-                            color: context.chatThemeAccentForeground,
-                          ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  'x${vm.paidMessageStarCount}',
+                                  style: AppTextStyle.caption(
+                                    context.chatThemeAccentForeground,
+                                    weight: AppTextWeight.semibold,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : AppIcon(
+                              HeroAppIcons.solidPaperPlane,
+                              size: 20,
+                              color: context.chatThemeAccentForeground,
+                            ),
+                    ),
                   ),
                 ),
               ] else if (vm.canSendVoiceNotes) ...[
                 SizedBox(width: fieldGap),
-                _composerIconButton(
-                  icon: HeroAppIcons.microphone,
-                  active: _panel == _Panel.voice,
-                  onTap: _toggleVoice,
-                  tooltip: AppStrings.t(AppStringKeys.composerHoldToTalk),
+                MotionCue(
+                  initial: true,
+                  child: _composerIconButton(
+                    icon: HeroAppIcons.microphone,
+                    active: _panel == _Panel.voice,
+                    onTap: _toggleVoice,
+                    tooltip: AppStrings.t(AppStringKeys.composerHoldToTalk),
+                  ),
                 ),
               ],
             ],

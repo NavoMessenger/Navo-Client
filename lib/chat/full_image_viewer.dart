@@ -44,6 +44,7 @@ import '../tdlib/td_image_loader.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/glass_surface_style.dart';
+import '../theme/navo_motion.dart';
 import 'inline_animation_view.dart';
 import 'media_save.dart';
 import 'video_player_view.dart' show TdVideoStreamServer;
@@ -444,7 +445,7 @@ class _FullImageViewerState extends State<FullImageViewer> {
       context,
       _thumbController,
       offset,
-      duration: const Duration(milliseconds: 220),
+      duration: MotionLevel.of(context).time(95, 185, 220),
     );
   }
 
@@ -549,7 +550,7 @@ class _FullImageViewerState extends State<FullImageViewer> {
     }
     _pageController.animateToPage(
       page,
-      duration: const Duration(milliseconds: 220),
+      duration: MotionLevel.of(context).time(105, 185, 220),
       curve: Curves.easeOutCubic,
     );
   }
@@ -767,9 +768,14 @@ class _FullImageViewerState extends State<FullImageViewer> {
       ),
     );
     final ownedSession = _ownedPlusSession;
+    final viewer = MotionCue(
+      initial: isDesktopPlatform,
+      kind: MotionKind.pane,
+      child: content,
+    );
     return ownedSession == null
-        ? content
-        : PlusMediaScope(session: ownedSession, child: content);
+        ? viewer
+        : PlusMediaScope(session: ownedSession, child: viewer);
   }
 
   Widget _filmstrip() {
@@ -798,10 +804,7 @@ class _FullImageViewerState extends State<FullImageViewer> {
                 behavior: HitTestBehavior.opaque,
                 onTap: () => _goTo(i),
                 child: AnimatedContainer(
-                  duration: AppMotion.duration(
-                    context,
-                    const Duration(milliseconds: 160),
-                  ),
+                  duration: MotionLevel.of(context).time(70, 160, 210),
                   width: _thumbWidth,
                   height: _thumbHeight,
                   decoration: BoxDecoration(

@@ -13,6 +13,7 @@ import '../theme/app_theme.dart';
 import '../theme/glass_motion_coordinator.dart';
 import '../theme/glass_surface_style.dart';
 import '../theme/glass_visual_policy.dart';
+import '../theme/navo_motion.dart';
 import '../theme/shared_glass_material_scope.dart';
 
 Widget _withImmersiveFlow(
@@ -86,7 +87,8 @@ class _GlassControlFrameState extends State<_GlassControlFrame>
   @override
   Widget build(BuildContext context) {
     if (!widget.interactive) return widget.child;
-    final allowed = glassMotionAllowed(context);
+    final level = MotionLevel.of(context);
+    final allowed = level.spatial && glassMotionAllowed(context);
     final motion = allowed && _active;
     final settings = MediaQuery.gestureSettingsOf(context);
     return MouseRegion(
@@ -120,11 +122,19 @@ class _GlassControlFrameState extends State<_GlassControlFrame>
         onPointerUp: _release,
         onPointerCancel: _release,
         child: AnimatedScale(
-          scale: !motion ? 1 : (_pressed ? .98 : (_hovered ? 1.01 : 1)),
+          scale: !motion
+              ? 1
+              : (_pressed
+                    ? level == MotionLevel.rich
+                          ? .953
+                          : .98
+                    : (_hovered ? 1.01 : 1)),
           duration: motion
               ? AppMotion.pressDuration(context, pressed: _pressed)
               : Duration.zero,
-          curve: AppMotion.enter,
+          curve: level == MotionLevel.rich && !_pressed
+              ? Curves.easeOutBack
+              : AppMotion.enter,
           child: widget.child,
         ),
       ),

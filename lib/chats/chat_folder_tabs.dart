@@ -19,6 +19,7 @@ import '../components/desktop.dart';
 import '../components/ui_components.dart';
 import '../tdlib/chat_folder_payload.dart';
 import '../theme/app_theme.dart';
+import '../theme/navo_motion.dart';
 import '../theme/theme_controller.dart';
 import 'chat_list_view_model.dart';
 
@@ -363,7 +364,7 @@ class _FolderTabChip extends StatelessWidget {
           child: AnimatedContainer(
             key: ValueKey('chat-folder-top-$colorId-$title'),
             duration: selected && glassMotionAllowed(context, style: style)
-                ? const Duration(milliseconds: 160)
+                ? MotionLevel.of(context).time(70, 160, 210)
                 : Duration.zero,
             curve: Curves.easeOut,
             padding: EdgeInsets.symmetric(horizontal: 12, vertical: paddingV),
@@ -462,7 +463,7 @@ class _FolderSideChip extends StatelessWidget {
         // Deselect immediately so rapid navigation never leaves several tiles
         // lit at once. Only the newly selected folder animates in.
         duration: selected && glassMotionAllowed(context, style: style)
-            ? const Duration(milliseconds: 160)
+            ? MotionLevel.of(context).time(70, 160, 210)
             : Duration.zero,
         curve: Curves.easeOut,
         width: double.infinity,

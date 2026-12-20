@@ -79,14 +79,14 @@ const zhHantMessages = <String, String>{
 
   "appearancePerformanceSection": "效能與流暢度",
   "appearanceGlassPerformance_autoDescription": "依裝置執行狀態自動調整，兼顧效果與流暢度。",
-  "appearanceGlassPerformance_effectsDescription": "加強玻璃高光、邊緣漸隱和按壓回饋。",
-  "appearanceGlassPerformance_powerSaveDescription": "使用較簡單的玻璃特效，減輕裝置負擔。",
+  "appearanceGlassPerformance_effectsDescription": "加強頁面轉場、訊息傳送、按壓回饋和玻璃光影。",
+  "appearanceGlassPerformance_powerSaveDescription": "簡化動畫和玻璃效果，減輕裝置負擔。",
 
   "appearanceGlassPerformance": "特效效能",
   "appearanceGlassPerformance_auto": "自動平衡",
   "appearanceGlassPerformance_effects": "效果優先",
   "appearanceGlassPerformance_powerSave": "精簡特效",
-  "appearanceGlassPerformanceHelp": "僅調整玻璃特效的複雜度，不改變你設定的透明度與顏色。",
+  "appearanceGlassPerformanceHelp": "同時調整介面動效和玻璃效果，保留你設定的透明度與顏色。",
 
   "broadcastChangeType": "更改任務類型",
   "broadcastNoMatchingTargets": "目前範圍沒有符合的對象",

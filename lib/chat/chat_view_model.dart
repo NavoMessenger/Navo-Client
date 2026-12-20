@@ -16,6 +16,8 @@ import 'outgoing_media_files.dart';
 //
 
 import 'dart:async';
+import 'dart:ui' show Offset;
+import 'live_message_motion.dart';
 import '../app/transition_idle_work.dart';
 import 'bot_description.dart';
 import 'dart:math' as math;
@@ -678,9 +680,11 @@ class ChatViewModel extends ChangeNotifier {
       {};
   final Map<int, int> _sendingIdByTemporaryMessageId = {};
 
-  static int _nextSendingId() {
+  final liveMotion = LiveMessageMotion();
+  int _nextSendingId() {
     _nextSendingIdValue = (_nextSendingIdValue + 1) & 0x7fffffff;
     if (_nextSendingIdValue == 0) _nextSendingIdValue = 1;
+    liveMotion.dispatch(_nextSendingIdValue);
     return _nextSendingIdValue;
   }
 
@@ -776,6 +780,7 @@ class ChatViewModel extends ChangeNotifier {
     replyTo = null;
     editingMessage = null;
     _applySessionDraft(notify: false);
+    liveMotion.clear();
     _rowIdentity.clear();
     _hasOlderHistory = true;
     historyPagingStalled = false;
@@ -1416,6 +1421,7 @@ class ChatViewModel extends ChangeNotifier {
         ) ??
         _groupJoinByRequest;
   }
+
   bool joinRequested = false; // a join request was sent (awaiting approval)
   /// Pending join requests visible to admins with invite rights.
   int pendingJoinRequestCount = 0;
@@ -4074,6 +4080,7 @@ class ChatViewModel extends ChangeNotifier {
     List<Map<String, dynamic>> entities, {
     bool disableLinkPreview = false,
     String? previewUrl,
+    Offset? motionOrigin,
   }) {
     if (text.trim().isEmpty) return;
     if (entities.isEmpty && _sendDiceIfNeeded(text)) return;
@@ -4102,6 +4109,10 @@ class ChatViewModel extends ChangeNotifier {
       ),
     };
     final outgoing = _outgoingSend(request);
+    final localId = outgoing.obj('options')?.int64('sending_id');
+    if (localId != null && motionOrigin != null) {
+      liveMotion.dispatch(localId, origin: motionOrigin);
+    }
     _clearDraft();
     _dispatchOutgoing(outgoing);
     notifyListeners();
@@ -8947,6 +8958,28 @@ class ChatViewModel extends ChangeNotifier {
           // lazily by boundary paging when the user scrolls / jumps to latest.
           notifyTranscript();
           return;
+        }
+        // Only a just-arrived row at the live edge is eligible. A delayed
+        // history update or a send acknowledged on another device is not.
+        final live = message.isOutgoing
+            ? message.isSending
+            : message.id > windowEnd &&
+                  (DateTime.now().millisecondsSinceEpoch ~/ 1000 - message.date)
+                          .abs() <
+                      10;
+        if (live &&
+            initialLoaded &&
+            atLoadedTip &&
+            !viewportBehindTip &&
+            !message.isService &&
+            !message.isFailed &&
+            !_rowIdentity.containsKey(message.id) &&
+            !_deletedMessageIds.contains(message.id)) {
+          liveMotion.arrive(
+            rowIdentityFor(message.id),
+            outgoing: message.isOutgoing,
+            sendingId: _outgoingSendingId(raw),
+          );
         }
         _recordIncomingSpamSample(message);
         _merge([message], trimLatestIfSafe: atLoadedTip);

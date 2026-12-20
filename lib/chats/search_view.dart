@@ -51,6 +51,7 @@ import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
 import '../theme/date_text.dart';
+import '../theme/navo_motion.dart';
 import '../theme/theme_controller.dart';
 import 'chat_row_view.dart';
 import 'recent_search_store.dart';
@@ -348,7 +349,12 @@ Only use ids from the corpus. No preamble.
               backgroundColor: opaqueSurfaceColor(context),
               child: ChatWallpaperLayer(
                 child: NavoFixedChrome(
-                  header: _header(),
+                  header: MotionCue(
+                    initial: true,
+                    kind: MotionKind.expand,
+                    anchor: Alignment.centerRight,
+                    child: _header(),
+                  ),
                   body: Focus(
                     focusNode: _resultsFocus,
                     child: ListenableBuilder(

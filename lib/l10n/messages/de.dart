@@ -139,16 +139,16 @@ const deMessages = <String, String>{
   "appearanceGlassPerformance_autoDescription":
       "Passt Effekte an die Geräteleistung an und gleicht Details und flüssige Darstellung aus.",
   "appearanceGlassPerformance_effectsDescription":
-      "Verstärkt Glaskanten, Randverläufe und Druckeffekte auf unterstützten Geräten.",
+      "Verstärkt Seitenübergänge, Sendeanimationen, Druckfeedback und Glasreflexe.",
   "appearanceGlassPerformance_powerSaveDescription":
-      "Verwendet einfachere Glaseffekte, um die Gerätebelastung zu verringern.",
+      "Einfachere Animationen und Glaseffekte entlasten das Gerät.",
 
   "appearanceGlassPerformance": "Effektleistung",
   "appearanceGlassPerformance_auto": "Automatische Balance",
   "appearanceGlassPerformance_effects": "Effekte bevorzugen",
   "appearanceGlassPerformance_powerSave": "Vereinfachte Effekte",
   "appearanceGlassPerformanceHelp":
-      "Passt nur die Komplexität der Glaseffekte an. Transparenz und Farben bleiben unverändert.",
+      "Passt Animationen und Glaseffekte an. Farben und Transparenz bleiben erhalten.",
 
   "broadcastChangeType": "Aufgabentyp ändern",
   "broadcastNoMatchingTargets": "Keine passenden Empfänger in diesem Bereich",

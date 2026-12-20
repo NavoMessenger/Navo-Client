@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app/app_chrome_layout.dart';
 import '../theme/app_theme.dart';
+import '../theme/navo_motion.dart';
 
 /// A detail belongs to the current account/chat route, not to the whole
 /// application. A narrow window can keep this detail mounted without creating
@@ -216,7 +217,12 @@ class _ChatWorkspaceState extends State<ChatWorkspace> {
             bottom: 0,
             width: infoWidth,
             child: pane(
-              KeyedSubtree(key: ValueKey(_panel), child: _content!),
+              MotionCue(
+                key: ValueKey(_panel),
+                initial: true,
+                kind: MotionKind.pane,
+                child: _content!,
+              ),
               infoWidth,
               showDetail,
               true,

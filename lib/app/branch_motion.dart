@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/navo_motion.dart';
 
 const _rowDuration = 205;
 const _rowDelay = 24;
@@ -31,6 +32,7 @@ class _BranchMotionState extends State<BranchMotion>
   void didUpdateWidget(BranchMotion oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.active != oldWidget.active && !_reduced) {
+      _motion.duration = MotionLevel.of(context).time(100, _total, 285);
       _motion.forward(from: 0);
     }
   }
@@ -98,7 +100,10 @@ class BranchRow extends StatelessWidget {
             ? 1 - const Cubic(.18, .85, .28, 1).transform(t)
             : 0.0;
         return Transform.translate(
-          offset: Offset(0, 10 * remaining),
+          offset: Offset(
+            0,
+            (MotionLevel.of(context).spatial ? 10 : 0) * remaining,
+          ),
           child: Opacity(opacity: 1 - .32 * remaining, child: child),
         );
       },

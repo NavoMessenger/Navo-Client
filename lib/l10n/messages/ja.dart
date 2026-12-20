@@ -120,14 +120,14 @@ const jaMessages = <String, String>{
   "appearancePerformanceSection": "パフォーマンスと滑らかさ",
   "appearanceGlassPerformance_autoDescription": "端末の動作状況に応じて、効果と滑らかさを自動で調整します。",
   "appearanceGlassPerformance_effectsDescription":
-      "対応端末では、ガラスの縁のハイライト、グラデーション、押したときの効果を強めます。",
-  "appearanceGlassPerformance_powerSaveDescription": "シンプルなガラス効果で端末の負荷を軽減します。",
+      "画面の切り替えや送信時のアニメーション、押したときの反応、ガラスの光沢を強調します。",
+  "appearanceGlassPerformance_powerSaveDescription": "アニメーションとガラス効果を簡略化して端末の負荷を抑えます。",
 
   "appearanceGlassPerformance": "エフェクトの処理負荷",
   "appearanceGlassPerformance_auto": "自動バランス",
   "appearanceGlassPerformance_effects": "効果優先",
   "appearanceGlassPerformance_powerSave": "簡素なエフェクト",
-  "appearanceGlassPerformanceHelp": "ガラス効果の複雑さのみ調整します。透明度と色の設定は変わりません。",
+  "appearanceGlassPerformanceHelp": "色と透明度を維持したまま、アニメーションとガラス効果を調整します。",
 
   "broadcastChangeType": "タスクの種類を変更",
   "broadcastNoMatchingTargets": "この範囲に一致する送信先がありません",

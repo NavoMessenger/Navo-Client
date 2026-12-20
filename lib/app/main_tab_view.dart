@@ -52,6 +52,7 @@ import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
+import '../theme/navo_motion.dart';
 import '../theme/theme_controller.dart';
 import '../update/app_upgrader.dart';
 import 'app_chrome_layout.dart';
@@ -1655,7 +1656,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
           child: Stack(
             children: [
               AnimatedOpacity(
-                duration: AppMotion.duration(context, AppDuration.drawer),
+                duration: MotionLevel.of(context).time(115, 205, 255),
                 curve: Curves.easeOutCubic,
                 opacity: drawer.isOpen ? 1 : 0,
                 child: GestureDetector(
@@ -1682,7 +1683,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
                   // Recreate the tween when the window crosses that boundary
                   // so a closed drawer never slides diagonally over content.
                   key: ValueKey(wide),
-                  duration: AppMotion.duration(context, AppDuration.drawer),
+                  duration: MotionLevel.of(context).time(115, 205, 255),
                   curve: Curves.easeOutCubic,
                   offset: drawer.isOpen
                       ? Offset.zero

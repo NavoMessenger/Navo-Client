@@ -77,14 +77,14 @@ const zhHansMessages = <String, String>{
 
   "appearancePerformanceSection": "性能与流畅度",
   "appearanceGlassPerformance_autoDescription": "根据设备运行状态自动调节，兼顾效果与流畅度。",
-  "appearanceGlassPerformance_effectsDescription": "加强玻璃高光、边缘渐隐和按压反馈。",
-  "appearanceGlassPerformance_powerSaveDescription": "使用更简单的玻璃特效，减轻设备负担。",
+  "appearanceGlassPerformance_effectsDescription": "增强页面转场、消息发送、按压反馈和玻璃光影。",
+  "appearanceGlassPerformance_powerSaveDescription": "简化动画和玻璃效果，减轻设备负担。",
 
   "appearanceGlassPerformance": "特效性能",
   "appearanceGlassPerformance_auto": "自动平衡",
   "appearanceGlassPerformance_effects": "效果优先",
   "appearanceGlassPerformance_powerSave": "精简特效",
-  "appearanceGlassPerformanceHelp": "仅调整玻璃特效的复杂度，不改变你设置的透明度与颜色。",
+  "appearanceGlassPerformanceHelp": "同时调整界面动效和玻璃效果，保留你设置的透明度与颜色。",
 
   "broadcastChangeType": "更改任务类型",
   "broadcastNoMatchingTargets": "当前范围没有匹配的对象",

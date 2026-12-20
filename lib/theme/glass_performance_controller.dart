@@ -88,6 +88,28 @@ class GlassPerformanceController extends ChangeNotifier {
   int _highMemorySamples = 0;
   bool _memoryLimited = false;
   bool get memoryLimited => _memoryLimited;
+  // CPU pressure should reduce animation work independently of the shader
+  // tier. Share the sampler and its startup, navigation and visibility gates.
+  int _slowBuilds = 0, _steadyBuilds = 0;
+  bool _buildLimited = false;
+  bool get motionLimited =>
+      mode == GlassPerformanceMode.auto && (_memoryLimited || _buildLimited);
+
+  void _observeBuildBudget() {
+    if (buildP95! > budgetMs * 1.2) {
+      _steadyBuilds = 0;
+      _slowBuilds++;
+    } else {
+      _slowBuilds = 0;
+      _steadyBuilds = buildP95! < budgetMs * .8 ? _steadyBuilds + 1 : 0;
+    }
+    if ((!_buildLimited && _slowBuilds >= 2) ||
+        (_buildLimited && _steadyBuilds >= 5)) {
+      _buildLimited = !_buildLimited;
+      notifyListeners();
+    }
+  }
+
   bool _warming = true;
   GlassPerformanceTier? _trialFrom;
   DateTime? _lastChange, _blockedUpUntil;
@@ -135,6 +157,7 @@ class GlassPerformanceController extends ChangeNotifier {
     }
     _configured = true;
     _highMemorySamples = 0;
+    _buildLimited = false;
     this.mode = mode;
     this.ceiling = ceiling;
     this.reduced = reduced;
@@ -205,6 +228,7 @@ class GlassPerformanceController extends ChangeNotifier {
   }
 
   void resetForDisplay() {
+    _buildLimited = false;
     _trialFrom = null;
     _lastChange = null;
     _blockedUpUntil = null;
@@ -220,6 +244,7 @@ class GlassPerformanceController extends ChangeNotifier {
   }
 
   void _resetSamples() {
+    _slowBuilds = _steadyBuilds = 0;
     _raster.clear();
     _build.clear();
     _skip = 90;
@@ -232,6 +257,7 @@ class GlassPerformanceController extends ChangeNotifier {
   }
 
   void interruptWindow() {
+    _slowBuilds = _steadyBuilds = 0;
     _raster.clear();
     _build.clear();
     _good = _bad = _stable = 0;
@@ -316,6 +342,7 @@ class GlassPerformanceController extends ChangeNotifier {
       }
       return;
     }
+    _observeBuildBudget();
     final slow = rasterP95! > budgetMs * 1.25 && over >= .08;
     final good = rasterP95! < budgetMs * .7 && buildP95! < budgetMs * .9;
     if (_warming) {

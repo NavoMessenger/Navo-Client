@@ -23,6 +23,7 @@ import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
 import '../tdlib/td_client.dart';
 import '../theme/app_theme.dart';
+import '../theme/navo_motion.dart';
 import '../theme/glass_surface_style.dart';
 import 'mini_app_bridge.dart';
 import 'mini_app_os_window.dart';
@@ -443,9 +444,13 @@ class _MiniAppPageState extends State<MiniAppPage> {
                                 shape: BoxShape.circle,
                                 color: context.colors.background,
                               ),
-                              child: const Padding(
-                                padding: EdgeInsets.all(14),
-                                child: NavoBusyIndicator(),
+                              child: const MotionCue(
+                                initial: true,
+                                kind: MotionKind.expand,
+                                child: Padding(
+                                  padding: EdgeInsets.all(14),
+                                  child: NavoBusyIndicator(),
+                                ),
                               ),
                             ),
                           ),
@@ -549,6 +554,14 @@ class _MiniAppPageState extends State<MiniAppPage> {
     Widget? leadingExtra,
   }) {
     final c = context.colors;
+    return MotionCue(
+      initial: true,
+      kind: MotionKind.pane,
+      child: _chromeSurface(context, c, leadingExtra),
+    );
+  }
+
+  Widget _chromeSurface(BuildContext context, AppColors c, Widget? leadingExtra) {
     return pageHeaderBar(
       child: SizedBox(
         height: 48,

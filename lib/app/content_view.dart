@@ -83,11 +83,13 @@ class _SplashViewState extends State<SplashView> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    DisplayImage.asset(
-                      'assets/splash_logo.png',
-                      width: 150,
-                      height: 150,
-                      filterQuality: FilterQuality.high,
+                    NavoReveal(
+                      child: DisplayImage.asset(
+                        'assets/splash_logo.png',
+                        width: 150,
+                        height: 150,
+                        filterQuality: FilterQuality.high,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.xl),
                     const NavoBusyIndicator(

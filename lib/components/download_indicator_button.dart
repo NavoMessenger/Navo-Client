@@ -13,6 +13,7 @@ import 'package:navo/l10n/app_localizations.dart';
 
 import '../settings/download_manager_controller.dart';
 import '../theme/app_theme.dart';
+import '../theme/navo_motion.dart';
 import 'app_icons.dart';
 import 'desktop.dart';
 
@@ -98,8 +99,7 @@ class _DownloadIndicatorButtonState extends State<DownloadIndicatorButton>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _motionAllowed =
-        !AppMotion.reduced(context) && TickerMode.valuesOf(context).enabled;
+    _motionAllowed = MotionLevel.of(context) == MotionLevel.rich;
     _syncPulse();
   }
 

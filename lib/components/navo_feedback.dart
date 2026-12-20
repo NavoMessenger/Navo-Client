@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/navo_motion.dart';
 
 /// Keep the editor and its IME connection in place while the outline changes.
 /// The wrapper never requests focus or inserts a new tab stop.
@@ -53,17 +54,16 @@ class NavoReveal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (AppMotion.reduced(context)) return child;
+    if (celebrate)
+      return MotionCue(initial: true, kind: MotionKind.celebrate, child: child);
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: celebrate ? AppDuration.slow : AppDuration.normal,
-      curve: celebrate ? Curves.easeOutBack : AppMotion.enter,
+      duration: MotionLevel.of(context).time(95, 175, 225),
+      curve: AppMotion.enter,
       child: child,
       builder: (context, progress, child) => Transform.translate(
         offset: Offset(0, (1 - progress) * 8),
-        child: Transform.scale(
-          scale: 1 - (1 - progress) * (celebrate ? .16 : .055),
-          child: child,
-        ),
+        child: Transform.scale(scale: 1 - (1 - progress) * .055, child: child),
       ),
     );
   }

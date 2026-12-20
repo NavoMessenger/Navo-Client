@@ -20,13 +20,16 @@ import '../../premium/profile_accent_colors_store.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/glass_surface_style.dart';
+import '../../theme/navo_motion.dart';
 import 'peer_profile_mode.dart';
 import 'profile_actions_bar.dart';
 import 'profile_info_rows.dart';
 import 'profile_pinned_gifts.dart';
 
 class PeerProfileShell extends StatefulWidget {
+  final int? flightId;
   const PeerProfileShell({
+    this.flightId,
     super.key,
     required this.title,
     required this.subtitle,
@@ -393,6 +396,7 @@ class _PeerProfileShellState extends State<PeerProfileShell>
                       flexibleSpace: FlexibleSpaceBar(
                         collapseMode: CollapseMode.pin,
                         background: _HeaderExpanded(
+                          flightId: widget.flightId,
                           title: widget.title,
                           subtitle: widget.subtitle,
                           photo: widget.photo,
@@ -534,7 +538,9 @@ class _ProfileTabKeepAliveState extends State<_ProfileTabKeepAlive>
 }
 
 class _HeaderExpanded extends StatefulWidget {
+  final int? flightId;
   const _HeaderExpanded({
+    required this.flightId,
     required this.title,
     required this.subtitle,
     required this.photo,
@@ -671,12 +677,15 @@ class _HeaderExpandedState extends State<_HeaderExpanded> {
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: widget.onAvatarTap,
-                  child: PhotoAvatar(
+                  child: PeerAvatarFlight(
                     key: _avatarKey,
-                    title: widget.title,
-                    photo: widget.photo,
-                    size: 84,
-                    square: widget.squareAvatar,
+                    chatId: widget.flightId,
+                    child: PhotoAvatar(
+                      title: widget.title,
+                      photo: widget.photo,
+                      size: 84,
+                      square: widget.squareAvatar,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),

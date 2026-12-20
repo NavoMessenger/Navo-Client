@@ -23,6 +23,7 @@ import '../platform/permission_settings_guide.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
+import '../theme/navo_motion.dart';
 import '../theme/theme_controller.dart';
 import 'summary_api.dart';
 import 'summary_controller.dart';
@@ -722,12 +723,16 @@ class _SummarySheetState extends State<_SummarySheet> {
           ),
           const SizedBox(height: 8),
         ],
-        SummaryShareCard(
-          result: _result!,
-          chatTitle: widget.chatTitle,
-          rangeLabel: _rangeLabel(_range),
-          brandColor: brand,
-          todoLabel: AppStrings.t(AppStringKeys.summaryTodoLabel),
+        MotionCue(
+          initial: true,
+          kind: MotionKind.enter,
+          child: SummaryShareCard(
+            result: _result!,
+            chatTitle: widget.chatTitle,
+            rangeLabel: _rangeLabel(_range),
+            brandColor: brand,
+            todoLabel: AppStrings.t(AppStringKeys.summaryTodoLabel),
+          ),
         ),
       ],
     );

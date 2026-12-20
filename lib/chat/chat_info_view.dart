@@ -358,6 +358,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
       backgroundColor: opaqueSurfaceColor(context, elevated: true),
       body: ChatWallpaperLayer(
         child: PeerProfileShell(
+          flightId: widget.onInspectorClose == null ? widget.chatId : null,
           preferredInitialTabKind: PeerProfileTabKind.badges,
           title: _vm.title,
           subtitle: _profileSubtitle(),

@@ -42,6 +42,7 @@ import '../tdlib/td_models.dart';
 import '../theme/conversation_appearance.dart';
 import '../theme/app_theme.dart';
 import '../theme/appearance_apply_previews.dart';
+import '../theme/navo_motion.dart';
 import '../theme/theme_controller.dart';
 import '../theme/theme_pack.dart';
 import 'animated_sticker_view.dart';
@@ -137,6 +138,9 @@ class MessageBubble extends StatefulWidget {
     this.onAvatarLongPress,
     this.onOpenReply,
     this.onOpenImage,
+    this.onOpenImageFrom,
+    this.animateEntry = false,
+    this.entryOrigin,
     this.onOpenRichImage,
     this.onOpenSticker,
     this.onOpenCustomEmoji,
@@ -183,7 +187,10 @@ class MessageBubble extends StatefulWidget {
   final ValueChanged<ChatMessage>? onAvatarTap;
   final ValueChanged<ChatMessage>? onAvatarLongPress;
   final ValueChanged<ChatMessage>? onOpenReply;
+  final bool animateEntry;
+  final Offset? entryOrigin;
   final ValueChanged<ChatMessage>? onOpenImage;
+  final void Function(ChatMessage, Rect)? onOpenImageFrom;
   final void Function(ChatMessage, TdFileRef)? onOpenRichImage;
   final ValueChanged<ChatMessage>? onOpenSticker;
   final ValueChanged<int>? onOpenCustomEmoji;
@@ -237,6 +244,12 @@ class _MessageBubbleState extends State<MessageBubble> {
   VoicePlayer? _voicePlayer;
   late final int _accountSlot = TdClient.shared.activeSlot;
   final GlobalKey _bubbleKey = GlobalKey();
+  // Decisions belong to the mounted row, not to subsequent server IDs.
+  late final bool _enter = widget.animateEntry;
+  bool _hasBuilt = false;
+  bool _hadReactions = false;
+  bool _reactionsAdded = false;
+  late final Offset? _entryOrigin = widget.entryOrigin;
   bool _stickerReady = false;
   int? _emojiReplayCycle;
   bool _videoStickerReady = false;
@@ -389,6 +402,11 @@ class _MessageBubbleState extends State<MessageBubble> {
         onToggleReaction: widget.onToggleReaction,
         onShowReactionUsers: widget.onShowReactionUsers,
       );
+    // A new reaction row should pop only on an already mounted message.
+    _reactionsAdded =
+        _hasBuilt && !_hadReactions && message.reactions.isNotEmpty;
+    _hadReactions = message.reactions.isNotEmpty;
+    _hasBuilt = true;
     return MessageTypographyScope(child: _buildMessage(context));
   }
 
@@ -422,7 +440,15 @@ class _MessageBubbleState extends State<MessageBubble> {
     );
     final content = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: _bubbleMaxWidth()),
-      child: body,
+      child: !_enter
+          ? body
+          : MotionCue(
+              initial: true,
+              origin: _entryOrigin,
+              kind: outgoing ? MotionKind.send : MotionKind.receive,
+              anchor: outgoing ? Alignment.bottomRight : Alignment.bottomLeft,
+              child: RepaintBoundary(child: body),
+            ),
     );
 
     return Padding(
@@ -551,6 +577,8 @@ class _MessageBubbleState extends State<MessageBubble> {
       children: [
         for (final r in message.reactions)
           MessageReactionChip(
+            key: ValueKey((r.isPaid, r.customEmojiId, r.emoji)),
+            animateAddition: _reactionsAdded,
             reaction: r,
             outgoing: outgoing,
             onBubble: onBubble,
@@ -2387,13 +2415,23 @@ class _MessageBubbleState extends State<MessageBubble> {
     final grouped = _groupsMediaCaption(caption);
     // Square bottom corners when comments share this card (outer clip rounds).
     final mediaRadius = (grouped || _attachCommentsInBubble) ? 0.0 : 12.0;
-    final media = GestureDetector(
-      onTap: () => widget.onOpenImage?.call(message),
-      child: SizedBox(
-        width: size.width,
-        height: size.height,
-        child: SizedBox.expand(
-          child: _attachmentPoster(image, size, mediaRadius),
+    final media = Builder(
+      builder: (sourceContext) => GestureDetector(
+        onTap: () {
+          final box = sourceContext.findRenderObject();
+          final open = widget.onOpenImageFrom;
+          if (open != null && box is RenderBox && box.attached && box.hasSize) {
+            open(message, box.localToGlobal(Offset.zero) & box.size);
+          } else {
+            widget.onOpenImage?.call(message);
+          }
+        },
+        child: SizedBox(
+          width: size.width,
+          height: size.height,
+          child: SizedBox.expand(
+            child: _attachmentPoster(image, size, mediaRadius),
+          ),
         ),
       ),
     );

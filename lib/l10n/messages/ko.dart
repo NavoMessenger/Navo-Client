@@ -120,15 +120,15 @@ const koMessages = <String, String>{
   "appearanceGlassPerformance_autoDescription":
       "기기 상태에 따라 효과와 부드러움의 균형을 자동으로 조절합니다.",
   "appearanceGlassPerformance_effectsDescription":
-      "지원되는 기기에서 유리 테두리의 빛, 가장자리 그라데이션, 누르기 효과를 강화합니다.",
+      "화면 전환, 메시지 전송, 누르기 효과와 유리 광택을 강화합니다.",
   "appearanceGlassPerformance_powerSaveDescription":
-      "더 단순한 유리 효과로 기기의 처리 부담을 줄입니다.",
+      "애니메이션과 유리 효과를 단순화해 기기 부하를 줄입니다.",
 
   "appearanceGlassPerformance": "효과 성능",
   "appearanceGlassPerformance_auto": "자동 균형",
   "appearanceGlassPerformance_effects": "효과 우선",
   "appearanceGlassPerformance_powerSave": "간소화된 효과",
-  "appearanceGlassPerformanceHelp": "유리 효과의 복잡도만 조절합니다. 투명도와 색상 설정은 유지됩니다.",
+  "appearanceGlassPerformanceHelp": "색상과 투명도를 유지하면서 애니메이션과 유리 효과를 조절합니다.",
 
   "broadcastChangeType": "작업 유형 변경",
   "broadcastNoMatchingTargets": "현재 범위에 일치하는 대상이 없습니다",

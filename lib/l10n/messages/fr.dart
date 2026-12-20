@@ -136,16 +136,16 @@ const frMessages = <String, String>{
   "appearanceGlassPerformance_autoDescription":
       "Adapte les effets aux performances de l’appareil pour équilibrer détails et fluidité.",
   "appearanceGlassPerformance_effectsDescription":
-      "Accentue les reflets du verre, le dégradé des bords et les effets à la pression sur les appareils compatibles.",
+      "Accentue les transitions, les animations d’envoi, les effets de pression et les reflets.",
   "appearanceGlassPerformance_powerSaveDescription":
-      "Utilise des effets de verre plus simples pour alléger la charge de l’appareil.",
+      "Simplifie les animations et les effets de verre pour alléger la charge.",
 
   "appearanceGlassPerformance": "Performances des effets",
   "appearanceGlassPerformance_auto": "Équilibre automatique",
   "appearanceGlassPerformance_effects": "Privilégier les effets",
   "appearanceGlassPerformance_powerSave": "Effets simplifiés",
   "appearanceGlassPerformanceHelp":
-      "Ajuste uniquement la complexité des effets de verre. Vos réglages de transparence et de couleur restent inchangés.",
+      "Ajuste les animations et les effets de verre en conservant vos couleurs et la transparence.",
 
   "broadcastChangeType": "Changer de type",
   "broadcastNoMatchingTargets":
