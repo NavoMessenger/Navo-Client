@@ -1,10 +1,12 @@
 import Cocoa
+import WebKit
 import Darwin
 import AppTrackingTransparency
 import FlutterMacOS
 import desktop_multi_window
 import fvp
 import webview_flutter_wkwebview
+import mobile_scanner
 
 /// Finder launches inherit a much smaller descriptor budget than developer
 /// shells. Each TDLib account needs SQLite/WAL, binlog and socket descriptors.
@@ -258,6 +260,7 @@ class MainFlutterWindow: NSWindow {
     RegisterGeneratedPlugins(registry: flutterViewController)
     TelegramWidgetPlugin.register(with: flutterViewController.registrar(forPlugin: "NavoTelegramWidget"))
     NavoWebProxyPlugin.install(messenger: flutterViewController.engine.binaryMessenger)
+    _ = MiniAppUploadDelegate.register(flutterViewController)
     _ = Self.registerSystemAppearance(flutterViewController)
     _ = Self.registerRefreshRate(flutterViewController)
     Self.registerTrackingAuthorization(flutterViewController)
@@ -269,6 +272,8 @@ class MainFlutterWindow: NSWindow {
         WebViewFlutterPlugin.register(
           with: controller.registrar(forPlugin: "WebViewFlutterPlugin")
         )
+        MobileScannerPlugin.register(with: controller.registrar(forPlugin: "MobileScannerPlugin"))
+        featureCleanup = MiniAppUploadDelegate.register(controller)
       } else if descriptor.businessId == "desktopAux" && descriptor.kind == "media" {
         FvpPlugin.register(with: controller.registrar(forPlugin: "FvpPlugin"))
       } else if descriptor.businessId == "desktopAux" && descriptor.kind == "call" {
@@ -393,5 +398,91 @@ extension MainFlutterWindow: NSWindowDelegate {
   func windowWillEnterFullScreen(_ notification: Notification) {
     // A new fullscreen session cancels any pending hide-from-close.
     hideAfterExitingFullScreen = false
+  }
+}
+
+
+/// Preserve the Flutter plugin's JavaScript dialogs and other WKUIDelegate
+/// callbacks, adding only the file input panel for Mini App web views.
+private final class MiniAppUploadDelegate: NSObject, WKUIDelegate {
+  private static var association: UInt8 = 0
+  private let original: WKUIDelegate?
+  private weak var activePanel: NSOpenPanel?
+
+  private init(original: WKUIDelegate?) {
+    self.original = original
+    super.init()
+  }
+
+  override func responds(to selector: Selector!) -> Bool {
+    super.responds(to: selector) || original?.responds(to: selector) == true
+  }
+
+  override func forwardingTarget(for selector: Selector!) -> Any? {
+    if original?.responds(to: selector) == true { return original }
+    return super.forwardingTarget(for: selector)
+  }
+
+  func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+               initiatedByFrame frame: WKFrameInfo,
+               completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void) {
+    guard let window = webView.window, activePanel == nil else {
+      completionHandler(nil)
+      return
+    }
+    let panel = NSOpenPanel()
+    activePanel = panel
+    panel.canChooseFiles = true
+    panel.canChooseDirectories = parameters.allowsDirectories
+    panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+    let document = webView.url
+    panel.beginSheetModal(for: window) { [weak self, weak webView, weak window] response in
+      self?.activePanel = nil
+      guard response == .OK, let webView, let window, webView.window === window,
+            webView.url == document else {
+        completionHandler(nil)
+        return
+      }
+      completionHandler(panel.urls)
+    }
+  }
+
+  static func register(_ controller: FlutterViewController) -> () -> Void {
+    let bridge = FlutterMethodChannel(name: "navo/mini_app_bridge",
+      binaryMessenger: controller.engine.binaryMessenger)
+    bridge.setMethodCallHandler { [weak controller] call, result in
+      guard call.method == "install", let controller,
+            let args = call.arguments as? [String: Any], let id = args["id"] as? NSNumber,
+            let source = args["source"] as? String,
+            let view = FWFWebViewFlutterWKWebViewExternalAPI.webView(
+              forIdentifier: id.int64Value, withPluginRegistry: controller) else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      view.configuration.userContentController.addUserScript(
+        WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+      result(nil)
+    }
+    let channel = FlutterMethodChannel(name: "navo/mini_app_upload",
+      binaryMessenger: controller.engine.binaryMessenger)
+    channel.setMethodCallHandler { [weak controller] call, result in
+      guard call.method == "install" else { result(FlutterMethodNotImplemented); return }
+      guard let controller, let id = call.arguments as? NSNumber,
+            let webView = FWFWebViewFlutterWKWebViewExternalAPI.webView(
+              forIdentifier: id.int64Value, withPluginRegistry: controller) else {
+        result(FlutterError(code: "missing_webview", message: nil, details: nil))
+        return
+      }
+      if !(webView.uiDelegate is MiniAppUploadDelegate) {
+        let delegate = MiniAppUploadDelegate(original: webView.uiDelegate)
+        objc_setAssociatedObject(webView, &association, delegate, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        webView.uiDelegate = delegate
+      }
+      result(nil)
+    }
+    return {
+      channel.setMethodCallHandler(nil)
+      bridge.setMethodCallHandler(nil)
+    }
   }
 }

@@ -65,3 +65,9 @@ Future<bool> miniAppOsWindowIsMaximized() async {
     return false;
   }
 }
+
+Future<void> miniAppOsFullscreen(bool enabled) => Platform.isWindows
+    ? _channel.invokeMethod<void>('miniAppFullscreen', {'enabled': enabled})
+    : _channel.invokeMethod<void>(
+        enabled ? 'enterFullscreen' : 'exitFullscreen',
+      );

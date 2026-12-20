@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:webview_windows/webview_windows.dart' as win;
 
+import 'mini_app_bridge.dart';
 import 'mini_app_webview_host.dart';
 
 /// Whether the WebView2 runtime is present on this machine.
@@ -23,6 +24,10 @@ class MiniAppWindowsWebViewSession implements MiniAppWebViewSession {
   win.WebviewController? _controller;
   StreamSubscription<dynamic>? _messageSub;
   bool _closed = false;
+  late final MiniAppChannel _bridge;
+  StreamSubscription<win.LoadingState>? _loadingSub;
+  StreamSubscription<win.WebErrorStatus>? _errorSub;
+  StreamSubscription<String>? _urlSub;
 
   @override
   Future<void> start({
@@ -32,6 +37,7 @@ class MiniAppWindowsWebViewSession implements MiniAppWebViewSession {
     ValueChanged<String>? onPageFinished,
     ValueChanged<String>? onLoadError,
   }) async {
+    _bridge = MiniAppChannel(url);
     final available = await isWindowsWebView2Available();
     if (_closed) return;
     if (!available) {
@@ -46,47 +52,36 @@ class MiniAppWindowsWebViewSession implements MiniAppWebViewSession {
     _controller = controller;
     await controller.setBackgroundColor(Colors.transparent);
     if (_closed) return;
-    await controller.addScriptToExecuteOnDocumentCreated('''
-(function() {
-  window.TelegramWebviewProxy = {
-    postEvent: function(eventType, eventData) {
-      try {
-        var payload = JSON.stringify({
-          eventType: String(eventType || ''),
-          eventData: (eventData === undefined || eventData === null)
-              ? ''
-              : String(eventData)
-        });
-        if (window.chrome && window.chrome.webview &&
-            window.chrome.webview.postMessage) {
-          window.chrome.webview.postMessage(payload);
-        }
-      } catch (e) {}
-    }
-  };
-})();
-''');
+    await controller.addScriptToExecuteOnDocumentCreated(
+      _bridge.script(kMiniAppBridgeChannel),
+    );
     if (_closed) return;
-    _messageSub = controller.webMessage.listen((message) {
-      if (message is String) {
-        onBridgeMessage(message);
-      } else {
-        try {
-          onBridgeMessage(jsonEncode(message));
-        } catch (_) {
-          onBridgeMessage(message.toString());
-        }
+    var currentUrl = url;
+    _urlSub = controller.url.listen((value) => currentUrl = value);
+    _loadingSub = controller.loadingState.listen((state) {
+      if (_closed) return;
+      if (state == win.LoadingState.loading) onPageStarted?.call(currentUrl);
+      if (state == win.LoadingState.navigationCompleted) {
+        onPageFinished?.call(currentUrl);
       }
     });
-    onPageStarted?.call(url);
+    _errorSub = controller.onLoadError.listen((error) {
+      if (!_closed) onLoadError?.call(error.name);
+    });
+    _messageSub = controller.webMessage.listen((message) {
+      _bridge.receive(message, onBridgeMessage);
+    });
     await controller.loadUrl(url);
-    if (!_closed) onPageFinished?.call(url);
   }
 
   @override
   Future<void> runJavaScript(String script) async {
     final controller = _controller;
-    if (controller != null) await controller.executeScript(script);
+    if (controller != null) {
+      await controller.executeScript(
+        "if (location.origin === ${jsonEncode(_bridge.origin)}) { $script }",
+      );
+    }
   }
 
   @override
@@ -101,7 +96,12 @@ class MiniAppWindowsWebViewSession implements MiniAppWebViewSession {
     final controller = _controller;
     _controller = null;
     try {
-      await _messageSub?.cancel();
+      await Future.wait([
+        if (_messageSub != null) _messageSub!.cancel(),
+        if (_urlSub != null) _urlSub!.cancel(),
+        if (_loadingSub != null) _loadingSub!.cancel(),
+        if (_errorSub != null) _errorSub!.cancel(),
+      ]);
     } finally {
       _messageSub = null;
       await controller?.dispose();

@@ -1,4 +1,3 @@
-import '../theme/app_theme.dart';
 //
 //  mini_app_window_host.dart
 //
@@ -7,21 +6,23 @@ import '../theme/app_theme.dart';
 
 import 'dart:async';
 import 'dart:convert';
-import 'package:desktop_multi_window/desktop_multi_window.dart';
 
+import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../app/app_navigator.dart';
 
+import '../app/app_navigator.dart';
 import '../app/independent_surface_owner.dart';
 import '../chat/link_handler.dart';
 import '../tdlib/td_client.dart';
+import '../theme/app_theme.dart';
 import '../theme/glass_surface_style.dart';
 import '../theme/theme_controller.dart';
+import 'mini_app_operations.dart';
 import 'mini_app_page.dart';
 import 'mini_app_window_protocol.dart';
 
@@ -156,9 +157,36 @@ class MiniAppWindowHost {
       case 'closeWebApp':
         await _closeWebApp(map);
         return null;
+      case 'checkoutLink':
+        final uri = Uri.tryParse(map['url']?.toString() ?? '');
+        if (!_isActiveOwner(map) ||
+            uri == null ||
+            uri.scheme != 'https' ||
+            uri.host.isEmpty ||
+            uri.userInfo.isNotEmpty) {
+          return false;
+        }
+        return launchUrl(uri, mode: LaunchMode.externalApplication);
+      case 'miniAppOperation':
+        final owner = _trackedForMap(map);
+        if (owner == null || !_isActiveOwner(map)) return null;
+        final operations = owner.operations ??= MiniAppOperations(
+          TdClient.shared,
+          owner.clientId,
+          owner.launch.botUserId,
+          () => identical(_trackedForMap(map), owner) && _isActiveOwner(map),
+        );
+        try {
+          final data =
+              jsonDecode(map['payload'] as String) as Map<String, dynamic>;
+          return jsonEncode(
+            await operations.call(map['action'] as String, data),
+          );
+        } catch (_) {
+          return null;
+        }
       case 'sendWebAppData':
-        await _sendWebAppData(map);
-        return null;
+        return _sendWebAppData(map);
       case 'openLink':
         if (_isActiveOwner(map)) {
           await _openLink(map['url']?.toString() ?? '');
@@ -213,25 +241,30 @@ class MiniAppWindowHost {
     } catch (_) {}
   }
 
-  Future<void> _sendWebAppData(Map<String, dynamic> map) async {
-    final botUserId = (map['botUserId'] as num?)?.toInt() ?? 0;
-    final buttonText = map['buttonText']?.toString() ?? '';
-    final data = map['data']?.toString() ?? '';
-    if (botUserId <= 0 || data.isEmpty) return;
-    final clientId = _trackedForMap(map)?.clientId;
-    if (clientId == null) return;
+  Future<bool> _sendWebAppData(Map<String, dynamic> map) async {
+    final owner = _trackedForMap(map);
+    final data = map['data'];
+    if (owner == null ||
+        !_isActiveOwner(map) ||
+        !owner.launch.canSendData ||
+        owner.sending ||
+        data is! String ||
+        data.isEmpty ||
+        utf8.encode(data).length > 4096) {
+      return false;
+    }
+    owner.sending = true;
     try {
       await TdClient.shared.queryTo(
-        {
-          '@type': 'sendWebAppData',
-          'bot_user_id': botUserId,
-          'button_text': buttonText,
-          'data': data,
-        },
-        clientId,
+        owner.launch.sendRequest(data),
+        owner.clientId,
         timeout: const Duration(seconds: 10),
       );
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      owner.sending = false;
+      return false;
+    }
   }
 
   _TrackedMiniAppWindow? _trackedForMap(Map<String, dynamic> map) {
@@ -584,6 +617,8 @@ class _TrackedMiniAppWindow {
   final int clientId;
   final int ownerGeneration;
   bool webAppClosed = false;
+  bool sending = false;
+  MiniAppOperations? operations;
 }
 
 /// Child → main IPC client (used inside the Mini App window engine).
@@ -611,13 +646,29 @@ class MiniAppWindowClient {
   Future<void> contentReady() =>
       _invoke('contentReady', {'windowId': windowId});
 
-  Future<void> sendWebAppData(MiniAppLaunchArgs args, String data) =>
-      _invoke('sendWebAppData', {
+  Future<Map<String, dynamic>> operation(
+    String action,
+    Map<String, dynamic> data,
+  ) async {
+    final result = await _invoke<String>('miniAppOperation', {
+      'windowId': windowId,
+      'action': action,
+      'payload': jsonEncode(data),
+    });
+    if (result == null) throw StateError('Mini App operation failed');
+    return jsonDecode(result) as Map<String, dynamic>;
+  }
+
+  Future<bool> checkoutLink(String url) async =>
+      await _invoke<bool>('checkoutLink', {'windowId': windowId, 'url': url}) ??
+      false;
+
+  Future<bool> sendWebAppData(String data) async =>
+      await _invoke<bool>('sendWebAppData', {
         'windowId': windowId,
-        'botUserId': args.botUserId,
-        'buttonText': args.buttonText,
         'data': data,
-      });
+      }) ??
+      false;
 
   Future<void> openLink(String url) =>
       _invoke('openLink', {'url': url, 'windowId': windowId});

@@ -13,9 +13,9 @@ import 'package:navo/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../app/split_layout.dart';
 import '../app/independent_window_coordinator.dart';
 import '../app/navo_router.dart';
+import '../app/split_layout.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
 import '../components/toast.dart';
@@ -26,7 +26,8 @@ import 'mini_app_page.dart';
 import 'mini_app_theme.dart';
 import 'mini_app_webview.dart';
 
-String _allowedBotKey(int botUserId) => 'miniapp_allowed_bot_$botUserId';
+String _allowedBotKey(int userId, int botUserId) =>
+    'miniapp_allowed_bot_${userId}_$botUserId';
 
 /// TDLib may return a plain string URL or a nested `webAppUrl { url, ... }`.
 @visibleForTesting
@@ -61,10 +62,13 @@ Future<void> openMiniAppFromButton(
     );
     final launchUrl = extractMiniAppUrl(info);
     final launchId = info.int64('launch_id') ?? info.integer('launch_id');
-    if (launchUrl.isEmpty) {
-      throw StateError('empty webAppInfo.url');
+    if (launchUrl.isEmpty ||
+        !context.mounted ||
+        !TdClient.shared.isRequestClientActive) {
+      unawaited(_closeUnpresentedSession(launchId));
+      if (launchUrl.isEmpty) throw StateError('empty webAppInfo.url');
+      return;
     }
-    if (!context.mounted) return;
     await _present(
       context,
       MiniAppLaunchArgs(
@@ -134,7 +138,7 @@ Future<void> openMiniAppFromReplyKeyboard(
     });
     final launchUrl = extractMiniAppUrl(result);
     if (launchUrl.isEmpty) throw StateError('empty WebAppUrl.url');
-    if (!context.mounted) return;
+    if (!context.mounted || !TdClient.shared.isRequestClientActive) return;
     await _present(
       context,
       MiniAppLaunchArgs(
@@ -201,7 +205,7 @@ Future<void> openMiniAppFromWebAppLink(
         found.obj('web_app')?.str('title') ??
         found.str('title') ??
         webAppShortName;
-    if (!context.mounted) return;
+    if (!context.mounted || !TdClient.shared.isRequestClientActive) return;
     await _present(
       context,
       MiniAppLaunchArgs(
@@ -237,7 +241,7 @@ Future<void> openMiniAppMainWebApp(
     });
     final launchUrl = extractMiniAppUrl(result);
     if (launchUrl.isEmpty) throw StateError('empty MainWebApp.url');
-    if (!context.mounted) return;
+    if (!context.mounted || !TdClient.shared.isRequestClientActive) return;
     await _present(
       context,
       MiniAppLaunchArgs(
@@ -263,20 +267,27 @@ Future<void> openMiniAppFromMainWebAppLink(
     }
     return;
   }
-  final botUserId = await _resolveBotUserId(botUsername);
-  if (botUserId == null) {
-    if (context.mounted) {
-      showToast(context, AppStringKeys.miniAppOpenFailed);
-    }
-    return;
-  }
-  if (!context.mounted) return;
-  await openMiniAppMainWebApp(
+  await _openWithGuard(
     context,
-    botUserId: botUserId,
-    chatId: chatId,
-    startParameter: startParameter,
-    title: botUsername,
+    ('mainLink', botUsername, startParameter, chatId),
+    () async {
+      final botUserId = await _resolveBotUserId(botUsername);
+      if (!TdClient.shared.isRequestClientActive) return;
+      if (botUserId == null) {
+        if (context.mounted) {
+          showToast(context, AppStringKeys.miniAppOpenFailed);
+        }
+        return;
+      }
+      if (!context.mounted) return;
+      await openMiniAppMainWebApp(
+        context,
+        botUserId: botUserId,
+        chatId: chatId,
+        startParameter: startParameter,
+        title: botUsername,
+      );
+    },
   );
 }
 
@@ -289,13 +300,16 @@ Future<void> _openWithGuard(
   Record target,
   Future<void> Function() action,
 ) async {
-  final key = (TdClient.shared.activeSlot, target);
+  final client = TdClient.shared;
+  final clientId = client.requestClientId;
+  final key = (client.activeSlot, target);
   if (!_openingTargets.add(key)) return;
   try {
-    await action();
+    await client.runWithClient(clientId, action);
   } catch (e) {
+    if (!client.isClientActiveForSlot(key.$1, clientId)) return;
     if (kDebugMode) {
-      debugPrint('MiniApp open failed: $e');
+      debugPrint('MiniApp open failed: ${e.runtimeType}');
     }
     if (!context.mounted) return;
     showToast(context, AppStringKeys.miniAppOpenFailed);
@@ -306,7 +320,10 @@ Future<void> _openWithGuard(
 
 Future<bool> _confirmBotDataAccess(BuildContext context, int botUserId) async {
   final prefs = await SharedPreferences.getInstance();
-  final key = _allowedBotKey(botUserId);
+  final me = await TdClient.shared.query({'@type': 'getMe'});
+  final userId = me.int64('id');
+  if (userId == null || !TdClient.shared.isRequestClientActive) return false;
+  final key = _allowedBotKey(userId, botUserId);
   if (prefs.getBool(key) ?? false) return true;
   if (!context.mounted) return false;
   final ok = await confirmDialog(
@@ -315,6 +332,7 @@ Future<bool> _confirmBotDataAccess(BuildContext context, int botUserId) async {
     message: AppStringKeys.miniAppAllowMessage,
     confirmText: AppStringKeys.miniAppAllowConfirm,
   );
+  if (!TdClient.shared.isRequestClientActive) return false;
   if (ok) await prefs.setBool(key, true);
   return ok;
 }
@@ -359,16 +377,36 @@ bool shouldPresentMiniAppAsTabletPanel(BuildContext context) {
   return minSide >= AppMetric.desktopSplitMinShortSide;
 }
 
+// Called inside the original account's runWithClient scope, before a page
+// or desktop host has taken responsibility for closing the TDLib session.
+Future<void> _closeUnpresentedSession(int? launchId) async {
+  if (launchId == null) return;
+  final client = TdClient.shared;
+  try {
+    await client.queryTo(
+      {'@type': 'closeWebApp', 'web_app_launch_id': launchId.toString()},
+      client.requestClientId,
+      timeout: const Duration(seconds: 5),
+    );
+  } catch (_) {
+    // The account may already have signed out.
+  }
+}
+
 Future<void> _present(BuildContext context, MiniAppLaunchArgs args) async {
-  if (!supportsMiniAppWebView || !await canHostMiniAppWebView()) {
+  final available = supportsMiniAppWebView && await canHostMiniAppWebView();
+  if (!TdClient.shared.isRequestClientActive || !context.mounted) {
+    unawaited(_closeUnpresentedSession(args.launchId));
+    return;
+  }
+  if (!available) {
+    unawaited(_closeUnpresentedSession(args.launchId));
     if (context.mounted) {
       showToast(context, AppStringKeys.miniAppOpenFailed);
     }
     await _externalFallback(args.url);
     return;
   }
-  if (!context.mounted) return;
-
   bool? opened;
   final windows = IndependentWindowCoordinator.instance;
   if (isDesktopPlatform && windows.isDesktopBackend) {
@@ -385,6 +423,7 @@ Future<void> _present(BuildContext context, MiniAppLaunchArgs args) async {
     if (opened == false) return;
   } else if (isDesktopPlatform) {
     // Linux / unsupported desktop WebView host: external browser.
+    unawaited(_closeUnpresentedSession(args.launchId));
     opened = false;
   } else if (shouldPresentMiniAppAsTabletPanel(context)) {
     opened = await _presentTabletPanel(context, args);
@@ -392,7 +431,7 @@ Future<void> _present(BuildContext context, MiniAppLaunchArgs args) async {
     opened = await _presentPhoneRoute(context, args);
   }
 
-  if (opened == false) {
+  if (opened == false && TdClient.shared.isRequestClientActive) {
     if (context.mounted) {
       showToast(context, AppStringKeys.miniAppOpenFailed);
     }
@@ -404,16 +443,20 @@ Future<bool?> _presentTabletPanel(
   BuildContext context,
   MiniAppLaunchArgs args,
 ) => _presentAccountScopedMobileSurface(
-  context,
-  () => showGlassModalPanel<bool>(
+  // A fixed-size overlay would clip the WebView in immersive mode.
+  (key) => showGeneralDialog<bool>(
     context: context,
-    isDismissible: true,
-    useRootNavigator: true,
-    builder: (ctx) => Material(
-      type: MaterialType.transparency,
-      child: MiniAppPage(
-        args: args,
-        presentation: MiniAppPresentation.embedded,
+    barrierDismissible: true,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: Colors.black.withValues(alpha: .32),
+    pageBuilder: (ctx, animation, secondary) => Center(
+      child: Material(
+        type: MaterialType.transparency,
+        child: MiniAppPage(
+          key: key,
+          args: args,
+          presentation: MiniAppPresentation.embedded,
+        ),
       ),
     ),
   ),
@@ -423,30 +466,34 @@ Future<bool?> _presentPhoneRoute(
   BuildContext context,
   MiniAppLaunchArgs args,
 ) => _presentAccountScopedMobileSurface(
-  context,
-  () => NavoRouter.pushPage<bool>(
+  (key) => NavoRouter.pushPage<bool>(
     context,
-    MiniAppPage(args: args, presentation: MiniAppPresentation.route),
+    MiniAppPage(key: key, args: args),
     fullscreenDialog: true,
   ),
 );
 
 Future<bool?> _presentAccountScopedMobileSurface(
-  BuildContext context,
-  Future<bool?> Function() present,
+  Future<bool?> Function(GlobalKey key) present,
 ) async {
-  final navigator = Navigator.of(context, rootNavigator: true);
+  final key = GlobalKey();
   var closing = false;
   void closeForAccountChange() {
     if (closing) return;
     closing = true;
-    unawaited(navigator.maybePop(false));
+    if (key.currentState == null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => MiniAppPage.dismissForAccountChange(key),
+      );
+    } else {
+      MiniAppPage.dismissForAccountChange(key);
+    }
   }
 
   final windows = IndependentWindowCoordinator.instance;
   windows.attachMobileSurfaceCloser(closeForAccountChange);
   try {
-    final result = await present();
+    final result = await present(key);
     // An account change is a dismissal, never a browser fallback.
     return closing ? null : result;
   } finally {

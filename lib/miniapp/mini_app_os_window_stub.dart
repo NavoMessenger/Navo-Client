@@ -13,3 +13,5 @@ Future<void> miniAppOsWindowSetExpanded(bool expanded) async {}
 Future<void> miniAppOsWindowClose() async {}
 
 Future<bool> miniAppOsWindowIsMaximized() async => false;
+Future<void> miniAppOsFullscreen(bool enabled) async =>
+    throw UnsupportedError("Fullscreen");

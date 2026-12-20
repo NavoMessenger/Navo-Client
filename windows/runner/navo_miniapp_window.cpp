@@ -124,13 +124,57 @@ void RegisterNavoMiniAppWindow(flutter::FlutterViewController* controller) {
       controller->engine()->messenger(), "navo/miniapp_window",
       &flutter::StandardMethodCodec::GetInstance());
 
+  struct MiniAppPlacement {
+    WINDOWPLACEMENT placement{};
+    LONG_PTR style = 0;
+    bool active = false;
+  };
+  auto fullscreen = std::make_shared<MiniAppPlacement>();
   channel->SetMethodCallHandler(
-      [hwnd](const auto& call, auto result) {
+      [hwnd, fullscreen](const auto& call, auto result) {
         const std::string& method = call.method_name();
         if (method == "configure") {
           const auto* args = std::get_if<EncodableMap>(call.arguments());
           HandleConfigure(hwnd, args ? *args : EncodableMap{},
                           std::move(result));
+          return;
+        }
+        if (method == "miniAppFullscreen") {
+          const auto* args = std::get_if<EncodableMap>(call.arguments());
+          const bool enabled = args && ReadBool(*args, "enabled");
+          if (enabled && !fullscreen->active) {
+            MONITORINFO monitor{};
+            monitor.cbSize = sizeof(monitor);
+            fullscreen->placement.length = sizeof(WINDOWPLACEMENT);
+            if (!GetWindowPlacement(hwnd, &fullscreen->placement) ||
+                !GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST),
+                                &monitor)) {
+              result->Error("fullscreen", "Window placement unavailable");
+              return;
+            }
+            fullscreen->style = GetWindowLongPtr(hwnd, GWL_STYLE);
+            if (IsZoomed(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+            SetWindowLongPtr(hwnd, GWL_STYLE,
+                             fullscreen->style & ~(WS_OVERLAPPEDWINDOW | WS_MAXIMIZE));
+            const RECT& bounds = monitor.rcMonitor;
+            fullscreen->active = SetWindowPos(
+                hwnd, HWND_TOP, bounds.left, bounds.top,
+                bounds.right - bounds.left, bounds.bottom - bounds.top,
+                SWP_FRAMECHANGED | SWP_NOOWNERZORDER) != FALSE;
+            if (!fullscreen->active) {
+              SetWindowLongPtr(hwnd, GWL_STYLE, fullscreen->style);
+              SetWindowPlacement(hwnd, &fullscreen->placement);
+              result->Error("fullscreen", "Cannot resize Mini App");
+              return;
+            }
+          } else if (!enabled && fullscreen->active) {
+            SetWindowLongPtr(hwnd, GWL_STYLE, fullscreen->style);
+            SetWindowPlacement(hwnd, &fullscreen->placement);
+            SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+            fullscreen->active = false;
+          }
+          result->Success();
           return;
         }
         if (method == "maximize") {

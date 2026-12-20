@@ -7,6 +7,7 @@
 #include "desktop_multi_window/desktop_multi_window_plugin.h"
 #include "fvp/fvp_plugin_c_api.h"
 #include "webview_windows/webview_windows_plugin.h"
+#include "camera_desktop/camera_desktop_plugin.h"
 #include "navo_channels.h"
 #include "web_proxy_plugin.h"
 #include "navo_miniapp_window.h"
@@ -48,6 +49,7 @@ bool FlutterWindow::OnCreate() {
     auto *registry = flutter_view_controller->engine();
     const std::string args = arguments ? arguments : "";
     if (args.find("\"businessId\":\"miniapp\"") != std::string::npos) {
+      CameraDesktopPluginRegisterWithRegistrar(registry->GetRegistrarForPlugin("CameraDesktopPlugin"));
       WebviewWindowsPluginRegisterWithRegistrar(
           registry->GetRegistrarForPlugin("WebviewWindowsPlugin"));
     } else if (args.find("\"businessId\":\"desktopAux\"") != std::string::npos &&

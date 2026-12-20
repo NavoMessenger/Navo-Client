@@ -14,22 +14,30 @@ import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:navo/l10n/app_localizations.dart';
 
+import 'package:url_launcher/url_launcher.dart';
+
 import '../chat/link_handler.dart';
 import '../components/adaptive_anchored_surface.dart';
 import '../components/app_icons.dart';
+import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
 import '../components/glass_popup_menu.dart';
 import '../components/navo_feedback.dart';
 import '../components/navo_glass_components.dart';
+import '../components/toast.dart';
 import '../tdlib/td_client.dart';
 import '../theme/app_theme.dart';
-import '../theme/navo_motion.dart';
 import '../theme/glass_surface_style.dart';
+import '../theme/navo_motion.dart';
 import 'mini_app_bridge.dart';
+import 'mini_app_checkout.dart';
+import 'mini_app_operations.dart';
 import 'mini_app_os_window.dart';
+import 'mini_app_scanner.dart';
 import 'mini_app_theme.dart';
 import 'mini_app_viewport.dart';
 import 'mini_app_webview.dart';
+import 'mini_app_webview_host.dart';
 import 'mini_app_window_host.dart';
 
 /// Desktop / tablet Mini App panel width (Telegram phone chrome).
@@ -76,10 +84,31 @@ class MiniAppLaunchArgs {
   final MiniAppLaunchKind kind;
   final int? launchId;
   final String buttonText;
+
+  bool get canSendData =>
+      kind == MiniAppLaunchKind.urlOnly &&
+      buttonText.isNotEmpty &&
+      botUserId > 0;
+  Map<String, dynamic> sendRequest(String data) => {
+    '@type': 'sendWebAppData',
+    'bot_user_id': botUserId,
+    'button_text': buttonText,
+    'data': data,
+  };
   final String title;
 }
 
 class MiniAppPage extends StatefulWidget {
+  static void dismissForAccountChange(GlobalKey key) {
+    final state = key.currentState;
+    if (state is! _MiniAppPageState || state._isWindow) return;
+    final dialog = state._dialogRoute;
+    if (dialog != null && dialog.isActive) {
+      dialog.navigator?.removeRoute(dialog);
+    }
+    unawaited(state._pop());
+  }
+
   const MiniAppPage({
     super.key,
     required this.args,
@@ -87,9 +116,15 @@ class MiniAppPage extends StatefulWidget {
     this.embedded = false,
     this.windowClient,
     this.onRequestExpand,
+    this.sessionFactory,
+    this.client,
   });
 
   final MiniAppLaunchArgs args;
+  @visibleForTesting
+  final MiniAppWebViewSession Function()? sessionFactory;
+  @visibleForTesting
+  final TdClient? client;
 
   /// Preferred presentation mode.
   final MiniAppPresentation presentation;
@@ -114,6 +149,7 @@ class MiniAppPage extends StatefulWidget {
 }
 
 class _MiniAppPageState extends State<MiniAppPage> {
+  late final TdClient _client = widget.client ?? TdClient.shared;
   final _webHandle = MiniAppWebViewHandle();
   final _webViewKey = GlobalKey();
   final _viewportKey = GlobalKey();
@@ -122,11 +158,30 @@ class _MiniAppPageState extends State<MiniAppPage> {
   var _sessionClosed = false;
   var _expanded = true;
   var _backVisible = false;
-  var _mainVisible = false;
-  var _mainText = '';
-  var _mainActive = true;
-  Color? _mainColor;
-  Color? _mainTextColor;
+  var _main = const <String, dynamic>{}, _secondary = const <String, dynamic>{};
+  bool _visible(Map<String, dynamic> data) =>
+      data['is_visible'] == true &&
+      data['text'] is String &&
+      (data['text'] as String).trim().isNotEmpty;
+  bool get _stacked =>
+      _visible(_main) &&
+      _visible(_secondary) &&
+      const {'top', 'bottom'}.contains(_secondary['position']);
+  bool get _hasButtons => _visible(_main) || _visible(_secondary);
+  bool _settings = false,
+      _confirmClose = false,
+      _dialog = false,
+      _sending = false,
+      _failed = false;
+  Color? _background, _bottom, _header;
+  int _document = 0;
+  int? _ownerSlot, _ownerClient;
+  ModalRoute<dynamic>? _dialogRoute;
+
+  bool get _current =>
+      mounted &&
+      !_closing &&
+      (_isWindow || _client.isClientActiveForSlot(_ownerSlot!, _ownerClient!));
   double _viewportHeight = 0;
 
   MiniAppPresentation get _mode => widget.resolvedPresentation;
@@ -137,16 +192,43 @@ class _MiniAppPageState extends State<MiniAppPage> {
   @override
   void initState() {
     super.initState();
+    if (!_isWindow) {
+      _ownerSlot = _client.activeSlot;
+      _ownerClient = _client.requestClientId;
+    }
     // Desktop window / tablet panel start non-expanded; sheet starts expanded.
     _expanded = _isSheet || _mode == MiniAppPresentation.route;
   }
 
   @override
   void dispose() {
+    if (_fullscreen && !_isWindow) {
+      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    }
     if (!_isWindow && !_sessionClosed) {
       unawaited(_closeSessionLocal());
     }
     super.dispose();
+  }
+
+  Map<String, String>? _lastTheme;
+  EdgeInsets? _lastInsets;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final theme = miniAppThemeParamsJs(context);
+    final insets = MediaQuery.viewPaddingOf(context);
+    final themeChanged = _lastTheme != null && !mapEquals(theme, _lastTheme);
+    final insetsChanged = _lastInsets != null && insets != _lastInsets;
+    _lastTheme = theme;
+    _lastInsets = insets;
+    if (themeChanged || insetsChanged) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_current) return;
+        if (themeChanged) unawaited(_emitTheme());
+        if (insetsChanged) unawaited(_emitSafeArea());
+      });
+    }
   }
 
   Future<void> _setExpanded(bool enabled) async {
@@ -175,10 +257,12 @@ class _MiniAppPageState extends State<MiniAppPage> {
       return;
     }
     try {
-      await TdClient.shared.query({
-        '@type': 'closeWebApp',
-        'web_app_launch_id': launchId.toString(),
-      });
+      if (_client.clientId(_ownerSlot!) != _ownerClient) return;
+      await _client.queryTo(
+        {'@type': 'closeWebApp', 'web_app_launch_id': launchId.toString()},
+        _ownerClient!,
+        timeout: const Duration(seconds: 2),
+      );
     } catch (_) {}
   }
 
@@ -204,8 +288,14 @@ class _MiniAppPageState extends State<MiniAppPage> {
       return;
     }
 
-    await _closeSessionLocal();
-    if (mounted) Navigator.of(context).pop(initFailed ? false : true);
+    unawaited(_closeSessionLocal());
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      if (route.isActive) route.navigator?.removeRoute(route);
+    } else {
+      Navigator.of(context).pop(!initFailed);
+    }
   }
 
   Future<void> _onInitFailed(Object error) async {
@@ -233,7 +323,10 @@ class _MiniAppPageState extends State<MiniAppPage> {
     await _webHandle.runJavaScript(
       miniAppReceiveEventScript(
         'viewport_changed',
-        miniAppViewportPayload(height: height, isExpanded: _expanded),
+        miniAppViewportPayload(
+          height: height,
+          isExpanded: _expanded || _fullscreen,
+        ),
       ),
     );
   }
@@ -249,13 +342,17 @@ class _MiniAppPageState extends State<MiniAppPage> {
   Future<void> _emitSafeArea() async {
     if (!mounted) return;
     final viewPadding = MediaQuery.viewPaddingOf(context);
-    final chromeTop = _isSheet
+    final chromeTop = _fullscreen
+        ? 48.0
+        : _isSheet
         ? 28.0 + 48.0
         : (_isEmbedded || _isWindow || _mode == MiniAppPresentation.route)
         ? 48.0
         : 0.0;
-    final chromeBottom = (_mainVisible && _mainText.isNotEmpty)
-        ? 48.0 + 12.0
+    final chromeBottom = _stacked
+        ? 116.0
+        : _hasButtons
+        ? 60.0
         : 0.0;
     final safe = miniAppSafeAreaInsets(viewPadding);
     final content = miniAppContentSafeAreaInsets(
@@ -283,37 +380,440 @@ class _MiniAppPageState extends State<MiniAppPage> {
     return null;
   }
 
+  Future<void> _emit(
+    String name, [
+    Map<String, dynamic> data = const {},
+  ]) async {
+    if (_current) {
+      await _webHandle.runJavaScript(miniAppReceiveEventScript(name, data));
+    }
+  }
+
+  Future<void> _requestClose() async {
+    if (_closing || _dialog) return;
+    if (_confirmClose) {
+      _dialog = true;
+      final doc = _document;
+      try {
+        final confirmed = await showGlassDialog<bool>(
+          context: context,
+          title: AppStringKeys.miniAppClose,
+          message: AppStringKeys.miniAppConfirmClose,
+          actions: (ctx) {
+            _dialogRoute = ModalRoute.of(ctx);
+            return [
+              glassDialogAction(
+                label: AppStrings.t(AppStringKeys.countryPickerCancel),
+                onTap: () => Navigator.of(ctx).pop(false),
+              ),
+              glassDialogAction(
+                label: AppStrings.t(AppStringKeys.miniAppClose),
+                destructive: true,
+                onTap: () => Navigator.of(ctx).pop(true),
+              ),
+            ];
+          },
+        );
+        if (!mounted || doc != _document || confirmed != true) return;
+      } finally {
+        _dialogRoute = null;
+        _dialog = false;
+      }
+    }
+    await _pop();
+  }
+
+  Future<void> _popup(Map<String, dynamic> data) async {
+    if (_dialog) return;
+    final popup = parseMiniAppPopup(data);
+    if (popup == null) {
+      await _emit('popup_closed');
+      return;
+    }
+    final doc = _document;
+    _dialog = true;
+    String? selected;
+    try {
+      selected = await showGlassDialog<String>(
+        context: context,
+        dismissible: true,
+        title: popup.title.isEmpty ? _title : popup.title,
+        content: Text(popup.message),
+        actions: (ctx) {
+          _dialogRoute = ModalRoute.of(ctx);
+          return [
+            for (final button in popup.buttons)
+              glassDialogAction(
+                label: switch (button.type) {
+                  'ok' => AppStrings.t(AppStringKeys.confirmOk),
+                  'close' => AppStrings.t(AppStringKeys.miniAppClose),
+                  'cancel' => AppStrings.t(AppStringKeys.countryPickerCancel),
+                  _ => button.text,
+                },
+                destructive: button.type == 'destructive',
+                onTap: () => Navigator.of(ctx).pop(button.id),
+              ),
+          ];
+        },
+      );
+    } finally {
+      _dialogRoute = null;
+      _dialog = false;
+      if (doc == _document) {
+        await _emit('popup_closed', {'button_id': ?selected});
+      }
+    }
+  }
+
+  Future<void> _buttons(
+    Map<String, dynamic> data, {
+    bool secondary = false,
+  }) async {
+    setState(() {
+      if (secondary) {
+        _secondary = data;
+      } else {
+        _main = data;
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measureViewport();
+      unawaited(_emitSafeArea());
+    });
+  }
+
+  Future<void> _send(String data) async {
+    if (!_current || _dialog || _sending || !widget.args.canSendData) return;
+    _sending = true;
+    try {
+      if (_isWindow) {
+        if (await widget.windowClient?.sendWebAppData(data) != true) {
+          throw StateError('Send failed');
+        }
+      } else {
+        await _client.queryTo(
+          widget.args.sendRequest(data),
+          _ownerClient!,
+          timeout: const Duration(seconds: 10),
+        );
+      }
+    } catch (_) {
+      _sending = false;
+      if (mounted && _current) {
+        showToast(context, AppStringKeys.miniAppSendFailed);
+      }
+      return;
+    }
+    if (_current) await _pop();
+  }
+
+  Future<void> _syncPage() async {
+    if (!_current) return;
+    _measureViewport();
+    await _emitTheme();
+    await _emitViewport();
+    await _emitSafeArea();
+  }
+
+  late final _operations = MiniAppOperations(
+    _client,
+    _ownerClient!,
+    widget.args.botUserId,
+    () => _current,
+  );
+  Future<Map<String, dynamic>> _call(String action, Map<String, dynamic> data) {
+    if (!_current) throw StateError('Inactive page');
+    return _isWindow
+        ? widget.windowClient!.operation(action, data)
+        : _operations.call(action, data);
+  }
+
+  bool _fullscreen = false, _changingMode = false;
+  Route<void>? _scanner;
+  Future<void> _modeChange(bool enter) async {
+    if (_changingMode || enter && _fullscreen) {
+      await _emit('fullscreen_failed', {'error': 'ALREADY_FULLSCREEN'});
+      return;
+    }
+    _changingMode = true;
+    try {
+      if (enter != _fullscreen) {
+        if (_isWindow) {
+          await miniAppOsFullscreen(enter);
+        } else {
+          await SystemChrome.setEnabledSystemUIMode(
+            enter ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+          );
+        }
+        if (!_current) {
+          if (enter && !_isWindow) {
+            await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+          }
+          return;
+        }
+        setState(() => _fullscreen = enter);
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      await _emit('fullscreen_changed', {
+        'is_fullscreen': enter,
+        'blur_enabled': false,
+      });
+      if (_current) await _syncPage();
+    } catch (_) {
+      await _emit('fullscreen_failed', {'error': 'UNSUPPORTED'});
+    } finally {
+      _changingMode = false;
+    }
+  }
+
+  Widget _immersive() {
+    return EscDismissible(
+      onEscape: () => unawaited(_modeChange(false)),
+      child: Material(
+        color: _background ?? opaqueSurfaceColor(context),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _buildWebStack(),
+            Positioned(
+              top: 0,
+              right: 8,
+              child: SafeArea(
+                child: IconButton.filledTonal(
+                  icon: const Icon(Icons.fullscreen_exit),
+                  tooltip: AppStrings.t(AppStringKeys.miniAppExitFullscreen),
+                  onPressed: () => unawaited(_modeChange(false)),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _consent(String title, String message, String accept) async {
+    final result = await showGlassDialog<bool>(
+      context: context,
+      title: title,
+      content: Text(message),
+      actions: (ctx) {
+        _dialogRoute = ModalRoute.of(ctx);
+        return [
+          glassDialogAction(
+            label: AppStrings.t(AppStringKeys.countryPickerCancel),
+            onTap: () => Navigator.pop(ctx, false),
+          ),
+          glassDialogAction(
+            label: accept,
+            onTap: () => Navigator.pop(ctx, true),
+          ),
+        ];
+      },
+    );
+    return result == true;
+  }
+
+  Future<void> _operation(String event, Map<String, dynamic> data) async {
+    final doc = _document;
+    bool current() => _current && doc == _document;
+    if (event == 'web_app_invoke_custom_method') {
+      final id = data['req_id'];
+      if (id is! String) return;
+      Map<String, dynamic> response;
+      try {
+        response = await _call('custom', {
+          'method': data['method'],
+          'params': data['params'] ?? {},
+        });
+      } catch (_) {
+        response = {'error': 'REQUEST_FAILED'};
+      }
+      if (current()) {
+        await _emit('custom_method_invoked', {'req_id': id, ...response});
+      }
+      return;
+    }
+    if (event == 'web_app_close_scan_qr_popup') {
+      final scanner = _scanner;
+      if (scanner != null && scanner.isActive) {
+        scanner.navigator?.removeRoute(scanner);
+      }
+      return;
+    }
+    if (event == 'web_app_request_fullscreen' ||
+        event == 'web_app_exit_fullscreen') {
+      await _modeChange(event == 'web_app_request_fullscreen');
+      return;
+    }
+    final scan = event == 'web_app_open_scan_qr_popup';
+    final invoice = event == 'web_app_open_invoice';
+    final phone = event == 'web_app_request_phone';
+    final slug = data['slug'];
+    if (invoice && slug is! String) return;
+    final response = scan
+        ? 'scan_qr_popup_closed'
+        : invoice
+        ? 'invoice_closed'
+        : phone
+        ? 'phone_requested'
+        : 'write_access_requested';
+    var status = 'cancelled';
+    Future<void> complete() => _emit(response, {
+      if (invoice) 'slug': slug,
+      if (!scan) 'status': status,
+    });
+    if (_dialog || _sending || ModalRoute.isCurrentOf(context) != true) {
+      if (!scan || _scanner == null) await complete();
+      return;
+    }
+    _dialog = true;
+    try {
+      if (scan) {
+        final text = data['text'];
+        final route = MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (_) => MiniAppScanner(
+            prompt: text is String && text.length <= 64 ? text : '',
+            onCode: (value) {
+              if (current() && _scanner?.isCurrent == true) {
+                unawaited(_emit('qr_text_received', {'data': value}));
+              }
+            },
+          ),
+        );
+        _scanner = route;
+        _dialogRoute = route;
+        await Navigator.of(context, rootNavigator: true).push(route);
+      } else if (invoice) {
+        status = 'failed';
+        if (!RegExp(r'^[a-zA-Z0-9_-]{1,256}$').hasMatch(slug as String)) return;
+        final form = await _call('invoice', {
+          'slug': slug,
+          'theme': miniAppThemeParameters(context),
+        });
+        if (!current() || !mounted || ModalRoute.isCurrentOf(context) != true) {
+          return;
+        }
+        miniAppPrice(form['type'] as Map<String, dynamic>);
+        final route = MaterialPageRoute<String>(
+          fullscreenDialog: true,
+          builder: (_) => MiniAppCheckout(
+            form: form,
+            slug: slug,
+            call: (action, args) {
+              if (!current()) throw StateError('Stale invoice');
+              return _call(action, args);
+            },
+            external: (url) async {
+              if (!current() || paymentUrl(url) == null) return false;
+              if (_isWindow) return widget.windowClient!.checkoutLink(url);
+              return launchUrl(
+                Uri.parse(url),
+                mode: LaunchMode.externalApplication,
+              );
+            },
+          ),
+        );
+        _dialogRoute = route;
+        status =
+            await Navigator.of(context, rootNavigator: true).push(route) ??
+            'cancelled';
+      } else {
+        final info = await _call(phone ? 'checkPhone' : 'checkWrite', {});
+        if (!current() || !mounted || ModalRoute.isCurrentOf(context) != true) {
+          return;
+        }
+        if (!phone && info['allowed'] == true) {
+          status = 'allowed';
+          return;
+        }
+        final unblock = phone && info['blocked'] == true;
+        final title = phone
+            ? AppStringKeys.addContactSharePhone
+            : AppStringKeys.miniAppWriteAccessTitle;
+        final label = AppStrings.t(
+          phone
+              ? AppStringKeys.chatActionBarSharePhone
+              : AppStringKeys.miniAppAllowConfirm,
+        );
+        final confirmed = await _consent(
+          title,
+          [
+            info['bot'] as String,
+            if (!phone) AppStrings.t(AppStringKeys.miniAppWriteAccessMessage),
+          ].join('\n\n'),
+          unblock
+              ? '${AppStrings.t(AppStringKeys.chatUnblockUser)} + $label'
+              : label,
+        );
+        if (!confirmed || !current()) return;
+        if (phone) {
+          final result = await _call('sendPhone', {'unblock': unblock});
+          if (result['sent'] == true) status = 'sent';
+        } else {
+          await _call('allowWrite', {});
+          status = 'allowed';
+        }
+      }
+    } catch (_) {
+      if (invoice) status = 'failed';
+    } finally {
+      _scanner = null;
+      _dialogRoute = null;
+      _dialog = false;
+      if (current()) await complete();
+    }
+  }
+
   Future<void> _onBridgeMessage(String raw) async {
-    if (!mounted || _closing) return;
+    if (!_current) return;
     final parsed = parseMiniAppBridgeMessage(raw);
     if (parsed == null) return;
+    // While native UI owns the foreground, the background page must not
+    // navigate away from a confirmation, checkout or camera preview.
+    if (_dialog &&
+        const {
+          'web_app_open_link',
+          'web_app_open_tg_link',
+          'web_app_expand',
+          'web_app_request_fullscreen',
+          'web_app_exit_fullscreen',
+        }.contains(parsed.eventType)) {
+      return;
+    }
     await handleMiniAppEvent(
       eventType: parsed.eventType,
       eventData: parsed.eventData,
-      onReady: () async {
-        await _emitTheme();
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _measureViewport();
-          unawaited(_emitSafeArea());
-        });
+      onReady: _syncPage,
+      onOperation: _operation,
+      onClose: () async {
+        if (!_dialog && !_sending) await _pop();
       },
-      onClose: _pop,
       onExpand: () async {
         if (!_expanded) await _setExpanded(true);
         await _emitViewport();
       },
-      onSetupMainButton: (data) async {
-        if (!mounted) return;
+      onSetupMainButton: _buttons,
+      onSecondaryButton: (data) => _buttons(data, secondary: true),
+      onSetupSettingsButton: (visible) async =>
+          setState(() => _settings = visible),
+      onClosingBehavior: (value) async => setState(() => _confirmClose = value),
+      onPopup: _popup,
+      onResponse: _emit,
+      onColor: (event, data) async {
+        final color =
+            _parseWebColor(data['color']) ??
+            _parseWebColor(miniAppThemeParamsJs(context)[data['color_key']]);
         setState(() {
-          _mainVisible = data['is_visible'] == true;
-          _mainActive = data['is_active'] != false;
-          _mainText = data['text']?.toString() ?? '';
-          _mainColor = _parseWebColor(data['color']);
-          _mainTextColor = _parseWebColor(data['text_color']);
-        });
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          unawaited(_emitSafeArea());
-          _measureViewport();
+          switch (event) {
+            case 'web_app_set_background_color':
+              _background = color;
+            case 'web_app_set_bottom_bar_color':
+              _bottom = color;
+            case 'web_app_set_header_color':
+              _header = color;
+          }
         });
       },
       onSetupBackButton: (visible) async {
@@ -323,26 +823,18 @@ class _MiniAppPageState extends State<MiniAppPage> {
       onRequestTheme: _emitTheme,
       onRequestViewport: _emitViewport,
       onRequestSafeArea: _emitSafeArea,
-      onHapticFeedback: () async {
-        await HapticFeedback.lightImpact();
+      onHapticFeedback: (data) async {
+        await switch (data['type']) {
+          'selection_change' => HapticFeedback.selectionClick(),
+          'notification' => HapticFeedback.vibrate(),
+          _ => switch (data['impact_style']) {
+            'heavy' || 'rigid' => HapticFeedback.heavyImpact(),
+            'medium' => HapticFeedback.mediumImpact(),
+            _ => HapticFeedback.lightImpact(),
+          },
+        };
       },
-      onSendData: (data) async {
-        if (widget.args.kind == MiniAppLaunchKind.urlOnly) {
-          if (_isWindow) {
-            await widget.windowClient?.sendWebAppData(widget.args, data);
-          } else {
-            try {
-              await TdClient.shared.query({
-                '@type': 'sendWebAppData',
-                'bot_user_id': widget.args.botUserId,
-                'button_text': widget.args.buttonText,
-                'data': data,
-              });
-            } catch (_) {}
-          }
-        }
-        await _pop();
-      },
+      onSendData: _send,
       onOpenLink: (url) async {
         if (_isWindow) {
           await widget.windowClient?.openLink(url);
@@ -362,20 +854,77 @@ class _MiniAppPageState extends State<MiniAppPage> {
     );
   }
 
-  Future<void> _onMainButtonPressed() async {
-    await _webHandle.runJavaScript(
-      miniAppReceiveEventScript(
-        'main_button_pressed',
-        const <String, Object>{},
+  Future<void> _onBackButtonPressed() => _emit('back_button_pressed');
+
+  Widget _actionButton(Map<String, dynamic> data, bool primary) {
+    final progress = data['is_progress_visible'] == true;
+    return SizedBox(
+      width: double.infinity,
+      height: 48,
+      child: NavoGlassButton(
+        prominent: true,
+        tint:
+            _parseWebColor(data['color']) ??
+            (primary ? AppTheme.brand : context.colors.card),
+        foregroundColor: _parseWebColor(data['text_color']),
+        onPressed: data['is_active'] == false
+            ? null
+            : () => unawaited(
+                _emit(
+                  primary ? 'main_button_pressed' : 'secondary_button_pressed',
+                ),
+              ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(
+              child: Text(
+                data['text'] as String,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (progress) ...[
+              const SizedBox(width: 8),
+              const SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
 
-  Future<void> _onBackButtonPressed() async {
-    await _webHandle.runJavaScript(
-      miniAppReceiveEventScript(
-        'back_button_pressed',
-        const <String, Object>{},
+  Widget _actionBar() {
+    final first = const {'right', 'bottom'}.contains(_secondary['position']);
+    final buttons = [
+      if (!first && _visible(_secondary)) _actionButton(_secondary, false),
+      if (_visible(_main)) _actionButton(_main, true),
+      if (first && _visible(_secondary)) _actionButton(_secondary, false),
+    ];
+    return ColoredBox(
+      color: _bottom ?? Colors.transparent,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: buttons.length == 1
+              ? buttons.single
+              : _stacked
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: buttons,
+                )
+              : Row(
+                  spacing: 8,
+                  children: [
+                    for (final button in buttons) Expanded(child: button),
+                  ],
+                ),
+        ),
       ),
     );
   }
@@ -412,11 +961,14 @@ class _MiniAppPageState extends State<MiniAppPage> {
                 });
                 return Stack(
                   children: [
+                    if (_background != null)
+                      Positioned.fill(child: ColoredBox(color: _background!)),
                     Positioned.fill(
                       child: _closing
                           ? const SizedBox.shrink()
                           : MiniAppWebView(
                               key: _webViewKey,
+                              sessionFactory: widget.sessionFactory,
                               url: widget.args.url,
                               handle: _webHandle,
                               onBridgeMessage: (raw) =>
@@ -428,13 +980,53 @@ class _MiniAppPageState extends State<MiniAppPage> {
                                   );
                                 }
                               },
-                              onPageStarted: (_) => _setLoading(true),
-                              onPageFinished: (_) => _setLoading(false),
-                              onLoadError: (_) => _setLoading(false),
+                              onPageStarted: (_) {
+                                if (!mounted || _closing) return;
+                                setState(() {
+                                  _document++;
+                                  final dialog = _dialogRoute;
+                                  if (dialog != null && dialog.isActive) {
+                                    dialog.navigator?.removeRoute(dialog);
+                                  }
+                                  _failed = false;
+                                  _loading = true;
+                                  _main = _secondary = const {};
+                                  _backVisible = _settings = _confirmClose =
+                                      false;
+                                  _background = _bottom = _header = null;
+                                });
+                              },
+                              onPageFinished: (_) {
+                                _setLoading(false);
+                                unawaited(_syncPage());
+                              },
+                              onLoadError: (_) {
+                                if (mounted && !_closing) {
+                                  setState(() {
+                                    _loading = false;
+                                    _failed = true;
+                                  });
+                                }
+                              },
                               onInitFailed: (error) =>
                                   unawaited(_onInitFailed(error)),
                             ),
                     ),
+                    if (_failed && !_loading)
+                      Positioned.fill(
+                        child: ColoredBox(
+                          color: context.colors.background,
+                          child: Center(
+                            child: TextButton.icon(
+                              onPressed: _reload,
+                              icon: const Icon(Icons.refresh),
+                              label: Text(
+                                AppStrings.t(AppStringKeys.miniAppReload),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     if (_loading)
                       Positioned.fill(
                         child: IgnorePointer(
@@ -462,28 +1054,7 @@ class _MiniAppPageState extends State<MiniAppPage> {
             ),
           ),
         ),
-        if (_mainVisible && _mainText.isNotEmpty)
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: NavoGlassButton(
-                  prominent: true,
-                  tint: _mainColor ?? AppTheme.brand,
-                  // The shared button validates this server-provided color
-                  // against the effective fill and replaces invalid pairs.
-                  foregroundColor: _mainTextColor,
-                  onPressed: _mainActive
-                      ? () => unawaited(_onMainButtonPressed())
-                      : null,
-                  child: Text(_mainText),
-                ),
-              ),
-            ),
-          ),
+        if (_hasButtons) _actionBar(),
       ],
     );
   }
@@ -506,6 +1077,17 @@ class _MiniAppPageState extends State<MiniAppPage> {
         color: c.textPrimary,
       ),
       items: [
+        if (_settings)
+          glass.GlassMenuItem(
+            icon: AppIcon(
+              HeroAppIcons.gear,
+              size: AppIconSize.md,
+              color: c.textSecondary,
+            ),
+            title: AppStrings.t(AppStringKeys.profileSettings),
+            titleStyle: titleStyle,
+            onTap: () => unawaited(_emit('settings_button_pressed')),
+          ),
         if (showExpand)
           glass.GlassMenuItem(
             icon: AppIcon(
@@ -543,7 +1125,7 @@ class _MiniAppPageState extends State<MiniAppPage> {
             weight: AppTextWeight.medium,
           ),
           isDestructive: true,
-          onTap: () => unawaited(_pop()),
+          onTap: () => unawaited(_requestClose()),
         ),
       ],
     );
@@ -563,22 +1145,25 @@ class _MiniAppPageState extends State<MiniAppPage> {
 
   Widget _chromeSurface(BuildContext context, AppColors c, Widget? leadingExtra) {
     return pageHeaderBar(
-      child: SizedBox(
-        height: 48,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            children: [
-              ?leadingExtra,
-              if (_backVisible)
-                NavoGlassIconButton(
-                  icon: const Icon(Icons.arrow_back_ios_new, size: 18),
-                  color: c.textPrimary,
-                  onPressed: () => unawaited(_onBackButtonPressed()),
-                ),
-              const Spacer(),
-              _buildMoreMenu(context),
-            ],
+      child: ColoredBox(
+        color: _header ?? Colors.transparent,
+        child: SizedBox(
+          height: 48,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              children: [
+                ?leadingExtra,
+                if (_backVisible)
+                  NavoGlassIconButton(
+                    icon: const Icon(Icons.arrow_back_ios_new, size: 18),
+                    color: c.textPrimary,
+                    onPressed: () => unawaited(_onBackButtonPressed()),
+                  ),
+                const Spacer(),
+                _buildMoreMenu(context),
+              ],
+            ),
           ),
         ),
       ),
@@ -644,7 +1229,7 @@ class _MiniAppPageState extends State<MiniAppPage> {
     final size = MediaQuery.sizeOf(context);
     final radius = _expanded ? AppRadius.sheet : AppRadius.sheet;
     return EscDismissible(
-      onEscape: () => unawaited(_pop()),
+      onEscape: () => unawaited(_requestClose()),
       child: SafeArea(
         child: ConstrainedBox(
           constraints: _panelConstraints(size),
@@ -670,7 +1255,7 @@ class _MiniAppPageState extends State<MiniAppPage> {
         if (_expanded) {
           unawaited(_setExpanded(false));
         } else {
-          unawaited(_pop());
+          unawaited(_requestClose());
         }
       },
       child: _platformViewShell(
@@ -699,7 +1284,7 @@ class _MiniAppPageState extends State<MiniAppPage> {
             onVerticalDragEnd: (details) {
               final v = details.primaryVelocity ?? 0;
               if (v > 280) {
-                unawaited(_pop());
+                unawaited(_requestClose());
               }
             },
             child: SizedBox(
@@ -722,7 +1307,7 @@ class _MiniAppPageState extends State<MiniAppPage> {
               icon: const Icon(Icons.close),
               tooltip: AppStrings.t(AppStringKeys.miniAppClose),
               color: c.textPrimary,
-              onPressed: () => unawaited(_pop()),
+              onPressed: () => unawaited(_requestClose()),
             ),
           ),
           Expanded(child: _buildWebStack()),
@@ -734,9 +1319,8 @@ class _MiniAppPageState extends State<MiniAppPage> {
   Widget _buildFullscreen(BuildContext context) {
     final c = context.colors;
     return NavoGlassScaffold(
-      backgroundColor: opaqueSurfaceColor(context),
+      backgroundColor: _header ?? opaqueSurfaceColor(context),
       appBar: NavoGlassAppBar(
-        height: kToolbarHeight,
         title: Text(
           _title,
           style: AppTextStyle.title(
@@ -753,30 +1337,59 @@ class _MiniAppPageState extends State<MiniAppPage> {
                 : AppStrings.t(AppStringKeys.countryPickerCancel),
             onTap: () => _backVisible
                 ? unawaited(_onBackButtonPressed())
-                : unawaited(_pop()),
+                : unawaited(_requestClose()),
           ),
         ],
         pinnedActions: [
+          glass.GlassBarItem.custom(
+            id: 'miniapp-more',
+            child: Material(
+              type: MaterialType.transparency,
+              child: _buildMoreMenu(context),
+            ),
+          ),
           if (_backVisible)
             glass.GlassBarItem.icon(
               id: 'miniapp-close',
               icon: const Icon(Icons.close),
               label: AppStrings.t(AppStringKeys.miniAppClose),
-              onTap: () => unawaited(_pop()),
+              onTap: () => unawaited(_requestClose()),
             ),
         ],
       ),
-      body: _buildWebStack(),
+      body: ColoredBox(
+        color: _background ?? opaqueSurfaceColor(context),
+        child: _buildWebStack(),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return switch (_mode) {
-      MiniAppPresentation.embedded => _buildEmbedded(context),
-      MiniAppPresentation.window => _buildWindow(context),
-      MiniAppPresentation.sheet => _buildSheet(context),
-      MiniAppPresentation.route => _buildFullscreen(context),
-    };
+    return PopScope<bool>(
+      canPop: !_fullscreen && !_backVisible && !_confirmClose,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop || _closing) return;
+        if (result == false) {
+          unawaited(_pop());
+          return;
+        }
+        if (_fullscreen) {
+          unawaited(_modeChange(false));
+        } else if (_backVisible) {
+          unawaited(_onBackButtonPressed());
+        } else {
+          unawaited(_requestClose());
+        }
+      },
+      child: _fullscreen
+          ? _immersive()
+          : switch (_mode) {
+              MiniAppPresentation.embedded => _buildEmbedded(context),
+              MiniAppPresentation.window => _buildWindow(context),
+              MiniAppPresentation.sheet => _buildSheet(context),
+              MiniAppPresentation.route => _buildFullscreen(context),
+            },
+    );
   }
 }

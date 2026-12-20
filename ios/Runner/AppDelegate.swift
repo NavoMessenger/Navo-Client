@@ -1,4 +1,6 @@
 import Photos
+import WebKit
+import webview_flutter_wkwebview
 import AVFoundation
 import AVKit
 import Darwin
@@ -269,6 +271,21 @@ class NavoFlutterViewController: FlutterViewController {
     guard !didRegisterFlutterPlugins else { return }
     didRegisterFlutterPlugins = true
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "NavoMiniAppBridge") {
+      FlutterMethodChannel(name: "navo/mini_app_bridge", binaryMessenger: registrar.messenger())
+        .setMethodCallHandler { call, result in
+          guard call.method == "install", let args = call.arguments as? [String: Any],
+                let id = args["id"] as? NSNumber, let source = args["source"] as? String,
+                let view = FWFWebViewFlutterWKWebViewExternalAPI.webView(
+                  forIdentifier: id.int64Value, withPluginRegistrar: registrar) else {
+            result(FlutterMethodNotImplemented)
+            return
+          }
+          view.configuration.userContentController.addUserScript(
+            WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+          result(nil)
+        }
+    }
     if let widgetRegistrar = engineBridge.pluginRegistry.registrar(forPlugin: "NavoTelegramWidget") {
       TelegramWidgetPlugin.register(with: widgetRegistrar)
     }

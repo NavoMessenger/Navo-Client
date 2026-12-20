@@ -161,3 +161,6 @@ dist/
 /packages/*/example/**/ephemeral/
 !/packages/desktop_multi_window/
 !/packages/fvp/
+
+# Local Wrangler account cache
+/.wrangler/cache/

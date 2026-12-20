@@ -9,6 +9,9 @@ import android.content.ContentValues
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import io.flutter.plugins.webviewflutter.WebViewFlutterAndroidExternalApi
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -55,6 +58,7 @@ class MainActivity : FlutterActivity() {
     override fun shouldDestroyEngineWithHost(): Boolean = false
 
     private var entryTasksChecked = false
+    private val miniAppUploads = MiniAppUploads(this)
     private val activityChannels = mutableListOf<MethodChannel>()
 
     private fun activityChannel(
@@ -152,6 +156,7 @@ class MainActivity : FlutterActivity() {
 
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (miniAppUploads.handleResult(requestCode, resultCode, data)) return
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == DOCUMENT_EXPORT_REQUEST) {
             val result = documentExportResult ?: return
@@ -206,6 +211,26 @@ class MainActivity : FlutterActivity() {
     private var webProxyPlugin: WebProxyPlugin? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        activityChannel(flutterEngine.dartExecutor.binaryMessenger, "navo/mini_app_bridge")
+            .setMethodCallHandler { call, result ->
+                val id = call.argument<Number>("id")?.toLong()
+                val source = call.argument<String>("source")
+                if (call.method != "install" || id == null || source == null ||
+                    !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                    result.notImplemented()
+                } else {
+                    try {
+                        @Suppress("DEPRECATION")
+                        val view = WebViewFlutterAndroidExternalApi.getWebView(flutterEngine, id)
+                        if (view != null) WebViewCompat.addDocumentStartJavaScript(view, source, setOf("*"))
+                        result.success(null)
+                    } catch (_: Exception) {
+                        result.error("script_unavailable", null, null)
+                    }
+                }
+            }
+        activityChannel(flutterEngine.dartExecutor.binaryMessenger, "navo/mini_app_upload")
+            .setMethodCallHandler(miniAppUploads::handle)
         refreshRateBridge = RefreshRateBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         webProxyPlugin = WebProxyPlugin(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         val runtime = (application as NavoApplication).foregroundRuntime()
@@ -1223,6 +1248,7 @@ class MainActivity : FlutterActivity() {
         refreshRateBridge = null
         webProxyPlugin?.dispose()
         webProxyPlugin = null
+        miniAppUploads.cancel()
         activityChannels.forEach { it.setMethodCallHandler(null) }
         activityChannels.clear()
         fileOpenChannel = null
