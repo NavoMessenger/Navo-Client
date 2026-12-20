@@ -12,7 +12,24 @@ options="${NAVO_IOS_EXPORT_OPTIONS:-ios/ExportOptions.app-store-connect.plist}"
 xcodebuild -version
 flutter config --no-enable-swift-package-manager
 flutter pub get
-(cd ios && pod install)
+(
+  cd ios
+  log="$(mktemp "${TMPDIR:-/tmp}/navo-pods.XXXXXXXX")"
+  trap 'rm -f "$log"' EXIT
+  for attempt in 1 2 3; do
+    if pod install 2>&1 | tee "$log"; then
+      break
+    else
+      status=$?
+    fi
+    # Retry transient downloads only, never configuration or signing errors.
+    if [[ "$attempt" == 3 ]] || ! grep -Eiq 'Failed to connect to|Could not resolve host|Connection (timed out|reset)|Operation timed out|HTTP (502|503|504)|returned error: (502|503|504)' "$log"; then
+      exit "$status"
+    fi
+    echo "CocoaPods download interrupted. Retrying after $((attempt * 10))s." >&2
+    sleep "$((attempt * 10))"
+  done
+)
 
 flutter build ipa --release --no-pub --export-options-plist="$options" "$@"
 

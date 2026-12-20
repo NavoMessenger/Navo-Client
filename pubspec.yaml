@@ -117,7 +117,8 @@ dependencies:
   gal: ^2.3.2
   webview_flutter: ^4.14.1
   webview_flutter_android: ^4.14.1
-  webview_flutter_wkwebview: ^3.27.2
+  # Keep Dart 3.12 release runners compatible. 3.27+ requires Dart 3.13.
+  webview_flutter_wkwebview: ^3.26.2
   webview_windows: ^0.4.0
   connectivity_plus: ^7.3.1
   app_links: ^7.2.1
