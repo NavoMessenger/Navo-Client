@@ -25,6 +25,19 @@ UninstallDisplayIcon={app}\{{EXECUTABLE_NAME}}
 ChangesAssociations=yes
 
 [Code]
+var
+  FreshInstall: Boolean;
+
+{ User preferences can survive uninstall. Keep the marker on upgrades. }
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+    FreshInstall := not FileExists(ExpandConstant('{app}\{{EXECUTABLE_NAME}}'))
+  else if (CurStep = ssPostInstall) and FreshInstall then
+    SaveStringToFile(ExpandConstant('{app}\navo.install'),
+      GetDateTimeString('yyyymmddhhnnss', '-', ':'), False);
+end;
+
 procedure KillProcesses;
 var
   ResultCode: Integer;
@@ -92,6 +105,9 @@ Source: "{{SOURCE_DIR}}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdir
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
 ; Visual C++ 2015–2022 (x64) — staged to {tmp}, run once if missing.
 Source: "{{VC_REDIST_PATH}}"; DestDir: "{tmp}"; Flags: deleteafterinstall
+
+[UninstallDelete]
+Type: files; Name: "{app}\navo.install"
 
 [Icons]
 Name: "{autoprograms}\{{DISPLAY_NAME}}"; Filename: "{app}\{{EXECUTABLE_NAME}}"

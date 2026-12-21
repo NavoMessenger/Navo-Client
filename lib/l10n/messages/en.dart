@@ -1291,8 +1291,6 @@ const enMessages = <String, String>{
   'appearanceRefreshCacheList': "Refresh Cache List",
   'appearanceRoundGroupAvatars': "Show Group Avatars as Circles",
   'appearanceSearchFont': "Search fonts",
-  'appearanceShowChatFiltersOnTop': "Show Chat Filters at Top",
-  'appearanceShowChatListSearch': "Show Chat List Search",
   'appearanceShowEditAndReadMarks': "Show Edit and Read Marks",
   'appearanceShowGroupMemberTitles': "Show Group Member Titles",
   'appearanceShowPremiumNameColor': "Show Premium Name Color",

@@ -849,8 +849,6 @@ const esMessages = <String, String>{
   'appearanceGlassQualityHigh': "Alto",
   'appearanceRoundGroupAvatars': "Mostrar avatares de grupos redondos",
   'appearanceSearchFont': "Buscar fuente",
-  'appearanceShowChatFiltersOnTop': "Mostrar filtros de chats arriba",
-  'appearanceShowChatListSearch': "Mostrar búsqueda en la lista de chats",
   'appearanceShowEditAndReadMarks': "Mostrar marcas de edición y lectura",
   'appearanceShowGroupMemberTitles': "Mostrar cargos de miembros del grupo",
   'appearanceShowPremiumNameColor': "Mostrar color de nombre Premium",

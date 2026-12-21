@@ -1523,9 +1523,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
   /// 防止把右侧拉成移动端式窄列/塌陷。
   double _sidebarMinFor(ThemeController theme, BuildContext layoutContext) {
     final layout = AppChromeLayout.fromMediaQuery(MediaQuery.of(layoutContext));
-    final side =
-        theme.showChatFolderFilter &&
-        theme.chatFolderTabsPlacement == ChatFolderTabsPlacement.side;
+    final side = theme.chatFolderTabsPlacement == ChatFolderTabsPlacement.side;
     final preferred = side
         ? AppMetric.desktopSidebarMin
         : AppMetric.desktopSidebarPreferredMin;

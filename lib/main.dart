@@ -191,6 +191,7 @@ Future<void> _bootstrapAndRunApp() async {
   // Fullscreen video on phone forces landscape via VideoPlayerOrientation.
   await VideoPlayerOrientation.applyAppDefault();
   final prefs = await SharedPreferences.getInstance();
+  final displayPreferences = ThemeController.prepareDisplayPreferences(prefs);
   unawaited(OutgoingMediaFiles.initialize());
   KeywordBlocker.shared.initialize(prefs);
   MusicPlayerController.shared.initialize(prefs);
@@ -217,6 +218,7 @@ Future<void> _bootstrapAndRunApp() async {
     warmUpMode: GlassWarmUpMode.never,
   );
   await SystemAppearance.shared.initialize();
+  await displayPreferences;
   final glassThemeController = ThemeController(prefs);
   unawaited(PlusLegacyCleanup.run(glassThemeController));
   var lastChildTint = glassThemeController.glassTint;

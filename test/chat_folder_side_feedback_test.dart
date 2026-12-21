@@ -52,9 +52,6 @@ void main() {
       expect(axis, Axis.horizontal);
       await render(320);
       expect(axis, Axis.vertical);
-      theme.showChatFolderFilter = false;
-      await tester.pump();
-      expect(axis, isNull);
     },
   );
 

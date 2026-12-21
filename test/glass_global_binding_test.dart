@@ -9,6 +9,7 @@ import 'package:navo/components/search_field.dart';
 import 'package:navo/components/ui_components.dart';
 import 'package:navo/profile/peer_profile/peer_profile_mode.dart';
 import 'package:navo/profile/peer_profile/profile_actions_bar.dart';
+import 'package:navo/settings/appearance_view.dart';
 import 'package:navo/theme/app_theme.dart';
 import 'package:navo/theme/glass_performance_controller.dart';
 import 'package:navo/theme/glass_surface_style.dart';
@@ -210,6 +211,82 @@ void main() {
     expect(tester.takeException(), isNull);
     theme.flushGlassTint();
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Display has 11 switches without folder and search toggles', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(700, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(host(const DisplaySettingsView()));
+    await tester.pumpAndSettle();
+    final switches = tester.widgetList<NavoGlassSwitch>(
+      find.byType(NavoGlassSwitch),
+    );
+    expect(switches.map((toggle) => toggle.value), [
+      false, false, // Circular group avatars and hidden sidebar phone.
+      true, true, true, true, true, // Chat.
+      true, true, // Chat list.
+      true, false, // Count chats, no 99+ cap.
+    ]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('chat jump counts follow the display switch while mounted', (
+    tester,
+  ) async {
+    var jumps = 0;
+    await tester.pumpWidget(
+      host(
+        Stack(
+          children: [
+            Positioned(
+              right: 16,
+              bottom: 8,
+              child: Column(
+                children: [
+                  ChatJumpToMentionButton(badgeCount: 99, onTap: () {}),
+                  ChatJumpToMentionButton(
+                    reaction: true,
+                    badgeCount: 100,
+                    onTap: () {},
+                  ),
+                  ChatJumpToBottomButton(
+                    badgeCount: 1234567890,
+                    onTap: () => jumps++,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final jump = find.byType(ChatJumpToBottomButton);
+    final original = tester.getRect(jump);
+    expect(find.text('99'), findsOneWidget);
+    expect(find.text('100'), findsOneWidget);
+    final exact = find.text('1234567890');
+    expect(exact, findsOneWidget);
+    expect(
+      tester.getTopRight(exact).dx,
+      lessThanOrEqualTo(original.right + 16),
+    );
+
+    theme.capUnreadBadgeAt99 = true;
+    await tester.pump();
+    expect(find.text('99'), findsOneWidget);
+    expect(find.text('99+'), findsNWidgets(2));
+    expect(tester.getRect(jump), original);
+    await tester.tap(jump);
+    expect(jumps, 1);
+
+    theme.capUnreadBadgeAt99 = false;
+    await tester.pump();
+    expect(find.text('99+'), findsNothing);
+    expect(find.text('100'), findsOneWidget);
+    expect(exact, findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(

@@ -182,32 +182,115 @@ void main() {
   });
 
   group('Modern appearance defaults', () {
-    test('keeps premium identity decoration opt-in', () async {
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final theme = ThemeController(prefs);
+    const customDisplay = <String, Object>{
+      'circularGroupAvatars': true,
+      'hideSidebarPhone': true,
+      'showMemberTags': false,
+      'groupImageMessages': false,
+      'showChatPremiumNameColors': false,
+      'showChatPremiumEmojiStatus': false,
+      'showMessageMetaIndicators': false,
+      'showPremiumNameColors': false,
+      'showPremiumEmojiStatus': false,
+      'unreadBadgeMode': 'messages',
+      'unreadBadgeOverflowMode': 'capped',
+    };
 
-      expect(theme.showPremiumNameColors, isFalse);
-      expect(theme.showPremiumEmojiStatus, isFalse);
-      expect(theme.showChatPremiumNameColors, isFalse);
-      expect(theme.showChatPremiumEmojiStatus, isFalse);
-    });
-
-    test('preserves existing premium appearance preferences', () async {
-      SharedPreferences.setMockInitialValues({
-        'showPremiumNameColors': true,
-        'showPremiumEmojiStatus': true,
-        'showChatPremiumNameColors': true,
-        'showChatPremiumEmojiStatus': true,
-      });
-      final prefs = await SharedPreferences.getInstance();
-      final theme = ThemeController(prefs);
-
-      expect(theme.showPremiumNameColors, isTrue);
-      expect(theme.showPremiumEmojiStatus, isTrue);
+    void expectDisplayDefaults(ThemeController theme) {
+      expect(theme.circularGroupAvatars, isFalse);
+      expect(theme.hideSidebarPhone, isFalse);
+      expect(theme.showMemberTags, isTrue);
+      expect(theme.groupImageMessages, isTrue);
       expect(theme.showChatPremiumNameColors, isTrue);
       expect(theme.showChatPremiumEmojiStatus, isTrue);
-    });
+      expect(theme.showMessageMetaIndicators, isTrue);
+      expect(theme.showPremiumNameColors, isTrue);
+      expect(theme.showPremiumEmojiStatus, isTrue);
+      expect(theme.unreadBadgeShowsChatCount, isTrue);
+      expect(theme.capUnreadBadgeAt99, isFalse);
+      expect(theme.unreadBadgeOverflowMode.format(123), '123');
+    }
+
+    test(
+      'fresh installs and clean reinstalls use all display defaults',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final fresh = ThemeController(prefs);
+        addTearDown(fresh.dispose);
+        expectDisplayDefaults(fresh);
+
+        fresh
+          ..showChatPremiumEmojiStatus = false
+          ..unreadBadgeShowsChatCount = false
+          ..capUnreadBadgeAt99 = true;
+        await prefs.clear();
+        final reinstalled = ThemeController(prefs);
+        addTearDown(reinstalled.dispose);
+        expectDisplayDefaults(reinstalled);
+      },
+    );
+
+    for (final freshInstall in [false, true]) {
+      test(
+        'reinstall with retained data resets only display choices once (installer marker: $freshInstall)',
+        () async {
+          SharedPreferences.setMockInitialValues({
+            ...customDisplay,
+            'hideArchivedChats': true,
+            'otherPreference': 'keep',
+          });
+          final prefs = await SharedPreferences.getInstance();
+          if (!freshInstall) {
+            await ThemeController.applyDisplayInstallation(prefs, 'original');
+          }
+          await ThemeController.applyDisplayInstallation(
+            prefs,
+            'reinstalled',
+            freshInstall: freshInstall,
+          );
+          final theme = ThemeController(prefs);
+          addTearDown(theme.dispose);
+          expectDisplayDefaults(theme);
+          expect(theme.hideArchivedChats, isTrue);
+          expect(prefs.getString('otherPreference'), 'keep');
+
+          theme.capUnreadBadgeAt99 = true;
+          await ThemeController.applyDisplayInstallation(
+            prefs,
+            'reinstalled',
+            freshInstall: freshInstall,
+          );
+          final restarted = ThemeController(prefs);
+          addTearDown(restarted.dispose);
+          expect(restarted.capUnreadBadgeAt99, isTrue);
+        },
+      );
+    }
+
+    test(
+      'preserves saved display choices across restarts and upgrades',
+      () async {
+        SharedPreferences.setMockInitialValues(customDisplay);
+        final prefs = await SharedPreferences.getInstance();
+        await ThemeController.applyDisplayInstallation(prefs, 'original');
+        await ThemeController.applyDisplayInstallation(prefs, 'original');
+        final theme = ThemeController(prefs);
+        addTearDown(theme.dispose);
+        expect(theme.circularGroupAvatars, isTrue);
+        expect(theme.hideSidebarPhone, isTrue);
+        expect(theme.showMemberTags, isFalse);
+        expect(theme.groupImageMessages, isFalse);
+        expect(theme.showChatPremiumNameColors, isFalse);
+        expect(theme.showChatPremiumEmojiStatus, isFalse);
+        expect(theme.showMessageMetaIndicators, isFalse);
+        expect(theme.showPremiumNameColors, isFalse);
+        expect(theme.showPremiumEmojiStatus, isFalse);
+        expect(theme.unreadBadgeShowsChatCount, isFalse);
+        expect(theme.capUnreadBadgeAt99, isTrue);
+        expect(theme.unreadBadgeOverflowMode.format(123), '99+');
+      },
+    );
   });
 
   test('AppMetric.sheetMaxHeightFraction caps detail sheets at 78%', () {

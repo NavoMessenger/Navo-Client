@@ -1161,8 +1161,6 @@ const zhHansMessages = <String, String>{
   'appearanceRefreshCacheList': "刷新缓存列表",
   'appearanceRoundGroupAvatars': "群聊头像显示为圆形",
   'appearanceSearchFont': "搜索字体",
-  'appearanceShowChatFiltersOnTop': "顶部显示聊天分组筛选",
-  'appearanceShowChatListSearch': "显示聊天列表搜索",
   'appearanceShowEditAndReadMarks': "显示编辑和已读标记",
   'appearanceShowGroupMemberTitles': "群成员显示头衔",
   'appearanceShowPremiumNameColor': "显示 Premium 名字颜色",

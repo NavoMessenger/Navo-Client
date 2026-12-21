@@ -796,8 +796,6 @@ const zhHantMessages = <String, String>{
   'appearanceGlassQualityHigh': "高",
   'appearanceRoundGroupAvatars': "群組頭像顯示為圓形",
   'appearanceSearchFont': "搜尋字型",
-  'appearanceShowChatFiltersOnTop': "在頂部顯示聊天分組篩選",
-  'appearanceShowChatListSearch': "顯示聊天列表搜尋",
   'appearanceShowEditAndReadMarks': "顯示編輯與已讀標記",
   'appearanceShowGroupMemberTitles': "顯示群組成員頭銜",
   'appearanceShowPremiumNameColor': "顯示 Premium 名稱顏色",

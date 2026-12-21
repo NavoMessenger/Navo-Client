@@ -98,24 +98,6 @@ class DisplaySettingsView extends StatelessWidget {
                     _card(context, [
                       _toggleRow(
                         context,
-                        HeroAppIcons.filter.data,
-                        AppStrings.t(
-                          AppStringKeys.appearanceShowChatFiltersOnTop,
-                        ),
-                        theme.showChatFolderFilter,
-                        (v) => theme.showChatFolderFilter = v,
-                      ),
-                      _toggleRow(
-                        context,
-                        HeroAppIcons.magnifyingGlass.data,
-                        AppStrings.t(
-                          AppStringKeys.appearanceShowChatListSearch,
-                        ),
-                        theme.showChatListSearch,
-                        (v) => theme.showChatListSearch = v,
-                      ),
-                      _toggleRow(
-                        context,
                         HeroAppIcons.palette.data,
                         AppStrings.t(
                           AppStringKeys.appearanceShowPremiumNameColor,

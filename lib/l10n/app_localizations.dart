@@ -526,9 +526,6 @@ abstract final class AppStringKeys {
   static const appearanceRefreshCacheList = 'appearanceRefreshCacheList';
   static const appearanceRoundGroupAvatars = 'appearanceRoundGroupAvatars';
   static const appearanceSearchFont = 'appearanceSearchFont';
-  static const appearanceShowChatFiltersOnTop =
-      'appearanceShowChatFiltersOnTop';
-  static const appearanceShowChatListSearch = 'appearanceShowChatListSearch';
   static const appearanceShowEditAndReadMarks =
       'appearanceShowEditAndReadMarks';
   static const appearanceShowGroupMemberTitles =

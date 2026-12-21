@@ -85,7 +85,7 @@ class _ListFixture extends StatelessWidget {
     ];
     final axis = chatFolderAxis(context, context.watch<ThemeController>());
     Widget folders() => ChatFolderTabs(
-      axis: axis!,
+      axis: axis,
       filters: filters,
       selected: filters.first,
       onSelect: (_) {},

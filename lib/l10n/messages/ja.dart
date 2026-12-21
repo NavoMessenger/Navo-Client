@@ -776,8 +776,6 @@ const jaMessages = <String, String>{
   'appearanceGlassQualityHigh': "高",
   'appearanceRoundGroupAvatars': "グループチャットのアイコンを丸く表示",
   'appearanceSearchFont': "フォントを検索",
-  'appearanceShowChatFiltersOnTop': "チャットフィルターを上部に表示",
-  'appearanceShowChatListSearch': "チャットリスト検索を表示",
   'appearanceShowEditAndReadMarks': "編集済み・既読マークを表示",
   'appearanceShowGroupMemberTitles': "グループメンバーの肩書きを表示",
   'appearanceShowPremiumNameColor': "Premium の名前色を表示",

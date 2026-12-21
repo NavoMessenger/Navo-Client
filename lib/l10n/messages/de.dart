@@ -861,8 +861,6 @@ const deMessages = <String, String>{
   'appearanceGlassQualityHigh': "Hoch",
   'appearanceRoundGroupAvatars': "Gruppenavatare rund anzeigen",
   'appearanceSearchFont': "Schriftart suchen",
-  'appearanceShowChatFiltersOnTop': "Chatfilter oben anzeigen",
-  'appearanceShowChatListSearch': "Chatlistensuche anzeigen",
   'appearanceShowEditAndReadMarks':
       "Bearbeitet- und Gelesen-Markierungen anzeigen",
   'appearanceShowGroupMemberTitles': "Titel von Gruppenmitgliedern anzeigen",

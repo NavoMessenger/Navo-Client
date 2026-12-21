@@ -851,9 +851,6 @@ const frMessages = <String, String>{
   'appearanceGlassQualityHigh': "Élevé",
   'appearanceRoundGroupAvatars': "Afficher les avatars de groupe en cercle",
   'appearanceSearchFont': "Rechercher une police",
-  'appearanceShowChatFiltersOnTop':
-      "Afficher les filtres de discussions en haut",
-  'appearanceShowChatListSearch': "Afficher la recherche dans la liste",
   'appearanceShowEditAndReadMarks':
       "Afficher les marques de modification et de lecture",
   'appearanceShowGroupMemberTitles':

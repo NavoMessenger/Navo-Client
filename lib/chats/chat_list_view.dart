@@ -218,7 +218,7 @@ class _ChatListViewState extends State<ChatListView> {
   bool _didApplyTopAssistantInitialOffset = false;
   double? _pendingRestoreOffset;
   DateTime _lastAutoLoadMoreAt = DateTime.fromMillisecondsSinceEpoch(0);
-  bool _filterFallbackScheduled = false;
+
   ScrollController _newScrollController({double initialScrollOffset = 0}) {
     return ScrollController(initialScrollOffset: initialScrollOffset)
       ..addListener(_onScroll);
@@ -793,9 +793,8 @@ class _ChatListViewState extends State<ChatListView> {
   Widget _build(BuildContext context) {
     ChatListPerf.recordListBuild();
     final theme = context.watch<ThemeController>();
-    final folderAxis = chatFolderAxis(context, theme);
-    final useFilterMenu = folderAxis != null;
-    final useSideTabs = folderAxis == Axis.vertical;
+    final split = usesSplitLayout(context);
+    final useSideTabs = chatFolderAxis(context, theme) == Axis.vertical;
     return glass.GlassPage(
       enableBackgroundSampling: false,
       child: Stack(
@@ -807,12 +806,7 @@ class _ChatListViewState extends State<ChatListView> {
                 header: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (usesSplitLayout(context))
-                      _header()
-                    else
-                      _mobileTopChrome(
-                        showFolders: useFilterMenu && !useSideTabs,
-                      ),
+                    if (split) _header() else _mobileTopChrome(),
                     SafeArea(
                       top: false,
                       bottom: false,
@@ -829,10 +823,7 @@ class _ChatListViewState extends State<ChatListView> {
                                   ? const NotificationPermissionBanner()
                                   : const SizedBox.shrink(),
                             ),
-                          if (usesSplitLayout(context) &&
-                              useFilterMenu &&
-                              !useSideTabs)
-                            _folderTabs(),
+                          if (split && !useSideTabs) _folderTabs(),
                         ],
                       ),
                     ),
@@ -844,15 +835,6 @@ class _ChatListViewState extends State<ChatListView> {
                   child: ListenableBuilder(
                     listenable: _model.structuralGeneration,
                     builder: (context, _) {
-                      if (!useFilterMenu &&
-                          !_model.isAllFilter &&
-                          !_filterFallbackScheduled) {
-                        _filterFallbackScheduled = true;
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          _filterFallbackScheduled = false;
-                          if (mounted) _selectFilter(_model.filters.first);
-                        });
-                      }
                       return ChangeNotifierProvider<ChatListViewModel>.value(
                         value: _model,
                         child: Row(
@@ -907,7 +889,7 @@ class _ChatListViewState extends State<ChatListView> {
     );
   }
 
-  Widget _mobileTopChrome({required bool showFolders}) {
+  Widget _mobileTopChrome() {
     // Match the Moments root: show the wallpaper directly behind the header.
     return RepaintBoundary(
       child: SafeArea(
@@ -917,7 +899,7 @@ class _ChatListViewState extends State<ChatListView> {
           mainAxisSize: MainAxisSize.min,
           children: [
             _buildHeader(integratedTopChrome: true),
-            if (showFolders) _folderTabs(integratedTopChrome: true),
+            _folderTabs(integratedTopChrome: true),
           ],
         ),
       ),
@@ -1126,20 +1108,19 @@ class _ChatListViewState extends State<ChatListView> {
                   onTap: _openDownloads,
                   compact: compactActions,
                 ),
-                if (context.watch<ThemeController>().showChatListSearch)
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _openSearch,
-                    child: SizedBox(
-                      width: actionExtent,
-                      height: actionExtent,
-                      child: AppIcon(
-                        HeroAppIcons.magnifyingGlass,
-                        size: AppIconSize.toolbar,
-                        color: c.textPrimary,
-                      ),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _openSearch,
+                  child: SizedBox(
+                    width: actionExtent,
+                    height: actionExtent,
+                    child: AppIcon(
+                      HeroAppIcons.magnifyingGlass,
+                      size: AppIconSize.toolbar,
+                      color: c.textPrimary,
                     ),
                   ),
+                ),
                 ProxyConnectionButton(
                   onTap: _openProxySettings,
                   proxyEnabled: _ui.proxyEnabled,

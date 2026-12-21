@@ -782,8 +782,6 @@ const koMessages = <String, String>{
   'appearanceGlassQualityHigh': "높음",
   'appearanceRoundGroupAvatars': "그룹 채팅 프로필을 원형으로 표시",
   'appearanceSearchFont': "글꼴 검색",
-  'appearanceShowChatFiltersOnTop': "상단에 채팅 필터 표시",
-  'appearanceShowChatListSearch': "채팅 목록 검색 표시",
   'appearanceShowEditAndReadMarks': "수정 및 읽음 표시 보이기",
   'appearanceShowGroupMemberTitles': "그룹 멤버 직함 표시",
   'appearanceShowPremiumNameColor': "Premium 이름 색상 표시",

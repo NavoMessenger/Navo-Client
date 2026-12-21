@@ -1,8 +1,8 @@
 //
 //  chat_folder_tabs.dart
 //
-//  Folder navigation for the chat list: horizontal top bar (default / mobile)
-//  or a vertical side rail in split windows when the user opts in.
+//  Folder navigation uses a top bar on phones. Split windows can also
+//  display folders in a side rail.
 //
 
 import 'dart:math' as math;
@@ -24,8 +24,7 @@ import '../theme/theme_controller.dart';
 import 'chat_list_view_model.dart';
 
 /// Read the window's layout scope, not the nested sidebar MediaQuery.
-Axis? chatFolderAxis(BuildContext context, ThemeController theme) {
-  if (!theme.showChatFolderFilter) return null;
+Axis chatFolderAxis(BuildContext context, ThemeController theme) {
   return isSplitChrome(context) &&
           theme.chatFolderTabsPlacement == ChatFolderTabsPlacement.side
       ? Axis.vertical

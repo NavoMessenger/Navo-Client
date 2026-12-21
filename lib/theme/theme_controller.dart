@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:navo/l10n/preview_texts.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app/bottom_tab_destinations.dart';
@@ -772,6 +773,69 @@ enum AppMonospaceFontChoice {
 }
 
 class ThemeController extends ChangeNotifier {
+  static const _displayInstallKey = 'navo.display.installation.v1';
+  static const _displayKeys = {
+    _groupAvatarCircleKey,
+    _hideSidebarPhoneKey,
+    _memberTagsKey,
+    _groupImageMessagesKey,
+    _chatPremiumNameColorsKey,
+    _chatPremiumEmojiStatusKey,
+    _messageMetaIndicatorsKey,
+    _premiumNameColorsKey,
+    _premiumEmojiStatusKey,
+    _unreadBadgeModeKey,
+    _unreadBadgeOverflowModeKey,
+  };
+
+  /// A restored preferences file can outlive an installation. Keep existing
+  /// choices on upgrade, and never use an executable's update date as evidence
+  /// of an uninstall.
+  static Future<void> prepareDisplayPreferences(SharedPreferences prefs) async {
+    try {
+      if (Platform.isWindows) {
+        final directory = File(Platform.resolvedExecutable).parent;
+        final marker = File.fromUri(directory.uri.resolve('navo.install'));
+        if (!await marker.exists()) return;
+        final stamp = (await marker.readAsString()).trim();
+        if (!RegExp(r'^\d{14}$').hasMatch(stamp)) return;
+        await applyDisplayInstallation(prefs, stamp, freshInstall: true);
+      } else if (Platform.isAndroid || Platform.isIOS || Platform.isMacOS) {
+        final info = await PackageInfo.fromPlatform();
+        final installed = info.installTime;
+        // A non-sandboxed Mac build falls back to the bundle modification time.
+        if (installed == null ||
+            (Platform.isMacOS && installed == info.updateTime)) {
+          return;
+        }
+        await applyDisplayInstallation(
+          prefs,
+          installed.millisecondsSinceEpoch.toString(),
+        );
+      }
+    } catch (_) {
+      // Missing install metadata must not block launch or erase user choices.
+    }
+  }
+
+  @visibleForTesting
+  static Future<void> applyDisplayInstallation(
+    SharedPreferences prefs,
+    String stamp, {
+    bool freshInstall = false,
+  }) async {
+    final previous = prefs.getString(_displayInstallKey);
+    if (previous == stamp) return;
+    // The first upgrade from a version without a marker just sets a baseline.
+    if (previous != null || freshInstall) {
+      final removed = await Future.wait(
+        _displayKeys.where(prefs.containsKey).map(prefs.remove),
+      );
+      if (removed.contains(false)) return;
+    }
+    await prefs.setString(_displayInstallKey, stamp);
+  }
+
   ThemeController(this._prefs) {
     _mode = AppearanceMode.values.firstWhere(
       (m) => m.name == _prefs.getString(_modeKey),
@@ -818,22 +882,20 @@ class ThemeController extends ChangeNotifier {
       minChatFontScale,
       maxChatFontScale,
     );
-    _circularGroupAvatars = _prefs.getBool(_groupAvatarCircleKey) ?? true;
-    _showChatFolderFilter = _prefs.getBool(_chatFolderFilterKey) ?? true;
+    _circularGroupAvatars = _prefs.getBool(_groupAvatarCircleKey) ?? false;
     _chatFolderTabsPlacement = ChatFolderTabsPlacement.fromName(
       _prefs.getString(_chatFolderTabsPlacementKey),
     );
-    _showChatListSearch = _prefs.getBool(_chatListSearchKey) ?? true;
     _hideSidebarPhone = _prefs.getBool(_hideSidebarPhoneKey) ?? false;
     _hideArchivedChats = _prefs.getBool(_hideArchivedChatsKey) ?? false;
     _hideDeletedAccounts = _prefs.getBool(_hideDeletedAccountsKey) ?? true;
-    _showMemberTags = _prefs.getBool(_memberTagsKey) ?? false;
-    _showPremiumNameColors = _prefs.getBool(_premiumNameColorsKey) ?? false;
-    _showPremiumEmojiStatus = _prefs.getBool(_premiumEmojiStatusKey) ?? false;
+    _showMemberTags = _prefs.getBool(_memberTagsKey) ?? true;
+    _showPremiumNameColors = _prefs.getBool(_premiumNameColorsKey) ?? true;
+    _showPremiumEmojiStatus = _prefs.getBool(_premiumEmojiStatusKey) ?? true;
     _showChatPremiumNameColors =
-        _prefs.getBool(_chatPremiumNameColorsKey) ?? false;
+        _prefs.getBool(_chatPremiumNameColorsKey) ?? true;
     _showChatPremiumEmojiStatus =
-        _prefs.getBool(_chatPremiumEmojiStatusKey) ?? false;
+        _prefs.getBool(_chatPremiumEmojiStatusKey) ?? true;
     _showMessageMetaIndicators =
         _prefs.getBool(_messageMetaIndicatorsKey) ?? true;
     _openChatsAtLatest = _prefs.getBool(_openChatsAtLatestKey) ?? false;
@@ -842,11 +904,11 @@ class ThemeController extends ChangeNotifier {
     _bottomShortcuts = _loadBottomShortcuts();
     _unreadBadgeMode = UnreadBadgeMode.values.firstWhere(
       (m) => m.name == _prefs.getString(_unreadBadgeModeKey),
-      orElse: () => UnreadBadgeMode.messages,
+      orElse: () => UnreadBadgeMode.chats,
     );
     _unreadBadgeOverflowMode = UnreadBadgeOverflowMode.values.firstWhere(
       (m) => m.name == _prefs.getString(_unreadBadgeOverflowModeKey),
-      orElse: () => UnreadBadgeOverflowMode.capped,
+      orElse: () => UnreadBadgeOverflowMode.exact,
     );
     _chatWallpaperId =
         _prefs.getString(_chatWallpaperIdKey) ?? ChatWallpapers.defaultId;
@@ -946,9 +1008,7 @@ class ThemeController extends ChangeNotifier {
   static const _interfaceScaleKey = 'interfaceScale';
   static const _chatFontScaleKey = 'chatFontScale';
   static const _groupAvatarCircleKey = 'circularGroupAvatars';
-  static const _chatFolderFilterKey = 'showChatFolderFilter';
   static const _chatFolderTabsPlacementKey = 'chatFolderTabsPlacement';
-  static const _chatListSearchKey = 'showChatListSearch';
   static const _hideSidebarPhoneKey = 'hideSidebarPhone';
   static const _hideArchivedChatsKey = 'hideArchivedChats';
   static const _hideDeletedAccountsKey = 'hideDeletedAccounts';
@@ -1025,22 +1085,20 @@ class ThemeController extends ChangeNotifier {
   late double _interfaceScale;
   late double _chatFontScale;
   late bool _circularGroupAvatars;
-  bool _showChatFolderFilter = true;
   ChatFolderTabsPlacement _chatFolderTabsPlacement =
       ChatFolderTabsPlacement.side;
-  bool _showChatListSearch = true;
-  bool _hideSidebarPhone = false;
+  late bool _hideSidebarPhone;
   bool _hideArchivedChats = false;
   bool _hideDeletedAccounts = true;
-  bool _showMemberTags = false;
-  bool _showPremiumNameColors = false;
-  bool _showPremiumEmojiStatus = false;
-  bool _showChatPremiumNameColors = false;
-  bool _showChatPremiumEmojiStatus = false;
-  bool _showMessageMetaIndicators = true;
+  late bool _showMemberTags;
+  late bool _showPremiumNameColors;
+  late bool _showPremiumEmojiStatus;
+  late bool _showChatPremiumNameColors;
+  late bool _showChatPremiumEmojiStatus;
+  late bool _showMessageMetaIndicators;
   bool _openChatsAtLatest = false;
   bool _enterToSend = false;
-  bool _groupImageMessages = true;
+  late bool _groupImageMessages;
   List<String> _bottomShortcuts = List<String>.from(
     BottomTabIds.defaultShortcuts,
   );
@@ -1101,10 +1159,8 @@ class ThemeController extends ChangeNotifier {
   }
 
   bool get circularGroupAvatars => _circularGroupAvatars;
-  bool get showChatFolderFilter => _showChatFolderFilter;
   ChatFolderTabsPlacement get chatFolderTabsPlacement =>
       _chatFolderTabsPlacement;
-  bool get showChatListSearch => _showChatListSearch;
   bool get hideSidebarPhone => _hideSidebarPhone;
   bool get hideArchivedChats => _hideArchivedChats;
   bool get hideDeletedAccounts => _hideDeletedAccounts;
@@ -1582,22 +1638,10 @@ class ThemeController extends ChangeNotifier {
     notifyListeners();
   }
 
-  set showChatFolderFilter(bool value) {
-    _showChatFolderFilter = value;
-    _prefs.setBool(_chatFolderFilterKey, value);
-    notifyListeners();
-  }
-
   set chatFolderTabsPlacement(ChatFolderTabsPlacement value) {
     if (_chatFolderTabsPlacement == value) return;
     _chatFolderTabsPlacement = value;
     _prefs.setString(_chatFolderTabsPlacementKey, value.name);
-    notifyListeners();
-  }
-
-  set showChatListSearch(bool value) {
-    _showChatListSearch = value;
-    _prefs.setBool(_chatListSearchKey, value);
     notifyListeners();
   }
 
