@@ -1454,11 +1454,21 @@ class NotificationController with WidgetsBindingObserver {
         presentation.targetKind == TelegramNotificationTargetKind.message &&
         (presentation.messageId ?? 0) > 0 &&
         group.chatId != 0;
-    final canReply =
+    final replyPermitted =
         actionable &&
         preferences.allows(NotificationOption.reply) &&
-        notificationReplyAllowed(chat);
-    final canRead = actionable && preferences.allows(NotificationOption.read);
+        await resolveNotificationReply(
+          chat,
+          (request) => _client.queryTo(request, event.clientId),
+          topicId: presentation.threadId,
+          forSend: false,
+        ).timeout(const Duration(milliseconds: 500), onTimeout: () => false);
+    if (!current()) return;
+    final canReply = replyPermitted && notificationActionsUnlocked;
+    final canRead =
+        actionable &&
+        notificationActionsUnlocked &&
+        preferences.allows(NotificationOption.read);
     final windowsActions = windowsMessageActions(
       deliveryId: deliveryId,
       canReply: Platform.isWindows && canReply,

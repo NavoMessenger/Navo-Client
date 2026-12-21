@@ -13,6 +13,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'story_composer.dart';
 import 'package:navo/components/fixed_page_chrome.dart';
 import 'package:navo/components/scroll_under_chrome.dart';
 import 'package:navo/theme/glass_surface_style.dart';
@@ -237,7 +238,15 @@ class _MomentsViewState extends State<MomentsView> {
     return ChatWallpaperLayer(
       child: Column(
         children: [
-          const NavHeader(title: AppStringKeys.tabMoments, rootTitle: true),
+          NavHeader(
+            title: AppStringKeys.tabMoments,
+            rootTitle: true,
+            trailing: IconButton(
+              icon: const Icon(Icons.add_a_photo_outlined),
+              tooltip: AppStrings.t(AppStringKeys.navoNewStory),
+              onPressed: () => openStoryComposer(context),
+            ),
+          ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.only(top: AppSpacing.md),

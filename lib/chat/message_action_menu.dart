@@ -23,6 +23,7 @@ enum MessageAction {
   retrySend(HeroAppIcons.paperPlane, 'mediaTaskRetry'),
   copy(HeroAppIcons.file, AppStringKeys.messageActionCopy),
   selectText(HeroAppIcons.font, AppStringKeys.messageActionSelectText),
+  readTime(HeroAppIcons.clock, AppStringKeys.privateReadTime),
   copyLink(HeroAppIcons.link, AppStringKeys.messageActionCopyLink),
   edit(HeroAppIcons.pen, AppStringKeys.messageActionEdit),
   translate(HeroAppIcons.language, AppStringKeys.messageActionTranslate),
@@ -68,6 +69,7 @@ enum MessageActionSource { normal, video }
 class MessageActionPermissions {
   const MessageActionPermissions({
     this.canCopy = true,
+    this.canReadTime = false,
     this.canGetLink = true,
     this.canEdit = true,
     this.canReply = true,
@@ -80,6 +82,7 @@ class MessageActionPermissions {
   });
 
   final bool canCopy;
+  final bool canReadTime;
   final bool canGetLink;
   final bool canEdit;
   final bool canReply;
@@ -92,6 +95,7 @@ class MessageActionPermissions {
 
   MessageActionPermissions copyWith({
     bool? canCopy,
+    bool? canReadTime,
     bool? canGetLink,
     bool? canEdit,
     bool? canReply,
@@ -104,6 +108,7 @@ class MessageActionPermissions {
   }) {
     return MessageActionPermissions(
       canCopy: canCopy ?? this.canCopy,
+      canReadTime: canReadTime ?? this.canReadTime,
       canGetLink: canGetLink ?? this.canGetLink,
       canEdit: canEdit ?? this.canEdit,
       canReply: canReply ?? this.canReply,
@@ -191,7 +196,7 @@ class MessageActionMenu extends StatelessWidget {
 
   List<MessageAction> _actions(bool translationEnabled) {
     // Call logs / special messages: only 删除 (no copy/reply/forward/react).
-    if (message.isCall) {
+    if (message.isCall || message.isOneTimeNote) {
       return [
         if (permissions.canReport) MessageAction.report,
         if (permissions.canDelete) MessageAction.delete,
@@ -222,6 +227,8 @@ class MessageActionMenu extends StatelessWidget {
         (hasSelectableText || _hasCopyableText)) {
       result.add(MessageAction.selectText);
     }
+    if (permissions.canReadTime && message.isOutgoing)
+      result.add(MessageAction.readTime);
     if (showCopyLink && permissions.canGetLink) {
       result.add(MessageAction.copyLink);
     }

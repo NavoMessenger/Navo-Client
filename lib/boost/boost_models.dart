@@ -77,6 +77,64 @@ class BoostSlot {
   bool inCooldown(int now) => cooldownUntilDate > now;
 }
 
+/// A transfer is approved for a specific set of source chats. Read Telegram's
+/// current assignments again after the dialog, which may stay open indefinitely.
+/// Null means that confirmation was declined or the selection became stale.
+Future<TdObject?> submitVerifiedBoost({
+  required int chatId,
+  required List<int> slotIds,
+  required List<BoostSlot> displayed,
+  required List<int> applied,
+  required Future<TdObject> Function(TdObject) query,
+  required Future<bool> Function() confirmTransfer,
+  required bool Function() current,
+}) async {
+  final sources = {
+    for (final slot in displayed)
+      if (slotIds.contains(slot.slotId)) slot.slotId: slot.boostedChatId,
+  };
+  if (sources.length != slotIds.length || sources.isEmpty) return null;
+  Future<bool> verify() async {
+    if (!current()) return false;
+    final status = await query({
+      '@type': 'getChatBoostStatus',
+      'chat_id': chatId,
+    });
+    final ids = status.int64Array('applied_slot_ids');
+    if (!current() ||
+        status.type != 'chatBoostStatus' ||
+        ids == null ||
+        ids.length != applied.length ||
+        !applied.every(ids.contains) ||
+        ids.any(slotIds.contains)) {
+      return false;
+    }
+    final result = await query({'@type': 'getAvailableChatBoostSlots'});
+    if (result.type != 'chatBoostSlots' || !current()) return false;
+    final slots = result.objects('slots') ?? const <TdObject>[];
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    for (final id in slotIds) {
+      final matches = slots.where((s) => s.integer('slot_id') == id);
+      if (matches.length != 1) return false;
+      final row = matches.single;
+      final owner = row.int64('currently_boosted_chat_id');
+      if (owner != sources[id] ||
+          owner == chatId ||
+          (row.integer('cooldown_until_date') ?? now + 1) > now ||
+          (row.integer('expiration_date') ?? 0) <= now) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  if (!await verify() || !current()) return null;
+  if (sources.values.any((id) => id != 0)) {
+    if (!await confirmTransfer() || !await verify() || !current()) return null;
+  }
+  return query({'@type': 'boostChat', 'chat_id': chatId, 'slot_ids': slotIds});
+}
+
 /// A perk unlocked by a chat boost level, rendered from
 /// `chatBoostLevelFeatures`. [count] carries per-day/per-count values when the
 /// feature is a quantity (0 when the perk is a plain boolean).

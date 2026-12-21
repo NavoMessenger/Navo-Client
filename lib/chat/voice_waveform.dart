@@ -59,9 +59,12 @@ class RecordedVoiceWaveform {
 Map<String, dynamic> voiceNoteInput(
   String path,
   int duration,
-  String waveform,
-) => {
+  String waveform, {
+  bool once = false,
+}) => {
   '@type': 'inputMessageVoiceNote',
+  if (once)
+    'self_destruct_type': {'@type': 'messageSelfDestructTypeImmediately'},
   'voice_note': {
     '@type': 'inputVoiceNote',
     'voice_note': {'@type': 'inputFileLocal', 'path': path},

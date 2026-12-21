@@ -87,7 +87,7 @@ Future<bool> canForwardToChat(
   final status = group.obj('status');
   switch (status?.type) {
     case 'chatMemberStatusCreator':
-      return true;
+      return status?['is_member'] != false;
     case 'chatMemberStatusAdministrator':
       return !channel ||
           status?.obj('rights')?.boolean('can_post_messages') == true;
@@ -97,10 +97,19 @@ Future<bool> canForwardToChat(
     case 'chatMemberStatusRestricted':
       if (status?.boolean('is_member') == false) return false;
   }
-  return !channel &&
-      ChatSendPermissions.fromTd(
-        status?.obj('permissions') ?? chat.obj('permissions'),
-      ).any;
+  if (channel ||
+      group['is_channel'] == true ||
+      group['is_broadcast_group'] == true ||
+      group['is_direct_messages_group'] == true ||
+      (status?.type != 'chatMemberStatusMember' &&
+          status?.type != 'chatMemberStatusRestricted'))
+    return false;
+  if (ChatSendPermissions.fromTd(
+    status?.obj('permissions') ?? chat.obj('permissions'),
+  ).any)
+    return true;
+  return superId != null &&
+      await GroupBoostAccess.exempts(group, query, allowPaid: true);
 }
 
 /// Read the requested prefix, extending TDLib only when its local list is short.

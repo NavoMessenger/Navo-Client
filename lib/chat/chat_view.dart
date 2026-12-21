@@ -1,3 +1,5 @@
+import '../miniapp/telegram_invoice_checkout.dart';
+import '../boost/chat_boost_view.dart';
 import '../app/transition_idle_work.dart';
 //
 //  chat_view.dart
@@ -878,6 +880,9 @@ class _ChatViewState extends State<ChatView>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appActive = isVisualForegroundLifecycle(state);
+    if (state == AppLifecycleState.resumed && _vm.groupBoost.enabled) {
+      unawaited(_vm.refreshGroupBoost());
+    }
     // Shared clocks and decoder governors own lifecycle pausing. Preserve the
     // current visible grants so unlock resumes the same mounted resources.
     if (!_appActive) {
@@ -2083,6 +2088,20 @@ class _ChatViewState extends State<ChatView>
       }
       return;
     }
+    if (button.isBuy) {
+      final clientId = _vm.keyboardClientId;
+      if (clientId == null ||
+          !TdClient.shared.isClientActiveForSlot(_accountSlot, clientId)) {
+        return;
+      }
+      await openMessageInvoice(
+        context,
+        message.chatId ?? _vm.chatId,
+        message.id,
+        clientId: clientId,
+      );
+      return;
+    }
     if (button.isCallback) {
       try {
         final answer = await _vm.answerCallbackButton(message.id, button);
@@ -2260,6 +2279,35 @@ class _ChatViewState extends State<ChatView>
           unawaited(showMessageTextSelectionSheet(context, target));
         }
         break;
+      case MessageAction.readTime:
+        final id = _vm.chatId;
+        final clientId = _vm.mediaSendClientId;
+        try {
+          final value = await TdClient.shared.queryTo({
+            '@type': 'getMessageReadDate',
+            'chat_id': id,
+            'message_id': message.id,
+          }, clientId);
+          if (!mounted || _vm.chatId != id || clientId != _vm.mediaSendClientId)
+            return;
+          final date = DateTime.fromMillisecondsSinceEpoch(
+            (value.integer('read_date') ?? 0) * 1000,
+          );
+          final labels = MaterialLocalizations.of(context);
+          final label = switch (value.type) {
+            'messageReadDateRead' =>
+              '${labels.formatMediumDate(date)} ${labels.formatTimeOfDay(TimeOfDay.fromDateTime(date), alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context))}',
+            'messageReadDateUnread' => AppStringKeys.privateReadNotYet,
+            'messageReadDateTooOld' => AppStringKeys.privateReadOld,
+            'messageReadDateMyPrivacyRestricted' =>
+              AppStringKeys.privateReadOwnHidden,
+            _ => AppStringKeys.privateReadHidden,
+          };
+          showToast(context, label);
+        } catch (_) {
+          if (mounted)
+            showToast(context, AppStringKeys.topicPostContentActionFailed);
+        }
       case MessageAction.copyLink:
         await _copyMessageLink(message);
       case MessageAction.edit:
@@ -4418,6 +4466,32 @@ class _ChatViewState extends State<ChatView>
     // Subscribed to a channel you can't post in → mute/unmute (like official).
     if (_vm.isChannel && _vm.isMember && !_vm.isDirectMessagesGroup) {
       return _channelMuteBar();
+    }
+    if (_vm.canBoostToSend) {
+      final vm = _vm;
+      return SafeArea(
+        top: false,
+        child: glassFloatingBar(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: TextButton.icon(
+            icon: const Icon(Icons.bolt_rounded),
+            label: Text(
+              AppStrings.t(AppStringKeys.boostToSend),
+              textAlign: TextAlign.center,
+            ),
+            onPressed: () async {
+              if (!vm.canBoostToSend) return;
+              await ChatBoostView.show(
+                context,
+                chatId: vm.chatId,
+                title: vm.peerTitle,
+                unlockCount: vm.groupBoost.required,
+              );
+              if (mounted && identical(vm, _vm)) await vm.refreshGroupBoost();
+            },
+          ),
+        ),
+      );
     }
     return _disabledComposer(_vm.sendDisabledReason);
   }
@@ -7033,6 +7107,7 @@ class _ChatViewState extends State<ChatView>
       });
       final next = fallback.copyWith(
         canCopy: properties.boolean('can_be_copied'),
+        canReadTime: properties.boolean('can_get_read_date'),
         canGetLink: properties.boolean('can_get_link'),
         canEdit: properties.boolean('can_be_edited'),
         canReply: properties.boolean('can_be_replied'),

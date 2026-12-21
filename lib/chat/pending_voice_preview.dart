@@ -4,10 +4,16 @@ import 'package:flutter/foundation.dart';
 typedef VoicePreviewScope = ({int slot, int clientId, int chatId, int topicId});
 
 class PendingVoicePreview {
-  const PendingVoicePreview(this.path, this.duration, {this.waveform = ''});
+  const PendingVoicePreview(
+    this.path,
+    this.duration, {
+    this.waveform = '',
+    this.once = false,
+  });
   final String path;
   final int duration;
   final String waveform;
+  final bool once;
 }
 
 class PendingVoicePreviews extends ChangeNotifier {

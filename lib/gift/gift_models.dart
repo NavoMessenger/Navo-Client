@@ -43,6 +43,7 @@ class MessageGiftInfo {
     this.dayCount = 0,
     this.premiumGiftCode = '',
     this.isUnclaimed = false,
+    this.isFromGiveaway = false,
     this.gifterUserId = 0,
     this.receiverUserId = 0,
     this.upgradedGiftName = '',
@@ -64,7 +65,11 @@ class MessageGiftInfo {
   final int monthCount;
   final int dayCount;
   final String premiumGiftCode;
+
+  /// The giveaway had no chosen winner for this prize. This says nothing
+  /// about activation, which only checkPremiumGiftCode can establish.
   final bool isUnclaimed;
+  final bool isFromGiveaway;
   final int gifterUserId;
   final int receiverUserId;
   final String upgradedGiftName;
@@ -344,7 +349,8 @@ class GiftParse {
         return MessageGiftInfo(
           kind: type!,
           premiumGiftCode: content.str('code') ?? '',
-          isUnclaimed: content.boolean('is_unclaimed') ?? true,
+          isUnclaimed: content.boolean('is_unclaimed') ?? false,
+          isFromGiveaway: content.boolean('is_from_giveaway') ?? false,
           monthCount: content.integer('month_count') ?? 0,
           dayCount: content.integer('day_count') ?? 0,
           sticker: stickerMedia(content.obj('sticker')),

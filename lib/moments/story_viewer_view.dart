@@ -16,19 +16,33 @@ import 'package:navo/l10n/app_localizations.dart';
 import 'package:navo/theme/app_theme.dart';
 import 'package:video_player/video_player.dart';
 
+import '../app/navo_router.dart';
+import '../chat/chat_picker_view.dart';
 import '../components/app_icons.dart';
+import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
 import '../components/media_loading_backdrop.dart';
 import '../components/photo_avatar.dart';
+import '../components/toast.dart';
 import '../media/media_session_coordinator.dart';
+import '../settings/app_lock_controller.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
-import '../tdlib/td_reports.dart';
 import '../tdlib/td_image_loader.dart';
 import '../tdlib/td_models.dart';
+import '../tdlib/td_reports.dart';
+import 'story_actions.dart';
 
 class _StoryMedia {
-  _StoryMedia(this.imageFile, this.caption, this.isVideo, this.videoFile);
+  _StoryMedia(
+    this.imageFile,
+    this.caption,
+    this.isVideo,
+    this.videoFile,
+    this.forwardable,
+    this.replyable,
+  );
+  final bool forwardable, replyable;
   final TdFileRef? imageFile; // photo, or a video's thumbnail
   final String caption;
   final bool isVideo;
@@ -41,10 +55,12 @@ class StoryViewerView extends StatefulWidget {
     required this.chatId,
     required this.storyIds,
     this.initialIndex = 0,
+    this.expectedClientId,
   });
   final int chatId;
   final List<int> storyIds;
   final int initialIndex;
+  final int? expectedClientId;
 
   @override
   State<StoryViewerView> createState() => _StoryViewerViewState();
@@ -66,10 +82,42 @@ class _StoryViewerViewState extends State<StoryViewerView>
   VideoPlayerController?
   _videoController; // inline video playback (video stories)
   bool _videoStarting = false;
+  bool _acting = false;
+  StreamSubscription<int>? _accountChanges;
+  StreamSubscription<TdObject>? _storyUpdates;
+
+  bool get _active =>
+      mounted &&
+      _reports.isCurrent &&
+      (widget.expectedClientId == null ||
+          widget.expectedClientId == _reports.clientId) &&
+      !AppLockController.shared.locked &&
+      !AppLockController.shared.decoyMode;
+
+  void _invalidate() {
+    if (!mounted) return;
+    _loadGeneration++;
+    _exposedStory = null;
+    unawaited(_storyExposure.hide());
+    final player = _videoController;
+    _videoController = null;
+    if (player != null)
+      unawaited(MediaSessionCoordinator.shared.disposeController(player));
+    setState(() {
+      _current = null;
+      _loadError = true;
+      if (!_active) {
+        _senderPhoto = null;
+        _senderName = '';
+      }
+    });
+  }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _accountChanges?.cancel();
+    _storyUpdates?.cancel();
     _loadGeneration++;
     unawaited(_storyExposure.close());
     final controller = _videoController;
@@ -89,6 +137,36 @@ class _StoryViewerViewState extends State<StoryViewerView>
     if (widget.storyIds.isNotEmpty) {
       _index = widget.initialIndex.clamp(0, widget.storyIds.length - 1);
     }
+    if (!_active || widget.storyIds.isEmpty) {
+      _loadError = true;
+      return;
+    }
+    _accountChanges = TdClient.shared.onActiveClientChanged.listen((_) {
+      if (!_active) _invalidate();
+    });
+    _storyUpdates = TdClient.shared
+        .subscribe(types: const {'updateStoryDeleted', 'updateStory'})
+        .listen((event) {
+          if (!_active) return;
+          if (event.type == 'updateStoryDeleted' &&
+              event.int64('story_poster_chat_id') == widget.chatId &&
+              event.integer('story_id') == widget.storyIds[_index]) {
+            _invalidate();
+          }
+          final updated = event.obj('story');
+          if (updated?.int64('poster_chat_id') == widget.chatId &&
+              updated?.integer('id') == widget.storyIds[_index] &&
+              _current != null) {
+            // Drop stale media or controls when the publisher changes or removes a story.
+            final media = _current!;
+            if ((updated?['can_be_forwarded'] == true) != media.forwardable ||
+                (updated?['can_be_replied'] == true && widget.chatId > 0) !=
+                    media.replyable ||
+                (updated?.obj('caption')?.str('text') ?? '') != media.caption) {
+              unawaited(_load(_index));
+            }
+          }
+        });
     _resolveSender();
     _load(_index);
   }
@@ -96,10 +174,11 @@ class _StoryViewerViewState extends State<StoryViewerView>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) {
+      unawaited(_videoController?.pause());
       _exposedStory = null;
       unawaited(_storyExposure.hide());
-    } else if (mounted) {
-      setState(() {});
+    } else if (_active && widget.storyIds.isNotEmpty) {
+      unawaited(_load(_index));
     }
   }
 
@@ -109,7 +188,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
         '@type': 'getChat',
         'chat_id': widget.chatId,
       }, _reports.clientId);
-      if (!mounted) return;
+      if (!_active) return;
       setState(() {
         final t = chat.str('title');
         if (t != null && t.isNotEmpty) _senderName = t;
@@ -119,7 +198,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
   }
 
   Future<void> _load(int index) async {
-    if (index < 0 || index >= widget.storyIds.length) return;
+    if (!_active || index < 0 || index >= widget.storyIds.length) return;
     final generation = ++_loadGeneration;
     _exposedStory = null;
     unawaited(_storyExposure.hide());
@@ -140,13 +219,22 @@ class _StoryViewerViewState extends State<StoryViewerView>
 
     try {
       final story = await TdClient.shared
-          .queryTo({
-            '@type': 'getStory',
-            'story_poster_chat_id': widget.chatId,
-            'story_id': sid,
-            'only_local': false,
-          }, _reports.clientId)
+          .queryTo(
+            {
+              '@type': 'getStory',
+              'story_poster_chat_id': widget.chatId,
+              'story_id': sid,
+              'only_local': false,
+            },
+            _reports.clientId,
+            refresh: true,
+          )
           .timeout(const Duration(seconds: 20));
+      if (!_active ||
+          story.type != 'story' ||
+          story.int64('poster_chat_id') != widget.chatId ||
+          story.integer('id') != sid)
+        throw const FormatException();
       final content = story.obj('content');
       final caption = story.obj('caption')?.str('text') ?? '';
       TdFileRef? imageFile;
@@ -183,7 +271,14 @@ class _StoryViewerViewState extends State<StoryViewerView>
           _index != index)
         return;
       setState(
-        () => _current = _StoryMedia(imageFile, caption, isVideo, videoFile),
+        () => _current = _StoryMedia(
+          imageFile,
+          caption,
+          isVideo,
+          videoFile,
+          story.boolean('can_be_forwarded') == true,
+          story.boolean('can_be_replied') == true && widget.chatId > 0,
+        ),
       );
     } catch (_) {
       if (mounted &&
@@ -213,7 +308,8 @@ class _StoryViewerViewState extends State<StoryViewerView>
   /// swipe-only).
   Future<void> _onTapMedia() async {
     final m = _current;
-    if (m == null || !m.isVideo || m.videoFile == null) return;
+    if (_acting || !_active || m == null || !m.isVideo || m.videoFile == null)
+      return;
 
     final existing = _videoController;
     if (existing != null && existing.value.isInitialized) {
@@ -229,13 +325,21 @@ class _StoryViewerViewState extends State<StoryViewerView>
       m.videoFile!.id,
       accountSlot: _accountSlot,
     );
-    if (!mounted || _current != m || path == null) {
+    if (!_active || _acting || _current != m || path == null) {
       _videoStarting = false;
       return;
     }
     final c = MediaSessionCoordinator.shared.createFileController(path);
     try {
       await c.initialize();
+      if (!_active ||
+          _acting ||
+          _current != m ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        await MediaSessionCoordinator.shared.disposeController(c);
+        _videoStarting = false;
+        return;
+      }
       await c.setLooping(true);
       await c.play();
     } catch (_) {
@@ -243,7 +347,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
       _videoStarting = false;
       return;
     }
-    if (!mounted || _current != m) {
+    if (!_active || _acting || _current != m) {
       await MediaSessionCoordinator.shared.disposeController(c);
       _videoStarting = false;
       return;
@@ -272,6 +376,92 @@ class _StoryViewerViewState extends State<StoryViewerView>
       _load(_index);
     } else {
       Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _send({required bool reply}) async {
+    if (_acting || !_active || _current == null) return;
+    final generation = _loadGeneration;
+    final sid = widget.storyIds[_index];
+    bool current() =>
+        _active &&
+        generation == _loadGeneration &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    setState(() => _acting = true);
+    try {
+      await _videoController?.pause();
+      if (!current() || !mounted) return;
+      var destination = widget.chatId;
+      String? text;
+      if (reply) {
+        var value = '';
+        text = await showGlassDialog<String>(
+          context: context,
+          title: AppStrings.t(AppStringKeys.momentsReplyToUser, {
+            'value1': _senderName,
+          }),
+          content: TextField(
+            autofocus: true,
+            minLines: 1,
+            maxLines: 4,
+            maxLength: 4096,
+            onChanged: (s) => value = s,
+          ),
+          actions: (ctx) => [
+            glassDialogAction(
+              label: AppStrings.t(AppStringKeys.countryPickerCancel),
+              onTap: () => Navigator.pop(ctx),
+            ),
+            glassDialogAction(
+              label: AppStrings.t(AppStringKeys.composerSend),
+              emphasized: true,
+              onTap: () {
+                if (value.trim().isNotEmpty) Navigator.pop(ctx, value);
+              },
+            ),
+          ],
+        );
+        if (text == null) return;
+      } else {
+        final selected = await NavoRouter.pushPage<ChatSummary>(
+          context,
+          ChatPickerView(
+            title: AppStringKeys.chatForwardToTitle,
+            chatFilter: (chat) =>
+                chat.kind != ChatKind.secret && chat.kind != ChatKind.unknown,
+          ),
+        );
+        if (selected == null || !current() || !mounted) return;
+        destination = selected.id;
+        if (!await confirmDialog(
+          context,
+          title: AppStringKeys.chatForwardToTitle,
+          message: selected.title,
+          confirmText: AppStringKeys.composerSend,
+        ))
+          return;
+      }
+      bool ready() => current() && ModalRoute.isCurrentOf(context) == true;
+      if (!ready()) return;
+      final actions = StoryActions(
+        widget.chatId,
+        sid,
+        (q) => TdClient.shared.queryTo(q, _reports.clientId, refresh: true),
+        ready,
+      );
+      final accepted = await actions.send(destination, reply: text);
+      if (mounted && current())
+        showToast(
+          context,
+          accepted
+              ? AppStringKeys.deliverySending
+              : AppStringKeys.deliveryFailed,
+        );
+    } catch (_) {
+      if (mounted && current())
+        showToast(context, AppStringKeys.deliveryFailed);
+    } finally {
+      if (mounted) setState(() => _acting = false);
     }
   }
 
@@ -383,6 +573,33 @@ class _StoryViewerViewState extends State<StoryViewerView>
                             ),
                           ),
                         ),
+                        if (_current?.replyable == true)
+                          IconButton(
+                            tooltip: AppStrings.t(
+                              AppStringKeys.momentsReplyToUser,
+                              {'value1': _senderName},
+                            ),
+                            onPressed: _acting
+                                ? null
+                                : () => _send(reply: true),
+                            icon: const Icon(
+                              Icons.reply_rounded,
+                              color: Colors.white,
+                            ),
+                          ),
+                        if (_current?.forwardable == true)
+                          IconButton(
+                            tooltip: AppStrings.t(
+                              AppStringKeys.messageActionForward,
+                            ),
+                            onPressed: _acting
+                                ? null
+                                : () => _send(reply: false),
+                            icon: const Icon(
+                              Icons.forward_outlined,
+                              color: Colors.white,
+                            ),
+                          ),
                         GestureDetector(
                           onTap: () => Navigator.of(context).pop(),
                           child: const SizedBox(

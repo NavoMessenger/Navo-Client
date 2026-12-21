@@ -236,6 +236,8 @@ class MacosCommand extends PlatformBuildCommand {
         'macos',
         '--no-pub',
         '--release',
+        if (storeProfile == null && outMode != 'app')
+          '--dart-define=NAVO_DIRECT_INVOICES=true',
         '--build-name=$version',
         '--build-number=$stamp',
         ...defines,

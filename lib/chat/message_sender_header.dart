@@ -73,6 +73,11 @@ class MessageSenderHeader extends StatelessWidget {
           message.senderName!,
           style: MessagePresentationStyle.auxiliary(premiumNameColor),
         ),
+        if (message.senderBoostCount > 0 && (message.senderId ?? 0) > 0)
+          Text(
+            '⚡${message.senderBoostCount}',
+            style: MessagePresentationStyle.auxiliary(premiumNameColor),
+          ),
         if (_viaBotLabel() != null) _viaBotChip(context),
         if (showPremiumStatus)
           Opacity(

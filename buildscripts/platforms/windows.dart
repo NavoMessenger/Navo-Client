@@ -146,6 +146,7 @@ class WindowsCommand extends PlatformBuildCommand {
         'windows',
         '--no-pub',
         '--release',
+        '--dart-define=NAVO_DIRECT_INVOICES=true',
         '--build-name=$version',
         '--build-number=$stamp',
         if (stagedFlutter) '--config-only',

@@ -958,6 +958,7 @@ class _TopicChatViewState extends State<TopicChatView> {
                         : Colors.transparent,
                   ),
                   child: _TopicPostRow(
+                    clientId: _clientId,
                     chatId: widget.chat.id,
                     post: post,
                     sender: _senderCache[post.message.senderId],
@@ -1058,6 +1059,7 @@ class _TopicTabIcon extends StatelessWidget {
 
 class _TopicPostRow extends StatelessWidget {
   const _TopicPostRow({
+    required this.clientId,
     required this.chatId,
     required this.post,
     required this.onLike,
@@ -1068,6 +1070,7 @@ class _TopicPostRow extends StatelessWidget {
   });
 
   final int chatId;
+  final int clientId;
   final _TopicPost post;
   final TopicPostSenderInfo? sender;
   final VoidCallback onLike;
@@ -1120,6 +1123,7 @@ class _TopicPostRow extends StatelessWidget {
             if (_hasRenderableContent) ...[
               const SizedBox(height: 14),
               TopicPostContent(
+                clientId: clientId,
                 chatId: chatId,
                 message: post.message,
                 text: text,

@@ -1,32 +1,38 @@
-import '../tdlib/user_read_refresh.dart';
 import 'dart:async';
 import 'dart:math' as math;
-import 'package:intl/intl.dart';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../call/group/group_call_ui.dart';
+import 'package:intl/intl.dart';
+
 import '../app/navo_router.dart';
+import '../call/group/group_call_ui.dart';
 import '../components/desktop.dart';
-import '../components/photo_avatar.dart';
+import '../components/navo_glass_components.dart';
 import '../components/overlay_frame.dart';
+import '../components/photo_avatar.dart';
 import '../components/viewport_visibility.dart';
+import '../gift/gift_purchase_offer_card.dart';
+import '../giveaway/giveaway_service.dart';
+import '../giveaway/giveaway_view.dart';
+import '../l10n/app_localizations.dart';
+import '../tdlib/service_message_event.dart';
+import '../tdlib/service_message_presentation.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../tdlib/telegram_entity_store.dart';
-import '../tdlib/service_message_event.dart';
+import '../tdlib/user_read_refresh.dart';
 import '../theme/app_theme.dart';
 import '../theme/background_store.dart';
 import '../theme/td_background_preview.dart';
-import 'link_handler.dart';
-import 'full_image_viewer.dart';
 import 'chat_message_navigation_scope.dart';
-import 'message_presentation.dart';
+import 'full_image_viewer.dart';
+import 'link_handler.dart';
 import 'message_metadata_updates.dart';
+import 'message_presentation.dart';
 import 'message_reaction_chip.dart';
-import '../tdlib/service_message_presentation.dart';
 import 'service_message_repository.dart';
-import '../gift/gift_purchase_offer_card.dart';
 import 'service_message_style.dart';
 
 export 'service_message_style.dart';
@@ -149,7 +155,7 @@ class _ServiceMessageRowState extends State<ServiceMessageRow> {
       }
     });
     _entities = TelegramEntityStore.shared.changes.listen((change) {
-      if (!_current(_version) || !_started) return;
+      if (!_current(_version) || !_started || _event.isGiveaway) return;
       final e = _event;
       if (change.id == e.actorId || e.userIds.contains(change.id))
         _hydrateEntities(_version);
@@ -225,6 +231,7 @@ class _ServiceMessageRowState extends State<ServiceMessageRow> {
       return runUserReadRefresh(() => _start(retry: true));
     if (_started && !retry) return;
     _started = true;
+    if (_event.isGiveaway) return;
     final v = _version;
     unawaited(_hydrateEntities(v));
     final e = _event, id = eTarget;
@@ -330,6 +337,19 @@ class _ServiceMessageRowState extends State<ServiceMessageRow> {
         target: _target?.message,
       );
   Future<void> _details() async {
+    if (_event.isGiveaway) {
+      if (_event.type == 'messageGiveawayCreated' || !_current(_version))
+        return;
+      await NavoRouter.pushPage<void>(
+        context,
+        GiveawayView(
+          message: widget.message,
+          chatTitle: widget.chatTitle,
+          session: GiveawaySession.capture(),
+        ),
+      );
+      return;
+    }
     await showOverlayRoute<void>(
       context: context,
       presentation: OverlayPresentation.form,
@@ -383,7 +403,22 @@ class _ServiceMessageRowState extends State<ServiceMessageRow> {
     );
   }
 
+  String _giveawayChatName(int id) {
+    if (id == widget.message.chatId && widget.chatTitle.isNotEmpty) {
+      return widget.chatTitle;
+    }
+    return TelegramEntityStore.shared.cached(
+              TelegramEntityType.chat,
+              id,
+            )?['title']
+            as String? ??
+        '$id';
+  }
+
   List<String> _detailLines() {
+    if (_event.isGiveaway) {
+      return giveawayLines(_event, context.l10n, _giveawayChatName);
+    }
     final f = _event.fields;
     final lines = <String>[];
     final amount = f['total_amount'], currency = f['currency'];
@@ -581,7 +616,11 @@ class _ServiceMessageRowState extends State<ServiceMessageRow> {
             visible: visible,
           );
         }
-        final p = _presentation;
+        final p = _event.isGiveaway
+            ? ServiceMessagePresentation([
+                ServiceTextPart(giveawayTitle(_event, context.l10n)),
+              ], card: true)
+            : _presentation;
         for (final r in _recognizers) {
           r.dispose();
         }
@@ -659,8 +698,12 @@ class _ServiceMessageRowState extends State<ServiceMessageRow> {
             );
           },
         );
+        final giveawayPost = _event.type == 'messageGiveaway';
         if (p.card)
           label = Container(
+            constraints: giveawayPost
+                ? const BoxConstraints(maxWidth: 356)
+                : null,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: background,
@@ -669,29 +712,56 @@ class _ServiceMessageRowState extends State<ServiceMessageRow> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                label,
-                if (_preview(visible) case final preview?)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: preview,
-                  ),
-                ..._detailLines().map(
-                  (s) => Text(
-                    s,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: foreground,
-                      fontSize: AppTextSize.callout,
+                if (giveawayPost)
+                  _GiveawayPost(
+                    event: _event,
+                    name: _giveawayChatName,
+                    preview: _preview(visible),
+                    onOpen: _details,
+                  )
+                else ...[
+                  label,
+                  if (_preview(visible) case final preview?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: preview,
+                    ),
+                  ..._detailLines().map(
+                    (s) => Text(
+                      s,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: foreground,
+                        fontSize: AppTextSize.callout,
+                      ),
                     ),
                   ),
-                ),
-                TextButton(
-                  onPressed: _details,
-                  child: Text(
-                    _zh ? '查看详情' : 'View details',
-                    style: TextStyle(color: foreground),
+                  if (_event.type != 'messageGiveawayCreated')
+                    TextButton(
+                      onPressed: _details,
+                      child: Text(
+                        _event.isGiveaway
+                            ? context.l10n.t(AppStringKeys.giveawayDetails)
+                            : _zh
+                            ? '查看详情'
+                            : 'View details',
+                        style: TextStyle(color: foreground),
+                      ),
+                    ),
+                ],
+                if (ServiceMessageEvent.normalCardTypes.contains(_event.type))
+                  MessageMetadataRegion(
+                    message: widget.message,
+                    updates: MessageMetadataScope.of(context),
+                    builder: (m) => MessageMeta(
+                      message: MessageMetaSnapshot.fromMessage(m),
+                      outgoing: m.isOutgoing,
+                      color: foreground,
+                      isChannel: widget.isChannel ?? false,
+                      isRead:
+                          MessageMetadataScope.of(context)?.isRead(m) ?? false,
+                    ),
                   ),
-                ),
               ],
             ),
           );
@@ -706,18 +776,6 @@ class _ServiceMessageRowState extends State<ServiceMessageRow> {
                   _zh ? '摘要暂未载入 · 重试' : 'Preview unavailable · Retry',
                 ),
               ),
-              if (ServiceMessageEvent.normalCardTypes.contains(_event.type))
-                MessageMetadataRegion(
-                  message: widget.message,
-                  updates: MessageMetadataScope.of(context),
-                  builder: (m) => MessageMeta(
-                    message: MessageMetaSnapshot.fromMessage(m),
-                    outgoing: m.isOutgoing,
-                    color: Colors.white,
-                    isRead:
-                        MessageMetadataScope.of(context)?.isRead(m) ?? false,
-                  ),
-                ),
             ],
           );
         return Padding(
@@ -728,11 +786,14 @@ class _ServiceMessageRowState extends State<ServiceMessageRow> {
               child: _withReactions(
                 GestureDetector(
                   onTap:
-                      const {
-                        'messageVideoChatStarted',
-                        'messageVideoChatScheduled',
-                        'messageInviteVideoChatParticipants',
-                      }.contains(_event.type)
+                      _event.isGiveaway &&
+                          _event.type != 'messageGiveawayCreated'
+                      ? _details
+                      : const {
+                          'messageVideoChatStarted',
+                          'messageVideoChatScheduled',
+                          'messageInviteVideoChatParticipants',
+                        }.contains(_event.type)
                       ? () {
                           final id = widget.message.chatId;
                           if (id != null) unawaited(openGroupCall(context, id));
@@ -771,6 +832,118 @@ class _ServiceMessageRowState extends State<ServiceMessageRow> {
       },
     ),
   );
+}
+
+/// Rendering a post uses only its payload and cached titles. Membership and
+/// eligibility are checked on the detail page after an explicit action.
+class _GiveawayPost extends StatelessWidget {
+  const _GiveawayPost({
+    required this.event,
+    required this.name,
+    required this.preview,
+    required this.onOpen,
+  });
+
+  final ServiceMessageEvent event;
+  final String Function(int) name;
+  final Widget? preview;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final colors = context.colors;
+    final prizes = giveawayPrizeLines(event, l);
+    final rules = giveawayRuleLines(event, l, name, compact: true);
+    return DefaultTextStyle(
+      textAlign: TextAlign.center,
+      style: DefaultTextStyle.of(context).style.copyWith(
+        color: serviceMessageForegroundColor(context),
+        fontSize: AppTextSize.callout,
+        height: 1.4,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              giveawayTitle(event, l),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+          const SizedBox(height: 8),
+          preview ??
+              ExcludeSemantics(
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    CircleAvatar(
+                      radius: 29,
+                      backgroundColor: colors.action.withValues(alpha: .12),
+                      child: Icon(
+                        Icons.redeem_rounded,
+                        color: colors.action,
+                        size: 36,
+                      ),
+                    ),
+                    PositionedDirectional(
+                      end: 0,
+                      top: 0,
+                      child: Icon(
+                        Icons.auto_awesome_rounded,
+                        size: 18,
+                        color: colors.warning,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          const SizedBox(height: 8),
+          for (final (i, line) in prizes.indexed)
+            Text(
+              line,
+              style: TextStyle(
+                fontSize: i == 0 ? AppTextSize.sectionTitle : AppTextSize.body,
+                fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w600,
+              ),
+            ),
+          Divider(color: colors.divider, height: 22),
+          for (final line in rules)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 1),
+              child: Text(line),
+            ),
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final action = l.t(AppStringKeys.giveawayCheck);
+              final style = DefaultTextStyle.of(
+                context,
+              ).style.copyWith(fontWeight: AppTextWeight.semibold);
+              final painter = TextPainter(
+                text: TextSpan(text: action, style: style),
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context),
+              )..layout(maxWidth: math.max(1, constraints.maxWidth - 32));
+              final height = math.max(44.0, painter.height + 16);
+              painter.dispose();
+              return NavoGlassButton(
+                width: constraints.maxWidth,
+                height: height,
+                borderRadius: AppRadius.pill,
+                prominent: true,
+                label: action,
+                onPressed: onOpen,
+                child: Text(action, textAlign: TextAlign.center),
+              );
+            },
+          ),
+          const SizedBox(height: 4),
+        ],
+      ),
+    );
+  }
 }
 
 /// Fallback for comment lists without a conversation scope. Reference counted:

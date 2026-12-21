@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
-/// Schema: TDLib 1.8.65, a8f21f5230172634becc1739050ef23ecd6ea291.
-/// Only display-safe fields are retained. Never persist arbitrary event JSON.
+/// Schema: tool/tdlib_schema.json.
+/// Only display-safe fields are exposed. Never persist arbitrary event JSON.
 @immutable
 class ServiceMessageEvent {
   const ServiceMessageEvent({
@@ -13,7 +13,13 @@ class ServiceMessageEvent {
     this.targetMessageId,
     this.targetChatId,
     this.topicId,
+    this._starsCredit,
   });
+
+  // In-memory only. Never expose this ID to display fields, storage or logs.
+  final String? _starsCredit;
+  bool get hasStarsCredit => _starsCredit?.isNotEmpty == true;
+  bool matchesStarsCredit(String? id) => hasStarsCredit && _starsCredit == id;
   final String type;
   final int actorId;
   final bool actorIsChat;
@@ -55,6 +61,19 @@ class ServiceMessageEvent {
       'requested to disable content protection',
     ),
     'messageChatAddMembers': ('邀请了成员', 'added members'),
+    'messageChatJoinFromCommunity': ('通过社区加入', 'joined through a community'),
+    'messageChatAddedToCommunity': (
+      '将聊天加入了社区',
+      'added the chat to a community',
+    ),
+    'messageChatRemovedFromCommunity': (
+      '将聊天移出了社区',
+      'removed the chat from a community',
+    ),
+    'messageUnpaidMessagesAllowedByLink': (
+      '通过链接获得了免费发言权限',
+      'can send messages for free via a link',
+    ),
     'messageChatJoinByLink': ('通过邀请链接加入', 'joined via invite link'),
     'messageChatJoinByRequest': ('通过申请加入', 'joined by request'),
     'messageChatDeleteMember': ('移除了成员', 'removed a member'),
@@ -127,6 +146,14 @@ class ServiceMessageEvent {
   // Ordinary giveaway posts remain replyable/forwardable content, not service
   // actions; they share the card renderer, not service-message permissions.
   static const normalCardTypes = {'messageGiveaway', 'messageGiveawayWinners'};
+  static const giveawayTypes = {
+    ...normalCardTypes,
+    'messageGiveawayCreated',
+    'messageGiveawayCompleted',
+    'messageGiveawayPrizeStars',
+  };
+  bool get isGiveaway => giveawayTypes.contains(type);
+
   static const cardTypes = {
     ...normalCardTypes,
     'messageGiveawayPrizeStars',
@@ -173,6 +200,10 @@ class ServiceMessageEvent {
     'message_count',
     'is_enabled',
     'winner_count',
+    'additional_chat_count',
+    'only_new_members',
+    'is_star_giveaway',
+    'was_refunded',
     'unclaimed_prize_count',
     'comment',
     'edit_icon_custom_emoji_id',
@@ -230,9 +261,32 @@ class ServiceMessageEvent {
       }
     }
     final parameters = content['parameters'];
-    if (parameters is Map && parameters['winners_selection_date'] is int)
-      safe['actual_winners_selection_date'] =
-          parameters['winners_selection_date'];
+    if (parameters is Map && content['@type'] == 'messageGiveaway') {
+      safe['winners_selection_date'] = number(
+        parameters['winners_selection_date'],
+      );
+      for (final key in [
+        'only_new_members',
+        'has_public_winners',
+        'prize_description',
+      ]) {
+        if (parameters[key] is bool || parameters[key] is String) {
+          safe[key] = parameters[key];
+        }
+      }
+      final chats = parameters['additional_chat_ids'];
+      final countries = parameters['country_codes'];
+      if (chats is List) {
+        safe['additional_chat_ids'] = List<int>.unmodifiable(
+          chats.map(number).whereType<int>().where((id) => id < 0).toSet(),
+        );
+      }
+      if (countries is List) {
+        safe['country_codes'] = List<String>.unmodifiable(
+          countries.whereType<String>(),
+        );
+      }
+    }
     if (content['winner_user_ids'] is List) {
       for (final value in content['winner_user_ids'] as List) {
         final id = number(value);
@@ -279,7 +333,7 @@ class ServiceMessageEvent {
         if (price[key] is num) safe[key] = price[key];
       }
     }
-    // Deliberately don't retain invoice_payload, order_info, transaction IDs,
+    // Display fields exclude invoice_payload, order_info, transaction IDs,
     // Web App data, passport elements, or credentials.
     for (final key in [
       'marked_as_done_task_ids',
@@ -299,8 +353,17 @@ class ServiceMessageEvent {
       actorId: number(sender?['user_id'] ?? sender?['chat_id']) ?? 0,
       actorIsChat: sender?['@type'] == 'messageSenderChat',
       fields: Map.unmodifiable(safe),
+      starsCredit:
+          content['@type'] == 'messageGiveawayPrizeStars' &&
+              content['transaction_id'] is String
+          ? content['transaction_id'] as String
+          : null,
       userIds: List.unmodifiable(ids.toSet()),
-      targetChatId: number(content['invoice_chat_id']),
+      targetChatId: number(
+        content['invoice_chat_id'] ??
+            content['boosted_chat_id'] ??
+            (parameters is Map ? parameters['boosted_chat_id'] : null),
+      ),
       topicId: topicId,
       targetMessageId: number(
         content['message_id'] ??

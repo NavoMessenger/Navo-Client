@@ -1,0 +1,40 @@
+diff --git a/td/telegram/ConfigManager.cpp b/td/telegram/ConfigManager.cpp
+--- a/td/telegram/ConfigManager.cpp
++++ b/td/telegram/ConfigManager.cpp
+@@ -1503,9 +1503,9 @@
+   static const FlatHashSet<Slice, SliceHash> ignored_options(
+       {"channel_color_level_min", "default_emoji_statuses_stickerset_id", "dialog_filters_enabled",
+        "dialog_filters_tooltip", "forum_upgrade_participants_min", "getfile_experimental_params",
+-       "giveaway_gifts_purchase_available", "groupcall_video_participants_max", "ios_display_passkeys",
++       "groupcall_video_participants_max", "ios_display_passkeys",
+        "message_animated_emoji_max", "qr_login_camera", "qr_login_code", "round_video_recorder_2_allowed",
+-       "stargifts_blocked", "starref_connect_allowed", "starref_program_allowed", "stars_purchase_blocked",
++       "stargifts_blocked", "starref_connect_allowed", "starref_program_allowed",
+        "stars_rating_learnmore_url", "stickers_emoji_cache_time", "stories_export_nopublic_link", "stories_posting",
+        "stories_venue_search_username", "story_expire_period", "test", "upload_max_fileparts_default",
+        //
+diff --git a/td/telegram/BoostManager.cpp b/td/telegram/BoostManager.cpp
+--- a/td/telegram/BoostManager.cpp
++++ b/td/telegram/BoostManager.cpp
+@@ -213,6 +213,13 @@
+         });
+     auto boost_count = max(0, result->boosts_);
+     auto gift_code_boost_count = clamp(result->gift_boosts_, 0, boost_count);
++    if (dialog_id_.get_type() == DialogType::Channel) {
++      auto channel_id = dialog_id_.get_channel_id();
++      if (td_->chat_manager_->is_megagroup_channel(channel_id) &&
++          td_->chat_manager_->get_channel_my_boost_count(channel_id) != static_cast<int32>(result->my_boost_slots_.size())) {
++        td_->chat_manager_->reload_channel_full(channel_id, Auto(), "GetBoostsStatusQuery");
++      }
++    }
+     promise_.set_value(td_api::make_object<td_api::chatBoostStatus>(
+         result->boost_url_, std::move(result->my_boost_slots_), result->level_, gift_code_boost_count, boost_count,
+         result->current_level_boosts_, result->next_level_boosts_, premium_member_count, premium_member_percentage,
+@@ -251,4 +258,7 @@
+     auto result = result_ptr.move_as_ok();
+     LOG(DEBUG) << "Receive result for ApplyBoostQuery: " << to_string(result);
++    if (dialog_id_.get_type() == DialogType::Channel) {
++      td_->chat_manager_->reload_channel_full(dialog_id_.get_channel_id(), Auto(), "ApplyBoostQuery");
++    }
+     promise_.set_value(get_chat_boost_slots_object(td_, std::move(result)));
+   }

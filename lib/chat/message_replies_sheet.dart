@@ -5,6 +5,7 @@
 //  reply into the message thread.
 //
 
+import '../miniapp/telegram_invoice_checkout.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -54,11 +55,13 @@ Future<void> showMessageRepliesSheet({
   onToggleChecklistTask,
   ValueChanged<ChatMessage>? onOpenForward,
 }) {
+  final clientId = TdClient.shared.requestClientId;
   return showFixedGlassSheet<void>(
     context: context,
     heightFraction: 0.78,
     useSafeArea: true,
     builder: (context) => _MessageRepliesSheet(
+      clientId: clientId,
       chatId: chatId,
       message: message,
       peerTitle: peerTitle,
@@ -82,6 +85,7 @@ class _ThreadTarget {
 
 class _MessageRepliesSheet extends StatefulWidget {
   const _MessageRepliesSheet({
+    required this.clientId,
     required this.chatId,
     required this.message,
     required this.peerTitle,
@@ -95,6 +99,7 @@ class _MessageRepliesSheet extends StatefulWidget {
     this.onOpenForward,
   });
 
+  final int clientId;
   final int chatId;
   final ChatMessage message;
   final String peerTitle;
@@ -195,11 +200,12 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
 
   Future<void> _load() async {
     final generation = ++_loadGeneration;
-    final clientId = TdClient.shared.requestClientId;
+    final clientId = widget.clientId;
     bool current() =>
         mounted &&
         generation == _loadGeneration &&
         clientId == TdClient.shared.requestClientId;
+    if (!current()) return;
     setState(() {
       _loading = true;
       _unavailable = false;
@@ -413,12 +419,13 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
   ) async {
     final chatId = message.chatId ?? _actionChatId;
     final checklist = message.checklist;
-    if (checklist == null) return;
+    if (checklist == null || !checklist.canMarkAsDone) return;
     final taskIndex = checklist.tasks.indexWhere((t) => t.id == taskId);
     if (taskIndex < 0) return;
     final task = checklist.tasks[taskIndex];
     final previous = task.isCompleted;
-    if (previous == completed) return;
+    if (previous == completed || task.updating) return;
+    task.updating = true;
     setState(() => task.isCompleted = completed);
     try {
       await TdClient.shared.query({
@@ -434,6 +441,8 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
         setState(() => task.isCompleted = previous);
         showToast(context, AppStringKeys.checklistToggleFailed);
       }
+    } finally {
+      task.updating = false;
     }
   }
 
@@ -461,6 +470,9 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
   }
 
   Future<void> _pressButton(ChatMessage message, MessageButton button) async {
+    if (button.isBuy && widget.clientId != TdClient.shared.requestClientId) {
+      return;
+    }
     if (widget.onButtonTap != null) {
       widget.onButtonTap!(message, button);
       return;
@@ -520,6 +532,15 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
       if (mounted) {
         showToast(context, AppStringKeys.topicPostContentCopied);
       }
+      return;
+    }
+    if (button.isBuy) {
+      await openMessageInvoice(
+        context,
+        message.chatId ?? _actionChatId,
+        message.id,
+        clientId: widget.clientId,
+      );
       return;
     }
     if (button.isCallback) {

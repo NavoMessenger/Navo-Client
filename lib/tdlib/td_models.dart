@@ -602,6 +602,9 @@ class ChatMessage {
     this.callDuration = 0,
     this.contentType,
     this.senderId,
+    this.senderBoostCount = 0,
+    this.isOneTimeNote = false,
+    this.videoNote,
     this.senderPhoto,
     this.image,
     this.imageWidth,
@@ -627,6 +630,7 @@ class ChatMessage {
     this.stickerFileId,
     this.stickerSetId,
     this.isAnimatedEmoji = false,
+    this.storyReference,
     this.location,
     this.contact,
     this.voice,
@@ -706,6 +710,9 @@ class ChatMessage {
   /// photo vs a video-thumb, or plain text vs an audio/poll placeholder).
   String? contentType;
   int? senderId;
+  final int senderBoostCount;
+  final bool isOneTimeNote;
+  final TdFileRef? videoNote;
   TdFileRef? senderPhoto;
   TdFileRef? image; // photo / sticker / video-thumb / gif
   int? imageWidth;
@@ -750,6 +757,7 @@ class ChatMessage {
   int? stickerFileId; // any sticker's file id (for "add to favorites")
   int? stickerSetId; // the sticker's set id (for 表情详情)
   bool isAnimatedEmoji; // single-emoji message (messageAnimatedEmoji)
+  final ({int poster, int id})? storyReference;
   MessageLocation? location;
   MessageContact? contact;
   MessageVoice? voice;
@@ -966,7 +974,7 @@ class ChatMessage {
   /// Whether message repeat may apply: service messages and call
   /// logs can't be copied by the server; every other kind goes through
   /// forwardMessages(send_copy) and is repeatable.
-  bool get isRepeatable => !isService && !isCall;
+  bool get isRepeatable => !isService && !isCall && !isOneTimeNote;
 
   /// Photo / video / document / etc. captions are edited via editMessageCaption.
   bool get supportsCaptionEdit {
@@ -1024,6 +1032,7 @@ class MessageButton {
     this.switchInlineAllowGroups = true,
     this.switchInlineAllowChannels = true,
     this.isReplyKeyboard = false,
+    this.request,
     this.style = 'buttonStyleDefault',
   });
 
@@ -1042,6 +1051,8 @@ class MessageButton {
   final bool switchInlineAllowGroups;
   final bool switchInlineAllowChannels;
   final bool isReplyKeyboard;
+  final TdObject? request;
+  bool get disabled => type == 'inlineKeyboardButtonTypeDisabled';
 
   bool get isSwitchInline =>
       type == 'inlineKeyboardButtonTypeSwitchInline' ||
@@ -1054,8 +1065,9 @@ class MessageButton {
   bool get isCallback =>
       type == 'inlineKeyboardButtonTypeCallback' ||
       type == 'inlineKeyboardButtonTypeCallbackWithPassword' ||
-      type == 'inlineKeyboardButtonTypeCallbackGame' ||
-      type == 'inlineKeyboardButtonTypeBuy';
+      type == 'inlineKeyboardButtonTypeCallbackGame';
+
+  bool get isBuy => type == 'inlineKeyboardButtonTypeBuy';
 
   bool get isWebApp =>
       type == 'inlineKeyboardButtonTypeWebApp' ||
@@ -1238,7 +1250,12 @@ class MessageChecklistTask {
     required this.id,
     required this.text,
     required this.isCompleted,
+    this.completionDate = 0,
+    this.completedBy,
   });
+  final int completionDate;
+  final TdObject? completedBy;
+  bool updating = false;
   final int id;
   final String text;
   bool isCompleted;
@@ -1248,11 +1265,13 @@ class MessageChecklist {
   MessageChecklist({
     required this.title,
     required this.tasks,
-    this.canMarkAsDone = true,
+    this.canMarkAsDone = false,
+    this.canAddTasks = false,
   });
   final String title;
   final List<MessageChecklistTask> tasks;
   final bool canMarkAsDone;
+  final bool canAddTasks;
 
   int get completedCount => tasks.where((t) => t.isCompleted).length;
 }
@@ -1864,6 +1883,13 @@ abstract final class TDParse {
 
     // 引用: messageReplyToMessage may already carry quote / content / origin.
     final replyTo = message.obj('reply_to');
+    final story = content?.type == 'messageStory'
+        ? content
+        : replyTo?.type == 'messageReplyToStory'
+        ? replyTo
+        : null;
+    final poster = story?.int64('story_poster_chat_id') ?? 0;
+    final storyId = story?.integer('story_id') ?? 0;
     int? replyToMessageId;
     int? replyToChatId;
     int? replyToDate;
@@ -1991,6 +2017,11 @@ abstract final class TDParse {
         callDuration: callDuration,
         contentType: content?.type,
         senderId: senderId,
+        senderBoostCount:
+            sender?.type == 'messageSenderUser' &&
+                message['is_outgoing'] != true
+            ? message.integer('sender_boost_count') ?? 0
+            : 0,
         senderTitle:
             _cleanString(message.str('sender_tag')) ??
             _cleanString(message.str('author_signature')),
@@ -2017,8 +2048,19 @@ abstract final class TDParse {
         stickerFileId: media.stickerFileId,
         stickerSetId: media.stickerSetId,
         isAnimatedEmoji: media.isAnimatedEmoji,
+        storyReference: poster != 0 && storyId > 0
+            ? (poster: poster, id: storyId)
+            : null,
         location: locationAttachment(content),
         contact: contactAttachment(content),
+        isOneTimeNote:
+            message.obj('self_destruct_type')?.type ==
+                'messageSelfDestructTypeImmediately' &&
+            (content?.type == 'messageVoiceNote' ||
+                content?.type == 'messageVideoNote'),
+        videoNote: content?.type == 'messageVideoNote'
+            ? fileRef(content?.obj('video_note')?.obj('video'))
+            : null,
         voice: voiceAttachment(content),
         gift: GiftParse.messageGiftInfo(content),
         replyToMessageId: replyToMessageId,
@@ -2646,6 +2688,10 @@ abstract final class TDParse {
       switchInlineAllowGroups: type?.boolean('allow_group_chats') ?? true,
       switchInlineAllowChannels: type?.boolean('allow_channel_chats') ?? true,
       isReplyKeyboard: isReplyKeyboard,
+      request:
+          isReplyKeyboard && typeName.startsWith('keyboardButtonTypeRequest')
+          ? type
+          : null,
       style: button.obj('style')?.type ?? 'buttonStyleDefault',
     );
   }
@@ -3515,13 +3561,18 @@ abstract final class TDParse {
           MessageChecklistTask(
             id: id,
             text: t.obj('text')?.str('text') ?? '',
-            isCompleted: t.boolean('is_completed') ?? false,
+            isCompleted:
+                (t.integer('completion_date') ?? 0) > 0 ||
+                t.obj('completed_by') != null,
+            completionDate: t.integer('completion_date') ?? 0,
+            completedBy: t.obj('completed_by'),
           ),
     ];
     return MessageChecklist(
       title: title,
       tasks: tasks,
-      canMarkAsDone: content?.boolean('can_mark_tasks_as_done') ?? true,
+      canMarkAsDone: list.boolean('can_mark_tasks_as_done') ?? false,
+      canAddTasks: list.boolean('can_add_tasks') ?? false,
     );
   }
 
@@ -3640,11 +3691,24 @@ abstract final class TDParse {
   static MessageLocation? locationAttachment(Map<String, dynamic>? content) {
     if (content == null) return null;
     switch (content.type) {
+      case 'messageLiveLocation':
       case 'messageLocation':
-        final l = content.obj('location');
+        final live = content.type == 'messageLiveLocation';
+        final l = live
+            ? content.obj('location')?.obj('location')
+            : content.obj('location');
         final lat = l?.dbl('latitude'), lon = l?.dbl('longitude');
-        if (lat != null && lon != null) {
-          return MessageLocation(latitude: lat, longitude: lon);
+        if (lat != null &&
+            lon != null &&
+            lat.isFinite &&
+            lon.isFinite &&
+            lat.abs() <= 90 &&
+            lon.abs() <= 180) {
+          return MessageLocation(
+            latitude: lat,
+            longitude: lon,
+            title: live ? messageText(content) : null,
+          );
         }
       case 'messageVenue':
         final v = content.obj('venue');
@@ -3926,6 +3990,21 @@ abstract final class TDParse {
         return content.str('emoji') ??
             content.obj('animated_emoji')?.str('emoji') ??
             telegramText(AppStringKeys.composerAnimatedEmojiPreview);
+      case 'messageLiveLocation':
+        return telegramText(
+          (content.integer('expires_in') ?? 0) > 0
+              ? AppStringKeys.navoLiveLocation
+              : AppStringKeys.navoLocationEnded,
+        );
+      case 'messageTonConnectRequest':
+        return 'TON Connect · ${content.str("dapp_name") ?? ""}';
+      case 'messageTonWalletTransfer':
+        return telegramText(AppStringKeys.navoTonTransfer);
+      case 'messageStakeDice':
+        final value = content.integer('value') ?? 0;
+        return value > 0
+            ? '🎲 $value'
+            : telegramText(AppStringKeys.tdMessageDice);
       case 'messageLocation':
         return telegramText(AppStringKeys.composerLocationPreview);
       case 'messageVenue':

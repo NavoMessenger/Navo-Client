@@ -118,6 +118,11 @@ SCHEDULER_PATCH="$REPO_ROOT/third_party/tdlib-patches/navo-shared-client-schedul
 git -C "$TD_SRC" apply --check "$SCHEDULER_PATCH"
 git -C "$TD_SRC" apply "$SCHEDULER_PATCH"
 
+# Let clients check the server flags before presenting giveaway purchases.
+GIVEAWAY_PATCH="$REPO_ROOT/third_party/tdlib-patches/navo-giveaway-config.patch"
+git -C "$TD_SRC" apply --check "$GIVEAWAY_PATCH"
+git -C "$TD_SRC" apply "$GIVEAWAY_PATCH"
+
 # Ensure Navo symbols are exported on Apple platforms.
 EXPORT_LIST="$TD_SRC/tdclientjson_export_list"
 if [[ -f "$EXPORT_LIST" ]]; then

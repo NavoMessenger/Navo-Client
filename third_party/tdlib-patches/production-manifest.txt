@@ -10,3 +10,4 @@ patch navo-silence-album-iv-noise.patch
 patch navo-force-server-older-history.patch
 patch navo-bot-ton-revenue.patch
 patch navo-shared-client-scheduler.patch
+patch navo-giveaway-config.patch

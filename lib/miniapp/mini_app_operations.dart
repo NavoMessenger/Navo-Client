@@ -9,7 +9,22 @@ typedef MiniAppCall = Future<TdObject> Function(String action, TdObject args);
 /// The WebView never supplies a TDLib method, account, bot ID or payment form ID.
 /// On desktop this object lives in the main engine, one per tracked window.
 class MiniAppOperations {
-  MiniAppOperations(this.client, this.clientId, this.botId, this.active);
+  MiniAppOperations(this.client, this.clientId, this.botId, this.active)
+    : _directInvoice = null,
+      _beforeSubmit = null;
+
+  /// This path is reachable only from a native app route. WebView arguments
+  /// never select the input invoice or the purchasing account.
+  MiniAppOperations.checkout(
+    this.client,
+    this.clientId,
+    this.active,
+    TdObject invoice, {
+    required Future<void> Function() this._beforeSubmit,
+  }) : botId = 0,
+       _directInvoice = Map.unmodifiable(invoice);
+  final Future<void> Function()? _beforeSubmit;
+  final TdObject? _directInvoice;
   final TdClient client;
   final int clientId, botId;
   final bool Function() active;
@@ -20,7 +35,9 @@ class MiniAppOperations {
   bool _paying = false;
 
   Future<TdObject> _query(TdObject request) async {
-    if (!active() || botId <= 0) throw StateError('Inactive Mini App');
+    if (!active() || (botId <= 0 && _directInvoice == null)) {
+      throw StateError('Inactive Mini App');
+    }
     final result = await client.queryTo(
       request,
       clientId,
@@ -40,6 +57,10 @@ class MiniAppOperations {
   }
 
   Future<TdObject> call(String action, TdObject args) async {
+    if (_directInvoice != null &&
+        !const {'invoice', 'order', 'pay'}.contains(action)) {
+      throw UnsupportedError(action);
+    }
     final bot = {'bot_user_id': botId};
     switch (action) {
       case 'custom':
@@ -87,9 +108,14 @@ class MiniAppOperations {
         final form = await _query({
           '@type': 'getPaymentForm',
           'theme': args['theme'],
-          'input_invoice': {'@type': 'inputInvoiceName', 'name': slug},
+          'input_invoice':
+              _directInvoice ?? {'@type': 'inputInvoiceName', 'name': slug},
         });
-        final seller = await _identity(form.int64('seller_bot_user_id')!);
+        final sellerId = form.int64('seller_bot_user_id') ?? 0;
+        final seller =
+            sellerId == 0 && _directInvoice?.type == 'inputInvoiceTelegram'
+            ? 'Telegram'
+            : await _identity(sellerId);
         if (form.int64('id') == null) throw const FormatException();
         _form = form;
         _slug = slug;
@@ -152,6 +178,7 @@ class MiniAppOperations {
         }
         _paying = true;
         _form = null;
+        var sending = false;
         try {
           if (credentials?.type == 'inputCredentialsSaved') {
             final id = credentials?['saved_credentials_id'];
@@ -163,13 +190,21 @@ class MiniAppOperations {
             }
             final password = args.str('password') ?? '';
             if (password.isNotEmpty) {
-              await _query({
+              final state = await _query({
                 '@type': 'createTemporaryPassword',
                 'password': password,
                 'valid_for': 60,
               });
+              if (state['has_password'] != true) {
+                throw StateError('Temporary password unavailable');
+              }
             }
           }
+          // No request before this point can debit the account.
+          final mark = _beforeSubmit;
+          if (mark != null) await mark();
+          if (!active()) throw StateError('Inactive Mini App');
+          sending = true;
           final result = await _query({
             '@type': 'sendPaymentForm',
             'input_invoice': invoice,
@@ -180,15 +215,13 @@ class MiniAppOperations {
             'tip_amount': 0,
           });
           return {
-            'status': result['success'] == true
-                ? 'paid'
-                : (result.str('verification_url') ?? '').isNotEmpty
-                ? 'pending'
-                : 'failed',
+            // Even a malformed response cannot establish that a payment
+            // failed once the form reached Telegram.
+            'status': result['success'] == true ? 'paid' : 'pending',
             'url': result.str('verification_url'),
           };
         } on TimeoutException {
-          return {'status': 'pending'};
+          return {'status': sending ? 'pending' : 'failed'};
         } finally {
           _paying = false;
         }
@@ -201,7 +234,7 @@ class MiniAppOperations {
     if (_form == null || args['slug'] != _slug || args['id'] != _form!['id']) {
       throw StateError('Stale invoice');
     }
-    return {'@type': 'inputInvoiceName', 'name': _slug};
+    return _directInvoice ?? {'@type': 'inputInvoiceName', 'name': _slug};
   }
 
   Future<TdObject> _sendPhone(bool unblock) async {

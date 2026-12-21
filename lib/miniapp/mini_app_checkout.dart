@@ -254,7 +254,7 @@ class _MiniAppCheckoutState extends State<MiniAppCheckout> {
         );
       }
     }
-    if (card) return;
+    if (card || widget.slug.isEmpty) return;
     yield NavoGlassButton(
       onPressed: busy
           ? null

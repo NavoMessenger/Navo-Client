@@ -102,6 +102,7 @@ class AndroidCommand extends PlatformBuildCommand {
         'apk',
         '--no-pub',
         '--release',
+        '--dart-define=NAVO_DIRECT_INVOICES=true',
         '--split-per-abi',
         '--target-platform',
         platforms,

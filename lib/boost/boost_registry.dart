@@ -1,7 +1,7 @@
 //
 //  boost_registry.dart
 //
-//  Local "My Boosts" tracker. TDLib 1.8.65 (the pinned build) has no
+//  Local "My Boosts" tracker. TDLib 1.8.70 has no
 //  getMyBoostStatus, so this store remembers which chats the current account
 //  boosted and for how long. It is fed from successful boostChat calls and
 //  from getChatBoostStatus reads, and powers the My Boosts overview.
@@ -61,20 +61,16 @@ class BoostRegistry extends ChangeNotifier {
 
   SharedPreferences? _prefs;
   final Map<int, Map<int, BoostedChatRecord>> _bySlot = {};
-  bool _loaded = false;
 
   Future<SharedPreferences> _ensurePrefs() async {
     return _prefs ??= await SharedPreferences.getInstance();
   }
 
   Future<void> ensureLoaded() async {
-    if (_loaded) return;
+    if (_bySlot.containsKey(TdClient.shared.activeSlot)) return;
     final prefs = await _ensurePrefs();
     final slot = TdClient.shared.activeSlot;
-    if (_bySlot.containsKey(slot)) {
-      _loaded = true;
-      return;
-    }
+    if (_bySlot.containsKey(slot)) return;
     final raw = prefs.getString('$_keyPrefix$slot');
     final records = <int, BoostedChatRecord>{};
     if (raw != null && raw.isNotEmpty) {
@@ -93,12 +89,10 @@ class BoostRegistry extends ChangeNotifier {
       } catch (_) {}
     }
     _bySlot[slot] = records;
-    _loaded = true;
   }
 
   void invalidateSlot(int slot) {
     _bySlot.remove(slot);
-    _loaded = false;
   }
 
   /// Boosted chats for the active account, most recent first.
@@ -117,8 +111,10 @@ class BoostRegistry extends ChangeNotifier {
     required int boostCount,
     required int expirationDate,
   }) async {
-    await ensureLoaded();
     final slot = TdClient.shared.activeSlot;
+    final clientId = TdClient.shared.requestClientId;
+    await ensureLoaded();
+    if (!TdClient.shared.isClientActiveForSlot(slot, clientId)) return;
     final records = _bySlot.putIfAbsent(slot, () => {});
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     records[chatId] = BoostedChatRecord(
@@ -136,24 +132,35 @@ class BoostRegistry extends ChangeNotifier {
   /// Refreshes the slot count from a getChatBoostStatus read; keeps the last
   /// known expiration when the status no longer reports one.
   Future<void> recordStatus(int chatId, int boostCount) async {
-    await ensureLoaded();
     final slot = TdClient.shared.activeSlot;
+    final clientId = TdClient.shared.requestClientId;
+    await ensureLoaded();
+    if (!TdClient.shared.isClientActiveForSlot(slot, clientId)) return;
     final records = _bySlot.putIfAbsent(slot, () => {});
     final existing = records[chatId];
-    if (existing == null) return;
+    if (existing == null && boostCount == 0) return;
+    if (boostCount <= 0) {
+      records.remove(chatId);
+      notifyListeners();
+      await _persist(slot, records);
+      return;
+    }
     records[chatId] = BoostedChatRecord(
       chatId: chatId,
       boostCount: boostCount,
-      expirationDate: existing.expirationDate,
-      updatedAt: existing.updatedAt,
+      expirationDate: existing?.expirationDate ?? 0,
+      updatedAt:
+          existing?.updatedAt ?? DateTime.now().millisecondsSinceEpoch ~/ 1000,
     );
     notifyListeners();
     await _persist(slot, records);
   }
 
   Future<void> remove(int chatId) async {
-    await ensureLoaded();
     final slot = TdClient.shared.activeSlot;
+    final clientId = TdClient.shared.requestClientId;
+    await ensureLoaded();
+    if (!TdClient.shared.isClientActiveForSlot(slot, clientId)) return;
     final records = _bySlot[slot];
     if (records == null || records.remove(chatId) == null) return;
     notifyListeners();

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/chat/composer_local_media.dart';
+import 'package:navo/chat/outgoing_media_files.dart';
 import 'package:navo/platform/navo_clipboard.dart';
 
 void main() {
@@ -21,6 +22,9 @@ void main() {
     );
   });
   tearDown(() async {
+    // Wait for the queued ownership journal before deleting its temporary root.
+    await OutgoingMediaFiles.initialize();
+    await OutgoingMediaFiles.flush(requireDurable: true);
     binding.defaultBinaryMessenger.setMockMethodCallHandler(clipboard, null);
     binding.defaultBinaryMessenger.setMockMethodCallHandler(temporary, null);
     debugDefaultTargetPlatformOverride = null;

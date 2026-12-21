@@ -25,6 +25,8 @@ class ChecklistComposerView extends StatefulWidget {
 }
 
 class _ChecklistComposerViewState extends State<ChecklistComposerView> {
+  bool _allowAdd = false;
+  bool _allowMark = true;
   final _title = TextEditingController();
   final List<TextEditingController> _tasks = [TextEditingController()];
 
@@ -72,7 +74,7 @@ class _ChecklistComposerViewState extends State<ChecklistComposerView> {
         .map((t) => t.text.trim())
         .where((t) => t.isNotEmpty)
         .toList();
-    Navigator.of(context).pop((title, tasks));
+    Navigator.of(context).pop((title, tasks, _allowAdd, _allowMark));
   }
 
   @override
@@ -109,25 +111,38 @@ class _ChecklistComposerViewState extends State<ChecklistComposerView> {
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 children: [
-                _card([
-                  _field(
-                    _title,
-                    AppStrings.t(AppStringKeys.checklistComposerTitleLabel),
-                    autofocus: true,
-                  ),
-                ]),
-                const SizedBox(height: 14),
-                _card([
-                  for (var i = 0; i < _tasks.length; i++) ...[
-                    if (i > 0) const InsetDivider(leadingInset: 16),
-                    _taskRow(i),
-                  ],
-                  const InsetDivider(leadingInset: 16),
-                  _addRow(),
-                ]),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Text(
+                  _card([
+                    _field(
+                      _title,
+                      AppStrings.t(AppStringKeys.checklistComposerTitleLabel),
+                      autofocus: true,
+                    ),
+                  ]),
+                  const SizedBox(height: 14),
+                  _card([
+                    for (var i = 0; i < _tasks.length; i++) ...[
+                      if (i > 0) const InsetDivider(leadingInset: 16),
+                      _taskRow(i),
+                    ],
+                    const InsetDivider(leadingInset: 16),
+                    _addRow(),
+                  ]),
+                  const SizedBox(height: 14),
+                  _card([
+                    SwitchListTile(
+                      title: Text(AppStrings.t(AppStringKeys.listAllowAdd)),
+                      value: _allowAdd,
+                      onChanged: (value) => setState(() => _allowAdd = value),
+                    ),
+                    SwitchListTile(
+                      title: Text(AppStrings.t(AppStringKeys.listAllowMark)),
+                      value: _allowMark,
+                      onChanged: (value) => setState(() => _allowMark = value),
+                    ),
+                  ]),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: Text(
                       AppStrings.t(
                         AppStringKeys.checklistComposerPremiumLimitHint,
                       ),

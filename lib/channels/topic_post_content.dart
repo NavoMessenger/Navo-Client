@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
+import '../miniapp/telegram_invoice_checkout.dart';
 import '../chat/document_file_row.dart';
 import '../chat/link_handler.dart';
 import '../chat/telegram_link_parser.dart';
@@ -19,6 +20,7 @@ import '../theme/app_theme.dart';
 
 class TopicPostContent extends StatelessWidget {
   const TopicPostContent({
+    required this.clientId,
     super.key,
     required this.chatId,
     required this.message,
@@ -29,6 +31,7 @@ class TopicPostContent extends StatelessWidget {
     this.imageReactions,
   });
 
+  final int clientId;
   final int chatId;
   final ChatMessage message;
   final String text;
@@ -71,7 +74,9 @@ class TopicPostContent extends StatelessWidget {
       );
     }
     if (message.buttonRows.isNotEmpty) {
-      children.add(_TopicButtonRows(chatId: chatId, message: message));
+      children.add(
+        _TopicButtonRows(clientId: clientId, chatId: chatId, message: message),
+      );
     }
     if (children.isEmpty) return const SizedBox.shrink();
     return MessageTypographyScope(
@@ -174,8 +179,13 @@ class _TopicFileCard extends StatelessWidget {
 }
 
 class _TopicButtonRows extends StatelessWidget {
-  const _TopicButtonRows({required this.chatId, required this.message});
+  const _TopicButtonRows({
+    required this.clientId,
+    required this.chatId,
+    required this.message,
+  });
 
+  final int clientId;
   final int chatId;
   final ChatMessage message;
 
@@ -300,6 +310,10 @@ class _TopicButtonRows extends StatelessWidget {
       if (context.mounted) {
         showToast(context, AppStrings.t(AppStringKeys.topicPostContentCopied));
       }
+      return;
+    }
+    if (button.isBuy) {
+      await openMessageInvoice(context, chatId, message.id, clientId: clientId);
       return;
     }
     if (button.isCallback) {

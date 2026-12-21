@@ -9,6 +9,7 @@
 //
 
 import 'dart:async';
+import '../call/call_history_page.dart';
 
 import 'package:flutter/material.dart';
 import 'package:navo/app/navo_router.dart';
@@ -173,6 +174,14 @@ class _SettingsViewState extends State<SettingsView> {
                     HeroAppIcons.gear.data,
                     AppStrings.t(AppStringKeys.generalTitle),
                     () => const GeneralSettingsView(),
+                  ),
+                  _divider(context),
+                  _navRow(
+                    context,
+                    'call_history',
+                    HeroAppIcons.phone.data,
+                    AppStrings.t(AppStringKeys.navoCallHistory),
+                    () => const CallHistoryPage(),
                   ),
                   _divider(context),
                   _navRow(

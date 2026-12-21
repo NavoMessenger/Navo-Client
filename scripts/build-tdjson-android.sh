@@ -146,6 +146,11 @@ SCHEDULER_PATCH="$REPO_ROOT/third_party/tdlib-patches/navo-shared-client-schedul
 git -C "$TD_SRC" apply --check "$SCHEDULER_PATCH"
 git -C "$TD_SRC" apply "$SCHEDULER_PATCH"
 
+# Let clients check the server flags before presenting giveaway purchases.
+GIVEAWAY_PATCH="$REPO_ROOT/third_party/tdlib-patches/navo-giveaway-config.patch"
+git -C "$TD_SRC" apply --check "$GIVEAWAY_PATCH"
+git -C "$TD_SRC" apply "$GIVEAWAY_PATCH"
+
 # Resolve host OpenSSL for prepare_cross_compiling (Ubuntu CI + macOS Homebrew).
 HOST_OPENSSL="${HOST_OPENSSL_ROOT_DIR:-}"
 if [[ -z "$HOST_OPENSSL" ]]; then

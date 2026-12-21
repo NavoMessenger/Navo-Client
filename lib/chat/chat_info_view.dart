@@ -338,7 +338,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
       isMember: _vm.isMember || (!_vm.isGroup && !_vm.isChannel),
       isMuted: _vm.isMuted,
       hasDiscuss: _vm.linkedChatId != 0,
-      canBoost: (_vm.isGroup || _vm.isChannel) && _vm.isMember,
+      canBoost: _vm.supergroupId != null && _vm.isMember,
       canGift: _vm.isGroup || _vm.isChannel,
       hasSimilarChannels: _vm.isChannel && _hasSimilarChannels,
       // 群主/频道主始终显示入口：未收录为「推广」，已收录为「刷新资料」。

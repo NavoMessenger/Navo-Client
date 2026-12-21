@@ -30,6 +30,8 @@ import 'group_call_store.dart';
 String gc(BuildContext context, String key) =>
     AppLocalizations.of(context).t('groupCall$key');
 Future<bool> confirmCallReplacement(BuildContext context) async {
+  final td = TdClient.shared, slot = TdClient.shared.activeSlot;
+  final client = td.clientId(slot);
   if (!CallSessionCoordinator.shared.occupied) return true;
   final yes = await showNavoGlassDialog<bool>(
     context: context,
@@ -49,7 +51,12 @@ Future<bool> confirmCallReplacement(BuildContext context) async {
       ],
     ),
   );
-  if (yes != true) return false;
+  if (yes != true ||
+      !context.mounted ||
+      client == null ||
+      !td.isClientActiveForSlot(slot, client)) {
+    return false;
+  }
   await CallSessionCoordinator.shared.stopCurrent();
   return true;
 }
@@ -132,7 +139,7 @@ Future<void> openGroupCall(
   final manager = GroupCallManager.shared;
   if (manager.active &&
       manager.chatId == chatId &&
-      manager.slot == TdClient.shared.activeSlot) {
+      TdClient.shared.isClientActiveForSlot(manager.slot, manager.clientId)) {
     manager.expanded = true;
     manager.changed();
     return;
@@ -945,28 +952,33 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
       await m.setVideo(false);
       return;
     }
-    if (CallDevicePolicy.current.desktop) {
-      final epoch = m.generation;
-      final devices = await m.listCameraDevices();
-      if (!mounted || !m.current(epoch)) return;
-      if (devices.isEmpty) throw StateError('video_unavailable');
-      final id = await showNavoGlassActionSheet<String>(
-        context: context,
-        title: AppStringKeys.callSelectCamera,
-        actions: devices
-            .map(
-              (d) => NavoGlassAction<String>(
-                label: d['name'].toString(),
-                value: d['id'].toString(),
-              ),
-            )
-            .toList(),
-      );
-      if (id == null || !mounted || !m.current(epoch)) return;
-      await m.selectCamera(id);
-      if (!mounted || !m.current(epoch)) return;
+    if (CallDevicePolicy.current.cameraSelection && !await chooseCamera()) {
+      return;
     }
     await m.setVideo(true);
+  }
+
+  Future<bool> chooseCamera() async {
+    final epoch = m.generation;
+    final devices = await m.listCameraDevices();
+    if (!mounted || !m.current(epoch)) return false;
+    if (devices.isEmpty) throw StateError('video_unavailable');
+    final id = await showNavoGlassActionSheet<String>(
+      context: context,
+      title: AppStringKeys.callSelectCamera,
+      actions: devices
+          .map(
+            (d) => NavoGlassAction<String>(
+              label: d['name'].toString(),
+              value: d['id'].toString(),
+            ),
+          )
+          .toList(),
+    );
+    if (id == null || !mounted || !m.current(epoch)) return false;
+    await m.selectCamera(id);
+    if (!mounted || !m.current(epoch)) return false;
+    return true;
   }
 
   Future<void> shareScreen() async {
@@ -1367,7 +1379,19 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
                     : () => run(toggleCamera),
                 active: m.videoEnabled,
               ),
-            if (m.videoEnabled && (CallDevicePolicy.current.mobile))
+            if (m.videoEnabled &&
+                CallDevicePolicy.current.cameraSelection &&
+                m.store.canSpeak)
+              CallActionControl(
+                icon: Icons.cameraswitch,
+                label: AppLocalizations.of(
+                  context,
+                ).t(AppStringKeys.callSelectCamera),
+                onPressed: operationBusy || m.controlsBusy
+                    ? null
+                    : () => run(chooseCamera),
+              ),
+            if (m.videoEnabled && CallDevicePolicy.current.cameraFlip)
               action(
                 Icons.cameraswitch,
                 'Camera',

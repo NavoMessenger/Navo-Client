@@ -60,6 +60,10 @@ class _GroupManagementViewState extends State<GroupManagementView> {
   String _description = '';
   String _inviteLink = '';
   int? _supergroupId;
+  int _boostThreshold = 0;
+  bool _savingBoostThreshold = false;
+  bool _broadcast = false;
+  late final int _boostClientId;
   bool _isChannel = false;
   bool _joinToSend = false;
   bool _joinByRequest = false;
@@ -118,6 +122,7 @@ class _GroupManagementViewState extends State<GroupManagementView> {
   @override
   void initState() {
     super.initState();
+    _boostClientId = _client.requestClientId;
     _title = widget.title;
     _load();
   }
@@ -145,6 +150,7 @@ class _GroupManagementViewState extends State<GroupManagementView> {
             '@type': 'getSupergroup',
             'supergroup_id': _supergroupId,
           });
+          _broadcast = sg.boolean('is_broadcast_group') ?? false;
           _names = PeerUsernames.fromPeer(sg);
           _isForumGroup = sg.boolean('is_forum') ?? false;
           _joinToSend = sg.boolean('join_to_send_messages') ?? false;
@@ -153,6 +159,7 @@ class _GroupManagementViewState extends State<GroupManagementView> {
             '@type': 'getSupergroupFullInfo',
             'supergroup_id': _supergroupId,
           });
+          _boostThreshold = full.integer('unrestrict_boost_count') ?? 0;
           _description = full.str('description') ?? '';
           _inviteLink =
               full.obj('invite_link')?.str('invite_link') ??
@@ -539,6 +546,36 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                                 AppStringKeys.groupManagementPostingPermissions,
                               ),
                               [
+                                if (_canRestrictMembers &&
+                                    !_broadcast &&
+                                    _supergroupId != null) ...[
+                                  ListTile(
+                                    title: Text(
+                                      AppStrings.t(AppStringKeys.boostToUnlock),
+                                    ),
+                                    trailing: DropdownButton<int>(
+                                      value: _boostThreshold.clamp(0, 8),
+                                      items: [
+                                        for (var i = 0; i <= 8; i++)
+                                          DropdownMenuItem(
+                                            value: i,
+                                            child: Text(
+                                              i == 0
+                                                  ? AppStrings.t(
+                                                      AppStringKeys
+                                                          .chatInfoAutoDeleteOff,
+                                                    )
+                                                  : '⚡ $i',
+                                            ),
+                                          ),
+                                      ],
+                                      onChanged: _savingBoostThreshold
+                                          ? null
+                                          : _changeBoostThreshold,
+                                    ),
+                                  ),
+                                  _divider(),
+                                ],
                                 for (final entry
                                     in _permissionLabels.entries) ...[
                                   if (entry.key != _permissionLabels.keys.first)
@@ -796,6 +833,46 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                         ? AppStringKeys.groupManagementSetFailed
                         : message)),
       );
+    }
+  }
+
+  Future<void> _changeBoostThreshold(int? next) async {
+    final id = _supergroupId;
+    final clientId = _boostClientId;
+    bool active() =>
+        mounted && _client.isClientActiveForSlot(_client.activeSlot, clientId);
+    if (next == null ||
+        next < 0 ||
+        next > 8 ||
+        next == _boostThreshold ||
+        _savingBoostThreshold ||
+        !_canRestrictMembers ||
+        _broadcast ||
+        _isChannel ||
+        id == null ||
+        !active())
+      return;
+    setState(() => _savingBoostThreshold = true);
+    try {
+      await _client.queryTo({
+        '@type': 'setSupergroupUnrestrictBoostCount',
+        'supergroup_id': id,
+        'unrestrict_boost_count': next,
+      }, clientId);
+      if (!active()) return;
+      final full = await _client.queryTo(
+        {'@type': 'getSupergroupFullInfo', 'supergroup_id': id},
+        clientId,
+        refresh: true,
+      );
+      if (!active()) return;
+      _boostThreshold = full.integer('unrestrict_boost_count') ?? 0;
+      if (_boostThreshold != next) throw StateError('Setting changed');
+    } catch (_) {
+      if (mounted && active())
+        showToast(context, AppStringKeys.groupManagementPermissionSetFailed);
+    } finally {
+      if (mounted) setState(() => _savingBoostThreshold = false);
     }
   }
 

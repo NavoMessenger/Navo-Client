@@ -20,6 +20,14 @@ const idDetailFallbacks = {
 };
 
 const timerReasons = <String, String>{
+  'lib/app/refresh_rate_scope.dart':
+      'Sample local display changes during interaction, stop while idle',
+  'lib/call/call_duration_text.dart':
+      'Refresh the on-screen call duration in foreground only',
+  'lib/chat/private_note_player.dart':
+      'Dismiss private playback when local lock, lifecycle or account changes',
+  'lib/settings/web_proxy/web_proxy_transport.dart':
+      'Transport heartbeat and outstanding write deadlines for the active web proxy',
   'lib/notifications/push_device_registrar.dart':
       'Protocol device registration renewal; not metadata polling',
   'lib/resource/resource_plaza_view.dart': 'Local carousel playback',

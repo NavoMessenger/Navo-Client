@@ -42,6 +42,7 @@ StartupAccountAuthorization startupAuthorizationFromTdlibType(String? type) {
     'authorizationStateReady' => StartupAccountAuthorization.ready,
     'authorizationStateWaitPhoneNumber' =>
       StartupAccountAuthorization.waitPhoneNumber,
+    'authorizationStateWaitPremiumPurchase' ||
     'authorizationStateWaitCode' ||
     'authorizationStateWaitEmailAddress' ||
     'authorizationStateWaitEmailCode' ||

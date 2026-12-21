@@ -158,6 +158,7 @@ class _LoginViewState extends State<LoginView> {
     _syncQrLinkTimeout(auth);
     _syncICloudLoginChoice(auth);
     final beyondPhone =
+        auth.step is AuthWaitPremiumPurchase ||
         auth.step is AuthWaitCode ||
         auth.step is AuthWaitQrCode ||
         auth.step is AuthWaitEmailAddress ||
@@ -173,7 +174,9 @@ class _LoginViewState extends State<LoginView> {
     final canGoBack =
         (beyondPhone && !_forcePhone) ||
         TdClient.shared.configuredSlots.length > 1;
-    final backToPhoneOnly = !_forcePhone && auth.step is AuthWaitQrCode;
+    final backToPhoneOnly =
+        !_forcePhone &&
+        (auth.step is AuthWaitQrCode || auth.step is AuthWaitPremiumPurchase);
     return PopScope(
       canPop: !backToPhoneOnly,
       onPopInvokedWithResult: (didPop, _) {
@@ -387,7 +390,8 @@ class _LoginViewState extends State<LoginView> {
       _awaitingPhoneAdvance = false;
       return;
     }
-    if (auth.step is AuthWaitCode ||
+    if (auth.step is AuthWaitPremiumPurchase ||
+        auth.step is AuthWaitCode ||
         auth.step is AuthWaitEmailAddress ||
         auth.step is AuthWaitEmailCode ||
         auth.step is AuthWaitPassword ||
@@ -417,6 +421,7 @@ class _LoginViewState extends State<LoginView> {
         accounts.isActiveSessionReplacementPending
             ? _freshSessionWaitingStep()
             : _qrCodeStep(auth, link),
+      AuthWaitPremiumPurchase purchase => _storeRequiredStep(auth, purchase),
       AuthWaitCode(:final info) => _codeStep(auth, info),
       AuthWaitEmailAddress() => _emailAddressStep(auth),
       AuthWaitEmailCode(
@@ -1407,6 +1412,58 @@ class _LoginViewState extends State<LoginView> {
             style: AppTextStyle.footnote(c.textSecondary),
           ),
         ],
+      ],
+    );
+  }
+
+  Widget _storeRequiredStep(
+    AuthManager auth,
+    AuthWaitPremiumPurchase purchase,
+  ) {
+    final c = context.colors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Telegram Premium',
+          style: AppTextStyle.title(c.textPrimary),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 12),
+        Text(
+          AppStrings.t(AppStringKeys.loginStoreRequired),
+          textAlign: TextAlign.center,
+          style: AppTextStyle.body(c.textPrimary),
+        ),
+        if (purchase.days > 0) ...[
+          const SizedBox(height: 8),
+          Text(
+            AppStrings.t(AppStringKeys.loginStoreDuration, {
+              'value1': purchase.days,
+            }),
+            textAlign: TextAlign.center,
+            style: AppTextStyle.footnote(c.textSecondary),
+          ),
+        ],
+        if (purchase.supportEmail.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          SelectableText(
+            purchase.supportEmail,
+            textAlign: TextAlign.center,
+            style: AppTextStyle.footnote(c.textSecondary),
+          ),
+        ],
+        const SizedBox(height: 20),
+        _primaryButton(
+          auth,
+          AppStrings.t(AppStringKeys.loginWithQrCode),
+          true,
+          () => _requestQrLogin(auth),
+        ),
+        TextButton(
+          onPressed: auth.isWorking ? null : _showPhoneEntry,
+          child: Text(AppStrings.t(AppStringKeys.loginReenterPhoneNumber)),
+        ),
       ],
     );
   }

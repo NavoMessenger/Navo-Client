@@ -1397,6 +1397,7 @@ class ChatViewModel extends ChangeNotifier {
       !isDirectMessagesGroup;
 
   void _applySupergroupVisibility(Map<String, dynamic> group) {
+    _broadcastGroup = group.boolean('is_broadcast_group') ?? _broadcastGroup;
     final usernames = group.obj('usernames');
     final active = usernames?['active_usernames'];
     // editable_username can be disabled: only active names make a chat public.
@@ -1595,6 +1596,84 @@ class ChatViewModel extends ChangeNotifier {
   /// Cached account_info for the transcript card — survives action-bar dismiss.
   AccountInfoData? peerAccountInfo;
   ChatSendPermissions _chatSendPermissions = const ChatSendPermissions.all();
+  GroupBoostAccess groupBoost = const GroupBoostAccess();
+  bool _broadcastGroup = false;
+  bool get _boostEligible =>
+      peerSupergroupId != null &&
+      isGroup &&
+      isMember &&
+      _memberStatusType == 'chatMemberStatusMember' &&
+      !isChannel &&
+      !isDirectMessagesGroup &&
+      !_broadcastGroup;
+  bool get canBoostToSend =>
+      _boostEligible &&
+      groupBoost.missing > 0 &&
+      !sendPermissions.any &&
+      !currentTopicClosedForMe &&
+      !isPeerRestricted &&
+      !isTelegramTosRestricted;
+
+  void _applyMemberDefaults() {
+    sendPermissions = isChannel || _broadcastGroup
+        ? const ChatSendPermissions.none()
+        : _boostEligible && groupBoost.unlocked
+        ? const ChatSendPermissions.all()
+        : _chatSendPermissions;
+    canSendMessages = sendPermissions.any;
+    sendDisabledReason = canSendMessages
+        ? ''
+        : AppStrings.t(
+            isChannel || _broadcastGroup
+                ? AppStringKeys.chatAdminsOnlyPosting
+                : AppStringKeys.chatAllMembersMuted,
+          );
+    _applyForumTopicSendState();
+  }
+
+  void _setBoostAccess(Map<String, dynamic> full) {
+    if (!full.containsKey('unrestrict_boost_count')) return;
+    groupBoost = GroupBoostAccess.fromFull(full);
+    if (_memberStatusType == 'chatMemberStatusMember') _applyMemberDefaults();
+  }
+
+  Future<void> refreshGroupBoost() async {
+    final id = peerSupergroupId;
+    final owner = _ownedLifecycle();
+    if (owner == null || id == null || !_isLifecycleCurrent(owner)) return;
+    await _loadSupergroupFullInfo(id);
+    if (!_isLifecycleCurrent(owner) ||
+        id != peerSupergroupId ||
+        !_boostEligible ||
+        !groupBoost.enabled)
+      return;
+    // getSupergroupFullInfo can be cached just after a transfer. Verify the
+    // account's actual slots before reopening the composer.
+    final previous = groupBoost;
+    try {
+      final status = await _queryHeader(owner, {
+        '@type': 'getChatBoostStatus',
+        'chat_id': chatId,
+      });
+      if (!_isLifecycleCurrent(owner) ||
+          id != peerSupergroupId ||
+          !_boostEligible ||
+          !identical(previous, groupBoost) ||
+          status.type != 'chatBoostStatus')
+        return;
+      final slots = status['applied_slot_ids'];
+      if (slots is! List || slots.length == previous.applied) return;
+      groupBoost = GroupBoostAccess(
+        required: previous.required,
+        applied: slots.length,
+      );
+      _applyMemberDefaults();
+      notifyListeners();
+    } catch (_) {
+      // A network error must not be interpreted as a change to permissions.
+    }
+  }
+
   bool get _chatCanSend => _chatSendPermissions.any;
   bool _chatCanPin = true; // chat-wide default can_pin_messages
   /// Whether the current user may pin / unpin messages in this chat.
@@ -1614,6 +1693,39 @@ class ChatViewModel extends ChangeNotifier {
 
   /// Active bot reply keyboard for this chat (composer area).
   ReplyKeyboardMarkup? activeReplyKeyboard;
+  int? keyboardMessageId;
+  int? get keyboardClientId {
+    final owner = _ownedLifecycle();
+    return owner != null && _isLifecycleCurrent(owner) ? owner.clientId : null;
+  }
+
+  void shareMyContact(TdObject me) {
+    if (!canSendBasicMessages ||
+        !peerIsBot ||
+        isGroup ||
+        meId == null ||
+        me.int64('id') != meId ||
+        (me.str('phone_number') ?? '').isEmpty)
+      return;
+    _dispatchOutgoing(
+      _outgoingSend({
+        '@type': 'sendMessage',
+        'chat_id': chatId,
+        'input_message_content': {
+          '@type': 'inputMessageContact',
+          'contact': {
+            '@type': 'contact',
+            'first_name': me.str('first_name') ?? '',
+            'last_name': me.str('last_name') ?? '',
+            'phone_number': me['phone_number'],
+            'user_id': meId,
+            'vcard': '',
+          },
+        },
+      }),
+    );
+  }
+
   bool isForum = false;
   bool forumTopicsLoading = false;
   List<ForumTopicOption> forumTopics = const [];
@@ -2040,6 +2152,9 @@ class ChatViewModel extends ChangeNotifier {
     canChangeMessageAutoDelete,
     canSendMessages,
     sendPermissions,
+    groupBoost.applied,
+    groupBoost.required,
+    canBoostToSend,
     requiresPaidMessage,
     paidMessageStarCount,
     peerIsBot,
@@ -2356,12 +2471,13 @@ class ChatViewModel extends ChangeNotifier {
     bool completed,
   ) async {
     final checklist = message.checklist;
-    if (checklist == null) return;
+    if (checklist == null || !checklist.canMarkAsDone) return;
     final taskIndex = checklist.tasks.indexWhere((t) => t.id == taskId);
     if (taskIndex < 0) return;
     final task = checklist.tasks[taskIndex];
     final previous = task.isCompleted;
-    if (previous == completed) return;
+    if (previous == completed || task.updating) return;
+    task.updating = true;
     task.isCompleted = completed;
     notifyTranscript();
     try {
@@ -2376,6 +2492,8 @@ class ChatViewModel extends ChangeNotifier {
       task.isCompleted = previous;
       notifyTranscript();
       rethrow;
+    } finally {
+      task.updating = false;
     }
   }
 
@@ -4788,13 +4906,38 @@ class ChatViewModel extends ChangeNotifier {
     );
   }
 
-  void sendVoice(String path, int duration, {String waveform = ''}) {
-    if (!canSendVoiceNotes) return;
+  bool get canSendOneTimeNote =>
+      !isGroup &&
+      !isSecretChat &&
+      !isSavedMessages &&
+      peerUserId != null &&
+      meId != null &&
+      !peerIsBot &&
+      !isPeerDeleted &&
+      !isPeerRestricted &&
+      !isPeerBlockedByMe &&
+      !isThreadMode &&
+      !isTelegramTosRestricted &&
+      peerUserId != 777000 &&
+      !requiresPaidMessage;
+
+  void sendVoice(
+    String path,
+    int duration, {
+    String waveform = '',
+    bool once = false,
+  }) {
+    if (!canSendVoiceNotes || (once && !canSendOneTimeNote)) return;
     _dispatchOutgoing(
       _outgoingSend({
         '@type': 'sendMessage',
         'chat_id': chatId,
-        'input_message_content': voiceNoteInput(path, duration, waveform),
+        'input_message_content': voiceNoteInput(
+          path,
+          duration,
+          waveform,
+          once: once,
+        ),
       }),
     );
   }
@@ -4872,7 +5015,12 @@ class ChatViewModel extends ChangeNotifier {
   }
 
   /// 清单: send a checklist (to-do list). Creating checklists needs Premium.
-  void sendChecklist(String title, List<String> tasks) {
+  void sendChecklist(
+    String title,
+    List<String> tasks, {
+    bool allowAdd = false,
+    bool allowMark = true,
+  }) {
     if (!canSendPolls) return;
     final items = tasks
         .map((t) => t.trim())
@@ -4896,15 +5044,19 @@ class ChatViewModel extends ChangeNotifier {
                   'text': {'@type': 'formattedText', 'text': items[i]},
                 },
             ],
-            'others_can_add_tasks': false,
-            'others_can_mark_tasks_as_done': true,
+            'others_can_add_tasks': allowAdd,
+            'others_can_mark_tasks_as_done': allowMark,
           },
         },
       }),
     );
   }
 
-  Future<void> sendPoll(String question, List<String> options) async {
+  Future<void> sendPoll(
+    String question,
+    List<String> options, {
+    int? correctAnswer,
+  }) async {
     if (!canSendPolls) {
       throw StateError('Polls are not allowed in this chat');
     }
@@ -4913,7 +5065,10 @@ class ChatViewModel extends ChangeNotifier {
         .map((o) => o.trim())
         .where((o) => o.isNotEmpty)
         .toList();
-    if (q.isEmpty || opts.length < 2) {
+    if (q.isEmpty ||
+        opts.length < 2 ||
+        (correctAnswer != null &&
+            (correctAnswer < 0 || correctAnswer >= opts.length))) {
       throw ArgumentError('A poll needs a question and at least two options');
     }
     final lifecycle = _ownedLifecycle();
@@ -4927,6 +5082,7 @@ class ChatViewModel extends ChangeNotifier {
       'input_message_content': TdRequestBuilders.inputMessagePoll(
         question: q,
         options: opts,
+        correctAnswer: correctAnswer,
       ),
     }, context);
     _consumeOutgoingComposerState(context);
@@ -6076,6 +6232,8 @@ class ChatViewModel extends ChangeNotifier {
             entities.memberCount(TelegramEntityType.supergroup, supergroupId) ??
             group.integer('member_count') ??
             memberCount;
+        _broadcastGroup =
+            group.boolean('is_broadcast_group') ?? _broadcastGroup;
         isChannel = group.boolean('is_channel') ?? isChannel;
         isDirectMessagesGroup =
             group.boolean('is_direct_messages_group') ?? isDirectMessagesGroup;
@@ -6654,6 +6812,9 @@ class ChatViewModel extends ChangeNotifier {
         '@type': 'getSupergroupFullInfo',
         'supergroup_id': supergroupId,
       });
+      if (!_isLifecycleCurrent(owner) || supergroupId != peerSupergroupId)
+        return;
+      _setBoostAccess(full);
       memberCount =
           TelegramEntityStore.shared.memberCount(
             TelegramEntityType.supergroup,
@@ -7220,10 +7381,7 @@ class ChatViewModel extends ChangeNotifier {
         canSendMessages = sendPermissions.any;
         canPinMessages = _adminCanPin;
       case 'chatMemberStatusMember':
-        sendPermissions = isChannel
-            ? const ChatSendPermissions.none()
-            : _chatSendPermissions;
-        canSendMessages = isChannel ? false : _chatCanSend;
+        _applyMemberDefaults();
         canPinMessages = isChannel ? false : _chatCanPin;
       case 'chatMemberStatusLeft':
       case 'chatMemberStatusBanned':
@@ -7231,6 +7389,7 @@ class ChatViewModel extends ChangeNotifier {
       default:
         break;
     }
+    _applyForumTopicSendState();
   }
 
   String? _memberStatusType;
@@ -7289,18 +7448,11 @@ class ChatViewModel extends ChangeNotifier {
         canManageJoinRequests = _adminCanInvite;
       case 'chatMemberStatusMember':
         isMember = true;
-        sendPermissions = isChannel
-            ? const ChatSendPermissions.none()
-            : _chatSendPermissions;
-        canSendMessages = isChannel ? false : _chatCanSend;
+        _applyMemberDefaults();
         canPinMessages = isChannel ? false : _chatCanPin;
         _adminCanPin = false;
         canManageJoinRequests = false;
-        if (!canSendMessages) {
-          sendDisabledReason = isChannel
-              ? AppStrings.t(AppStringKeys.chatAdminsOnlyPosting)
-              : AppStrings.t(AppStringKeys.chatAllMembersMuted);
-        }
+
       case 'chatMemberStatusRestricted':
         isMember = status.boolean('is_member') ?? true;
         sendPermissions = ChatSendPermissions.fromTd(
@@ -7353,6 +7505,7 @@ class ChatViewModel extends ChangeNotifier {
         );
     }
     if (isMember) joinRequested = false;
+    _applyForumTopicSendState();
   }
 
   /// Called after the join-requests sheet closes so the banner count stays in sync.
@@ -7458,12 +7611,9 @@ class ChatViewModel extends ChangeNotifier {
       } else {
         isMember = true;
         canJoin = false;
-        sendPermissions = isChannel
-            ? const ChatSendPermissions.none()
-            : _chatSendPermissions;
-        canSendMessages = isChannel ? false : _chatCanSend;
-        canPinMessages = isChannel ? false : _chatCanPin;
         _memberStatusType = 'chatMemberStatusMember';
+        _applyMemberDefaults();
+        canPinMessages = isChannel ? false : _chatCanPin;
         if (!canSendMessages && isChannel) {
           sendDisabledReason = AppStrings.t(
             AppStringKeys.chatAdminsOnlyPosting,
@@ -9332,14 +9482,14 @@ class ChatViewModel extends ChangeNotifier {
         if (supergroup == null || supergroup.int64('id') != peerSupergroupId) {
           return;
         }
+        _broadcastGroup =
+            supergroup.boolean('is_broadcast_group') ?? _broadcastGroup;
         if (supergroup.containsKey('usernames') ||
             supergroup.containsKey('username') ||
             supergroup.containsKey('has_location')) {
           _applySupergroupVisibility(supergroup);
-          notifyListeners();
         }
         memberCount = supergroup.integer('member_count') ?? memberCount;
-        notifyListeners();
         _setPaidMessageStarCount(_paidMessageStars(supergroup));
         if (supergroup.containsKey('is_direct_messages_group') ||
             supergroup.containsKey('is_administered_direct_messages_group') ||
@@ -9365,13 +9515,13 @@ class ChatViewModel extends ChangeNotifier {
             isChannel = false;
           }
         }
-        if (supergroup.containsKey('status')) {
+        if (supergroup.obj('status') != null) {
           _applyGroupStatus(supergroup.obj('status'));
-          notifyListeners();
-        } else if (supergroup.containsKey('is_direct_messages_group') ||
-            supergroup.containsKey('is_administered_direct_messages_group') ||
-            supergroup.containsKey('has_direct_messages_group')) {
-          notifyListeners();
+        } else if (_memberStatusType == 'chatMemberStatusMember' &&
+            (supergroup.containsKey('is_broadcast_group') ||
+                supergroup.containsKey('is_channel') ||
+                supergroup.containsKey('is_direct_messages_group'))) {
+          _applyMemberDefaults();
         }
         if (supergroup.containsKey('verification_status') ||
             (supergroup.containsKey('is_verified') ||
@@ -9382,8 +9532,8 @@ class ChatViewModel extends ChangeNotifier {
           peerIsScam = badges.scam;
           peerIsFake = badges.fake;
           peerBrandEmojiId = badges.brandEmojiId;
-          notifyListeners();
         }
+        notifyListeners();
 
       case 'updateBasicGroup':
         final basicGroup = update.obj('basic_group');
@@ -9413,6 +9563,7 @@ class ChatViewModel extends ChangeNotifier {
           _paidMessageStars(update.obj('supergroup_full_info') ?? update),
         );
         final dmFull = update.obj('supergroup_full_info');
+        _setBoostAccess(dmFull ?? update);
         memberCount = dmFull?.integer('member_count') ?? memberCount;
         notifyListeners();
         final commands = isChannel
@@ -9549,8 +9700,11 @@ class ChatViewModel extends ChangeNotifier {
         final viewAsTopics = update.boolean('view_as_topics') ?? true;
         if (!viewAsTopics) {
           forumTopics = const [];
-          canSendMessages = _chatCanSend;
-          sendDisabledReason = '';
+          if (_memberStatusType == 'chatMemberStatusMember') {
+            _applyMemberDefaults();
+          } else {
+            _applyForumTopicSendState();
+          }
           notifyListeners();
         }
         return;
@@ -10875,6 +11029,7 @@ class ChatViewModel extends ChangeNotifier {
   /// Newest ShowKeyboard / RemoveKeyboard in history wins (official behavior).
   void _syncActiveReplyKeyboard() {
     ReplyKeyboardMarkup? next;
+    keyboardMessageId = null;
     for (var i = _allMessages.length - 1; i >= 0; i--) {
       final message = _allMessages[i];
       if (message.removesReplyKeyboard) {
@@ -10883,6 +11038,7 @@ class ChatViewModel extends ChangeNotifier {
       }
       if (message.replyKeyboard != null) {
         next = message.replyKeyboard;
+        keyboardMessageId = message.id;
         break;
       }
     }

@@ -93,10 +93,11 @@ class ChatSendPermissions {
       'messageGiveaway' => basicMessages,
       'messageGiveawayWinners' => basicMessages,
       'messageInvoice' => basicMessages,
-      'messageLocation' => basicMessages,
+      'messageLocation' || 'messageLiveLocation' => basicMessages,
       'messageVenue' => basicMessages,
       'messageAudio' => audios,
       'messageDocument' => documents,
+      'messageStory' => photos && videos,
       'messagePhoto' => photos,
       'messageVideo' => videos,
       'messageVideoNote' => videoNotes,
@@ -106,4 +107,65 @@ class ChatSendPermissions {
       _ => otherMessages,
     };
   }
+}
+
+/// A boost exempts ordinary members from group defaults only. It does not
+/// override an individual restriction, allow posting as a channel or waive fees.
+class GroupBoostAccess {
+  const GroupBoostAccess({this.applied = 0, this.required = 0});
+  factory GroupBoostAccess.fromFull(TdObject full) => GroupBoostAccess(
+    applied: (full.integer('my_boost_count') ?? 0).clamp(0, 0x7fffffff),
+    required: full.integer('unrestrict_boost_count') ?? 0,
+  );
+  final int applied;
+  final int required;
+  bool get enabled => required >= 1 && required <= 8;
+  bool get unlocked => enabled && applied >= required;
+  int get missing => enabled && !unlocked ? required - applied : 0;
+
+  static bool eligible(TdObject group) =>
+      group.obj('status')?.type == 'chatMemberStatusMember' &&
+      group['is_channel'] != true &&
+      group['is_direct_messages_group'] != true &&
+      group['is_broadcast_group'] != true;
+
+  static Future<bool> exempts(
+    TdObject group,
+    Future<TdObject> Function(TdObject) query, {
+    bool allowPaid = false,
+  }) async {
+    final id = group.int64('id');
+    if (id == null || id <= 0 || !eligible(group)) return false;
+    final full = await query({
+      '@type': 'getSupergroupFullInfo',
+      'supergroup_id': id,
+    });
+    return (allowPaid ||
+            (full.int64('outgoing_paid_message_star_count') ?? 0) == 0) &&
+        GroupBoostAccess.fromFull(full).unlocked;
+  }
+}
+
+/// For send surfaces without a Stars confirmation flow. Re-query even for
+/// existing conversations because the recipient may have changed their price.
+Future<bool> canSendFreePrivateMessage(
+  TdObject chat,
+  Future<TdObject> Function(TdObject) query,
+) async {
+  final type = chat.obj('type');
+  final id = type?.int64('user_id');
+  if (chat.type != 'chat' ||
+      type?.type != 'chatTypePrivate' ||
+      id == null ||
+      id <= 0 ||
+      chat.int64('id') != id ||
+      chat.obj('permissions')?['can_send_basic_messages'] == false ||
+      (chat.int64('outgoing_paid_message_star_count') ?? 0) > 0)
+    return false;
+  final result = await query({
+    '@type': 'canSendMessageToUser',
+    'user_id': id,
+    'only_local': false,
+  });
+  return result.type == 'canSendMessageToUserResultOk';
 }

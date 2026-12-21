@@ -35,6 +35,7 @@ import '../gift/gift_bubble.dart';
 import '../games/telegram_widget_view.dart';
 import '../media/media_session_coordinator.dart';
 import '../media/animation_playback_scheduler.dart';
+import '../moments/story_viewer_view.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_image_loader.dart';
@@ -70,6 +71,8 @@ import 'music_player_controller.dart';
 import 'video_sticker_view.dart';
 import 'video_player_view.dart';
 import 'voice_audio.dart';
+import 'private_note_player.dart';
+import '../components/toast.dart';
 import 'voice_message_content.dart';
 import 'package:navo/app/navo_router.dart';
 
@@ -242,7 +245,8 @@ class MessageBubble extends StatefulWidget {
 
 class _MessageBubbleState extends State<MessageBubble> {
   VoicePlayer? _voicePlayer;
-  late final int _accountSlot = TdClient.shared.activeSlot;
+  final int _accountSlot = TdClient.shared.activeSlot;
+  final int _storyClient = TdClient.shared.requestClientId;
   final GlobalKey _bubbleKey = GlobalKey();
   // Decisions belong to the mounted row, not to subsequent server IDs.
   late final _sendShape = messageSendShape(widget.message);
@@ -694,7 +698,41 @@ class _MessageBubbleState extends State<MessageBubble> {
         outgoing,
       );
     }
-    if (message.isDice) {
+    if (message.isOneTimeNote || message.videoNote != null) {
+      body = Container(
+        decoration: _glassBubbleDecoration(outgoing),
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_senderHeaderRow() case final header?) header,
+            TextButton.icon(
+              icon: Icon(
+                message.isOneTimeNote
+                    ? Icons.looks_one_outlined
+                    : Icons.play_circle,
+              ),
+              label: Text(
+                AppStrings.t(
+                  message.isOneTimeNote
+                      ? AppStringKeys.oneTimeNote
+                      : AppStringKeys.tdMessageVideoMessage,
+                ),
+              ),
+              onPressed: message.isOneTimeNote && outgoing
+                  ? null
+                  : () => openPrivateNote(context, message, _accountSlot),
+            ),
+            if (_showMessageMeta)
+              _messageMetaRow(
+                outgoing: outgoing,
+                color: _inlineMetaColor(outgoing),
+                compactSignature: true,
+              ),
+          ],
+        ),
+      );
+    } else if (message.isDice) {
       body = _diceBubble(outgoing);
     } else if (message.isAnimation && message.video != null) {
       body = _animationContent(outgoing);
@@ -1148,7 +1186,9 @@ class _MessageBubbleState extends State<MessageBubble> {
       borderRadius: radius,
       child: InkWell(
         borderRadius: radius,
-        onTap: () => widget.onButtonTap?.call(message, button),
+        onTap: button.disabled
+            ? null
+            : () => widget.onButtonTap?.call(message, button),
         child: Container(
           constraints: const BoxConstraints(minHeight: 36),
           alignment: Alignment.center,
@@ -1283,6 +1323,29 @@ class _MessageBubbleState extends State<MessageBubble> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (message.storyReference case final ref?)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: () {
+                  if (!TdClient.shared.isClientActiveForSlot(
+                    _accountSlot,
+                    _storyClient,
+                  ))
+                    return;
+                  NavoRouter.pushPage<void>(
+                    context,
+                    StoryViewerView(
+                      chatId: ref.poster,
+                      storyIds: [ref.id],
+                      expectedClientId: _storyClient,
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.auto_stories_outlined, size: 18),
+                label: Text(AppStrings.t(AppStringKeys.channelStatsStory)),
+              ),
+            ),
           if (message.contentType != 'messageRichMessage' ||
               message.richBlocks.isEmpty)
             ...textWidgets,
@@ -2862,6 +2925,88 @@ class _MessageBubbleState extends State<MessageBubble> {
     );
   }
 
+  bool _addingTask = false;
+  Future<void> _addTask(MessageChecklist checklist) async {
+    final td = TdClient.shared;
+    final owner = td.clientId(_accountSlot);
+    final target = message;
+    final chatId = target.chatId;
+    if (owner == null ||
+        chatId == null ||
+        _addingTask ||
+        !checklist.canAddTasks)
+      return;
+    bool current() =>
+        mounted &&
+        td.isClientActiveForSlot(_accountSlot, owner) &&
+        message.id == target.id &&
+        message.chatId == chatId;
+    if (!current()) return;
+    _addingTask = true;
+    try {
+      var text = '';
+      final result = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(AppStrings.t(AppStringKeys.checklistComposerAddTask)),
+          content: TextField(
+            autofocus: true,
+            maxLines: 1,
+            onChanged: (s) => text = s,
+            onSubmitted: (s) => Navigator.pop(ctx, s.trim()),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(MaterialLocalizations.of(ctx).cancelButtonLabel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, text.trim()),
+              child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
+            ),
+          ],
+        ),
+      );
+      if (!current() ||
+          result == null ||
+          result.isEmpty ||
+          result.contains('\n'))
+        return;
+      final props = await td.queryTo({
+        '@type': 'getMessageProperties',
+        'chat_id': chatId,
+        'message_id': target.id,
+      }, owner);
+      if (props['can_add_tasks'] != true) throw StateError('Not allowed');
+      final latest = await td.queryTo({
+        '@type': 'getMessage',
+        'chat_id': chatId,
+        'message_id': target.id,
+      }, owner);
+      final list = TDParse.checklistAttachment(latest.obj('content'));
+      if (!current()) return;
+      if (list == null || !list.canAddTasks) throw StateError('Not allowed');
+      final next = 1 + list.tasks.fold<int>(0, (id, t) => math.max(id, t.id));
+      await td.queryTo({
+        '@type': 'addChecklistTasks',
+        'chat_id': chatId,
+        'message_id': target.id,
+        'tasks': [
+          {
+            '@type': 'inputChecklistTask',
+            'id': next,
+            'text': {'@type': 'formattedText', 'text': result},
+          },
+        ],
+      }, owner);
+    } catch (_) {
+      if (mounted && current())
+        showToast(context, AppStringKeys.topicPostContentActionFailed);
+    } finally {
+      _addingTask = false;
+    }
+  }
+
   Widget _checklistCard(MessageChecklist checklist, bool outgoing) {
     final c = context.colors;
     final titleColor = outgoing
@@ -2964,6 +3109,12 @@ class _MessageBubbleState extends State<MessageBubble> {
                   ],
                 ),
               ),
+            ),
+          if (checklist.canAddTasks && widget.onToggleChecklistTask != null)
+            TextButton.icon(
+              icon: const Icon(Icons.add),
+              label: Text(AppStrings.t(AppStringKeys.checklistComposerAddTask)),
+              onPressed: () => _addTask(checklist),
             ),
           if (footer != null) footer,
         ],

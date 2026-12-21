@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../chat/outgoing_send_context.dart';
+import '../chat/chat_send_permissions.dart';
 import '../l10n/app_localizations.dart';
 import '../settings/app_lock_controller.dart';
 import '../tdlib/json_helpers.dart';
@@ -41,6 +42,83 @@ bool notificationReplyAllowed(Map<String, dynamic>? chat) {
   return chat.obj('permissions')?.boolean('can_send_basic_messages') != false &&
       (chat.int64('outgoing_paid_message_star_count') ?? 0) == 0 &&
       (chat.int64('paid_message_star_count') ?? 0) == 0;
+}
+
+/// Recheck old notifications on their owning client, including restrictions
+/// that aren't present in the chat's default permissions.
+Future<bool> resolveNotificationReply(
+  TdObject? chat,
+  Future<TdObject> Function(TdObject) query, {
+  int? topicId,
+  bool forSend = true,
+}) async {
+  if (chat == null || chat.type != 'chat') return false;
+  final type = chat.obj('type');
+  final id = type?.int64('supergroup_id');
+  final basic = type?.int64('basic_group_id');
+  final defaults = notificationReplyAllowed(chat);
+  if (forSend && type?.type == 'chatTypePrivate') {
+    try {
+      return defaults && await canSendFreePrivateMessage(chat, query);
+    } catch (_) {
+      return false;
+    }
+  }
+  if (id == null && basic == null) return defaults;
+  if (!notificationReplyAllowed({
+    ...chat,
+    'permissions': {'can_send_basic_messages': true},
+  }))
+    return false;
+  if (!forSend && defaults) return true;
+  try {
+    final group = await query(
+      id != null
+          ? {'@type': 'getSupergroup', 'supergroup_id': id}
+          : {'@type': 'getBasicGroup', 'basic_group_id': basic},
+    );
+    if (group['is_channel'] == true ||
+        group['is_direct_messages_group'] == true ||
+        (group.int64('paid_message_star_count') ?? 0) > 0)
+      return false;
+    final status = group.obj('status');
+    final creator =
+        status?.type == 'chatMemberStatusCreator' &&
+        status?['is_member'] != false;
+    final admin = status?.type == 'chatMemberStatusAdministrator';
+    if (topicId != null && group['is_forum'] == true) {
+      final topic = await query({
+        '@type': 'getForumTopic',
+        'chat_id': chat['id'],
+        'forum_topic_id': topicId,
+      });
+      final info = topic.obj('info');
+      if (info == null ||
+          ((info['is_closed'] == true || info['is_hidden'] == true) &&
+              !creator &&
+              !(admin && status?.obj('rights')?['can_manage_topics'] == true)))
+        return false;
+    }
+    if (creator || admin) return true;
+    if (group['is_broadcast_group'] == true) return false;
+    final restricted = status?.type == 'chatMemberStatusRestricted';
+    if (restricted &&
+        (status?['is_member'] != true ||
+            status?.obj('permissions')?['can_send_basic_messages'] != true))
+      return false;
+    if (!restricted && status?.type != 'chatMemberStatusMember') return false;
+    if (id == null) return restricted || defaults;
+    final full = await query({
+      '@type': 'getSupergroupFullInfo',
+      'supergroup_id': id,
+    });
+    if ((full.int64('outgoing_paid_message_star_count') ?? 0) > 0) return false;
+    if (!restricted && GroupBoostAccess.fromFull(full).unlocked) return true;
+    return (restricted || defaults) &&
+        ((full['slow_mode_delay_expires_in'] as num?) ?? 0) <= 0;
+  } catch (_) {
+    return false;
+  }
 }
 
 List<AndroidNotificationAction> androidMessageActions({
@@ -234,7 +312,12 @@ class NotificationQuickAction {
       final chat = await query({'@type': 'getChat', 'chat_id': chatId});
       if (!current() ||
           chat.int64('id') != chatId ||
-          !notificationReplyAllowed(chat)) {
+          !await resolveNotificationReply(
+            chat,
+            query,
+            topicId: resolution.threadId,
+          ) ||
+          !current()) {
         return false;
       }
     }

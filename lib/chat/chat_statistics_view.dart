@@ -12,6 +12,7 @@ import 'package:intl/intl.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
 import '../components/app_icons.dart';
+import '../boost/chat_boost_view.dart';
 import '../components/navo_glass_components.dart';
 import 'package:navo/theme/glass_surface_style.dart';
 import '../components/photo_avatar.dart';
@@ -128,12 +129,14 @@ class _ChatStatisticsViewState extends State<ChatStatisticsView> {
   bool _loading = true;
   bool _failed = false;
   bool _initialized = false;
+  late final int _owner;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_initialized) return;
     _initialized = true;
+    _owner = _client.requestClientId;
     // Theme.of is only safe after initState; kick off the first load here.
     _load();
   }
@@ -487,6 +490,26 @@ class _ChatStatisticsViewState extends State<ChatStatisticsView> {
       padding: const EdgeInsets.fromLTRB(12, 14, 12, 24),
       children: [
         _overviewSection(stats, overview),
+        ListTile(
+          leading: const Icon(Icons.bolt_rounded),
+          title: Text(
+            AppStrings.t(
+              widget.isChannel
+                  ? AppStringKeys.boostTitle
+                  : AppStringKeys.boostGroupTitle,
+            ),
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () {
+            if (_client.isClientActiveForSlot(_client.activeSlot, _owner)) {
+              ChatBoostView.show(
+                context,
+                chatId: widget.chatId,
+                title: widget.title,
+              );
+            }
+          },
+        ),
         for (final field in fields) ...[
           const SizedBox(height: 22),
           _graphSection(field),

@@ -468,7 +468,7 @@ Only use ids from the corpus. No preamble.
             loading: _vm.isLoadingMore(_tab),
             failed: _vm.loadMoreFailed(_tab),
             pageKey: _vm.paginationKey(_tab),
-            scopeKey: '${_tab.name}:${_vm.currentQuery}',
+            scopeKey: '${_tab.name}:${_vm.chatScope}:${_vm.currentQuery}',
             onLoadMore: () => _vm.loadMore(_tab),
             onRetry: () => unawaited(_vm.loadMore(_tab)),
           );
@@ -874,12 +874,51 @@ Only use ids from the corpus. No preamble.
   Widget _tabBar() {
     return SizedBox(
       height: 44,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        child: Row(
-          children: [for (final tab in _SearchTab.values) _tabButton(tab)],
-        ),
+      child: Row(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Row(
+                children: [
+                  for (final tab in _SearchTab.values) _tabButton(tab),
+                ],
+              ),
+            ),
+          ),
+          if (_tab.filter != null)
+            PopupMenuButton<String>(
+              icon: Icon(
+                _vm.chatScope == null ? Icons.filter_list : Icons.filter_alt,
+                color: _vm.chatScope == null
+                    ? context.colors.textSecondary
+                    : context.colors.action,
+              ),
+              initialValue: _vm.chatScope ?? '',
+              onSelected: (scope) {
+                _searchDebounce?.cancel();
+                setState(() => _highlightIndex = null);
+                _vm.changeChatScope(scope, _query, _tab);
+              },
+              itemBuilder: (_) => [
+                for (final entry in const {
+                  '': AppStringKeys.resourceCatAll,
+                  'searchMessagesChatTypeFilterPrivate':
+                      AppStringKeys.autoReactionPrivate,
+                  'searchMessagesChatTypeFilterGroup':
+                      AppStringKeys.chatFoldersIncludeGroups,
+                  'searchMessagesChatTypeFilterChannel':
+                      AppStringKeys.chatFoldersIncludeChannels,
+                }.entries)
+                  CheckedPopupMenuItem(
+                    value: entry.key,
+                    checked: entry.key == (_vm.chatScope ?? ''),
+                    child: Text(AppStrings.t(entry.value)),
+                  ),
+              ],
+            ),
+        ],
       ),
     );
   }
@@ -1117,6 +1156,15 @@ class _SearchViewModel extends ChangeNotifier {
   final Set<_SearchTab> _loadMoreFailed = {};
   final Map<_SearchTab, ({String main, String archive})> _messageOffsets = {};
   String _currentQuery = '';
+  String? chatScope;
+  void changeChatScope(String scope, String query, _SearchTab tab) {
+    final next = scope.isEmpty ? null : scope;
+    if (chatScope == next) return;
+    chatScope = next;
+    _invalidateAllCaches();
+    search(query, tab);
+  }
+
   bool _disposed = false;
 
   /// Optional AI rerank for the Smart tab (wired from SearchView).
@@ -2084,17 +2132,20 @@ class _SearchViewModel extends ChangeNotifier {
   }
 
   Future<void> _runMessages(String trimmed, _SearchTab tab, int runId) async {
+    final scope = chatScope;
     final filter = tab.filter;
     if (filter == null) return;
     try {
       final main = await _searchMessagesInList(
         query: trimmed,
         filter: filter,
+        scope: scope,
         chatList: {'@type': 'chatListMain'},
       );
       final archive = await _searchMessagesInList(
         query: trimmed,
         filter: filter,
+        scope: scope,
         chatList: {'@type': 'chatListArchive'},
       );
       final raw = <Map<String, dynamic>>[...main.messages, ...archive.messages];
@@ -2143,66 +2194,46 @@ class _SearchViewModel extends ChangeNotifier {
     required String filter,
     required Map<String, dynamic> chatList,
     int limit = 60,
+    String? scope,
     String offset = '',
   }) async {
-    const timeout = Duration(seconds: 20);
+    final client = _ownerClient;
+    final unavailable = (
+      messages: const <Map<String, dynamic>>[],
+      nextOffset: offset,
+      success: false,
+    );
+    if (!_currentAccount || client == null) return unavailable;
     try {
-      final res = await TdClient.shared
-          .query({
-            '@type': 'searchMessages',
-            'chat_list': chatList,
-            'query': query,
-            'offset': offset,
-            'limit': limit,
-            'filter': {'@type': filter},
-            'min_date': 0,
-            'max_date': 0,
-          })
-          .timeout(timeout);
+      final res = await TdClient.shared.queryTo(
+        {
+          '@type': 'searchMessages',
+          if (scope != null) 'chat_type_filter': {'@type': scope},
+          'chat_list': chatList,
+          'query': query,
+          'offset': offset,
+          'limit': limit,
+          'filter': {'@type': filter},
+          'min_date': 0,
+          'max_date': 0,
+        },
+        client,
+        timeout: const Duration(seconds: 20),
+      );
+      if (!_currentAccount) return unavailable;
       return (
         messages: res.objects('messages') ?? const <Map<String, dynamic>>[],
         nextOffset: res.str('next_offset') ?? '',
         success: true,
       );
     } catch (_) {
-      // Retry the first page with an explicit chat list.
-      if (offset.isNotEmpty) {
-        return (
-          messages: const <Map<String, dynamic>>[],
-          nextOffset: offset,
-          success: false,
-        );
-      }
-      try {
-        final res = await TdClient.shared
-            .query({
-              '@type': 'searchMessages',
-              'chat_list': chatList,
-              'query': query,
-              'offset': '',
-              'limit': limit,
-              'filter': {'@type': filter},
-              'min_date': 0,
-              'max_date': 0,
-            })
-            .timeout(timeout);
-        return (
-          messages: res.objects('messages') ?? const <Map<String, dynamic>>[],
-          nextOffset: res.str('next_offset') ?? '',
-          success: true,
-        );
-      } catch (_) {
-        return (
-          messages: const <Map<String, dynamic>>[],
-          nextOffset: '',
-          success: false,
-        );
-      }
+      return unavailable;
     }
   }
 
   Future<void> loadMore(_SearchTab tab) async {
     if (_loading.contains(tab) || _loadingMore.contains(tab)) return;
+    final scope = chatScope;
     final filter = tab.filter;
     final offsets = _messageOffsets[tab];
     final query = _currentQuery;
@@ -2221,6 +2252,7 @@ class _SearchViewModel extends ChangeNotifier {
           : await _searchMessagesInList(
               query: query,
               filter: filter,
+              scope: scope,
               chatList: {'@type': 'chatListMain'},
               offset: offsets.main,
             );
@@ -2233,6 +2265,7 @@ class _SearchViewModel extends ChangeNotifier {
           : await _searchMessagesInList(
               query: query,
               filter: filter,
+              scope: scope,
               chatList: {'@type': 'chatListArchive'},
               offset: offsets.archive,
             );

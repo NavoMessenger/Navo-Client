@@ -62,6 +62,16 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
   static const _cacheLimit = 120;
 
   final _model = ChatListViewModel();
+  final _clientId = TdClient.shared.requestClientId;
+  final _slot = TdClient.shared.activeSlot;
+  Future<TdObject> _query(TdObject request) async {
+    final client = TdClient.shared;
+    if (!mounted || !client.isClientActiveForSlot(_slot, _clientId)) {
+      throw StateError('Inactive topic feed');
+    }
+    return client.queryTo(request, _clientId);
+  }
+
   final _postsByChat = <int, List<_TopicPost>>{};
   final _loadingChats = <int>{};
   final Map<int, ({int date, int messageId, int topicId})> _topicCursors = {};
@@ -137,7 +147,7 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
     try {
       if (!await _isJoinedChat(chat)) return;
       final cursor = append ? _topicCursors[chat.id] : null;
-      final response = await TdClient.shared.query({
+      final response = await _query({
         '@type': 'getForumTopics',
         'chat_id': chat.id,
         'query': '',
@@ -235,7 +245,7 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
     unawaited(_loadMoreTopics());
   }
 
-  String get _cacheKey => '$_cachePrefix.${TdClient.shared.activeSlot}';
+  String get _cacheKey => '$_cachePrefix.$_slot';
 
   Future<void> _loadCachedPosts() async {
     try {
@@ -396,7 +406,7 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
     int limit,
   ) async {
     try {
-      return await TdClient.shared.query({
+      return await _query({
         '@type': 'getForumTopicHistory',
         'chat_id': chatId,
         'forum_topic_id': forumTopicId,
@@ -405,7 +415,7 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
         'limit': limit,
       });
     } catch (_) {
-      return TdClient.shared.query({
+      return _query({
         '@type': 'getMessageThreadHistory',
         'chat_id': chatId,
         'message_id': forumTopicId,
@@ -531,6 +541,7 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
                               onRetry: _retryTopicPaging,
                             )
                     : _TopicPostRow(
+                        clientId: _clientId,
                         post: posts[index],
                         onOpenDetail: widget.onOpenDetail,
                         onLike: () => _likePost(posts[index], '👍'),
@@ -561,6 +572,7 @@ class _TopicChannelsViewState extends State<TopicChannelsView> {
 
 class _TopicPostRow extends StatelessWidget {
   const _TopicPostRow({
+    required this.clientId,
     required this.post,
     this.onOpenDetail,
     required this.onLike,
@@ -568,6 +580,7 @@ class _TopicPostRow extends StatelessWidget {
     required this.onShare,
   });
 
+  final int clientId;
   final _TopicPost post;
   final ValueChanged<Widget>? onOpenDetail;
   final VoidCallback onLike;
@@ -642,6 +655,7 @@ class _TopicPostRow extends StatelessWidget {
                   if (_hasRenderableContent) ...[
                     const SizedBox(height: 12),
                     TopicPostContent(
+                      clientId: clientId,
                       chatId: post.chat.id,
                       message: post.message,
                       text: text,

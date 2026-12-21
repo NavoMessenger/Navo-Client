@@ -344,6 +344,7 @@ class CommunityBadgeTelegramActions {
     String link = '',
     required int slot,
     required int clientId,
+    bool rememberAudience = true,
   }) async {
     if (pngBytes.isEmpty) {
       throw const CommunityPassportException('encode_failed');
@@ -482,7 +483,7 @@ class CommunityBadgeTelegramActions {
       checkAccount();
       if (result != 'posted') throw CommunityPassportException(result);
       try {
-        await saveStoryPrivacy(userId, privacy);
+        if (rememberAudience) await saveStoryPrivacy(userId, privacy);
       } catch (_) {
         // The story was confirmed even if saving the preference failed.
       }

@@ -255,10 +255,9 @@ ProfileActionLayout profileActionLayoutFor({
         );
       }
       final channelOverflow = <ProfileActionSpec>[
-        if (canDm) _action(ProfileActionKind.share),
         if (canPromote) _action(ProfileActionKind.share),
-        if (hasDiscuss && canBoost) _action(ProfileActionKind.discuss),
-        if (!canBoost && hasDiscuss) _action(ProfileActionKind.boost),
+        if (hasDiscuss) _action(ProfileActionKind.discuss),
+        if (canBoost) _action(ProfileActionKind.boost),
         if (canGift) _action(ProfileActionKind.gift),
         if (hasSimilarChannels) _action(ProfileActionKind.similarChannels),
         _action(ProfileActionKind.qrCode),

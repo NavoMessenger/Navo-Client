@@ -27,6 +27,15 @@ void main() {
     final icons = FontLoader('MaterialIcons');
     icons.addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
     await icons.load();
+    // NavoDropFeedback uses NavoGlyph.download from the outline icon font.
+    // Flutter's test renderer doesn't load packaged fonts automatically.
+    final outline = FontLoader('packages/heroicons_flutter/Heroicons Outline');
+    outline.addFont(
+      rootBundle.load(
+        'packages/heroicons_flutter/assets/fonts/heroicons-outline.ttf',
+      ),
+    );
+    await outline.load();
   });
   for (final brightness in Brightness.values) {
     for (final mode in GlassPerformanceMode.values) {

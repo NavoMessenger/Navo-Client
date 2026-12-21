@@ -1086,6 +1086,9 @@ class TdClient {
         case 'authorizationStateReady':
           await _verifyRestoredSessionStable(slot, clientId, expectedUserId);
           return true;
+        case 'authorizationStateWaitPremiumPurchase':
+        case 'authorizationStateWaitEmailAddress':
+        case 'authorizationStateWaitEmailCode':
         case 'authorizationStateWaitCode':
         case 'authorizationStateWaitPassword':
         case 'authorizationStateWaitRegistration':
@@ -1122,6 +1125,9 @@ class TdClient {
           return;
         case 'authorizationStateReady':
           throw StateError('New account slot is already authorized');
+        case 'authorizationStateWaitPremiumPurchase':
+        case 'authorizationStateWaitEmailAddress':
+        case 'authorizationStateWaitEmailCode':
         case 'authorizationStateWaitCode':
         case 'authorizationStateWaitPassword':
         case 'authorizationStateWaitRegistration':
@@ -1174,6 +1180,9 @@ class TdClient {
           throw StateError(
             'Restored account session is not authorized for slot $slot',
           );
+        case 'authorizationStateWaitPremiumPurchase':
+        case 'authorizationStateWaitEmailAddress':
+        case 'authorizationStateWaitEmailCode':
         case 'authorizationStateWaitCode':
         case 'authorizationStateWaitPassword':
         case 'authorizationStateWaitRegistration':

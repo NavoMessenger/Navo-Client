@@ -24,6 +24,8 @@ import '../components/photo_avatar.dart';
 import '../components/share_text.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
+import '../giveaway/giveaway_admin_view.dart';
+import '../giveaway/giveaway_service.dart' show canManageGiveaway;
 import '../premium/premium_features_view.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
@@ -43,9 +45,11 @@ class ChatBoostView extends StatefulWidget {
     this.title,
     this.boostUrl,
     this.embedded = false,
+    this.unlockCount = 0,
   });
 
   final int chatId;
+  final int unlockCount;
   final String? title;
   final String? boostUrl;
 
@@ -58,13 +62,18 @@ class ChatBoostView extends StatefulWidget {
     BuildContext context, {
     required int chatId,
     String? title,
+    int unlockCount = 0,
   }) {
     return showFixedGlassSheet<void>(
       context: context,
       heightFraction: AppMetric.sheetMaxHeightFraction,
       useSafeArea: true,
-      builder: (_) =>
-          ChatBoostView(chatId: chatId, title: title, embedded: true),
+      builder: (_) => ChatBoostView(
+        chatId: chatId,
+        title: title,
+        embedded: true,
+        unlockCount: unlockCount,
+      ),
     );
   }
 
@@ -79,6 +88,20 @@ class _ChatBoostViewState extends State<ChatBoostView> {
   String _title = '';
   TdFileRef? _photo;
   bool _isChannel = true;
+  late final int _clientId;
+  late final int _slot;
+  int? _supergroupId;
+  late int _unlockCount;
+  int _generation = 0;
+  bool get _active =>
+      mounted && TdClient.shared.isClientActiveForSlot(_slot, _clientId);
+  Future<TdObject> _query(TdObject request) async {
+    if (!_active) throw StateError('Account changed');
+    final result = await TdClient.shared.queryTo(request, _clientId);
+    if (!_active) throw StateError('Account changed');
+    return result;
+  }
+
   BoostStatus? _status;
   List<BoostSlot> _slots = const [];
   List<BoostLevelPerks> _perks = const [];
@@ -86,6 +109,7 @@ class _ChatBoostViewState extends State<ChatBoostView> {
   bool _applying = false;
   List<ChatBoostEntry> _adminBoosts = const [];
   bool _isAdmin = false;
+  bool _canPublish = false;
   String _boostOffset = '';
   bool _boostLoadingMore = false;
   bool _boostLoadMoreFailed = false;
@@ -94,6 +118,9 @@ class _ChatBoostViewState extends State<ChatBoostView> {
   @override
   void initState() {
     super.initState();
+    _slot = TdClient.shared.activeSlot;
+    _clientId = TdClient.shared.requestClientId;
+    _unlockCount = widget.unlockCount;
     _title = widget.title ?? '';
     _sub = TdClient.shared.subscribe().listen(_onUpdate);
     unawaited(_load());
@@ -106,6 +133,21 @@ class _ChatBoostViewState extends State<ChatBoostView> {
   }
 
   void _onUpdate(Map<String, dynamic> update) {
+    if (!_active) return;
+    if (update.type == 'updateSupergroupFullInfo' &&
+        _supergroupId != null &&
+        update.int64('supergroup_id') == _supergroupId) {
+      final next = update
+          .obj('supergroup_full_info')
+          ?.integer('unrestrict_boost_count');
+      if (next != null && next != _unlockCount) {
+        setState(() {
+          _unlockCount = next;
+          _selected.clear();
+        });
+      }
+      return;
+    }
     if (update.type != 'updateChatBoost') return;
     if (update.int64('chat_id') != widget.chatId) return;
     if (!mounted) return;
@@ -113,6 +155,8 @@ class _ChatBoostViewState extends State<ChatBoostView> {
   }
 
   Future<void> _load({bool quiet = false}) async {
+    if (!_active) return;
+    final generation = ++_generation;
     if (!quiet) {
       setState(() {
         _loading = true;
@@ -122,13 +166,17 @@ class _ChatBoostViewState extends State<ChatBoostView> {
       setState(() => _refreshing = true);
     }
     try {
-      final statusJson = await TdClient.shared.query({
+      final statusJson = await _query({
         '@type': 'getChatBoostStatus',
         'chat_id': widget.chatId,
       });
-      final slotsJson = await TdClient.shared.query({
-        '@type': 'getAvailableChatBoostSlots',
-      });
+      TdObject slotsJson;
+      try {
+        slotsJson = await _query({'@type': 'getAvailableChatBoostSlots'});
+      } on TdError catch (error) {
+        if (!error.message.contains('PREMIUM_ACCOUNT_REQUIRED')) rethrow;
+        slotsJson = const {'slots': <TdObject>[]};
+      }
       final status = BoostStatus.fromJson(statusJson);
       final slots = [
         for (final s
@@ -136,27 +184,48 @@ class _ChatBoostViewState extends State<ChatBoostView> {
           BoostSlot.fromJson(s),
       ];
 
+      var isAdmin = false, canPublish = false;
       var chatTitle = _title;
       TdFileRef? photo = _photo;
       var isChannel = _isChannel;
       try {
-        final chat = await TdClient.shared.query({
+        final chat = await _query({
           '@type': 'getChat',
           'chat_id': widget.chatId,
         });
         chatTitle = chat.str('title') ?? chatTitle;
         photo = TDParse.smallPhoto(chat.obj('photo')) ?? photo;
         final type = chat.obj('type');
-        isChannel =
-            type?.type == 'channel' ||
-            (type?.type == 'supergroup' &&
-                (type?.boolean('is_channel') ?? false)) ||
-            isChannel;
+        if (type?.type == 'chatTypeSupergroup') {
+          isChannel = type?.boolean('is_channel') ?? false;
+          if (!_active || generation != _generation) return;
+          _supergroupId = type?.int64('supergroup_id');
+          if (_supergroupId != null) {
+            final group = await _query({
+              '@type': 'getSupergroup',
+              'supergroup_id': _supergroupId,
+            });
+            final role = group.obj('status');
+            isAdmin =
+                role?.type == 'chatMemberStatusCreator' ||
+                role?.type == 'chatMemberStatusAdministrator';
+            canPublish = canManageGiveaway(isChannel, role);
+          }
+          if (!isChannel && _supergroupId != null) {
+            final full = await _query({
+              '@type': 'getSupergroupFullInfo',
+              'supergroup_id': _supergroupId,
+            });
+            if (!_active || generation != _generation) return;
+            _unlockCount =
+                full.integer('unrestrict_boost_count') ?? _unlockCount;
+          }
+        }
       } catch (_) {}
 
       var perks = const <BoostLevelPerks>[];
       try {
-        final features = await TdClient.shared.query({
+        final features = await _query({
           '@type': 'getChatBoostFeatures',
           'is_channel': isChannel,
         });
@@ -166,25 +235,27 @@ class _ChatBoostViewState extends State<ChatBoostView> {
       } catch (_) {}
 
       var adminBoosts = const <ChatBoostEntry>[];
-      var isAdmin = false;
-      try {
-        final boosts = await TdClient.shared.query({
-          '@type': 'getChatBoosts',
-          'chat_id': widget.chatId,
-          'only_gift_codes': false,
-          'offset': '',
-          'limit': 100,
-        });
-        adminBoosts = [
-          for (final b
-              in boosts.objects('boosts') ?? const <Map<String, dynamic>>[])
-            ChatBoostEntry.fromJson(b),
-        ];
-        _boostOffset = boosts.str('next_offset') ?? '';
-        isAdmin = true;
-      } catch (_) {}
+      var offset = '';
+      if (isAdmin) {
+        try {
+          final boosts = await _query({
+            '@type': 'getChatBoosts',
+            'chat_id': widget.chatId,
+            'only_gift_codes': false,
+            'offset': '',
+            'limit': 100,
+          });
+          adminBoosts = [
+            for (final b
+                in boosts.objects('boosts') ?? const <Map<String, dynamic>>[])
+              ChatBoostEntry.fromJson(b),
+          ];
+          offset = boosts.str('next_offset') ?? '';
+        } catch (_) {}
+      }
 
-      if (status.appliedSlotIds.isNotEmpty) {
+      if (!_active || generation != _generation) return;
+      {
         unawaited(
           BoostRegistry.shared.recordStatus(
             widget.chatId,
@@ -196,7 +267,10 @@ class _ChatBoostViewState extends State<ChatBoostView> {
       final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
       final freeSlotIds = <int>{
         for (final slot in slots)
-          if (!slot.inCooldown(now) && slot.boostedChatId == 0) slot.slotId,
+          if (!slot.inCooldown(now) &&
+              slot.expirationDate > now &&
+              slot.boostedChatId == 0)
+            slot.slotId,
       };
 
       if (!mounted) return;
@@ -204,6 +278,7 @@ class _ChatBoostViewState extends State<ChatBoostView> {
         _loading = false;
         _refreshing = false;
         _error = null;
+        final previousSlots = _slots;
         _status = status;
         _slots = slots;
         _title = chatTitle;
@@ -212,16 +287,37 @@ class _ChatBoostViewState extends State<ChatBoostView> {
         _perks = perks;
         _adminBoosts = adminBoosts;
         _isAdmin = isAdmin;
+        _canPublish = canPublish;
+        _boostOffset = offset;
         if (quiet) {
-          _selected.removeWhere((id) => !slots.any((s) => s.slotId == id));
+          _selected.removeWhere(
+            (id) => !slots.any(
+              (s) =>
+                  s.slotId == id &&
+                  !s.inCooldown(now) &&
+                  s.expirationDate > now &&
+                  s.boostedChatId != widget.chatId &&
+                  previousSlots.any(
+                    (old) =>
+                        old.slotId == id &&
+                        old.boostedChatId == s.boostedChatId,
+                  ),
+            ),
+          );
         } else {
           _selected
             ..clear()
-            ..addAll(freeSlotIds);
+            ..addAll(
+              freeSlotIds.take(
+                _unlockCount > 0
+                    ? (_unlockCount - status.appliedSlotIds.length).clamp(0, 8)
+                    : 1,
+              ),
+            );
         }
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!_active || generation != _generation) return;
       setState(() {
         _loading = false;
         _refreshing = false;
@@ -365,6 +461,20 @@ class _ChatBoostViewState extends State<ChatBoostView> {
       children: [
         _buildHeader(context),
         _buildProgress(context),
+        if (!_isChannel && _unlockCount > 0)
+          ListTile(
+            leading: const Icon(Icons.bolt_rounded),
+            title: Text(AppStrings.t(AppStringKeys.boostToUnlock)),
+            subtitle: Text(
+              AppStrings.t(AppStringKeys.boostLeftToSend, {
+                    'value1': _status!.appliedSlotIds.length,
+                    'value2': (_unlockCount - _status!.appliedSlotIds.length)
+                        .clamp(0, 8),
+                  }) +
+                  '\n' +
+                  AppStrings.t(AppStringKeys.navoBoostReview),
+            ),
+          ),
         _buildSlots(context),
         _buildLink(context),
         _buildPerks(context),
@@ -408,7 +518,7 @@ class _ChatBoostViewState extends State<ChatBoostView> {
       _boostLoadMoreFailed = false;
     });
     try {
-      final result = await TdClient.shared.query({
+      final result = await _query({
         '@type': 'getChatBoosts',
         'chat_id': widget.chatId,
         'only_gift_codes': false,
@@ -665,7 +775,11 @@ class _ChatBoostViewState extends State<ChatBoostView> {
             ),
             const SizedBox(height: 4),
             Text(
-              AppStrings.t(AppStringKeys.boostLinkHint),
+              AppStrings.t(
+                _isChannel
+                    ? AppStringKeys.boostLinkHint
+                    : AppStringKeys.boostGroupLinkHint,
+              ),
               style: AppTextStyle.caption(c.textSecondary),
             ),
             const SizedBox(height: 12),
@@ -705,7 +819,11 @@ class _ChatBoostViewState extends State<ChatBoostView> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              AppStrings.t(AppStringKeys.boostPerksTitle),
+              AppStrings.t(
+                _isChannel
+                    ? AppStringKeys.boostPerksTitle
+                    : AppStringKeys.boostGroupPerksTitle,
+              ),
               style: AppTextStyle.body(
                 c.textPrimary,
                 weight: AppTextWeight.semibold,
@@ -742,6 +860,20 @@ class _ChatBoostViewState extends State<ChatBoostView> {
                 weight: AppTextWeight.semibold,
               ),
             ),
+            if (_canPublish)
+              TextButton.icon(
+                onPressed: () async {
+                  if (!_active) return;
+                  await openGiveawayAdmin(
+                    context,
+                    widget.chatId,
+                    expectedClientId: _clientId,
+                  );
+                  if (mounted) await _load(quiet: true);
+                },
+                icon: const Icon(Icons.card_giftcard_rounded),
+                label: Text(AppStrings.t(AppStringKeys.navoCreateGiveaway)),
+              ),
             if (showStats) ...[
               const SizedBox(height: 10),
               _AdminStatRow(
@@ -786,36 +918,61 @@ class _ChatBoostViewState extends State<ChatBoostView> {
     );
   }
 
+  Future<void> _refreshPreviousChat(int id) async {
+    try {
+      final status = await _query({
+        '@type': 'getChatBoostStatus',
+        'chat_id': id,
+      });
+      final slots = status['applied_slot_ids'];
+      if (_active && slots is List) {
+        await BoostRegistry.shared.recordStatus(id, slots.length);
+      }
+    } catch (_) {
+      // The account may no longer have access to the previous chat.
+    }
+  }
+
   Future<void> _applyBoost() async {
+    if (!_active || _applying || _refreshing) return;
     final slotIds = _selected.toList()..sort();
     if (slotIds.isEmpty) {
       showToast(context, AppStringKeys.boostNoSelection);
       return;
     }
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final movesFromOtherChat = _slots.any(
-      (s) =>
-          slotIds.contains(s.slotId) &&
-          s.boostedChatId != 0 &&
-          s.boostedChatId != widget.chatId &&
-          !s.inCooldown(now),
-    );
-    if (movesFromOtherChat) {
-      final confirmed = await confirmDialog(
-        context,
-        title: AppStringKeys.boostMoveConfirmTitle,
-        message: AppStringKeys.boostMoveConfirmMessage,
-        confirmText: AppStringKeys.boostApply,
-      );
-      if (!confirmed || !mounted) return;
-    }
+    final generation = _generation;
+    final previousChats = {
+      for (final slot in _slots)
+        if (slotIds.contains(slot.slotId) && slot.boostedChatId != 0)
+          slot.boostedChatId,
+    };
     setState(() => _applying = true);
     try {
-      final result = await TdClient.shared.query({
-        '@type': 'boostChat',
-        'chat_id': widget.chatId,
-        'slot_ids': slotIds,
-      });
+      final result = await submitVerifiedBoost(
+        chatId: widget.chatId,
+        slotIds: slotIds,
+        displayed: _slots,
+        applied: _status!.appliedSlotIds,
+        query: _query,
+        current: () =>
+            _active &&
+            generation == _generation &&
+            _selected.length == slotIds.length &&
+            slotIds.every(_selected.contains),
+        confirmTransfer: () => confirmDialog(
+          context,
+          title: AppStringKeys.boostMoveConfirmTitle,
+          message: AppStringKeys.boostMoveConfirmMessage,
+          confirmText: AppStringKeys.boostApply,
+        ),
+      );
+      if (result == null) {
+        if (_active) {
+          setState(_selected.clear);
+          await _load(quiet: true);
+        }
+        return;
+      }
       final updatedSlots = [
         for (final s
             in result.objects('slots') ?? const <Map<String, dynamic>>[])
@@ -827,21 +984,26 @@ class _ChatBoostViewState extends State<ChatBoostView> {
           expiration = s.expirationDate;
         }
       }
+      final applied = updatedSlots
+          .where((s) => s.boostedChatId == widget.chatId)
+          .toList();
+      if (!slotIds.every((id) => applied.any((s) => s.slotId == id))) {
+        throw StateError('Incomplete boost result');
+      }
       await BoostRegistry.shared.recordApplied(
         chatId: widget.chatId,
-        boostCount: slotIds.length,
+        boostCount: applied.length,
         expirationDate: expiration,
       );
-      if (!mounted) return;
-      setState(() {
-        _applying = false;
-        _selected.clear();
-      });
+      if (!mounted || !_active) return;
+      for (final source in previousChats) {
+        unawaited(_refreshPreviousChat(source));
+      }
+      setState(_selected.clear);
       showToast(context, AppStringKeys.peerProfileBoostApplied);
       await _load(quiet: true);
     } catch (error) {
-      if (!mounted) return;
-      setState(() => _applying = false);
+      if (!mounted || !_active) return;
       showToast(
         context,
         error is TdError
@@ -850,6 +1012,8 @@ class _ChatBoostViewState extends State<ChatBoostView> {
                   : error.message)
             : AppStrings.t(AppStringKeys.peerProfileBoostFailed),
       );
+    } finally {
+      if (mounted) setState(() => _applying = false);
     }
   }
 
@@ -921,7 +1085,7 @@ class _ChatBoostViewState extends State<ChatBoostView> {
     );
     if (picked == null || !mounted) return;
     try {
-      await TdClient.shared.query({
+      await _query({
         '@type': 'sendMessage',
         'chat_id': picked.id,
         'input_message_content': {

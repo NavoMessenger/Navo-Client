@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../chat/chat_send_permissions.dart';
 import '../chat/media_send_prepare.dart';
 import '../chat/outgoing_send_context.dart';
 import '../tdlib/td_client.dart';
@@ -157,6 +158,7 @@ class TdBroadcastGateway implements BroadcastGateway {
     final type = object(chat['type']);
     var name = '';
     Map<String, dynamic> status = {};
+    Map<String, dynamic>? supergroup;
     var channel = false;
     var forum = false;
     if (type['@type'] == 'chatTypePrivate' && kind == BroadcastKind.private) {
@@ -193,7 +195,10 @@ class TdBroadcastGateway implements BroadcastGateway {
         '@type': 'getSupergroup',
         'supergroup_id': type['supergroup_id'],
       });
-      if (group['is_direct_messages'] == true) return reject('wrongKind');
+      supergroup = group;
+      if (group['is_direct_messages_group'] == true ||
+          group['is_direct_messages'] == true)
+        return reject('wrongKind');
       channel = group['is_channel'] == true;
       forum = group['is_forum'] == true;
       if (channel != (kind == BroadcastKind.channel)) {
@@ -230,13 +235,20 @@ class TdBroadcastGateway implements BroadcastGateway {
         return reject('cannotSend');
       }
       if (!channel && !creator && !admin) {
+        if (supergroup?['is_broadcast_group'] == true)
+          return reject('cannotSend');
         final permissions = st == 'chatMemberStatusRestricted'
             ? object(status['permissions'])
             : object(chat['permissions']);
         if (permissions[photo
-                ? 'can_send_photos'
-                : 'can_send_basic_messages'] !=
-            true) {
+                    ? 'can_send_photos'
+                    : 'can_send_basic_messages'] !=
+                true &&
+            (supergroup == null ||
+                !await GroupBoostAccess.exempts(
+                  supergroup,
+                  (request) => query(slot, request),
+                ))) {
           return reject('cannotSend');
         }
       }

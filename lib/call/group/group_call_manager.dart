@@ -79,6 +79,7 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
   bool expanded = true, muted = true, videoEnabled = false, sharing = false;
   bool _background = false, _disposed = false, _rejoining = false;
   bool speaker = false;
+  bool _joinRequested = false;
   bool? _handRaised;
   bool handBusy = false;
   bool get handRaised =>
@@ -187,15 +188,26 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
         (phase == GroupCallPhase.failed && coordinator.owns(this))) {
       return Future.error(StateError('call_in_progress'));
     }
+    if (callId <= 0 ||
+        targetChatId == 0 ||
+        accountClientId == 0 ||
+        (_tdSub != null &&
+            !TdClient.shared.isClientActiveForSlot(
+              accountSlot,
+              accountClientId,
+            ))) {
+      return Future.error(StateError('call_not_active'));
+    }
+    final sameCall =
+        slot == accountSlot &&
+        clientId == accountClientId &&
+        chatId == targetChatId &&
+        groupCallId == callId;
     if (_joining != null) {
-      if (slot != accountSlot ||
-          clientId != accountClientId ||
-          groupCallId != callId) {
-        return Future.error(StateError('call_in_progress'));
-      }
+      if (!sameCall) return Future.error(StateError('call_in_progress'));
       return _joining!;
     }
-    if (active && slot == accountSlot && groupCallId == callId) {
+    if (active && sameCall) {
       expanded = true;
       changed();
       return Future.value();
@@ -238,6 +250,7 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
     clientId = accountClientId;
     chatId = targetChatId;
     groupCallId = callId;
+    _joinRequested = false;
     title = name;
     participantId = identity;
     inviteHash = hash;
@@ -266,7 +279,11 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
       final info = await action('getGroupCall');
       if (!current(epoch)) return;
       store.updateCall(info);
-      if (info.integer('scheduled_start_date') != 0 ||
+      // Conferences and live stories require different TDLib methods and media.
+      if (info.integer('id') != callId ||
+          info.boolean('is_video_chat') == false ||
+          info.boolean('is_live_story') == true ||
+          info.integer('scheduled_start_date') != 0 ||
           info.boolean('is_active') != true) {
         throw StateError('call_not_active');
       }
@@ -279,21 +296,37 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
         if (identical(_creating, creation)) _creating = null;
       }
       if (!current(epoch)) return;
+      final source = params['audio_source_id'];
+      final payload = params.str('payload');
+      if (source is! int ||
+          source == 0 ||
+          source < -2147483648 ||
+          source > 2147483647 ||
+          payload == null ||
+          payload.trim().isEmpty) {
+        throw StateError('media_initialization_failed');
+      }
       phase = GroupCallPhase.joining;
       changed();
+      if (!current(epoch)) return;
+      _joinRequested = true;
       final response = await action('joinVideoChat', {
         'participant_id': participantId,
         'join_parameters': {
           '@type': 'groupCallJoinParameters',
-          'audio_source_id': params['audio_source_id'],
-          'payload': params['payload'],
+          'audio_source_id': source,
+          'payload': payload,
           'is_muted': true,
           'is_my_video_enabled': false,
         },
         'invite_hash': inviteHash,
       });
       if (!current(epoch)) return;
-      await engine.connect(response.str('text') ?? '');
+      final answer = response.str('text');
+      if (answer == null || answer.trim().isEmpty) {
+        throw StateError('connection_failed');
+      }
+      await engine.connect(answer);
       if (!current(epoch)) return;
       await engine.command('setMuted', {'muted': true});
       if (!current(epoch)) return;
@@ -317,9 +350,15 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
       case 'updateGroupCall':
         final info = update.obj('group_call');
         if (info == null) return;
+        final changedToStream =
+            store.call.isNotEmpty &&
+            !store.isRtmp &&
+            info.boolean('is_rtmp_stream') == true;
         store.updateCall(info);
         title = info.str('title') ?? title;
-        if (info.boolean('is_active') == false && active) {
+        // Switching to a broadcast invalidates the publisher's media session.
+        // Video capacity alone can reach zero while we are still publishing.
+        if (changedToStream || info.boolean('is_active') == false) {
           _runInBackground(leave());
         } else if (info.boolean('need_rejoin') == true && active) {
           _runInBackground(_rejoin());
@@ -632,10 +671,11 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> selectCamera(String id) => _control((epoch) async {
-    if (!CallDevicePolicy.current.cameraSelection ||
-        store.isRtmp ||
-        !store.canBroadcastVideo)
+    // An active publisher can change devices without taking another video slot.
+    final allowed = videoEnabled ? store.canSpeak : store.canBroadcastVideo;
+    if (!CallDevicePolicy.current.cameraSelection || !allowed) {
       throw StateError('video_unavailable');
+    }
     await engine.command('selectCamera', {'deviceId': id});
   });
 
@@ -917,6 +957,7 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _cleanupRemote() async {
     if (groupCallId == 0) return;
+    _joinRequested = false;
     try {
       await action('leaveGroupCall').timeout(const Duration(seconds: 5));
     } catch (_) {}
@@ -933,6 +974,10 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
     // A failed join is itself awaiting this teardown. Never await it back.
     final joining = joinFailed ? null : _joining;
     final creating = _creating;
+    final leaveServer =
+        _joinRequested ||
+        phase == GroupCallPhase.connected ||
+        phase == GroupCallPhase.reconnecting;
     phase = GroupCallPhase.leaving;
     _pendingControls = 0;
     ++generation;
@@ -952,7 +997,7 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
             try {
               await joining;
             } catch (_) {}
-            await _cleanupRemote();
+            if (leaveServer) await _cleanupRemote();
           }
 
           try {

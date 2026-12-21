@@ -36,6 +36,26 @@ class AuthWaitQrCode extends AuthStep {
   final String link;
 }
 
+class AuthWaitPremiumPurchase extends AuthStep {
+  const AuthWaitPremiumPurchase(this.days, this.supportEmail);
+
+  factory AuthWaitPremiumPurchase.fromTd(TdObject state) {
+    final email = state.str('support_email_address')?.trim() ?? '';
+    // Do not display or forward a prefilled subject that may contain account data.
+    return AuthWaitPremiumPurchase(
+      state.integer('premium_day_count') ?? 0,
+      RegExp(
+            r'^[A-Za-z0-9._+-]+@(?:[A-Za-z0-9-]+\.)*telegram\.org$',
+            caseSensitive: false,
+          ).hasMatch(email)
+          ? email
+          : '',
+    );
+  }
+  final int days;
+  final String supportEmail;
+}
+
 class AuthWaitCode extends AuthStep {
   const AuthWaitCode(this.info);
   final AuthCodeInfo info;
@@ -269,7 +289,9 @@ class AuthManager extends ChangeNotifier {
             return;
           }
         }
-        if (_step is AuthWaitPhoneNumber || _step is AuthWaitQrCode) {
+        if (_step is AuthWaitPhoneNumber ||
+            _step is AuthWaitQrCode ||
+            _step is AuthWaitPremiumPurchase) {
           requestQrLogin();
         } else {
           _clearFailedAction();
@@ -371,6 +393,8 @@ class AuthManager extends ChangeNotifier {
         _set(const AuthWaitPhoneNumber());
       case 'authorizationStateWaitOtherDeviceConfirmation':
         _set(AuthWaitQrCode(state.str('link') ?? ''));
+      case 'authorizationStateWaitPremiumPurchase':
+        _set(AuthWaitPremiumPurchase.fromTd(state));
       case 'authorizationStateWaitCode':
         final info = state.obj('code_info');
         _set(AuthWaitCode(_codeInfo(info)));
@@ -666,6 +690,7 @@ class AuthManager extends ChangeNotifier {
 
   /// TDLib allows [submitPhone] from these states without recreating the client.
   bool get canSoftReenterPhone =>
+      step is AuthWaitPremiumPurchase ||
       _step is AuthWaitCode ||
       _step is AuthWaitEmailAddress ||
       _step is AuthWaitEmailCode ||

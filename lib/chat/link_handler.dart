@@ -14,6 +14,14 @@ import 'package:navo/theme/glass_surface_style.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'instant_article.dart';
+import 'interactive_links.dart';
+import '../call/call_history_page.dart';
+import '../call/group/conference_invite.dart';
+import '../gift/gift_auction_view.dart';
+import '../miniapp/telegram_invoice_checkout.dart';
+import '../miniapp/telegram_purchase_links.dart';
+import '../premium/premium_gift_detail_view.dart';
 import '../app/chat_open_request.dart';
 import '../app/independent_window_coordinator.dart';
 import '../app/navo_router.dart';
@@ -32,6 +40,7 @@ import '../gift/upgraded_gift_detail_view.dart';
 import '../l10n/telegram_language_controller.dart';
 import '../miniapp/mini_app_launcher.dart';
 import '../moments/story_viewer_view.dart';
+import '../moments/story_composer.dart';
 import '../premium/premium_features_view.dart';
 import '../profile/bot_permission_sheet.dart';
 import '../settings/app_icon_controller.dart';
@@ -463,17 +472,31 @@ Future<void> _openTelegramLink(
         }
         await openUpgradedGiftDetail(context, giftName: name);
       case 'internalLinkTypePremiumGiftCode':
-        if (context.mounted) {
-          showToast(
+        if (context.mounted && transaction.isCurrent) {
+          await openNavoGiftCode(context, type.str('code') ?? '');
+        }
+      case 'internalLinkTypeInvoice':
+        if (context.mounted && transaction.isCurrent) {
+          await openTelegramInvoiceCheckout(
             context,
-            AppStrings.t(AppStringKeys.linkHandlerUnsupportedTelegramLink),
+            inputInvoice: {
+              '@type': 'inputInvoiceName',
+              'name': type.str('invoice_name') ?? '',
+            },
+            clientId: transaction.clientId,
           );
         }
       case 'internalLinkTypePremiumGiftPurchase':
       case 'internalLinkTypeStarPurchase':
+        if (context.mounted && transaction.isCurrent) {
+          await openTelegramPurchaseLink(
+            context,
+            type,
+            transaction.clientId,
+            () => transaction.isCurrent,
+          );
+        }
       case 'internalLinkTypeRestorePurchases':
-        // 暂无对应支付/购买 UI：与官方一致，明确提示“当前版本不支持”，
-        // 而不是静默跳转浏览器。
         if (context.mounted) {
           showToast(
             context,
@@ -582,6 +605,74 @@ Future<void> _openTelegramLink(
             clientId: transaction.clientId,
           ),
         );
+      case 'internalLinkTypeGroupCall':
+        if (transaction.isCurrent && context.mounted) {
+          await openConferenceInvite(
+            context,
+            type.str('invite_link') ?? '',
+            clientId: transaction.clientId,
+          );
+        }
+      case 'internalLinkTypeGiftAuction':
+        if (transaction.isCurrent && context.mounted) {
+          await NavoRouter.pushPage<void>(
+            context,
+            GiftAuctionView(
+              auction: type.str('auction_id') ?? '',
+              clientId: transaction.clientId,
+            ),
+          );
+        }
+      case 'internalLinkTypeCallsPage':
+        if (context.mounted && transaction.isCurrent) {
+          await NavoRouter.pushPage<void>(context, const CallHistoryPage());
+        }
+      case 'internalLinkTypeInstantView':
+        final uri = normalizeOrdinaryWebUri(type.str('url') ?? '');
+        final fallback =
+            normalizeOrdinaryWebUri(type.str('fallback_url') ?? '') ?? uri;
+        if (uri == null || fallback == null) throw const FormatException();
+        try {
+          final page = await TdClient.shared.queryTo({
+            '@type': 'getWebPageInstantView',
+            'url': uri.toString(),
+            'only_local': false,
+          }, transaction.clientId);
+          if (!transaction.isCurrent || !context.mounted) return;
+          final blocks = articleBlocks(page);
+          if (blocks.isEmpty || page['is_full'] != true)
+            throw const FormatException();
+          await NavoRouter.pushPage<void>(
+            context,
+            InstantArticle(
+              blocks: blocks,
+              url: uri,
+              rtl: page['is_rtl'] == true,
+              slot: transaction.accountSlot,
+              clientId: transaction.clientId,
+              openOriginal: () => _openInAppBrowser(uri),
+            ),
+          );
+        } catch (_) {
+          if (transaction.isCurrent && context.mounted)
+            await _openInAppBrowser(fallback);
+        }
+      case 'internalLinkTypeNewStory':
+        if (!transaction.isCurrent || !context.mounted) return;
+        final kind = type.obj('content_type')?.type;
+        if (kind == null || kind == 'storyContentTypePhoto') {
+          await openStoryComposer(context);
+        } else {
+          showToast(context, AppStringKeys.linkHandlerUnsupportedTelegramLink);
+        }
+      case 'internalLinkTypeStoryAlbum':
+        if (!transaction.isCurrent || !context.mounted) return;
+        await _openStory(
+          context,
+          nav,
+          type.str('story_album_owner_username') ?? '',
+          albumId: type.integer('story_album_id'),
+        );
       case 'internalLinkTypeVideoChat':
         final publicChat = await TdClient.shared.queryTo({
           '@type': 'searchPublicChat',
@@ -626,20 +717,26 @@ Future<void> _openTelegramLink(
             'game_short_name': shortName,
           },
         }, transaction.clientId);
-      // —— 官方链接但本版本暂无对应能力：明确提示不支持 ——
+      case 'internalLinkTypeChatSelection':
+        if (!context.mounted) return;
+        final selected = await NavoRouter.pushPage<ChatSummary>(
+          context,
+          const ChatPickerView(),
+        );
+        if (context.mounted && transaction.isCurrent && selected != null) {
+          await _openChat(context, nav, selected.id, transaction: transaction);
+        }
       case 'internalLinkTypeAttachmentMenuBot':
       case 'internalLinkTypeChatAffiliateProgram':
-      case 'internalLinkTypeChatSelection':
-      case 'internalLinkTypeCallsPage':
-      case 'internalLinkTypeGiftAuction':
-      case 'internalLinkTypeGroupCall':
-      case 'internalLinkTypeInstantView':
-      case 'internalLinkTypeInvoice':
-      case 'internalLinkTypeNewStory':
-      case 'internalLinkTypePassportDataRequest':
       case 'internalLinkTypeRequestManagedBot':
-      case 'internalLinkTypeStoryAlbum':
       case 'internalLinkTypeTextCompositionStyle':
+        if (!context.mounted) return;
+        await InteractiveLinks(
+          context,
+          transaction.clientId,
+          () => transaction.isCurrent,
+        ).open(type);
+      case 'internalLinkTypePassportDataRequest':
         if (!context.mounted) return;
         showToast(
           context,
@@ -1299,6 +1396,7 @@ Future<void> _openStory(
   NavigatorState nav,
   String username, {
   int? storyId,
+  int? albumId,
 }) async {
   if (username.isEmpty) {
     if (context.mounted) {
@@ -1310,7 +1408,11 @@ Future<void> _openStory(
     return;
   }
   try {
+    final client = TdClient.shared;
+    final slot = client.activeSlot;
+    final owner = client.requestClientId;
     final chatId = await _resolvePublicChatId(username);
+    if (!client.isClientActiveForSlot(slot, owner) || !context.mounted) return;
     if (chatId == null || chatId == 0) {
       throw StateError('story poster resolve failed');
     }
@@ -1318,6 +1420,25 @@ Future<void> _openStory(
     List<int> ids;
     if (storyId != null && storyId > 0) {
       ids = [storyId];
+    } else if (albumId != null) {
+      final all = <int>{};
+      while (client.isClientActiveForSlot(slot, owner) && context.mounted) {
+        final page = await client.queryTo({
+          '@type': 'getStoryAlbumStories',
+          'chat_id': chatId,
+          'story_album_id': albumId,
+          'offset': all.length,
+          'limit': 100,
+        }, owner);
+        final before = all.length;
+        for (final s in page.objects('stories') ?? <TdObject>[]) {
+          if (s.integer('id') case final id?) all.add(id);
+        }
+        if (before == all.length ||
+            all.length >= (page.integer('total_count') ?? 0))
+          break;
+      }
+      ids = all.toList();
     } else {
       final active = await TdClient.shared.query({
         '@type': 'getChatActiveStories',
@@ -1332,7 +1453,7 @@ Future<void> _openStory(
     if (ids.isEmpty) {
       throw StateError('no story');
     }
-    if (!context.mounted) return;
+    if (!client.isClientActiveForSlot(slot, owner) || !context.mounted) return;
     final windows = IndependentWindowCoordinator.instance;
     if (isDesktopPlatform && windows.isDesktopBackend) {
       final opened = await windows.openStories(

@@ -2,6 +2,7 @@ abstract final class TdRequestBuilders {
   static Map<String, dynamic> inputMessagePoll({
     required String question,
     required List<String> options,
+    int? correctAnswer,
   }) => {
     '@type': 'inputMessagePoll',
     'question': {
@@ -30,7 +31,12 @@ abstract final class TdRequestBuilders {
     'country_codes': <String>[],
     'shuffle_options': false,
     'hide_results_until_closes': false,
-    'type': {'@type': 'inputPollTypeRegular', 'allow_adding_options': false},
+    'type': correctAnswer == null
+        ? {'@type': 'inputPollTypeRegular', 'allow_adding_options': false}
+        : {
+            '@type': 'inputPollTypeQuiz',
+            'correct_option_ids': [correctAnswer],
+          },
     'open_period': 0,
     'close_date': 0,
     'is_closed': false,
