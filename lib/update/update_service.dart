@@ -5,15 +5,18 @@ import 'dart:isolate';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app/app_version.dart';
+import 'distribution.dart';
 import 'platform_updates.dart';
 import 'release.dart';
 
 enum UpdateState {
   idle,
+  managed,
   checking,
   latest,
   available,
@@ -56,7 +59,8 @@ class UpdateService extends ChangeNotifier {
   }
 
   final badge = ValueNotifier<String?>(null);
-  String? channel;
+  Distribution? source;
+  String? get channel => source?.id;
   AppVersion? installed;
   Release? release;
   UpdateState state = UpdateState.idle;
@@ -169,16 +173,60 @@ class UpdateService extends ChangeNotifier {
     );
   }
 
+  void _setSource(Distribution next) {
+    if (source == next) return;
+    source = next;
+    // A restored Store license may hit the daily cache immediately. Never
+    // keep the previous channel's status when skipping the network check.
+    state = UpdateState.idle;
+    release = null;
+    badge.value = null;
+    lastCheck = null;
+    _file = null;
+    _cacheRead = _cleaned = pending = false;
+    _presented = _autoAttempt = null;
+    progress = 0;
+    _retryAt = 0;
+  }
+
   Future<void> check({bool manual = false, bool refreshStore = false}) async {
     if (busy || (!manual && !refreshStore && _now < _retryAt)) return;
     _checking = true;
+    if (manual) _set(UpdateState.checking);
     try {
       final prefs = _prefs ??= await SharedPreferences.getInstance();
       installed ??= await AppVersion.load();
-      channel ??= await distribution();
-      final target = channel!;
+      // Recheck store entitlement when requested or due. No native queries
+      // or network traffic on normal foreground transitions within the TTL.
+      if (source == null ||
+          source == Distribution.unknown ||
+          manual ||
+          (Platform.isWindows &&
+              (source == Distribution.msixUnverified ||
+                  source == Distribution.microsoft) &&
+              (lastCheck == null ||
+                  DateTime.now().difference(lastCheck!) >= daily))) {
+        try {
+          _setSource(await distribution());
+        } on PlatformException {
+          _setSource(Distribution.unknown);
+        } on MissingPluginException {
+          _setSource(Distribution.unknown);
+        } on HttpException {
+          _setSource(Distribution.unknown);
+        }
+      }
+      if (!source!.canCheck) {
+        if (source == Distribution.msixUnverified ||
+            source == Distribution.unknown) {
+          _retryAt = _now + const Duration(hours: 1).inMilliseconds;
+        }
+        _set(UpdateState.managed);
+        return;
+      }
+      final target = source!.id;
       wifi = prefs.getBool('updates.wifi') ?? false;
-      final direct = suffixes.containsKey(target);
+      final direct = source!.direct;
       final last = prefs.getInt('$_key.checked') ?? 0;
       if (last > 0) lastCheck = DateTime.fromMillisecondsSinceEpoch(last);
       if (direct && !_cacheRead) {
@@ -211,7 +259,14 @@ class UpdateService extends ChangeNotifier {
         if (_newer(feed.release)) next = feed.release;
         await prefs.setString('$_key.cache', feed.cache);
       } else {
-        next = await checkStore(target, installed!);
+        try {
+          next = await checkStore(target, installed!);
+        } on PlatformException catch (error) {
+          if (target != 'play' || error.code != 'playNotOwned') rethrow;
+          _setSource(Distribution.playListing);
+          _set(UpdateState.managed);
+          return;
+        }
         await prefs.setBool('$_key.hasUpdate', next != null);
       }
       lastCheck = DateTime.now();

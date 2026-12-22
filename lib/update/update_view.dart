@@ -16,6 +16,7 @@ import '../media/media_session_coordinator.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
 import '../theme/glass_surface_style.dart';
+import 'distribution.dart';
 import 'platform_updates.dart';
 import 'release.dart';
 import 'update_service.dart';
@@ -234,6 +235,10 @@ class _UpdateViewState extends State<UpdateView> {
                           style: AppTextStyle.footnote(c.textSecondary),
                         ),
                       const SizedBox(height: AppSpacing.xxl),
+                      if (_service.source case final source?) ...[
+                        _DistributionCard(source),
+                        const SizedBox(height: AppSpacing.lg),
+                      ],
                       const SettingsCard(children: [_UpdatePanel()]),
                       if (_service.canDownload) ...[
                         const SizedBox(height: AppSpacing.lg),
@@ -272,6 +277,188 @@ class _UpdateViewState extends State<UpdateView> {
   }
 }
 
+extension _SourceLabels on Distribution {
+  String get title => switch (this) {
+    Distribution.play || Distribution.playListing => 'Google Play',
+    Distribution.playCopy => AppStrings.t(AppStringKeys.updatePlayCopy),
+    Distribution.otherStore => AppStrings.t(AppStringKeys.updateOtherStore),
+    Distribution.ios => 'App Store',
+    Distribution.macStore => 'Mac App Store',
+    Distribution.testFlight => 'TestFlight',
+    Distribution.signedIos => AppStrings.t(AppStringKeys.updateSigned),
+    Distribution.microsoft => 'Microsoft Store',
+    Distribution.msix || Distribution.msixUnverified => 'MSIX',
+    Distribution.unknown => AppStrings.t(AppStringKeys.updateUnknown),
+    Distribution.arm32 ||
+    Distribution.arm64 ||
+    Distribution.mac ||
+    Distribution.windows => AppStrings.t(AppStringKeys.updateDirect),
+  };
+
+  String get method => switch (this) {
+    Distribution.mac => AppStrings.t(AppStringKeys.updateSparkle),
+    Distribution.arm32 ||
+    Distribution.arm64 ||
+    Distribution.windows => AppStrings.t(AppStringKeys.updateInApp),
+    Distribution.otherStore => AppStrings.t(AppStringKeys.updateOriginalStore),
+    Distribution.playCopy || Distribution.playListing => 'Google Play',
+    Distribution.msix ||
+    Distribution.signedIos => AppStrings.t(AppStringKeys.updateManual),
+    Distribution.msixUnverified ||
+    Distribution.unknown => AppStrings.t(AppStringKeys.updateUnknown),
+    Distribution.ios ||
+    Distribution.macStore ||
+    Distribution.microsoft => AppStrings.t(AppStringKeys.updateViaStore),
+    Distribution.play => AppStrings.t(AppStringKeys.updateInApp),
+    Distribution.testFlight => AppStrings.t(AppStringKeys.updateBetaMethod),
+  };
+}
+
+class _DistributionCard extends StatelessWidget {
+  const _DistributionCard(this.source);
+  final Distribution source;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    Widget field(IconData icon, String key, String value) {
+      final label = Text(
+        AppStrings.t(key),
+        style: AppTextStyle.footnote(colors.textSecondary),
+      );
+      final text = Text(
+        value,
+        style: AppTextStyle.bodyLarge(colors.textPrimary),
+      );
+      return Semantics(
+        container: true,
+        child: Row(
+          children: [
+            Icon(icon, size: 21, color: colors.action),
+            const SizedBox(width: AppSpacing.lg),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, bounds) {
+                  if (bounds.maxWidth < 300 ||
+                      MediaQuery.textScalerOf(context).scale(16) > 20) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        label,
+                        const SizedBox(height: AppSpacing.xs),
+                        text,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Flexible(child: label),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: text,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return SettingsCard(
+      children: [
+        field(
+          Icons.inventory_2_outlined,
+          AppStringKeys.updateChannel,
+          source.title,
+        ),
+        Divider(indent: 33, height: 28, color: colors.divider),
+        field(
+          Icons.system_update_alt_rounded,
+          AppStringKeys.updateMethod,
+          source.method,
+        ),
+      ],
+    );
+  }
+}
+
+class _ManagedUpdate extends StatelessWidget {
+  const _ManagedUpdate(this.source);
+  final Distribution source;
+
+  @override
+  Widget build(BuildContext context) {
+    final hint = switch (source) {
+      Distribution.testFlight => AppStringKeys.updateBetaHint,
+      Distribution.signedIos => AppStringKeys.updateSignedHint,
+      Distribution.msix => AppStringKeys.updatePackageHint,
+      Distribution.msixUnverified => AppStringKeys.updateLicenseHint,
+      Distribution.otherStore => AppStringKeys.updateOtherHint,
+      Distribution.playCopy ||
+      Distribution.playListing => AppStringKeys.updatePlayHint,
+      _ => AppStringKeys.updateUnknownHint,
+    };
+    final link = switch (source) {
+      Distribution.testFlight => AppStringKeys.updateOpenBeta,
+      Distribution.playCopy ||
+      Distribution.playListing ||
+      Distribution.msixUnverified ||
+      Distribution.otherStore => AppStringKeys.updateStore,
+      _ => null,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          AppStrings.t(hint),
+          style: AppTextStyle.bodyLarge(context.colors.textSecondary),
+        ),
+        if (link != null) ...[
+          const SizedBox(height: AppSpacing.lg),
+          PrimaryButton(
+            label: AppStrings.t(link),
+            expanded: true,
+            onPressed: () async {
+              try {
+                await openManagedSource(source);
+              } catch (_) {
+                if (context.mounted) {
+                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        AppStrings.t(
+                          source == Distribution.otherStore
+                              ? AppStringKeys.updateOtherHint
+                              : AppStringKeys.updateFailed,
+                        ),
+                      ),
+                    ),
+                  );
+                }
+              }
+            },
+          ),
+        ],
+        if (source == Distribution.unknown ||
+            source == Distribution.msixUnverified ||
+            source == Distribution.playListing)
+          TextButton(
+            onPressed: _service.busy
+                ? null
+                : () => _service.check(manual: true),
+            child: Text(AppStrings.t(AppStringKeys.updateDetect)),
+          ),
+      ],
+    );
+  }
+}
+
 class _UpdatePanel extends StatelessWidget {
   const _UpdatePanel({this.dialog = false});
   final bool dialog;
@@ -279,6 +466,8 @@ class _UpdatePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final source = _service.source;
+    if (source != null && !source.canCheck) return _ManagedUpdate(source);
     final release = _service.release;
     final description = release?.description(AppStrings.currentLocaleKey) ?? '';
     final state = _service.state;

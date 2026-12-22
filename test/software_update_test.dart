@@ -10,8 +10,10 @@ import 'package:navo/app/app_version.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:navo/theme/app_theme.dart';
 import 'package:navo/theme/theme_controller.dart';
+import 'package:navo/update/distribution.dart';
 import 'package:navo/update/platform_updates.dart';
 import 'package:navo/update/release.dart';
+import 'package:navo/update/update_key.dart';
 import 'package:navo/update/update_service.dart';
 import 'package:navo/update/update_view.dart';
 import 'package:provider/provider.dart';
@@ -90,6 +92,88 @@ void main() {
       expect(appleRelease('ios', '4.3.4', 'im.navo.app', [universal]), isNull);
     },
   );
+
+  test(
+    'Android installer evidence cannot enable APK updates for Play builds',
+    () {
+      expect(Distribution.android('arm64-v8a', 'file'), Distribution.arm64);
+      expect(
+        Distribution.android('armeabi-v7a', 'unknown'),
+        Distribution.arm32,
+      );
+      expect(
+        Distribution.android('arm64-v8a', 'other'),
+        Distribution.otherStore,
+      );
+      expect(
+        Distribution.android('arm64-v8a', 'play'),
+        Distribution.playListing,
+      );
+      expect(Distribution.android('play', 'play'), Distribution.play);
+      expect(Distribution.android('play', 'file'), Distribution.playCopy);
+      expect(Distribution.android('play', 'other'), Distribution.otherStore);
+      expect(Distribution.android(null, 'unknown'), Distribution.unknown);
+      for (final source in ['play', 'file', 'other', 'unknown']) {
+        expect(Distribution.android('play', source).direct, isFalse);
+      }
+    },
+  );
+
+  test(
+    'Apple profile, receipt, and direct Mac evidence resolve independently',
+    () {
+      Distribution ios(Map<String, dynamic> evidence) =>
+          Distribution.apple(evidence, macOS: false, sparkle: false);
+      Distribution mac(Map<String, dynamic> evidence, {bool sparkle = true}) =>
+          Distribution.apple(evidence, macOS: true, sparkle: sparkle);
+      const live = {'receipt': 'production', 'exists': true};
+      const beta = {'receipt': 'sandbox', 'exists': false};
+      const direct = {
+        'sparkle': true,
+        'publicKey': updatePublicKey,
+        'feed': '$releases/latest/download/appcast.xml',
+      };
+      expect(ios(live), Distribution.ios);
+      expect(ios(beta), Distribution.testFlight);
+      expect(ios({...beta, 'profile': true}), Distribution.signedIos);
+      expect(ios({...beta, 'development': true}), Distribution.signedIos);
+      expect(
+        ios({'receipt': 'production', 'exists': false}),
+        Distribution.unknown,
+      );
+      expect(mac({...live, ...direct}), Distribution.macStore);
+      expect(mac(beta, sparkle: false), Distribution.testFlight);
+      expect(mac({...direct, 'profile': true}), Distribution.mac);
+      expect(mac(direct, sparkle: false), Distribution.unknown);
+      expect(mac({...direct, 'publicKey': 'other'}), Distribution.unknown);
+      expect(
+        mac({...direct, 'feed': 'https://example.org/'}),
+        Distribution.unknown,
+      );
+      expect(mac({}), Distribution.unknown);
+      expect(storeLink('testflight').host, 'testflight.apple.com');
+      expect(storeLink('macstore').queryParameters['platform'], 'mac');
+    },
+  );
+
+  test('Windows packaged and unconfirmed channels never offer an EXE', () {
+    expect(Distribution.windowsPackage('windows').direct, isTrue);
+    expect(Distribution.windowsPackage('microsoft').canCheck, isTrue);
+    for (final status in [
+      'msix',
+      'msixUnverified',
+      null,
+      'pending',
+      'invalid',
+    ]) {
+      final result = Distribution.windowsPackage(status);
+      expect(result.direct, isFalse);
+      expect(result.canCheck, isFalse);
+    }
+    for (final id in ['msix', 'signedIos', 'otherStore', 'unknown']) {
+      expect(() => storeLink(id), throwsStateError);
+    }
+  });
 
   test('version order, rebuild and downgrade protection', () {
     expect(newer(version, '4.9.9'), isTrue);
@@ -288,45 +372,98 @@ void main() {
     final theme = ThemeController(await SharedPreferences.getInstance());
     addTearDown(theme.dispose);
     final service = UpdateService.shared;
-    for (final channel in [
-      'windows',
-      'play',
-      'macos',
-      'ios',
-      'microsoft',
-      'macstore',
-      'arm64-v8a',
-    ]) {
-      service.channel = channel;
-      service.state = UpdateState.available;
-      service.release = Release(
-        channel,
-        version,
-        notes: const {'en': 'Release notes'},
-      );
-      service.installed = const AppVersion(
-        version: '4.2.1',
-        buildNumber: '421',
-        commit: 'local',
-      );
-      await tester.pumpWidget(
-        ChangeNotifierProvider.value(
-          value: theme,
-          child: MaterialApp(
-            theme: ThemeData(extensions: [AppColors.light]),
-            home: UpdateView(key: ValueKey(channel)),
+    for (final wide in [false, true]) {
+      tester.view.physicalSize = wide
+          ? const Size(980, 900)
+          : const Size(340, 740);
+      for (final source in Distribution.values) {
+        final channel = source.id;
+        service.source = source;
+        service.state = source.canCheck
+            ? UpdateState.available
+            : UpdateState.managed;
+        service.release = source.canCheck
+            ? Release(channel, version, notes: const {'en': 'Release notes'})
+            : null;
+        service.installed = const AppVersion(
+          version: '4.2.1',
+          buildNumber: '421',
+          commit: 'local',
+        );
+        await tester.pumpWidget(
+          ChangeNotifierProvider.value(
+            value: theme,
+            child: MaterialApp(
+              theme: wide
+                  ? ThemeData(
+                      brightness: Brightness.dark,
+                      extensions: [AppColors.dark],
+                    )
+                  : ThemeData(extensions: [AppColors.light]),
+              home: UpdateView(key: ValueKey(channel)),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Release notes'), findsOneWidget);
-      expect(
-        find.text(AppStrings.t(AppStringKeys.updateWifi)),
-        channel == 'windows' || channel == 'arm64-v8a'
-            ? findsOneWidget
-            : findsNothing,
-      );
-      expect(tester.takeException(), isNull);
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text(AppStrings.t(AppStringKeys.updateChannel)),
+          findsOneWidget,
+        );
+        expect(
+          find.text(AppStrings.t(AppStringKeys.updateMethod)),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Release notes'),
+          source.canCheck ? findsOneWidget : findsNothing,
+        );
+        if (!source.canCheck) {
+          expect(
+            find.text(AppStrings.t(AppStringKeys.updateLatest)),
+            findsNothing,
+          );
+          expect(
+            find.text(AppStrings.t(AppStringKeys.updateDownload)),
+            findsNothing,
+          );
+          expect(
+            find.text(AppStrings.t(AppStringKeys.updateReleases)),
+            findsNothing,
+          );
+        }
+        if (source == Distribution.testFlight) {
+          expect(
+            find.text(AppStrings.t(AppStringKeys.updateOpenBeta)),
+            findsOneWidget,
+          );
+        }
+        expect(
+          find.text(AppStrings.t(AppStringKeys.updateWifi)),
+          source.direct && source != Distribution.mac
+              ? findsOneWidget
+              : findsNothing,
+        );
+        if (source == Distribution.playCopy) {
+          expect(
+            find.text(AppStrings.t(AppStringKeys.updatePlayCopy)),
+            findsOneWidget,
+          );
+          expect(find.text('Google Play'), findsOneWidget);
+        }
+        if (source == Distribution.mac) {
+          expect(
+            find.text(AppStrings.t(AppStringKeys.updateSparkle)),
+            findsOneWidget,
+          );
+        }
+        if (source == Distribution.msix || source == Distribution.signedIos) {
+          expect(
+            find.text(AppStrings.t(AppStringKeys.updateManual)),
+            findsOneWidget,
+          );
+        }
+        expect(tester.takeException(), isNull);
+      }
     }
   });
 }

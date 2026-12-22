@@ -410,6 +410,24 @@ class NavoFlutterViewController: FlutterViewController {
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
     )
     storeEnvironmentChannel.setMethodCallHandler { call, result in
+      if call.method == "updateEvidence" {
+        // Reading local evidence must never trigger a StoreKit login or receipt refresh.
+        let bundle = Bundle.main
+        let url = bundle.appStoreReceiptURL
+        let embedded = bundle.url(forResource: "embedded", withExtension: "mobileprovision") != nil
+        #if DEBUG || targetEnvironment(simulator)
+        let development = true
+        #else
+        let development = false
+        #endif
+        result([
+          "receipt": Self.storeEnvironment(),
+          "exists": url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false,
+          "profile": embedded,
+          "development": development,
+        ] as [String: Any])
+        return
+      }
       guard call.method == "current" else {
         result(FlutterMethodNotImplemented)
         return

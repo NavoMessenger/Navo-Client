@@ -239,6 +239,37 @@ enum NavoChannels {
       binaryMessenger: messenger
     )
     storeEnvironment.setMethodCallHandler { call, result in
+      if call.method == "updateEvidence" {
+        let bundle = Bundle.main
+        let url = bundle.appStoreReceiptURL
+        let receipt: String
+        switch url?.lastPathComponent {
+        case "sandboxReceipt": receipt = "sandbox"
+        case "receipt": receipt = "production"
+        default: receipt = "unknown"
+        }
+        #if DEBUG
+        let development = true
+        #else
+        let development = false
+        #endif
+        let frameworks = bundle.privateFrameworksURL
+        let hasSparkle = ["Sparkle.framework/Sparkle", "libNavoSparkle.dylib"].allSatisfy { file in
+          guard let path = frameworks?.appendingPathComponent(file).path else { return false }
+          return FileManager.default.fileExists(atPath: path)
+        }
+        result([
+          "receipt": receipt,
+          "exists": url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false,
+          "profile": FileManager.default.fileExists(
+            atPath: bundle.bundleURL.appendingPathComponent("Contents/embedded.provisionprofile").path),
+          "development": development,
+          "sparkle": hasSparkle,
+          "publicKey": bundle.object(forInfoDictionaryKey: "SUPublicEDKey") as? String ?? "",
+          "feed": bundle.object(forInfoDictionaryKey: "SUFeedURL") as? String ?? "",
+        ] as [String: Any])
+        return
+      }
       guard call.method == "current" else {
         result(FlutterMethodNotImplemented)
         return

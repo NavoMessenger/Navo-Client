@@ -214,6 +214,7 @@ class MainActivity : FlutterActivity() {
     private var updates: AppUpdates? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        UpdateInstallSource.register(this, activityChannel(flutterEngine.dartExecutor.binaryMessenger, "navo/install_source"))
         updates = AppUpdates(this, activityChannel(flutterEngine.dartExecutor.binaryMessenger, "navo/update"))
         activityChannel(flutterEngine.dartExecutor.binaryMessenger, "navo/mini_app_bridge")
             .setMethodCallHandler { call, result ->

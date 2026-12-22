@@ -3,7 +3,9 @@ package im.navo.app
 import android.app.Activity
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.google.android.play.core.appupdate.AppUpdateOptions
+import com.google.android.play.core.install.InstallException
 import com.google.android.play.core.install.InstallStateUpdatedListener
+import com.google.android.play.core.install.model.InstallErrorCode
 import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.InstallStatus
 import com.google.android.play.core.install.model.UpdateAvailability
@@ -29,6 +31,10 @@ internal class AppUpdates(private val activity: Activity, channel: MethodChannel
                     }
                     manager.appUpdateInfo.addOnCompleteListener { task ->
                         try {
+                            if ((task.exception as? InstallException)?.errorCode == InstallErrorCode.ERROR_APP_NOT_OWNED) {
+                                result.error("playNotOwned", null, null)
+                                return@addOnCompleteListener
+                            }
                             val info = task.result
                             val status = info.updateAvailability()
                             val ready = info.installStatus() == InstallStatus.DOWNLOADED

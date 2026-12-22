@@ -12,30 +12,68 @@ import '../app/app_shutdown.dart';
 import '../app/app_version.dart';
 import '../legal/legal_urls.dart';
 import '../platform/open_local_file.dart';
+import 'distribution.dart';
 import 'release.dart';
 
 const bridge = MethodChannel('navo/update');
 
-Future<String> distribution() async {
-  if (Platform.isIOS) return 'ios';
-  if (Platform.isMacOS) {
-    return const bool.fromEnvironment('NAVO_SPARKLE') ? 'macos' : 'macstore';
+const _installer = MethodChannel('navo/install_source');
+const _apple = MethodChannel('navo/store_environment');
+
+Future<String?> _windowsResult(String method) async {
+  for (var attempt = 0; attempt < 40; attempt++) {
+    final result = await bridge.invokeMethod<String>(method);
+    if (result != 'pending') return result;
+    await Future<void>.delayed(const Duration(milliseconds: 400));
   }
-  if (Platform.isAndroid || Platform.isWindows) {
-    final value = await bridge.invokeMethod<String>('channel');
-    if (value != null) return value;
+  throw const HttpException('Store timed out');
+}
+
+Future<Distribution> distribution() async {
+  if (Platform.isIOS || Platform.isMacOS) {
+    final evidence = await _apple.invokeMapMethod<String, dynamic>(
+      'updateEvidence',
+    );
+    return Distribution.apple(
+      evidence ?? const {},
+      macOS: Platform.isMacOS,
+      sparkle: const bool.fromEnvironment('NAVO_SPARKLE'),
+    );
   }
-  throw UnsupportedError('No supported distribution');
+  if (Platform.isAndroid) {
+    final build = await bridge.invokeMethod<String>('channel');
+    final installer = await _installer.invokeMethod<String>('source');
+    return Distribution.android(build, installer ?? 'unknown');
+  }
+  if (Platform.isWindows) {
+    return Distribution.windowsPackage(await _windowsResult('channel'));
+  }
+  return Distribution.unknown;
 }
 
 Uri storeLink(String channel) => switch (channel) {
-  'play' => Uri.parse(LegalUrls.playStore),
-  'ios' || 'macstore' => Uri.parse(
-    'https://apps.apple.com/app/id${AppReviewPrompt.appStoreId}',
+  'play' || 'playCopy' || 'playListing' => Uri.parse(LegalUrls.playStore),
+  'testflight' => Uri.parse('https://testflight.apple.com/join/mC3AXH8K'),
+  'ios' || 'macstore' => Uri.https(
+    'apps.apple.com',
+    '/app/id${AppReviewPrompt.appStoreId}',
+    channel == 'macstore' ? {'platform': 'mac'} : null,
   ),
-  'microsoft' => Uri.parse('ms-windows-store://downloadsandupdates'),
-  _ => Uri.parse(releases),
+  'microsoft' ||
+  'msixUnverified' => Uri.parse('ms-windows-store://downloadsandupdates'),
+  _ when suffixes.containsKey(channel) => Uri.parse(releases),
+  _ => throw StateError('No external update link for this distribution'),
 };
+
+Future<void> openManagedSource(Distribution source) async {
+  if (source == Distribution.otherStore) {
+    if (await _installer.invokeMethod<bool>('openStore') != true) {
+      throw const HttpException('Store does not support an app details link');
+    }
+    return;
+  }
+  await external(storeLink(source.id));
+}
 
 Future<Release?> checkStore(String channel, AppVersion installed) async {
   final link = storeLink(channel);
@@ -56,14 +94,11 @@ Future<Release?> checkStore(String channel, AppVersion installed) async {
     );
   }
   if (channel == 'microsoft') {
-    for (int n = 0; n < 40; n++) {
-      final result = await bridge.invokeMethod<String>('check');
-      if (result != 'pending') {
-        return result == null ? null : Release(channel, result, store: link);
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 400));
-    }
-    throw const HttpException('Store timed out');
+    final result = await _windowsResult('check');
+    return result == null ? null : Release(channel, result, store: link);
+  }
+  if (channel != 'ios' && channel != 'macstore') {
+    throw StateError('Not a supported store');
   }
   final bundle = (await PackageInfo.fromPlatform()).packageName;
   final country =

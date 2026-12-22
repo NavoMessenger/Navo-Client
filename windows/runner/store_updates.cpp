@@ -19,11 +19,17 @@ void RegisterStoreUpdates(flutter::BinaryMessenger* messenger) {
   using Query = IAsyncOperation<Collections::IVectorView<StorePackageUpdate>>;
   flutter::MethodChannel<EncodableValue> channel(
       messenger, "navo/update", &flutter::StandardMethodCodec::GetInstance());
-  // The direct installer and MSIX may contain the same binary. Always use the
-  // running process's package identity, and fail closed on unexpected errors.
-  channel.SetMethodCallHandler([state = std::make_shared<Query>(nullptr)](
+  using License = IAsyncOperation<StoreAppLicense>;
+  struct State {
+    Query query{nullptr};
+    License license{nullptr};
+    bool licensed = false;
+  };
+  // The installer and MSIX may contain the same binary. A package identity
+  // alone is insufficient for Store updates. Keep state local to this engine.
+  channel.SetMethodCallHandler([state = std::make_shared<State>()](
                                    const auto& call, auto result) {
-    auto& query = *state;
+    auto& query = state->query;
     try {
       UINT32 length = 0;
       const LONG status = GetCurrentPackageFullName(&length, nullptr);
@@ -31,12 +37,31 @@ void RegisterStoreUpdates(flutter::BinaryMessenger* messenger) {
         result->Error("identity");
         return;
       }
-      const bool store = status == ERROR_INSUFFICIENT_BUFFER;
+      const bool packaged = status == ERROR_INSUFFICIENT_BUFFER;
       if (call.method_name() == "channel") {
-        result->Success(EncodableValue(store ? "microsoft" : "windows"));
+        state->licensed = false;
+        if (!packaged) {
+          result->Success(EncodableValue("windows"));
+          return;
+        }
+        using namespace winrt::Windows::ApplicationModel;
+        if (Package::Current().SignatureKind() != PackageSignatureKind::Store) {
+          result->Success(EncodableValue("msix"));
+          return;
+        }
+        auto& license = state->license;
+        if (!license) license = StoreContext::GetDefault().GetAppLicenseAsync();
+        if (license.Status() == AsyncStatus::Started) {
+          result->Success(EncodableValue("pending"));
+          return;
+        }
+        const auto app_license = license.GetResults();
+        license = nullptr;
+        state->licensed = app_license && app_license.IsActive();
+        result->Success(EncodableValue(state->licensed ? "microsoft" : "msixUnverified"));
         return;
       }
-      if (!store || call.method_name() != "check") {
+      if (!packaged || !state->licensed || call.method_name() != "check") {
         result->NotImplemented();
         return;
       }
@@ -61,7 +86,12 @@ void RegisterStoreUpdates(flutter::BinaryMessenger* messenger) {
           "." + std::to_string(version.Revision)));
     } catch (const winrt::hresult_error&) {
       query = nullptr;
-      result->Error("store");
+      state->license = nullptr;
+      if (call.method_name() == "channel") {
+        result->Success(EncodableValue("msixUnverified"));
+      } else {
+        result->Error("store");
+      }
     }
   });
 }
