@@ -8,6 +8,10 @@ on:
         type: choice
         options: [all, android, ios, macos, windows, apple-store, macos-store]
         default: all
+      use_macos_15:
+        description: Use the macOS 15 ARM64 runner with Xcode 26 for the DMG if macOS 26 is busy
+        type: boolean
+        default: false
       publish_to_github_releases:
         description: Publish all four platforms to Releases in this repository and NavoMessenger/Navo (requires all)
         type: boolean
@@ -274,7 +278,7 @@ jobs:
     needs: prepare
     if: contains(fromJSON('["all","ios","macos","apple-store","macos-store"]'), inputs.platform)
     # iOS cross-compiles for arm64; the arm64 macOS DMG needs an arm64 host.
-    runs-on: ${{ matrix.platform == 'ios' && 'macos-26-intel' || 'macos-26' }}
+    runs-on: ${{ matrix.platform == 'ios' && 'macos-26-intel' || (matrix.platform == 'macos' && inputs.use_macos_15 && 'macos-15') || 'macos-26' }}
     timeout-minutes: 180
     environment: release-${{ matrix.platform == 'ios' && 'ios' || 'macos' }}
     strategy:
@@ -291,6 +295,15 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+
+      - name: Select Xcode 26 on the alternate DMG runner
+        if: matrix.platform == 'macos' && inputs.use_macos_15
+        run: |
+          test "$RUNNER_ARCH" = ARM64
+          xcode="$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' -type d | sort -V | tail -1)"
+          : "${xcode:?Xcode 26 not found on macos-15}"
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$xcode/Contents/Developer" xcodebuild -version
 
       - name: Materialize client configuration
         env:
