@@ -69,7 +69,7 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Navo uses your location only when you choose to share your live location in a chat, including while the app is in the background.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Navo needs your location while you use the app so you can share where you are in a chat.</string>
+	<string>Navo uses your location to send a point in a chat. If you start sharing your live location, updates can continue in the background.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Navo needs the microphone for voice and video calls and to record voice messages.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
@@ -376,6 +376,7 @@
 	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>location</string>
 		<string>audio</string>
 		<string>voip</string>
 		<string>remote-notification</string>

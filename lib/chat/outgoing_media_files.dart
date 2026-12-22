@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 
 /// Explicit ownership: external originals are never registered or deleted.
@@ -12,6 +13,9 @@ abstract final class OutgoingMediaFiles {
   static final _owned = <String>{};
   static final _submitted = <String>{};
   static final _messages = <String, Set<String>>{};
+  // A story's temporary ID is local to its posting identity and account.
+  // A lost postStory response may leave only the exact input path to match.
+  static final _stories = <String, ({int slot, int poster, int? id})>{};
   static Future<void>? _initializing;
   // This application-wide listener deliberately survives individual routes.
   // ignore: cancel_subscriptions
@@ -43,8 +47,12 @@ abstract final class OutgoingMediaFiles {
 
   static bool owns(String path) => _owned.contains(path);
 
-  static Future<void> initialize() => _initializing ??= _initialize();
-  static Future<void> _initialize() async {
+  static Future<void> initialize({TdClient? client}) =>
+      _initializing ??= _initialize(client ?? TdClient.shared);
+  static Future<void> _initialize(TdClient client) async {
+    // Don't lose a resumed upload's completion while reading the journal.
+    _listen(client);
+    _subscription!.pause();
     var safeToClean = true;
     final abandoned = <String>{};
     final active = Set<String>.of(_owned);
@@ -79,6 +87,20 @@ abstract final class OutgoingMediaFiles {
             (path) => !active.contains(path) && !_submitted.contains(path),
           ),
         );
+        final stories = data['stories'];
+        if (stories is Map) {
+          for (final entry in stories.entries) {
+            final path = entry.key;
+            if (path is! String || !_submitted.contains(path)) continue;
+            if (entry.value case {
+              'slot': final int slot,
+              'poster': final int poster,
+              'id': final int? id,
+            }) {
+              _stories[path] = (slot: slot, poster: poster, id: id);
+            }
+          }
+        }
         final messages = data['messages'];
         if (messages is Map) {
           for (final entry in messages.entries) {
@@ -97,7 +119,7 @@ abstract final class OutgoingMediaFiles {
     }
     _loaded = true;
     _released.clear();
-    _listen();
+    _subscription!.resume();
     for (final path in {..._pendingDelete, ...abandoned}) {
       _owned.add(path);
       unawaited(release(path));
@@ -132,19 +154,22 @@ abstract final class OutgoingMediaFiles {
   static void register(String path) {
     _released.remove(path);
     _owned.add(path);
-    _listen();
     unawaited(initialize());
     _save();
   }
 
-  static void _listen() {
-    _subscription ??= TdClient.shared.subscribeAll().listen((event) {
+  static void _listen(TdClient client) {
+    _subscription ??= client.subscribeAll().listen((event) {
       if (_owned.isEmpty) return;
       final data = event.update;
+      if (_stories.isNotEmpty && data.type?.startsWith('updateStory') == true) {
+        _storyUpdated(event);
+      }
       final message = data['message'];
       if (message is Map) {
         final paths = <String>{};
         _collect(message, paths);
+        if (_stories.isNotEmpty) paths.removeWhere(_stories.containsKey);
         final chat = message['chat_id'], id = message['id'];
         if (paths.isNotEmpty && chat != null && id != null) {
           _messages['${event.slot}:$chat:$id'] = paths;
@@ -166,7 +191,9 @@ abstract final class OutgoingMediaFiles {
           }
         }
       }
-      if (data['@type'] == 'updateFile' || message is Map) _uploaded(data);
+      if (data['@type'] == 'updateFile' || message is Map) {
+        _uploaded(data, event.slot);
+      }
     });
   }
 
@@ -189,7 +216,7 @@ abstract final class OutgoingMediaFiles {
     }
   }
 
-  static void _uploaded(Object? value) {
+  static void _uploaded(Object? value, int slot) {
     if (value is Map) {
       final local = value['local'], remote = value['remote'];
       if (value['@type'] == 'file' &&
@@ -197,17 +224,82 @@ abstract final class OutgoingMediaFiles {
           remote is Map &&
           remote['is_uploading_completed'] == true) {
         final path = local['path'];
-        if (path is String && _submitted.contains(path)) {
+        if (path is String &&
+            _submitted.contains(path) &&
+            (_stories[path]?.slot ?? slot) == slot) {
           unawaited(release(path));
         }
       }
       for (final child in value.values) {
-        if (child is Map || child is List) _uploaded(child);
+        if (child is Map || child is List) _uploaded(child, slot);
       }
     } else if (value is List) {
       for (final child in value) {
-        _uploaded(child);
+        _uploaded(child, slot);
       }
+    }
+  }
+
+  static Future<void> handOffStory(
+    String path, {
+    required int slot,
+    required int poster,
+  }) async {
+    await initialize();
+    if (!owns(path) || _submitted.contains(path)) {
+      throw StateError('Missing staged story input');
+    }
+    _stories[path] = (slot: slot, poster: poster, id: null);
+    await handOff([path]);
+  }
+
+  static Future<void> bindStory(String path, int id) async {
+    final story = _stories[path];
+    // An upload can complete before postStory returns.
+    if (story == null || story.id == id) return;
+    _stories[path] = (slot: story.slot, poster: story.poster, id: id);
+    // handOffStory already durably recorded ownership before postStory.
+    // After acceptance, a failed ID update must not turn a server receipt
+    // into a retryable post. The in-memory binding still receives updates.
+    await flush();
+  }
+
+  static void _storyUpdated(TdScopedUpdate event) {
+    final data = event.update;
+    final story = data.obj('story');
+    final poster = data.type == 'updateStoryDeleted'
+        ? data.int64('story_poster_chat_id')
+        : story?.int64('poster_chat_id');
+    final id = switch (data.type) {
+      'updateStoryPostSucceeded' => data.int64('old_story_id'),
+      'updateStoryPostFailed' => story?.int64('id'),
+      'updateStoryDeleted' => data.int64('story_id'),
+      'updateStory' when story?['is_being_posted'] == true => story?.int64(
+        'id',
+      ),
+      _ => null,
+    };
+    if (poster == null || id == null) return;
+    Set<String>? paths;
+    for (final entry in _stories.entries.toList()) {
+      final owner = entry.value;
+      if (owner.slot != event.slot || owner.poster != poster) continue;
+      if (owner.id == null) {
+        // After a lost reply, only a matching file in this story can identify it.
+        if (paths == null) {
+          paths = <String>{};
+          _collect(story?.obj('content'), paths);
+        }
+        if (!paths.contains(entry.key)) continue;
+        if (data.type == 'updateStory') {
+          _stories[entry.key] = (slot: owner.slot, poster: poster, id: id);
+          _save();
+          continue;
+        }
+      } else if (owner.id != id || data.type == 'updateStory') {
+        continue;
+      }
+      unawaited(release(entry.key));
     }
   }
 
@@ -242,6 +334,7 @@ abstract final class OutgoingMediaFiles {
     if (!_owned.remove(path)) return;
     if (!_loaded) _released.add(path);
     _submitted.remove(path);
+    _stories.remove(path);
     for (final paths in _messages.values) {
       paths.remove(path);
     }
@@ -279,6 +372,14 @@ abstract final class OutgoingMediaFiles {
       'staged': _owned.difference(_submitted).toList(),
       'delete': _pendingDelete.toList(),
       'messages': {for (final e in _messages.entries) e.key: e.value.toList()},
+      'stories': {
+        for (final e in _stories.entries)
+          e.key: {
+            'slot': e.value.slot,
+            'poster': e.value.poster,
+            'id': e.value.id,
+          },
+      },
     });
     final operation = _writes.then((_) async {
       final directory = await root();

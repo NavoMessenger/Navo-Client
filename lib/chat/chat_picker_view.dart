@@ -44,9 +44,13 @@ class ChatPickerView extends StatefulWidget {
     this.alwaysReturnPickerResult = false,
     this.chatFilter,
     this.initiallySelected,
+    this.maxSelection,
+    this.exactSelection = false,
   });
   final String title;
   final Set<int>? initiallySelected;
+  final int? maxSelection;
+  final bool exactSelection;
   final TdClient? client;
   final int? forwardFrom;
   final List<int> forwardIds;
@@ -96,7 +100,7 @@ class _ChatPickerViewState extends State<ChatPickerView> {
       mounted && _client.isClientActiveForSlot(_slot, _clientId);
   bool get _hasMore =>
       _vm.pickerHasMore ||
-      (widget.initiallySelected == null &&
+      ((widget.initiallySelected == null || widget.maxSelection != null) &&
           (_contactIds == null || _contactOffset < _contactIds!.length));
 
   @override
@@ -270,7 +274,8 @@ class _ChatPickerViewState extends State<ChatPickerView> {
         await searchPickerTargets(
           text,
           query: _read,
-          existingChatsOnly: widget.initiallySelected != null,
+          existingChatsOnly:
+              widget.initiallySelected != null && widget.maxSelection == null,
           current: current,
           append: (ids, contacts) =>
               _resolve(ids, contacts, current, _matchedContacts),
@@ -353,6 +358,13 @@ class _ChatPickerViewState extends State<ChatPickerView> {
   Future<void> _pick(_PickerEntry entry) async {
     if (!_current || _busy) return;
     if (widget.initiallySelected != null) {
+      final max = widget.maxSelection;
+      if (max != null &&
+          !_checked.contains(entry.id) &&
+          _checked.length >= max) {
+        showToast(context, AppStrings.t('botShareLimit', {'value1': max}));
+        return;
+      }
       setState(() {
         if (!_checked.remove(entry.id)) _checked.add(entry.id);
       });
@@ -646,9 +658,15 @@ class _ChatPickerViewState extends State<ChatPickerView> {
             trailing: widget.initiallySelected == null
                 ? null
                 : TextButton(
-                    onPressed: () {
-                      if (_current) Navigator.of(context).pop(_checked);
-                    },
+                    onPressed:
+                        widget.maxSelection != null &&
+                            (_checked.isEmpty ||
+                                widget.exactSelection &&
+                                    _checked.length != widget.maxSelection)
+                        ? null
+                        : () {
+                            if (_current) Navigator.of(context).pop(_checked);
+                          },
                     child: Text(
                       '${AppStrings.t(AppStringKeys.addMembersDone)} (${_checked.length})',
                     ),

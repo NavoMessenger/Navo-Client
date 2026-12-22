@@ -21,8 +21,9 @@ import '../../theme/glass_surface_style.dart';
 import '../call_action_control.dart';
 import '../call_device_policy.dart';
 import '../call_session_coordinator.dart';
-import 'group_call_manager.dart';
+import '../mobile_screen_consent.dart';
 import 'group_call_banner_state.dart';
+import 'group_call_manager.dart';
 import 'group_call_media_engine.dart';
 import 'group_call_screen_picker.dart';
 import 'group_call_store.dart';
@@ -983,8 +984,20 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
 
   Future<void> shareScreen() async {
     final epoch = m.generation;
-    if (m.sharing) {
-      await m.setSharing(null);
+    if (m.sharing || m.startingShare) {
+      try {
+        await m.setSharing(null);
+      } catch (error) {
+        if (mounted && m.current(epoch)) groupCallError(context, error);
+      }
+      return;
+    }
+    if (CallDevicePolicy.current.mobile) {
+      if (await confirmMobileScreenShare(context) &&
+          mounted &&
+          m.current(epoch)) {
+        await m.setSharing(CallDevicePolicy.mobileScreen);
+      }
       return;
     }
     final sources = await m.listScreenSources();
@@ -1298,7 +1311,16 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
         borderRadius: BorderRadius.circular(14),
         child: Stack(
           children: [
-            Positioned.fill(child: video(endpoint, texture)),
+            Positioned.fill(
+              child:
+                  endpoint == 'local_screen' &&
+                      texture == null &&
+                      CallDevicePolicy.current.mobile
+                  ? const Center(
+                      child: Icon(Icons.screen_share, color: Colors.white),
+                    )
+                  : video(endpoint, texture),
+            ),
             Positioned(
               left: 8,
               bottom: 8,
@@ -1326,6 +1348,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
   }
 
   Widget _controlBar() {
+    final canStopSharing = m.sharing || m.startingShare;
     Widget action(
       IconData icon,
       String key,
@@ -1399,15 +1422,23 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
                     ? null
                     : () => run(m.switchCamera),
               ),
-            if ((CallDevicePolicy.current.desktop) &&
-                (m.store.canBroadcastVideo || m.sharing))
-              action(
-                m.sharing ? Icons.stop_screen_share : Icons.screen_share,
-                'Screen',
-                (operationBusy || m.controlsBusy)
+            if (CallDevicePolicy.current.screenSharing &&
+                (m.store.canBroadcastVideo || canStopSharing))
+              CallActionControl(
+                icon: canStopSharing
+                    ? Icons.stop_screen_share
+                    : Icons.screen_share,
+                label: canStopSharing
+                    ? AppLocalizations.of(
+                        context,
+                      ).t(AppStringKeys.callStopScreenShare)
+                    : gc(context, 'Screen'),
+                onPressed: canStopSharing
+                    ? shareScreen
+                    : (operationBusy || m.controlsBusy)
                     ? null
                     : () => run(shareScreen),
-                active: m.sharing,
+                active: canStopSharing,
               ),
           ],
           if (CallDevicePolicy.current.mobile)
@@ -1422,9 +1453,7 @@ class _GroupCallScreenState extends State<GroupCallScreen> {
           action(
             Icons.call_end,
             'Leave',
-            operationBusy
-                ? null
-                : () => run(() => leaveGroupCallFromUi(context, m)),
+            () => leaveGroupCallFromUi(context, m),
             danger: true,
           ),
         ],

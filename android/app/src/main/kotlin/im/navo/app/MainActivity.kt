@@ -156,6 +156,7 @@ class MainActivity : FlutterActivity() {
 
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (CallScreenCapture.handleResult(requestCode, resultCode, data)) return
         if (miniAppUploads.handleResult(requestCode, resultCode, data)) return
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == DOCUMENT_EXPORT_REQUEST) {
@@ -300,6 +301,7 @@ class MainActivity : FlutterActivity() {
 
         val plugin = runtime.callMedia
         callMedia = plugin
+        CallScreenCapture.attach(this)
         val groupPlugin = runtime.groupCallMedia
         groupCallMedia = groupPlugin
 
@@ -1257,6 +1259,7 @@ class MainActivity : FlutterActivity() {
         systemPictureInPictureOwner = null
         translators.values.forEach { it.close() }
         translators.clear()
+        CallScreenCapture.detach(this)
         groupCallMedia = null
         callMedia = null
         super.cleanUpFlutterEngine(flutterEngine)

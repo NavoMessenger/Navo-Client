@@ -10,33 +10,48 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:navo/app/navo_router.dart';
 import 'package:navo/l10n/app_localizations.dart';
+import 'package:navo/theme/glass_surface_style.dart';
 
 import '../chat/chat_picker_view.dart';
 import '../components/app_icons.dart';
-import '../components/auto_pagination_trigger.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
-import 'package:navo/theme/glass_surface_style.dart';
 import '../components/modern_ui.dart';
 import '../components/navo_feedback.dart';
+import '../components/navo_glass_components.dart';
 import '../components/photo_avatar.dart';
+import '../components/section_label.dart';
 import '../components/share_text.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../giveaway/giveaway_admin_view.dart';
-import '../giveaway/giveaway_service.dart' show canManageGiveaway;
+import '../giveaway/giveaway_orders.dart';
+import '../giveaway/giveaway_service.dart'
+    show GiveawaySession, canManageGiveaway;
+import '../miniapp/telegram_invoice_checkout.dart'
+    show telegramDirectInvoiceSupported;
+import '../miniapp/telegram_purchase_links.dart';
 import '../premium/premium_features_view.dart';
+import '../premium/premium_gift_detail_view.dart';
+import '../premium/premium_status.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
 import '../theme/date_text.dart';
+import '../theme/navo_motion.dart';
 import 'boost_models.dart';
+import 'boost_actions.dart';
+import 'boost_action_sheet.dart';
 import 'boost_registry.dart';
 import 'my_boosts_view.dart';
-import 'package:navo/app/navo_router.dart';
+
+part 'boost_dashboard.dart';
+
+enum _BoostPanel { overview, slots, features }
 
 class ChatBoostView extends StatefulWidget {
   const ChatBoostView({
@@ -46,8 +61,14 @@ class ChatBoostView extends StatefulWidget {
     this.boostUrl,
     this.embedded = false,
     this.unlockCount = 0,
+    this.openSlots = false,
+    this.openFeatures = false,
+    this.client,
   });
 
+  final TdClient? client;
+  final bool openSlots;
+  final bool openFeatures;
   final int chatId;
   final int unlockCount;
   final String? title;
@@ -63,8 +84,12 @@ class ChatBoostView extends StatefulWidget {
     required int chatId,
     String? title,
     int unlockCount = 0,
-  }) {
-    return showFixedGlassSheet<void>(
+    bool openSlots = false,
+    bool openFeatures = false,
+  }) async {
+    final slot = TdClient.shared.activeSlot;
+    final owner = TdClient.shared.requestClientId;
+    final open = await showFixedGlassSheet<String>(
       context: context,
       heightFraction: AppMetric.sheetMaxHeightFraction,
       useSafeArea: true,
@@ -73,15 +98,37 @@ class ChatBoostView extends StatefulWidget {
         title: title,
         embedded: true,
         unlockCount: unlockCount,
+        openSlots: openSlots,
+        openFeatures: openFeatures,
       ),
     );
+    if (open != null &&
+        context.mounted &&
+        TdClient.shared.isClientActiveForSlot(slot, owner)) {
+      NavoRouter.openChatById(context, chatId: chatId, title: open);
+    }
   }
 
   @override
   State<ChatBoostView> createState() => _ChatBoostViewState();
 }
 
-class _ChatBoostViewState extends State<ChatBoostView> {
+class _ChatBoostViewState extends State<ChatBoostView>
+    with WidgetsBindingObserver {
+  late final TdClient _client = widget.client ?? TdClient.shared;
+  int _successes = 0;
+  late _BoostPanel _panel = widget.openFeatures
+      ? _BoostPanel.features
+      : widget.openSlots || widget.unlockCount > 0
+      ? _BoostPanel.slots
+      : _BoostPanel.overview;
+  String _link = '';
+  List<GiveawayOffer> _prepaid = const [];
+  final _users = <int, Future<TdObject?>>{};
+  final _sources = <int, TdObject?>{};
+  Timer? _timer;
+  bool _slotsFailed = false;
+  int _total = 0;
   bool _loading = true;
   bool _refreshing = false;
   String? _error;
@@ -94,10 +141,11 @@ class _ChatBoostViewState extends State<ChatBoostView> {
   late int _unlockCount;
   int _generation = 0;
   bool get _active =>
-      mounted && TdClient.shared.isClientActiveForSlot(_slot, _clientId);
+      mounted && _client.isClientActiveForSlot(_slot, _clientId);
   Future<TdObject> _query(TdObject request) async {
     if (!_active) throw StateError('Account changed');
-    final result = await TdClient.shared.queryTo(request, _clientId);
+    final result = await _client.queryTo(request, _clientId);
+    if (result.type == 'error') throw TdError(result);
     if (!_active) throw StateError('Account changed');
     return result;
   }
@@ -110,6 +158,28 @@ class _ChatBoostViewState extends State<ChatBoostView> {
   List<ChatBoostEntry> _adminBoosts = const [];
   bool _isAdmin = false;
   bool _canPublish = false;
+  bool _giftsAvailable = false;
+  List<BoostAction> _availableActions = const [];
+  bool _managing = false;
+  Future<void> _manage([BoostAction? action]) async {
+    if (!_active || _managing) return;
+    setState(() => _managing = true);
+    try {
+      final session = GiveawaySession.capture(_client);
+      if (action == null) {
+        await chooseBoostGift(context, session, widget.chatId);
+      } else {
+        await manageBoostPerk(context, session, widget.chatId, action);
+      }
+    } catch (_) {
+      if (_active)
+        showToast(context, AppStringKeys.topicPostContentActionFailed);
+    } finally {
+      if (mounted) setState(() => _managing = false);
+      if (_active) await _load(quiet: true);
+    }
+  }
+
   String _boostOffset = '';
   bool _boostLoadingMore = false;
   bool _boostLoadMoreFailed = false;
@@ -118,22 +188,65 @@ class _ChatBoostViewState extends State<ChatBoostView> {
   @override
   void initState() {
     super.initState();
-    _slot = TdClient.shared.activeSlot;
-    _clientId = TdClient.shared.requestClientId;
+    WidgetsBinding.instance.addObserver(this);
+    _slot = _client.activeSlot;
+    _clientId = _client.requestClientId;
     _unlockCount = widget.unlockCount;
     _title = widget.title ?? '';
-    _sub = TdClient.shared.subscribe().listen(_onUpdate);
+    _sub = _client
+        .subscribe(
+          types: const {
+            'updateSupergroupFullInfo',
+            'updateSupergroup',
+            'updateChatBoost',
+          },
+        )
+        .listen(_onUpdate);
     unawaited(_load());
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // updateChatBoost is bot-only. A user may have reassigned boosts or
+    // finished a Premium purchase while this sheet was in the background.
+    if (state == AppLifecycleState.resumed &&
+        _active &&
+        !_loading &&
+        !_applying &&
+        !_refreshing &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      unawaited(_load(quiet: true));
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
     _sub?.cancel();
     super.dispose();
   }
 
   void _onUpdate(Map<String, dynamic> update) {
     if (!_active) return;
+    if (update.type == 'updateSupergroup' &&
+        _supergroupId != null &&
+        update.obj('supergroup')?.int64('id') == _supergroupId) {
+      final role = update.obj('supergroup')?.obj('status');
+      final admin =
+          role?.type == 'chatMemberStatusCreator' ||
+          role?.type == 'chatMemberStatusAdministrator';
+      if (_status != null &&
+          (_isAdmin != admin ||
+              _canPublish != canManageGiveaway(_isChannel, role))) {
+        setState(() {
+          _isAdmin = false;
+          _canPublish = false;
+        });
+        unawaited(_load(quiet: true));
+      }
+      return;
+    }
     if (update.type == 'updateSupergroupFullInfo' &&
         _supergroupId != null &&
         update.int64('supergroup_id') == _supergroupId) {
@@ -154,150 +267,112 @@ class _ChatBoostViewState extends State<ChatBoostView> {
     unawaited(_load(quiet: true));
   }
 
+  Future<TdObject?> _optional(TdObject request) async {
+    try {
+      return await _query(request);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _load({bool quiet = false}) async {
     if (!_active) return;
     final generation = ++_generation;
-    if (!quiet) {
-      setState(() {
-        _loading = true;
-        _error = null;
-      });
-    } else {
-      setState(() => _refreshing = true);
-    }
+    bool current() => _active && generation == _generation;
+    setState(() {
+      _loading = !quiet || _status == null;
+      _refreshing = !_loading;
+      _error = null;
+    });
     try {
-      final statusJson = await _query({
+      final statusFuture = _query({
         '@type': 'getChatBoostStatus',
         'chat_id': widget.chatId,
       });
-      TdObject slotsJson;
-      try {
-        slotsJson = await _query({'@type': 'getAvailableChatBoostSlots'});
-      } on TdError catch (error) {
-        if (!error.message.contains('PREMIUM_ACCOUNT_REQUIRED')) rethrow;
-        slotsJson = const {'slots': <TdObject>[]};
+      final chatFuture = _optional({
+        '@type': 'getChat',
+        'chat_id': widget.chatId,
+      });
+      final slotsFuture = _readSlots();
+      final raw = await statusFuture;
+      if (!current()) return;
+      if (raw.type != 'chatBoostStatus') throw const FormatException();
+      final status = BoostStatus.fromJson(raw);
+      final chat = await chatFuture;
+      if (!current()) return;
+      final type = chat?.obj('type');
+      final id = type?.int64('supergroup_id');
+      if (type?.type != 'chatTypeSupergroup' || id == null) {
+        throw const FormatException();
       }
-      final status = BoostStatus.fromJson(statusJson);
-      final slots = [
-        for (final s
-            in slotsJson.objects('slots') ?? const <Map<String, dynamic>>[])
-          BoostSlot.fromJson(s),
-      ];
-
-      var isAdmin = false, canPublish = false;
-      var chatTitle = _title;
-      TdFileRef? photo = _photo;
-      var isChannel = _isChannel;
-      try {
-        final chat = await _query({
-          '@type': 'getChat',
-          'chat_id': widget.chatId,
-        });
-        chatTitle = chat.str('title') ?? chatTitle;
-        photo = TDParse.smallPhoto(chat.obj('photo')) ?? photo;
-        final type = chat.obj('type');
-        if (type?.type == 'chatTypeSupergroup') {
-          isChannel = type?.boolean('is_channel') ?? false;
-          if (!_active || generation != _generation) return;
-          _supergroupId = type?.int64('supergroup_id');
-          if (_supergroupId != null) {
-            final group = await _query({
-              '@type': 'getSupergroup',
-              'supergroup_id': _supergroupId,
-            });
-            final role = group.obj('status');
-            isAdmin =
-                role?.type == 'chatMemberStatusCreator' ||
-                role?.type == 'chatMemberStatusAdministrator';
-            canPublish = canManageGiveaway(isChannel, role);
-          }
-          if (!isChannel && _supergroupId != null) {
-            final full = await _query({
-              '@type': 'getSupergroupFullInfo',
-              'supergroup_id': _supergroupId,
-            });
-            if (!_active || generation != _generation) return;
-            _unlockCount =
-                full.integer('unrestrict_boost_count') ?? _unlockCount;
-          }
-        }
-      } catch (_) {}
-
-      var perks = const <BoostLevelPerks>[];
-      try {
-        final features = await _query({
-          '@type': 'getChatBoostFeatures',
-          'is_channel': isChannel,
-        });
-        perks = parseBoostLevelPerks(
-          features.objects('features') ?? const <Map<String, dynamic>>[],
-        );
-      } catch (_) {}
-
-      var adminBoosts = const <ChatBoostEntry>[];
-      var offset = '';
-      if (isAdmin) {
-        try {
-          final boosts = await _query({
-            '@type': 'getChatBoosts',
-            'chat_id': widget.chatId,
-            'only_gift_codes': false,
-            'offset': '',
-            'limit': 100,
-          });
-          adminBoosts = [
-            for (final b
-                in boosts.objects('boosts') ?? const <Map<String, dynamic>>[])
-              ChatBoostEntry.fromJson(b),
-          ];
-          offset = boosts.str('next_offset') ?? '';
-        } catch (_) {}
-      }
-
-      if (!_active || generation != _generation) return;
-      {
-        unawaited(
-          BoostRegistry.shared.recordStatus(
-            widget.chatId,
-            status.appliedSlotIds.length,
-          ),
-        );
-      }
-
-      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      final freeSlotIds = <int>{
-        for (final slot in slots)
-          if (!slot.inCooldown(now) &&
-              slot.expirationDate > now &&
-              slot.boostedChatId == 0)
-            slot.slotId,
-      };
-
-      if (!mounted) return;
+      final channel = type?.boolean('is_channel') ?? _isChannel;
+      _supergroupId = id;
+      final groupFuture = _optional({
+        '@type': 'getSupergroup',
+        'supergroup_id': id,
+      });
+      final fullFuture = channel
+          ? null
+          : _optional({'@type': 'getSupergroupFullInfo', 'supergroup_id': id});
+      final perksFuture = _optional({
+        '@type': 'getChatBoostFeatures',
+        'is_channel': channel,
+      });
+      final linkFuture = status.boostUrl.isEmpty
+          ? _optional({'@type': 'getChatBoostLink', 'chat_id': widget.chatId})
+          : null;
+      final role = (await groupFuture)?.obj('status');
+      final admin =
+          role?.type == 'chatMemberStatusCreator' ||
+          role?.type == 'chatMemberStatusAdministrator';
+      final full = await fullFuture;
+      final features = await perksFuture;
+      final unlocked = admin && status.level > 0
+          ? await _optional({
+              '@type': 'getChatBoostLevelFeatures',
+              'is_channel': channel,
+              'level': status.level,
+            })
+          : null;
+      final url = status.boostUrl.isNotEmpty
+          ? status.boostUrl
+          : (await linkFuture)?.str('link') ?? widget.boostUrl ?? '';
+      final slots = await slotsFuture;
+      if (!current()) return;
+      final now = giveawayNow;
+      final previous = _slots;
       setState(() {
-        _loading = false;
-        _refreshing = false;
-        _error = null;
-        final previousSlots = _slots;
         _status = status;
-        _slots = slots;
-        _title = chatTitle;
-        _photo = photo;
-        _isChannel = isChannel;
-        _perks = perks;
-        _adminBoosts = adminBoosts;
-        _isAdmin = isAdmin;
-        _canPublish = canPublish;
-        _boostOffset = offset;
+        _loading = _refreshing = false;
+        _title = chat?.str('title') ?? _title;
+        _photo = TDParse.smallPhoto(chat?.obj('photo')) ?? _photo;
+        _link = url;
+        _isChannel = channel;
+        _isAdmin = admin;
+        _availableActions = boostActions(role, unlocked, channel);
+        _giftsAvailable = false;
+        _canPublish = canManageGiveaway(channel, role);
+        _unlockCount = channel
+            ? 0
+            : full?.integer('unrestrict_boost_count') ?? _unlockCount;
+        _perks = parseBoostLevelPerks(
+          features?.objects('features') ?? const [],
+        );
+        _prepaid = admin ? GiveawayOffer.parse(raw).toList() : const [];
+        _slotsFailed = slots == null;
+        _slots = slots ?? const [];
+        _users.clear();
+        _adminBoosts = [];
+        _boostOffset = '';
+        _total = 0;
+        _boostLoadingMore = _boostLoadMoreFailed = false;
         if (quiet) {
           _selected.removeWhere(
-            (id) => !slots.any(
+            (id) => !_slots.any(
               (s) =>
                   s.slotId == id &&
-                  !s.inCooldown(now) &&
-                  s.expirationDate > now &&
-                  s.boostedChatId != widget.chatId &&
-                  previousSlots.any(
+                  s.availableFor(widget.chatId, now) &&
+                  previous.any(
                     (old) =>
                         old.slotId == id &&
                         old.boostedChatId == s.boostedChatId,
@@ -305,276 +380,242 @@ class _ChatBoostViewState extends State<ChatBoostView> {
             ),
           );
         } else {
-          _selected
-            ..clear()
-            ..addAll(
-              freeSlotIds.take(
-                _unlockCount > 0
-                    ? (_unlockCount - status.appliedSlotIds.length).clamp(0, 8)
-                    : 1,
-              ),
-            );
+          _selectFree();
         }
+        if (!status.canApply(_unlockCount)) _selected.clear();
       });
+      if (admin) unawaited(_loadMoreBoosts());
+      if (_canPublish && telegramDirectInvoiceSupported) {
+        unawaited(_checkGifts(generation));
+      }
+      _scheduleSlotUpdate();
+      if (widget.client == null) {
+        unawaited(
+          BoostRegistry.shared.recordStatus(
+            widget.chatId,
+            status.appliedSlotIds.length,
+          ),
+        );
+      }
+      for (final slot in _slots) {
+        final source = slot.boostedChatId;
+        if (source == 0 ||
+            source == widget.chatId ||
+            _sources.containsKey(source)) {
+          continue;
+        }
+        _sources[source] = null;
+        unawaited(_resolveSource(source));
+      }
     } catch (error) {
-      if (!_active || generation != _generation) return;
+      if (!current()) return;
       setState(() {
-        _loading = false;
-        _refreshing = false;
-        _error = error is TdError ? error.message : error.toString();
+        _loading = _refreshing = false;
+        _error = error is TdError
+            ? error.message
+            : AppStrings.t(AppStringKeys.giveawayRetry);
       });
     }
   }
 
-  String _screenTitle() => AppStrings.t(
-    _isChannel ? AppStringKeys.boostTitle : AppStringKeys.boostGroupTitle,
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    if (widget.embedded) return _buildEmbedded(context);
-    return Scaffold(
-      backgroundColor: opaqueSurfaceColor(context),
-      body: ChatWallpaperLayer(
-        child: Column(
-          children: [
-            NavHeader(
-              title: _screenTitle(),
-              trailing: _myBoostsTrailing(context),
-            ),
-            Expanded(child: _buildBody(context)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEmbedded(BuildContext context) {
-    final c = context.colors;
-    return Column(
-      children: [
-        const SizedBox(height: 10),
-        const _SheetHandle(),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 10, 10),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _screenTitle(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyle.title(
-                    c.textPrimary,
-                    weight: AppTextWeight.semibold,
-                  ),
-                ),
-              ),
-              _myBoostsTrailing(context),
-              const SizedBox(width: 4),
-              DesktopClickable(
-                onTap: () => Navigator.of(context).maybePop(),
-                borderRadius: BorderRadius.circular(AppRadius.control),
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: AppIcon(
-                    HeroAppIcons.xmark,
-                    size: 18,
-                    color: c.textSecondary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Divider(
-          height: 1,
-          thickness: 0.5,
-          color: c.divider.withValues(alpha: 0.6),
-        ),
-        Expanded(child: _buildBody(context)),
-      ],
-    );
-  }
-
-  Widget _myBoostsTrailing(BuildContext context) {
-    return DesktopClickable(
-      onTap: _openMyBoosts,
-      borderRadius: BorderRadius.circular(AppRadius.control),
-      child: Padding(
-        padding: const EdgeInsets.only(left: AppSpacing.lg),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              AppStrings.t(AppStringKeys.boostMyTitle),
-              style: AppTextStyle.body(context.colors.textSecondary),
-            ),
-            const SizedBox(width: 4),
-            AppIcon(
-              HeroAppIcons.next(context),
-              size: 16,
-              color: context.colors.textTertiary,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBody(BuildContext context) {
-    if (_loading) {
-      return const Center(child: NavoBusyIndicator());
+  Future<List<BoostSlot>?> _readSlots() async {
+    try {
+      final data = await _query({'@type': 'getAvailableChatBoostSlots'});
+      if (data.type != 'chatBoostSlots') return null;
+      return data.objects('slots')?.map(BoostSlot.fromJson).toList();
+    } on TdError catch (e) {
+      if (e.message.contains('PREMIUM_ACCOUNT_REQUIRED')) return const [];
+      return null;
+    } catch (_) {
+      return null;
     }
-    final error = _error;
-    if (error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppIcon(
-                HeroAppIcons.triangleExclamation,
-                size: 36,
-                color: context.colors.textTertiary,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                error,
-                textAlign: TextAlign.center,
-                style: AppTextStyle.body(context.colors.textSecondary),
-              ),
-              const SizedBox(height: 16),
-              GhostButton(
-                label: AppStringKeys.summaryRetry,
-                onPressed: () => unawaited(_load()),
-              ),
-            ],
-          ),
-        ),
+  }
+
+  Future<void> _resolveSource(int id) async {
+    final chat = await _optional({'@type': 'getChat', 'chat_id': id});
+    if (!_active) return;
+    if (chat == null) {
+      _sources.remove(id);
+    } else {
+      setState(() => _sources[id] = chat);
+    }
+  }
+
+  void _selectFree() {
+    final now = giveawayNow;
+    final needed = _unlockCount - _status!.appliedSlotIds.length;
+    _selected
+      ..clear()
+      ..addAll(
+        _slots
+            .where(
+              (s) => s.boostedChatId == 0 && s.availableFor(widget.chatId, now),
+            )
+            .take(needed > 0 ? needed : 1)
+            .map((s) => s.slotId),
       );
-    }
+  }
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
-      children: [
-        _buildHeader(context),
-        _buildProgress(context),
-        if (!_isChannel && _unlockCount > 0)
-          ListTile(
-            leading: const Icon(Icons.bolt_rounded),
-            title: Text(AppStrings.t(AppStringKeys.boostToUnlock)),
-            subtitle: Text(
-              AppStrings.t(AppStringKeys.boostLeftToSend, {
-                    'value1': _status!.appliedSlotIds.length,
-                    'value2': (_unlockCount - _status!.appliedSlotIds.length)
-                        .clamp(0, 8),
-                  }) +
-                  '\n' +
-                  AppStrings.t(AppStringKeys.navoBoostReview),
-            ),
+  // One wake-up at the next boundary rather than a timer rebuilding every row.
+  void _scheduleSlotUpdate() {
+    _timer?.cancel();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final edges = [
+      for (final s in _slots) ...[s.cooldownUntilDate, s.expirationDate],
+    ].where((t) => t * 1000 > now).toList()..sort();
+    if (edges.isEmpty) return;
+    _timer = Timer(Duration(milliseconds: edges.first * 1000 - now), () {
+      if (!_active) return;
+      setState(() {
+        _selected.removeWhere(
+          (id) => !_slots.any(
+            (s) => id == s.slotId && s.availableFor(widget.chatId, giveawayNow),
           ),
-        _buildSlots(context),
-        _buildLink(context),
-        _buildPerks(context),
-        if (_isAdmin) _buildAdmin(context),
-        if (_isAdmin &&
-            (_boostOffset.isNotEmpty ||
-                _boostLoadingMore ||
-                _boostLoadMoreFailed))
-          AutoPaginationTrigger(
-            hasMore: _boostOffset.isNotEmpty,
-            loading: _boostLoadingMore,
-            failed: _boostLoadMoreFailed,
-            pageKey: _boostOffset,
-            onLoadMore: _loadMoreBoosts,
-            onRetry: () => unawaited(_loadMoreBoosts()),
-          ),
-        if (_refreshing)
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Center(
-              child: SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation(
-                    context.colors.textTertiary,
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
+        );
+      });
+      _scheduleSlotUpdate();
+    });
   }
 
   Future<void> _loadMoreBoosts() async {
-    if (_boostLoadingMore || _boostOffset.isEmpty) return;
+    if (!_active || !_isAdmin || _boostLoadingMore) return;
+    final generation = _generation;
+    final offset = _boostOffset;
     setState(() {
       _boostLoadingMore = true;
       _boostLoadMoreFailed = false;
     });
-    try {
-      final result = await _query({
-        '@type': 'getChatBoosts',
-        'chat_id': widget.chatId,
-        'only_gift_codes': false,
-        'offset': _boostOffset,
-        'limit': 100,
-      });
-      final page = [
-        for (final item
-            in result.objects('boosts') ?? const <Map<String, dynamic>>[])
-          ChatBoostEntry.fromJson(item),
-      ];
-      if (!mounted) return;
-      setState(() {
-        final known = {for (final boost in _adminBoosts) boost.id};
-        final unique = [
-          for (final boost in page)
-            if (known.add(boost.id)) boost,
-        ];
-        _adminBoosts = [..._adminBoosts, ...unique];
-        final nextOffset = result.str('next_offset') ?? '';
-        _boostOffset = nextOffset == _boostOffset ? '' : nextOffset;
-        _boostLoadingMore = false;
-        _boostLoadMoreFailed = false;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _boostLoadingMore = false;
+    final page = await _optional({
+      '@type': 'getChatBoosts',
+      'chat_id': widget.chatId,
+      'only_gift_codes': false,
+      'offset': offset,
+      'limit': 20,
+    });
+    if (!_active || generation != _generation) return;
+    setState(() {
+      _boostLoadingMore = false;
+      final rows = page?.objects('boosts');
+      if (page == null || page.type != 'foundChatBoosts' || rows == null) {
         _boostLoadMoreFailed = true;
-      });
+        return;
+      }
+      final known = {for (final b in _adminBoosts) b.id};
+      final added = rows
+          .map(ChatBoostEntry.fromJson)
+          .where((b) => known.add(b.id))
+          .toList();
+      _adminBoosts.addAll(added);
+      _total = page.integer('total_count') ?? _adminBoosts.length;
+      final next = page.str('next_offset') ?? '';
+      _boostOffset = next == offset || added.isEmpty ? '' : next;
+    });
+  }
+
+  Future<void> _checkGifts(int generation) async {
+    final admin = GiveawayAdmin(
+      GiveawaySession.capture(_client),
+      widget.chatId,
+      direct: telegramDirectInvoiceSupported,
+    );
+    try {
+      final access = await admin.purchaseAccess();
+      if (_active && _generation == generation) {
+        setState(() => _giftsAvailable = access.premium);
+      }
+    } catch (_) {
+      // The ordinary giveaway action still allows managing prepaid campaigns.
     }
   }
 
-  Widget _buildHeader(BuildContext context) {
+  Future<void> _giveaway([String? id]) async {
+    if (!_active || !_canPublish) return;
+    await openGiveawayAdmin(
+      context,
+      widget.chatId,
+      expectedClientId: _clientId,
+      prepaidId: id,
+    );
+    if (_active) await _load(quiet: true);
+  }
+
+  void _switchPanel(_BoostPanel panel) {
+    if (_applying || (!_active && panel != _BoostPanel.overview)) return;
+    setState(() {
+      _panel = panel;
+      if (panel == _BoostPanel.slots &&
+          _selected.isEmpty &&
+          _status?.canApply(_unlockCount) == true) {
+        _selectFree();
+      }
+    });
+  }
+
+  String _screenTitle() => AppStrings.t(switch (_panel) {
+    _BoostPanel.features =>
+      _isChannel
+          ? AppStringKeys.boostPerksTitle
+          : AppStringKeys.boostGroupPerksTitle,
+    _BoostPanel.slots =>
+      _isChannel ? AppStringKeys.boostTitle : AppStringKeys.boostGroupTitle,
+    _BoostPanel.overview => AppStringKeys.boostAdminTitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = _panel != _BoostPanel.overview;
     final c = context.colors;
-    final status = _status;
-    final level = status?.level ?? 0;
-    return glassCard(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            PhotoAvatar(
-              title: _title,
-              photo: _photo,
-              size: 54,
-              square: !_isChannel,
+    final trailing = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (_refreshing)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: SizedBox.square(dimension: 18, child: NavoBusyIndicator()),
+          )
+        else
+          IconButton(
+            tooltip: AppStrings.t(AppStringKeys.giveawayRefresh),
+            onPressed: _loading || _applying ? null : () => _load(quiet: true),
+            icon: AppIcon(
+              HeroAppIcons.arrowsRotate,
+              size: 18,
+              color: c.textSecondary,
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _title,
+          ),
+        IconButton(
+          tooltip: AppStrings.t(AppStringKeys.boostMyTitle),
+          onPressed: _applying ? null : _openMyBoosts,
+          icon: AppIcon(HeroAppIcons.flash, size: 20, color: c.action),
+        ),
+      ],
+    );
+    void back() => _switchPanel(_BoostPanel.overview);
+    final body = Column(
+      children: [
+        if (widget.embedded) ...[
+          const SizedBox(height: 10),
+          const _SheetHandle(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: detail
+                      ? MaterialLocalizations.of(context).backButtonTooltip
+                      : MaterialLocalizations.of(context).closeButtonTooltip,
+                  onPressed: detail
+                      ? back
+                      : () => Navigator.of(context).maybePop(),
+                  icon: AppIcon(
+                    detail ? HeroAppIcons.back(context) : HeroAppIcons.xmark,
+                    size: 18,
+                    color: c.textPrimary,
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    _screenTitle(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.title(
@@ -582,338 +623,577 @@ class _ChatBoostViewState extends State<ChatBoostView> {
                       weight: AppTextWeight.semibold,
                     ),
                   ),
-                  const SizedBox(height: 5),
-                  Row(
-                    children: [
-                      _LevelBadge(level: level),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          AppStrings.t(AppStringKeys.boostCountOfTotal, {
-                            'value1': '${status?.boostCount ?? 0}',
-                          }),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTextStyle.caption(c.textSecondary),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                ),
+                trailing,
+              ],
             ),
-          ],
+          ),
+        ] else
+          NavHeader(
+            title: _screenTitle(),
+            trailing: trailing,
+            onBack: detail ? back : null,
+          ),
+        Expanded(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 660),
+              child: _buildBody(context),
+            ),
+          ),
         ),
-      ),
+      ],
+    );
+    return PopScope<Object?>(
+      canPop: !detail,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && detail) back();
+      },
+      child: widget.embedded
+          ? body
+          : Scaffold(
+              backgroundColor: opaqueSurfaceColor(context),
+              body: ChatWallpaperLayer(child: body),
+            ),
     );
   }
 
-  Widget _buildProgress(BuildContext context) {
+  Widget _buildBody(BuildContext context) {
+    if (_loading) return const Center(child: NavoBusyIndicator());
+    if (_error != null) {
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: AppTextStyle.body(context.colors.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              GhostButton(label: AppStringKeys.summaryRetry, onPressed: _load),
+            ],
+          ),
+        ),
+      );
+    }
     final c = context.colors;
-    final status = _status;
-    if (status == null) return const SizedBox.shrink();
-    final current = status.currentLevelBoostCount;
-    final next = status.nextLevelBoostCount;
-    final fraction = next > 0
-        ? (current / next).clamp(0.0, 1.0).toDouble()
-        : 1.0;
-    final remaining = next - current;
-
-    return glassCard(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              status.isMaxLevel
-                  ? AppStrings.t(AppStringKeys.boostMaxLevel)
-                  : AppStrings.t(AppStringKeys.boostProgressOf, {
-                      'value1': '$current',
-                      'value2': '$next',
+    final status = _status!;
+    final overview = _panel == _BoostPanel.overview;
+    final slots = _panel == _BoostPanel.slots;
+    Widget label(String text) => NavoSectionLabel(
+      title: Text(text),
+      padding: const EdgeInsetsDirectional.fromSTEB(6, 20, 6, 8),
+    );
+    final rows = <Widget Function()>[
+      if (_panel != _BoostPanel.features) () => _header(context, status),
+      if (overview) ...[
+        () => _actions(context, status),
+        if (_isAdmin) ...[
+          () => label(AppStrings.t(AppStringKeys.channelStatsOverview)),
+          () => _BoostOverview(status),
+          if (_prepaid.isNotEmpty) ...[
+            () => label(AppStrings.t(AppStringKeys.giveawayPrepaidList)),
+            for (final prize in _prepaid)
+              () => NavoGlassCard(
+                padding: EdgeInsets.zero,
+                margin: const EdgeInsets.only(bottom: 6),
+                child: ListTile(
+                  leading: AppIcon(
+                    prize.stars > 0
+                        ? HeroAppIcons.solidStar
+                        : HeroAppIcons.gift,
+                    color: c.action,
+                  ),
+                  title: Text(prize.prize(context.l10n)),
+                  trailing: _canPublish
+                      ? AppIcon(
+                          HeroAppIcons.next(context),
+                          size: 16,
+                          color: c.textTertiary,
+                        )
+                      : null,
+                  onTap: _canPublish ? () => _giveaway(prize.prepaid) : null,
+                ),
+              ),
+          ],
+          () => label(
+            _total > 0
+                ? AppStrings.t(AppStringKeys.boostSupporters, {
+                    'value1': _total,
+                  })
+                : AppStrings.t(AppStringKeys.boostActive),
+          ),
+          for (final b in _adminBoosts)
+            () => NavoGlassCard(
+              key: ValueKey(b.id),
+              padding: EdgeInsets.zero,
+              margin: const EdgeInsets.only(bottom: 4),
+              child: _BoosterRow(
+                boost: b,
+                user: b.userId <= 0
+                    ? null
+                    : _users.putIfAbsent(
+                        b.userId,
+                        () => _optional({
+                          '@type': 'getUser',
+                          'user_id': b.userId,
+                        }),
+                      ),
+                open: b.giftCode.isEmpty && b.userId <= 0
+                    ? null
+                    : () {
+                        if (!_active) return;
+                        if (b.giftCode.isNotEmpty) {
+                          unawaited(openNavoGiftCode(context, b.giftCode));
+                        } else {
+                          unawaited(
+                            NavoRouter.openUserProfile(
+                              context,
+                              userId: b.userId,
+                            ),
+                          );
+                        }
+                      },
+              ),
+            ),
+          if (_boostLoadingMore)
+            () => const Padding(
+              padding: EdgeInsets.all(12),
+              child: Center(child: NavoBusyIndicator()),
+            )
+          else if (_boostLoadMoreFailed || _boostOffset.isNotEmpty)
+            () => GhostButton(
+              label: _boostLoadMoreFailed
+                  ? AppStringKeys.summaryRetry
+                  : AppStringKeys.giftWallLoadMore,
+              onPressed: _loadMoreBoosts,
+            )
+          else if (_adminBoosts.isEmpty)
+            () => NavoGlassCard(
+              child: Text(
+                AppStrings.t(AppStringKeys.boostNoBoostsYet),
+                style: AppTextStyle.body(c.textSecondary),
+              ),
+            ),
+        ],
+      ],
+      if (slots && status.canApply(_unlockCount)) ...[
+        if (!_isChannel && _unlockCount > 0) () => _unlockHint(context, status),
+        () => _buildSlots(context),
+      ],
+      if (_panel != _BoostPanel.features && _link.isNotEmpty) ...[
+        () => label(AppStrings.t(AppStringKeys.boostLinkSection)),
+        () => _buildLink(context),
+      ],
+      if (overview && _canPublish && _giftsAvailable)
+        () => NavoGlassCard(
+          margin: const EdgeInsets.only(top: 14),
+          padding: EdgeInsets.zero,
+          child: ListTile(
+            leading: AppIcon(HeroAppIcons.gift, color: c.action),
+            title: Text(
+              AppStrings.t(AppStringKeys.boostDirectGift),
+              style: AppTextStyle.body(c.action),
+            ),
+            subtitle: status.giftCodeBoostCount > 0
+                ? Text(
+                    AppStrings.t(AppStringKeys.boostCountOfTotal, {
+                      'value1': status.giftCodeBoostCount,
                     }),
+                  )
+                : null,
+            onTap: _managing ? null : () => _manage(),
+          ),
+        ),
+      if (_panel == _BoostPanel.features && _availableActions.isNotEmpty)
+        () => NavoGlassCard(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              if (_managing) const LinearProgressIndicator(),
+              for (final action in _availableActions)
+                ListTile(
+                  title: Text(
+                    AppStrings.t(action.label),
+                    style: AppTextStyle.body(c.action),
+                  ),
+                  trailing: AppIcon(
+                    HeroAppIcons.next(context),
+                    size: 18,
+                    color: c.textSecondary,
+                  ),
+                  onTap: _managing ? null : () => _manage(action),
+                ),
+            ],
+          ),
+        ),
+      if (_panel == _BoostPanel.features || slots) ...[
+        if (_perks.isEmpty)
+          () => GhostButton(
+            label: AppStringKeys.summaryRetry,
+            onPressed: () => _load(quiet: true),
+          ),
+        for (final perk in _perks)
+          if (!slots || perk.level > status.level)
+            () => NavoGlassCard(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: _PerkLevelRow(
+                entry: perk,
+                unlocked: perk.level <= status.level,
+              ),
+            ),
+      ],
+      () => Center(
+        child: TextButton.icon(
+          onPressed: _openMyBoosts,
+          icon: const AppIcon(HeroAppIcons.flash, size: 18),
+          label: Text(AppStrings.t(AppStringKeys.boostMyTitle)),
+        ),
+      ),
+    ];
+    return ListView.builder(
+      key: PageStorageKey((widget.chatId, _panel)),
+      itemCount: rows.length,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
+      itemBuilder: (_, i) => rows[i](),
+    );
+  }
+
+  Widget _header(BuildContext context, BoostStatus status) {
+    final c = context.colors;
+    return NavoGlassCard(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        children: [
+          InkWell(
+            onTap: () {
+              if (!_active) return;
+              if (widget.embedded) {
+                Navigator.pop(context, _title);
+              } else {
+                NavoRouter.openChatById(
+                  context,
+                  chatId: widget.chatId,
+                  title: _title,
+                );
+              }
+            },
+            child: Row(
+              children: [
+                PhotoAvatar(
+                  title: _title,
+                  size: 40,
+                  photo: _photo,
+                  square: !_isChannel,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    _title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyle.title(
+                      c.textPrimary,
+                      weight: AppTextWeight.semibold,
+                    ),
+                  ),
+                ),
+                AppIcon(
+                  HeroAppIcons.next(context),
+                  size: 16,
+                  color: c.textTertiary,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          MotionCue(
+            event: _successes,
+            kind: MotionKind.celebrate,
+            child: _BoostMeter(status: status),
+          ),
+          if (!status.isMaxLevel) ...[
+            const SizedBox(height: 10),
+            Text(
+              AppStrings.t(AppStringKeys.boostToNextLevel, {
+                'value1': status.remaining,
+                'value2': status.level + 1,
+              }),
               style: AppTextStyle.body(
                 c.textPrimary,
                 weight: AppTextWeight.semibold,
               ),
+              textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: fraction,
-                minHeight: 8,
-                backgroundColor: c.divider,
-                valueColor: AlwaysStoppedAnimation(context.colors.action),
+            const SizedBox(height: 5),
+            Text(
+              AppStrings.t(
+                _isChannel
+                    ? AppStringKeys.boostChannelIntro
+                    : AppStringKeys.boostGroupIntro,
               ),
+              style: AppTextStyle.caption(c.textSecondary),
+              textAlign: TextAlign.center,
             ),
-            if (!status.isMaxLevel) ...[
-              const SizedBox(height: 8),
-              Text(
-                AppStrings.t(AppStringKeys.boostToNextLevel, {
-                  'value1': '$remaining',
-                  'value2': '${status.level + 1}',
-                }),
-                style: AppTextStyle.caption(c.textSecondary),
-              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _actions(BuildContext context, BoostStatus status) {
+    final actions = [
+      if (status.canApply(_unlockCount))
+        _BoostAction(
+          HeroAppIcons.flash,
+          AppStringKeys.boostApply,
+          () => _switchPanel(_BoostPanel.slots),
+        ),
+      if (_canPublish)
+        _BoostAction(HeroAppIcons.gift, AppStringKeys.giveawayTitle, _giveaway),
+      _BoostAction(
+        HeroAppIcons.circleInfo,
+        AppStringKeys.boostFeatures,
+        () => _switchPanel(_BoostPanel.features),
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, size) {
+        final narrow =
+            size.maxWidth <
+            MediaQuery.textScalerOf(context).scale(actions.length * 83);
+        if (narrow) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final action in actions)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: action,
+                ),
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < actions.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Expanded(child: actions[i]),
             ],
           ],
-        ),
+        );
+      },
+    );
+  }
+
+  Widget _unlockHint(BuildContext context, BoostStatus status) {
+    final left = (_unlockCount - status.appliedSlotIds.length).clamp(
+      0,
+      _unlockCount,
+    );
+    return NavoGlassCard(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            AppStrings.t(AppStringKeys.boostToUnlock),
+            style: AppTextStyle.body(context.colors.textPrimary),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            AppStrings.t(AppStringKeys.boostLeftToSend, {
+              'value1': status.appliedSlotIds.length,
+              'value2': left,
+            }),
+            style: AppTextStyle.body(context.colors.action),
+          ),
+          Text(
+            AppStrings.t(AppStringKeys.navoBoostReview),
+            style: AppTextStyle.caption(context.colors.textSecondary),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildSlots(BuildContext context) {
     final c = context.colors;
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-
-    return glassCard(
+    final now = giveawayNow;
+    final hasActive = _slots.any((s) => s.expirationDate > now);
+    final premium = hasActive || PremiumStatus.shared.isPremium;
+    final allHere = !_slots.any(
+      (s) => s.expirationDate > now && s.boostedChatId != widget.chatId,
+    );
+    return NavoGlassCard(
       margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    AppStrings.t(AppStringKeys.boostYourBoosts),
-                    style: AppTextStyle.body(
-                      c.textPrimary,
-                      weight: AppTextWeight.semibold,
-                    ),
-                  ),
-                ),
-                if (_slots.isNotEmpty)
-                  Text(
-                    AppStrings.t(AppStringKeys.boostSelectHint),
-                    style: AppTextStyle.caption(c.textSecondary),
-                  ),
-              ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            AppStrings.t(AppStringKeys.boostYourBoosts),
+            style: AppTextStyle.body(
+              c.textPrimary,
+              weight: AppTextWeight.semibold,
             ),
-            const SizedBox(height: 8),
-            if (_slots.isEmpty)
-              _buildNoSlots(context)
-            else ...[
-              for (final slot in _slots)
-                _SlotTile(
-                  slot: slot,
-                  chatId: widget.chatId,
-                  now: now,
-                  selected: _selected.contains(slot.slotId),
-                  enabled: !_applying,
-                  onChanged: (selected) {
-                    if (slot.inCooldown(now) ||
-                        slot.boostedChatId == widget.chatId) {
-                      return;
+          ),
+          const SizedBox(height: 8),
+          if (_slotsFailed)
+            GhostButton(
+              label: AppStringKeys.summaryRetry,
+              onPressed: () => _load(quiet: true),
+            )
+          else ...[
+            for (final slot in _slots)
+              _SlotTile(
+                slot: slot,
+                chatId: widget.chatId,
+                now: now,
+                source: _sources[slot.boostedChatId],
+                selected: _selected.contains(slot.slotId),
+                enabled: !_applying && !_refreshing,
+                onChanged: (selected) {
+                  if (!slot.availableFor(widget.chatId, giveawayNow)) return;
+                  setState(() {
+                    if (selected) {
+                      _selected.add(slot.slotId);
+                    } else {
+                      _selected.remove(slot.slotId);
                     }
-                    setState(() {
-                      if (selected) {
-                        _selected.add(slot.slotId);
-                      } else {
-                        _selected.remove(slot.slotId);
-                      }
-                    });
-                  },
+                  });
+                },
+              ),
+            const SizedBox(height: 10),
+            if (allHere) ...[
+              Text(
+                AppStrings.t(
+                  premium
+                      ? AppStringKeys.boostNewSlot
+                      : AppStringKeys.boostNoSlots,
                 ),
-              const SizedBox(height: 14),
+                style: AppTextStyle.body(c.textSecondary),
+              ),
+              const SizedBox(height: 10),
+              PrimaryButton(
+                label: premium
+                    ? AppStringKeys.boostGiftPremium
+                    : AppStringKeys.premiumTitle,
+                expanded: true,
+                onPressed: () {
+                  if (!_active) return;
+                  if (premium) {
+                    unawaited(
+                      openTelegramPurchaseLink(
+                        context,
+                        const {'@type': 'internalLinkTypePremiumGiftPurchase'},
+                        _clientId,
+                        () => _active,
+                      ),
+                    );
+                  } else {
+                    NavoRouter.pushPage<void>(
+                      context,
+                      const PremiumFeaturesView(),
+                    );
+                  }
+                },
+              ),
+            ] else
               PrimaryButton(
                 label: _applying
                     ? AppStringKeys.boostApplying
                     : AppStringKeys.boostApply,
                 expanded: true,
-                enabled: !_applying && _selected.isNotEmpty,
+                enabled: !_applying && !_refreshing && _selected.isNotEmpty,
                 onPressed: () => unawaited(_applyBoost()),
               ),
-            ],
           ],
-        ),
+        ],
       ),
-    );
-  }
-
-  Widget _buildNoSlots(BuildContext context) {
-    final c = context.colors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          AppStrings.t(AppStringKeys.boostNoSlots),
-          style: AppTextStyle.body(c.textSecondary),
-        ),
-        const SizedBox(height: 14),
-        PrimaryButton(
-          label: AppStringKeys.premiumTitle,
-          expanded: true,
-          onPressed: () {
-            NavoRouter.pushPage<void>(context, const PremiumFeaturesView());
-          },
-        ),
-      ],
     );
   }
 
   Widget _buildLink(BuildContext context) {
     final c = context.colors;
-    final url = _status?.boostUrl ?? widget.boostUrl ?? '';
-    if (url.isEmpty) return const SizedBox.shrink();
-    return glassCard(
+    final url = _link;
+    return NavoGlassCard(
       margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              AppStrings.t(AppStringKeys.boostLinkSection),
-              style: AppTextStyle.body(
-                c.textPrimary,
-                weight: AppTextWeight.semibold,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              AppStrings.t(
-                _isChannel
-                    ? AppStringKeys.boostLinkHint
-                    : AppStringKeys.boostGroupLinkHint,
-              ),
-              style: AppTextStyle.caption(c.textSecondary),
-            ),
-            const SizedBox(height: 12),
-            Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Material(
+            color: c.searchFill,
+            borderRadius: BorderRadius.circular(AppRadius.control),
+            child: Row(
               children: [
                 Expanded(
-                  child: _LinkAction(
-                    icon: HeroAppIcons.copy,
-                    label: AppStringKeys.boostCopyLink,
+                  child: InkWell(
                     onTap: () => _copyLink(url),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 14,
+                      ),
+                      child: Text(
+                        url.replaceFirst(RegExp(r'^https://'), ''),
+                        textDirection: TextDirection.ltr,
+                        style: AppTextStyle.body(c.textPrimary),
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _LinkAction(
-                    icon: HeroAppIcons.share,
-                    label: AppStringKeys.boostShareLink,
-                    onTap: () => unawaited(_shareLink(url)),
+                PopupMenuButton<String>(
+                  icon: AppIcon(
+                    HeroAppIcons.ellipsis,
+                    size: 20,
+                    color: c.textSecondary,
                   ),
+                  onSelected: (_) => _copyLink(url),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: 'copy',
+                      child: Text(AppStrings.t(AppStringKeys.boostCopyLink)),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPerks(BuildContext context) {
-    final c = context.colors;
-    if (_perks.isEmpty) return const SizedBox.shrink();
-    return glassCard(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              AppStrings.t(
-                _isChannel
-                    ? AppStringKeys.boostPerksTitle
-                    : AppStringKeys.boostGroupPerksTitle,
-              ),
-              style: AppTextStyle.body(
-                c.textPrimary,
-                weight: AppTextWeight.semibold,
-              ),
-            ),
-            const SizedBox(height: 10),
-            for (var i = 0; i < _perks.length; i++) ...[
-              _PerkLevelRow(entry: _perks[i]),
-              if (i != _perks.length - 1) const SizedBox(height: 12),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAdmin(BuildContext context) {
-    final c = context.colors;
-    final status = _status;
-    if (status == null) return const SizedBox.shrink();
-    final showStats =
-        status.premiumMemberCount > 0 || status.prepaidGiveawayCount > 0;
-    return glassCard(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              AppStrings.t(AppStringKeys.boostAdminTitle),
-              style: AppTextStyle.body(
-                c.textPrimary,
-                weight: AppTextWeight.semibold,
-              ),
-            ),
-            if (_canPublish)
-              TextButton.icon(
-                onPressed: () async {
-                  if (!_active) return;
-                  await openGiveawayAdmin(
-                    context,
-                    widget.chatId,
-                    expectedClientId: _clientId,
-                  );
-                  if (mounted) await _load(quiet: true);
-                },
-                icon: const Icon(Icons.card_giftcard_rounded),
-                label: Text(AppStrings.t(AppStringKeys.navoCreateGiveaway)),
-              ),
-            if (showStats) ...[
-              const SizedBox(height: 10),
-              _AdminStatRow(
-                icon: HeroAppIcons.solidStar,
-                title: AppStrings.t(AppStringKeys.boostPremiumMembers),
-                value:
-                    '${status.premiumMemberCount} · ${AppStrings.t(AppStringKeys.boostPremiumPercent, {'value1': '${status.premiumMemberPercentage.round()}'})}',
-              ),
-              if (status.prepaidGiveawayCount > 0) ...[
-                const SizedBox(height: 4),
-                _AdminStatRow(
-                  icon: HeroAppIcons.heart,
-                  title: AppStrings.t(AppStringKeys.boostPrepaidGiveaways),
-                  value: '${status.prepaidGiveawayCount}',
-                ),
-              ],
-            ],
-            if (_adminBoosts.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              for (final boost in _adminBoosts) ...[
-                _AdminBoostRow(boost: boost),
-                if (boost != _adminBoosts.last)
-                  Divider(
-                    height: 1,
-                    thickness: 0.5,
-                    indent: 34,
-                    color: c.divider.withValues(alpha: 0.6),
-                  ),
-              ],
-            ],
-            if (!showStats && _adminBoosts.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  AppStrings.t(AppStringKeys.boostNoBoostsYet),
-                  style: AppTextStyle.body(c.textSecondary),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _LinkAction(
+                  icon: HeroAppIcons.copy,
+                  label: AppStringKeys.boostCopyLink,
+                  onTap: () => _copyLink(url),
                 ),
               ),
-          ],
-        ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _LinkAction(
+                  icon: HeroAppIcons.share,
+                  label: AppStringKeys.boostShareLink,
+                  onTap: () => _shareLink(url),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            AppStrings.t(
+              _isChannel
+                  ? AppStringKeys.boostLinkHint
+                  : AppStringKeys.boostGroupLinkHint,
+            ),
+            style: AppTextStyle.caption(c.textSecondary),
+          ),
+        ],
       ),
     );
   }
@@ -925,7 +1205,7 @@ class _ChatBoostViewState extends State<ChatBoostView> {
         'chat_id': id,
       });
       final slots = status['applied_slot_ids'];
-      if (_active && slots is List) {
+      if (widget.client == null && _active && slots is List) {
         await BoostRegistry.shared.recordStatus(id, slots.length);
       }
     } catch (_) {
@@ -933,8 +1213,30 @@ class _ChatBoostViewState extends State<ChatBoostView> {
     }
   }
 
+  String _transferMessage(List<int> ids, Set<int> sources) {
+    final moving = _slots.where(
+      (slot) =>
+          ids.contains(slot.slotId) && sources.contains(slot.boostedChatId),
+    );
+    return [
+      AppStrings.t(AppStringKeys.boostSourceCount, {
+        'value1': sources.length,
+        'value2': moving.length,
+      }),
+      for (final source in sources)
+        '${_sources[source]?.str("title") ?? source} · ×${moving.where((s) => s.boostedChatId == source).length}',
+      '',
+      AppStrings.t(AppStringKeys.boostMoveConfirmMessage),
+    ].join('\n');
+  }
+
   Future<void> _applyBoost() async {
-    if (!_active || _applying || _refreshing) return;
+    if (!_active ||
+        _applying ||
+        _refreshing ||
+        _status?.canApply(_unlockCount) != true) {
+      return;
+    }
     final slotIds = _selected.toList()..sort();
     if (slotIds.isEmpty) {
       showToast(context, AppStringKeys.boostNoSelection);
@@ -953,6 +1255,7 @@ class _ChatBoostViewState extends State<ChatBoostView> {
         slotIds: slotIds,
         displayed: _slots,
         applied: _status!.appliedSlotIds,
+        requiredForUnlock: _unlockCount,
         query: _query,
         current: () =>
             _active &&
@@ -962,7 +1265,7 @@ class _ChatBoostViewState extends State<ChatBoostView> {
         confirmTransfer: () => confirmDialog(
           context,
           title: AppStringKeys.boostMoveConfirmTitle,
-          message: AppStringKeys.boostMoveConfirmMessage,
+          message: _transferMessage(slotIds, previousChats),
           confirmText: AppStringKeys.boostApply,
         ),
       );
@@ -978,28 +1281,31 @@ class _ChatBoostViewState extends State<ChatBoostView> {
             in result.objects('slots') ?? const <Map<String, dynamic>>[])
           BoostSlot.fromJson(s),
       ];
-      var expiration = 0;
-      for (final s in updatedSlots) {
-        if (s.boostedChatId == widget.chatId && s.expirationDate > expiration) {
-          expiration = s.expirationDate;
-        }
-      }
       final applied = updatedSlots
           .where((s) => s.boostedChatId == widget.chatId)
           .toList();
       if (!slotIds.every((id) => applied.any((s) => s.slotId == id))) {
         throw StateError('Incomplete boost result');
       }
-      await BoostRegistry.shared.recordApplied(
-        chatId: widget.chatId,
-        boostCount: applied.length,
-        expirationDate: expiration,
-      );
+      if (!_active) return;
+      if (widget.client == null) {
+        await BoostRegistry.shared.recordApplied(
+          chatId: widget.chatId,
+          boostCount: applied.length,
+          expirationDate: applied
+              .map((s) => s.expirationDate)
+              .reduce((a, b) => a < b ? a : b),
+        );
+      }
       if (!mounted || !_active) return;
       for (final source in previousChats) {
         unawaited(_refreshPreviousChat(source));
       }
-      setState(_selected.clear);
+      setState(() {
+        _selected.clear();
+        _successes++;
+        _panel = _BoostPanel.overview;
+      });
       showToast(context, AppStringKeys.peerProfileBoostApplied);
       await _load(quiet: true);
     } catch (error) {
@@ -1018,11 +1324,13 @@ class _ChatBoostViewState extends State<ChatBoostView> {
   }
 
   Future<void> _copyLink(String url) async {
+    if (!_active) return;
     await Clipboard.setData(ClipboardData(text: url));
     if (mounted) showToast(context, AppStringKeys.topicPostContentCopied);
   }
 
   Future<void> _shareLink(String url) async {
+    if (!_active) return;
     final action = await showGlassSheet<String>(
       context: context,
       builder: (sheetCtx) {
@@ -1067,7 +1375,7 @@ class _ChatBoostViewState extends State<ChatBoostView> {
         );
       },
     );
-    if (action == null || !mounted) return;
+    if (action == null || !mounted || !_active) return;
     switch (action) {
       case 'system':
         await shareTextLink(context, url);
@@ -1101,45 +1409,17 @@ class _ChatBoostViewState extends State<ChatBoostView> {
     }
   }
 
-  void _openMyBoosts() {
-    NavoRouter.pushPage<void>(context, const MyBoostsView());
-  }
-}
-
-class _LevelBadge extends StatelessWidget {
-  const _LevelBadge({required this.level});
-
-  final int level;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: context.colors.action,
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIcon(HeroAppIcons.flash, size: 12, color: context.colors.onAction),
-          const SizedBox(width: 4),
-          Text(
-            AppStrings.t(AppStringKeys.boostLevelBadge, {'value1': '$level'}),
-            style: AppTextStyle.footnote(
-              context.colors.onAction,
-              weight: AppTextWeight.semibold,
-            ),
-          ),
-        ],
-      ),
-    );
+  Future<void> _openMyBoosts() async {
+    if (!_active) return;
+    await NavoRouter.pushPage<void>(context, const MyBoostsView());
+    if (_active) await _load(quiet: true);
   }
 }
 
 class _SlotTile extends StatelessWidget {
   const _SlotTile({
     required this.slot,
+    required this.source,
     required this.chatId,
     required this.now,
     required this.selected,
@@ -1148,6 +1428,7 @@ class _SlotTile extends StatelessWidget {
   });
 
   final BoostSlot slot;
+  final TdObject? source;
   final int chatId;
   final int now;
   final bool selected;
@@ -1159,14 +1440,16 @@ class _SlotTile extends StatelessWidget {
     final c = context.colors;
     final boostingHere = slot.boostedChatId == chatId;
     final cooldown = slot.inCooldown(now);
-    final selectable = enabled && !boostingHere && !cooldown;
+    final selectable = enabled && slot.availableFor(chatId, now);
 
     final String statusText;
-    if (boostingHere) {
+    if (slot.expirationDate <= now) {
+      statusText = AppStrings.t(AppStringKeys.boostExpired);
+    } else if (boostingHere) {
       statusText = AppStrings.t(AppStringKeys.boostSlotBoostingThisChat);
     } else if (cooldown) {
       statusText = AppStrings.t(AppStringKeys.boostSlotCooldown, {
-        'value1': DateText.separatorLabel(slot.cooldownUntilDate),
+        'value1': DateText.fullDateTime(slot.cooldownUntilDate),
       });
     } else if (slot.boostedChatId != 0) {
       statusText = AppStrings.t(AppStringKeys.boostSlotBoostingOther);
@@ -1174,7 +1457,7 @@ class _SlotTile extends StatelessWidget {
       statusText = AppStrings.t(AppStringKeys.boostSlotFree);
     }
     final expiry = slot.expirationDate > 0
-        ? ' · ${AppStrings.t(AppStringKeys.boostSlotExpires, {'value1': DateText.separatorLabel(slot.expirationDate)})}'
+        ? ' · ${AppStrings.t(AppStringKeys.boostSlotExpires, {'value1': DateText.fullDateTime(slot.expirationDate)})}'
         : '';
 
     return InkWell(
@@ -1184,6 +1467,14 @@ class _SlotTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
           children: [
+            if (source != null) ...[
+              PhotoAvatar(
+                title: source!.str('title') ?? '',
+                photo: TDParse.smallPhoto(source!.obj('photo')),
+                size: 34,
+              ),
+              const SizedBox(width: 8),
+            ],
             _SlotCheckbox(
               checked: selected || boostingHere,
               enabled: selectable || boostingHere,
@@ -1194,9 +1485,10 @@ class _SlotTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    AppStrings.t(AppStringKeys.boostSlotNumber, {
-                      'value1': '${slot.slotId}',
-                    }),
+                    source?.str('title') ??
+                        AppStrings.t(AppStringKeys.boostSlotNumber, {
+                          'value1': '${slot.slotId}',
+                        }),
                     style: AppTextStyle.body(
                       c.textPrimary,
                       weight: AppTextWeight.medium,
@@ -1205,8 +1497,6 @@ class _SlotTile extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     statusText + expiry,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.caption(
                       boostingHere ? context.colors.action : c.textSecondary,
                     ),
@@ -1267,23 +1557,25 @@ class _LinkAction extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.control),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
         decoration: BoxDecoration(
-          color: c.divider.withValues(alpha: 0.35),
+          color: c.selectionFill,
           borderRadius: BorderRadius.circular(AppRadius.control),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            AppIcon(icon, size: 18, color: context.colors.action),
+            AppIcon(icon, size: 18, color: c.action),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
                 AppStrings.t(label),
-                maxLines: 1,
+                maxLines: 2,
+                textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyle.body(
-                  c.textPrimary,
+                  c.action,
                   weight: AppTextWeight.medium,
                 ),
               ),
@@ -1296,7 +1588,8 @@ class _LinkAction extends StatelessWidget {
 }
 
 class _PerkLevelRow extends StatelessWidget {
-  const _PerkLevelRow({required this.entry});
+  const _PerkLevelRow({required this.entry, required this.unlocked});
+  final bool unlocked;
 
   final BoostLevelPerks entry;
 
@@ -1306,9 +1599,12 @@ class _PerkLevelRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          AppStrings.t(AppStringKeys.boostLevelBadge, {
-            'value1': '${entry.level}',
-          }),
+          [
+            AppStrings.t(AppStringKeys.boostLevelBadge, {
+              'value1': entry.level,
+            }),
+            if (unlocked) AppStrings.t(AppStringKeys.boostUnlocked),
+          ].join(' · '),
           style: AppTextStyle.caption(
             context.colors.action,
             weight: AppTextWeight.semibold,
@@ -1343,92 +1639,6 @@ class _PerkChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       child: Text(label, style: AppTextStyle.caption(c.textPrimary)),
-    );
-  }
-}
-
-class _AdminStatRow extends StatelessWidget {
-  const _AdminStatRow({
-    required this.icon,
-    required this.title,
-    required this.value,
-  });
-
-  final AppIconData icon;
-  final String title;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          AppIcon(icon, size: 20, color: context.colors.action),
-          const SizedBox(width: 12),
-          Expanded(child: Text(title, style: AppTextStyle.body(c.textPrimary))),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: AppTextStyle.caption(c.textSecondary),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AdminBoostRow extends StatelessWidget {
-  const _AdminBoostRow({required this.boost});
-
-  final ChatBoostEntry boost;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final label = boost.isGiveaway
-        ? AppStrings.t(AppStringKeys.boostSourceGiveaway)
-        : boost.isGiftCode
-        ? AppStrings.t(AppStringKeys.boostSourceGiftCode)
-        : AppStrings.t(AppStringKeys.boostSourcePremium);
-    final icon = boost.isGiveaway
-        ? HeroAppIcons.towerBroadcast
-        : boost.isGiftCode
-        ? HeroAppIcons.heart
-        : HeroAppIcons.solidStar;
-    final count = boost.count > 1 ? ' · ${boost.count}' : '';
-    final expiry = boost.expirationDate > 0
-        ? ' · ${AppStrings.t(AppStringKeys.boostExpiresOn, {'value1': DateText.separatorLabel(boost.expirationDate)})}'
-        : '';
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 9),
-      child: Row(
-        children: [
-          AppIcon(icon, size: 18, color: c.textSecondary),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              label + count,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyle.body(c.textPrimary),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              expiry,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyle.caption(c.textSecondary),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -1475,7 +1685,12 @@ class _ShareSheetRow extends StatelessWidget {
           children: [
             AppIcon(icon, size: 20, color: context.colors.action),
             const SizedBox(width: 14),
-            Text(AppStrings.t(label), style: AppTextStyle.body(c.textPrimary)),
+            Expanded(
+              child: Text(
+                AppStrings.t(label),
+                style: AppTextStyle.body(c.textPrimary),
+              ),
+            ),
           ],
         ),
       ),

@@ -18,6 +18,12 @@ class DateText {
   static String _timeLabel(DateTime date) =>
       '${_two(date.hour)}:${_two(date.minute)}';
 
+  /// Absolute local time, including the year even for events happening today.
+  static String fullDateTime(int unix) {
+    final date = DateTime.fromMillisecondsSinceEpoch(unix * 1000);
+    return '${date.year}-${_two(date.month)}-${_two(date.day)} ${_timeLabel(date)}';
+  }
+
   /// Chat-list timestamp.
   static String listLabel(int unix) {
     if (unix <= 0) return '';

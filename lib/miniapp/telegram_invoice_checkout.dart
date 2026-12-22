@@ -12,6 +12,7 @@ import '../l10n/app_localizations.dart';
 import '../settings/app_lock_controller.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
+import '../components/confirm_dialog.dart';
 import 'invoice_journal.dart';
 import 'mini_app_checkout.dart';
 import 'mini_app_operations.dart';
@@ -243,6 +244,7 @@ Future<bool?> openTelegramInvoiceCheckout(
   BuildContext context, {
   required TdObject inputInvoice,
   required int clientId,
+  Future<void> Function()? validateBeforeSubmit,
   TdClient? td,
 }) async {
   final client = td ?? TdClient.shared;
@@ -268,7 +270,24 @@ Future<bool?> openTelegramInvoiceCheckout(
     final prefs = await SharedPreferences.getInstance();
     if (!context.mounted || !active()) return false;
     final previous = prefs.getString(key);
-    if (previous == 'pending' && repeatableInvoice(invoice)) {
+    if (previous == 'paid' &&
+        invoice.obj('purpose')?.type ==
+            'telegramPaymentPurposePremiumGiftCodes') {
+      final separate = await confirmDialog(
+        context,
+        title: AppStringKeys.invoicePaid,
+        message: AppStringKeys.invoiceSeparateOrder,
+        confirmText: AppStringKeys.invoiceSeparateOrder,
+      );
+      if (!separate || !active()) return null;
+      // Archive the old receipt before the new attempt takes its place.
+      if (!await prefs.setString(
+            '$key.paid.${DateTime.now().microsecondsSinceEpoch}',
+            'paid',
+          ) ||
+          !active())
+        return null;
+    } else if (previous == 'pending' && repeatableInvoice(invoice)) {
       final separate = await _reviewPendingInvoice(
         context,
         account,
@@ -298,6 +317,7 @@ Future<bool?> openTelegramInvoiceCheckout(
       active,
       invoice,
       beforeSubmit: () async {
+        if (validateBeforeSubmit != null) await validateBeforeSubmit();
         if (submitted || !active() || !await prefs.setString(key, 'pending')) {
           throw StateError('Payment busy');
         }

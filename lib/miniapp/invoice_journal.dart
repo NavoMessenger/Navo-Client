@@ -14,6 +14,7 @@ bool repeatableInvoice(TdObject invoice) =>
     (invoice.type == 'inputInvoiceTelegram' &&
         const {
           'telegramPaymentPurposePremiumGift',
+          'telegramPaymentPurposePremiumGiftCodes',
           'telegramPaymentPurposeStars',
         }.contains(invoice.obj('purpose')?.type));
 
@@ -37,6 +38,32 @@ Future<List<String>> recentInvoiceTransactions({
     ).toLocal().toString().split('.').first;
   }
 
+  if (purpose?.type == 'telegramPaymentPurposePremiumGiftCodes') {
+    final chat = purpose!.int64('boosted_chat_id');
+    final ids = purpose.int64Array('user_ids')?.toSet();
+    if (chat == null || chat >= 0 || ids == null || ids.isEmpty)
+      throw const FormatException();
+    final result = await query({
+      '@type': 'getChatBoosts',
+      'chat_id': chat,
+      'only_gift_codes': true,
+      'offset': '',
+      'limit': 100,
+    });
+    if (result.type != 'foundChatBoosts') throw const FormatException();
+    // A matching active boost helps review an ambiguous purchase, but
+    // cannot prove settlement. Do not expose gift codes in the summary.
+    for (final item in result.objects('boosts')!) {
+      final source = item.obj('source');
+      final user = source?.int64('user_id');
+      if (source?.type != 'chatBoostSourceGiftCode' || !ids.contains(user))
+        continue;
+      rows.add(
+        "${date({'date': item['start_date']})} · $user · ⚡ ${item.integer('count') ?? 1}",
+      );
+    }
+    return rows;
+  }
   if (stars) {
     final result = await query({
       '@type': 'getStarTransactions',

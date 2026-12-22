@@ -25,6 +25,7 @@ import io.github.pytgcalls.media.SsrcGroup
 import io.github.pytgcalls.media.MediaSegmentStatus
 import org.json.JSONObject
 import io.github.pytgcalls.media.StreamMode
+import io.github.pytgcalls.media.StreamStatus
 import io.github.pytgcalls.media.VideoDescription
 import io.github.pytgcalls.p2p.RTCServer
 import org.webrtc.ContextUtils
@@ -77,6 +78,8 @@ private class VideoSendSession(
     private val chatId: Long,
     val generation: Long,
     enabled: Boolean,
+    private val device: StreamDevice = StreamDevice.CAMERA,
+    private val onFailure: (() -> Unit)? = null,
 ) {
     data class Counters(
         val generation: Long,
@@ -141,7 +144,7 @@ private class VideoSendSession(
                     if (shouldSend) {
                         instance.sendExternalFrame(
                             chatId,
-                            StreamDevice.CAMERA,
+                            device,
                             frame.bytes,
                             FrameData(
                                 frame.timestampMs,
@@ -153,6 +156,10 @@ private class VideoSendSession(
                     }
                 } catch (error: Throwable) {
                     android.util.Log.w("CallMediaVid", "sendExternalFrame failed", error)
+                    if (onFailure != null) {
+                        setAccepting(false)
+                        onFailure.invoke()
+                    }
                 } finally {
                     completeOne()
                 }
@@ -253,6 +260,8 @@ class CallMediaPlugin(
     private val worker = mediaExecutor("CallMediaWorker")
     private val nativeExecutor = mediaExecutor("CallMediaNative")
     private external fun releaseNative(instance: NTgCalls)
+    private external fun initPresentationNative(instance: NTgCalls, id: Long): String
+    private external fun stopPresentationNative(instance: NTgCalls, id: Long)
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     @Volatile
@@ -278,6 +287,9 @@ class CallMediaPlugin(
     // We capture our own camera (CameraCapture) and feed ntgcalls an EXTERNAL stream,
     // because ntgcalls' DEVICE capture never surfaces frames for a local preview.
     private var camera: CameraCapture? = null
+    private var screen: CallScreenCapture? = null
+    private var screenSender: VideoSendSession? = null
+    private var presentationCreated = false
 
     @Volatile
     private var directSession = 0L
@@ -290,6 +302,9 @@ class CallMediaPlugin(
     // Android renderers live on the main looper. Keep only one posted frame and
     // one latest replacement so a stalled UI cannot retain an unbounded I420 queue.
     private val previewLock = Any()
+    private val unmountedFrames = ConcurrentHashMap<String, Pair<Long, RemoteFrameCopy>>()
+    private var remoteSources = DirectVideoSources()
+    private var remoteSourceEpoch = 0L
     private var pendingRemoteFrame: RemoteFrameCopy? = null
     private var remoteDrainGeneration = 0L
     private var pendingLocalFrame: LocalPreviewFrame? = null
@@ -380,6 +395,8 @@ class CallMediaPlugin(
     }
 
     private fun quarantineNativeSession() {
+        detachScreen()
+        presentationCreated = false
         GroupCallAudioService.stop(context)
         runCatching { camera?.stop() }
         camera = null
@@ -478,6 +495,25 @@ class CallMediaPlugin(
                         handleOperationFailure(it)
                         reply(result, it)
                     } }
+                "prepareScreenShare", "startScreenShare", "stopScreenShare" -> executeWorker(result) {
+                    try {
+                        if (call.method != "stopScreenShare") {
+                            check(call.argument<Number>("session")?.toLong() == directSession)
+                        }
+                        when (call.method) {
+                            "prepareScreenShare" -> {
+                                prepareScreen(result)
+                                return@executeWorker
+                            }
+                            "startScreenShare" -> publishScreen()
+                            else -> stopScreen()
+                        }
+                        reply(result, null)
+                    } catch (error: Throwable) {
+                        handleOperationFailure(error)
+                        reply(result, error)
+                    }
+                }
                 "switchCamera" -> executeWorker(result) {
                     runCatching { switchCamera() }
                         .onSuccess { reply(result, null) }.onFailure { reply(result, it) } }
@@ -555,6 +591,7 @@ class CallMediaPlugin(
         groupEndpoints.entries.removeIf { it.value == endpoint }
         groupFrames.remove(endpoint)
         groupDimensions.remove(endpoint)
+        unmountedFrames.remove(endpoint)
     }
 
     private fun handleGroup(method: String, arguments: Any?, result: MethodChannel.Result) {
@@ -609,7 +646,7 @@ class CallMediaPlugin(
                                     if (epoch == sessionGeneration) {
                                         for (entry in groupFrames.entries.toList()) {
                                             val copy = groupFrames.remove(entry.key) ?: continue
-                                            renderers[entry.key]?.let { renderCopiedFrame(it, copy) }
+                                            renderOrRetain(entry.key, copy, epoch)
                                             val rotated = copy.rotation == 90 || copy.rotation == 270
                                             val width = if (rotated) copy.height else copy.width
                                             val height = if (rotated) copy.width else copy.height
@@ -633,7 +670,18 @@ class CallMediaPlugin(
                     }
                     "stop" -> stop()
                     "connect", "connectPresentation" -> nativeCall(method) { instance!!.connect(chatId, args["payload"] as String, method == "connectPresentation") }
-                    "initPresentation" -> { main.post { result.notImplemented() }; return@executeWorker }
+                    "prepareScreenShare" -> {
+                        prepareScreen(result)
+                        return@executeWorker
+                    }
+                    "initPresentation" -> {
+                        check(screen?.available == true && !presentationCreated)
+                        val payload = nativeCall(method) { initPresentationNative(instance!!, chatId) }
+                        presentationCreated = true
+                        val source = JSONObject(payload).getInt("ssrc")
+                        main.post { result.success(mapOf("payload" to payload, "audio_source_id" to source)) }
+                        return@executeWorker
+                    }
                     "addVideo" -> {
                         val endpoint = args["endpoint"] as String
                         val groups = (args["source_groups"] as List<*>).map { raw ->
@@ -674,7 +722,8 @@ class CallMediaPlugin(
                     "switchCamera" -> switchCamera()
                     "setSpeaker" -> setSpeaker(args["enabled"] as Boolean)
                     "listScreenSources" -> { main.post { result.success(emptyList<Any>()) }; return@executeWorker }
-                    "stopScreenShare" -> Unit
+                    "startScreenShare" -> publishScreen()
+                    "stopScreenShare" -> stopScreen()
                     else -> { main.post { result.notImplemented() }; return@executeWorker }
                 }
                 reply(result, null)
@@ -713,6 +762,30 @@ class CallMediaPlugin(
     fun registerRenderer(role: String, renderer: TextureViewRenderer) {
         android.util.Log.i("CallMediaVid", "registerRenderer role=$role")
         renderers[role] = renderer
+        if (renderer.isAvailable) rendererReady(role, renderer)
+    }
+
+    fun rendererReady(role: String, renderer: TextureViewRenderer) {
+        if (renderers[role] !== renderer) return
+        val (generation, copy) = unmountedFrames.remove(role) ?: return
+        if (generation != sessionGeneration) return
+        if (!groupMode && synchronized(previewLock) { remoteSources.blocked }) return
+        renderCopiedFrame(renderer, copy)
+        renderer.alpha = 1f
+    }
+
+    // The first decoded frame can cause Flutter to mount the AndroidView.
+    // Retain one frame per subscribed role only until its surface is ready.
+    private fun renderOrRetain(role: String, copy: RemoteFrameCopy, generation: Long) {
+        if (generation != sessionGeneration) return
+        val renderer = renderers[role]
+        if (renderer == null || !renderer.isAvailable) {
+            unmountedFrames[role] = generation to copy
+            return
+        }
+        unmountedFrames.remove(role)
+        renderCopiedFrame(renderer, copy)
+        if (renderer.alpha != 1f) renderer.alpha = 1f
     }
 
     fun unregisterRenderer(role: String, renderer: TextureViewRenderer) {
@@ -781,6 +854,12 @@ class CallMediaPlugin(
         // the full-screen remote view. Our own outgoing frames don't come back through
         // here — they're captured + previewed locally by CameraCapture.
         nativeCall("setFrameCallback") {
+            instance.setRemoteSourceChangeCallback { _, source ->
+                if (source.device == StreamDevice.CAMERA || source.device == StreamDevice.SCREEN) {
+                    remoteSourceChanged(generation, source.device == StreamDevice.SCREEN,
+                        source.state == StreamStatus.ACTIVE)
+                }
+            }
             instance.setFrameCallback { _, mode, device, frames ->
                 if (generation != sessionGeneration) return@setFrameCallback
                 if (mode != StreamMode.PLAYBACK || device != StreamDevice.CAMERA) {
@@ -841,6 +920,8 @@ class CallMediaPlugin(
     }
 
     private fun stop() {
+        val screenDrained = detachScreen()
+        presentationCreated = false
         GroupCallAudioService.stop(context)
         // Stop the producer first, then invalidate its generation and discard
         // both latest-frame mailboxes before touching the native call handle.
@@ -849,7 +930,7 @@ class CallMediaPlugin(
         val staleSession = videoSendSession
         videoSendSession = null
         invalidateMediaSession()
-        val drained = staleSession?.deactivateAndDrain(1_200L) ?: true
+        val drained = (staleSession?.deactivateAndDrain(1_200L) ?: true) && screenDrained
         if (!drained) {
             android.util.Log.w(
                 "CallMediaVid",
@@ -896,7 +977,87 @@ class CallMediaPlugin(
         }
     }
 
+    private fun prepareScreen(result: MethodChannel.Result) {
+        check(ntg != null && screen == null && !nativeOperationFailed)
+        val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+        lateinit var capture: CallScreenCapture
+        capture = CallScreenCapture(
+            context,
+            worker = { action -> executeWorker(null, action) },
+            eglContext = { ensureWebRtcContext(context); eglContext() },
+            onPrepared = { granted, failure ->
+                if (completed.compareAndSet(false, true)) {
+                    if (!granted && screen === capture) detachScreen()
+                    main.post {
+                        if (failure != null) result.error("screen_capture", failure.message, null)
+                        else result.success(granted && capture.available)
+                    }
+                }
+            },
+            onInterrupted = {
+                if (screen === capture) {
+                    runCatching { stopScreen() }.onFailure(::handleOperationFailure)
+                    emit(mapOf("type" to "screenShareStopped"))
+                }
+            },
+        )
+        screen = capture
+        capture.prepare()
+    }
+
+    private fun publishScreen() {
+        val capture = checkNotNull(screen)
+        check(capture.available && screenSender == null && (!groupMode || presentationCreated))
+        val instance = checkNotNull(ntg)
+        val sender = VideoSendSession(instance, chatId, sessionGeneration, true,
+            if (groupMode) StreamDevice.SCREEN else StreamDevice.CAMERA,
+            onFailure = capture::sendFailed)
+        screenSender = sender
+        try {
+            nativeCall("screenCapture") {
+                instance.setStreamSources(chatId, StreamMode.CAPTURE, captureMedia(camera != null))
+            }
+        } catch (error: Throwable) {
+            sender.deactivateAndDrain(1_200L)
+            screenSender = null
+            throw error
+        }
+        if (!groupMode) {
+            videoSendSession?.setAccepting(false)
+            camera?.stop()
+            camera = null
+        }
+        capture.publish { bytes, ts ->
+            if (capture.available && sessionGeneration == sender.generation) {
+                sender.enqueue(bytes, CallScreenCapture.WIDTH, CallScreenCapture.HEIGHT, 0, ts)
+            }
+        }
+    }
+
+    private fun detachScreen(): Boolean {
+        val previous = screen
+        screen = null
+        previous?.close()
+        val sender = screenSender
+        screenSender = null
+        return sender?.deactivateAndDrain(1_200L) ?: true
+    }
+
+    private fun stopScreen() {
+        val publishing = screenSender != null
+        if (!detachScreen()) throw NativeCallTimeoutException("screen send drain")
+        val instance = ntg ?: return
+        if (presentationCreated) {
+            nativeCall("stopPresentation") { stopPresentationNative(instance, chatId) }
+            presentationCreated = false
+        }
+        if (publishing) nativeCall("restoreCapture") {
+            instance.setStreamSources(chatId, StreamMode.CAPTURE, captureMedia(camera != null))
+        }
+    }
+
     private fun setVideoEnabled(enabled: Boolean) {
+        if (!groupMode && screenSender != null) return
         if (enabled && !groupMode) main.post { directVideoDimensions.remove("local") }
         val sendSession = videoSendSession
         if (!enabled) {
@@ -982,7 +1143,12 @@ class CallMediaPlugin(
         } else {
             null
         }
-        return MediaDescription(mic, null, camera, null)
+        val sharing = if (screenSender != null) {
+            VideoDescription(MediaSource.EXTERNAL, "", false,
+                CallScreenCapture.WIDTH, CallScreenCapture.HEIGHT, CallScreenCapture.FPS)
+        } else null
+        return if (groupMode) MediaDescription(mic, null, camera, sharing)
+            else MediaDescription(mic, null, sharing ?: camera, null)
     }
 
     /** PLAYBACK media (what we receive). IMPORTANT: ntgcalls binds the remote
@@ -1032,48 +1198,63 @@ class CallMediaPlugin(
         emit(mapOf("type" to "videoSize", "role" to role, "width" to displayWidth, "height" to displayHeight))
     }
 
-    private fun enqueueRemoteFrame(frame: RemoteFrameCopy, generation: Long) {
-        var shouldPost = false
+    private fun remoteSourceChanged(generation: Long, screen: Boolean, active: Boolean) {
         synchronized(previewLock) {
-            if (generation != sessionGeneration) return
+            if (generation != sessionGeneration || !remoteSources.update(screen, active)) return
+            remoteSourceEpoch++
+            pendingRemoteFrame = null
+            remoteDrainGeneration = 0L
+            // Post before allowing the next source to enqueue a frame. A stale
+            // drain from this source must never consume the next source's frame.
+            main.post {
+                if (generation != sessionGeneration) return@post
+                directVideoDimensions.remove("remote")
+                unmountedFrames.remove("remote")
+                renderers["remote"]?.let { renderer ->
+                    renderer.alpha = 0f
+                    if (renderer.isAvailable) renderCopiedFrame(renderer,
+                        RemoteFrameCopy(byteArrayOf(16, 16, 16, 16, -128, -128), 2, 2, 0, 0L))
+                }
+                emit(mapOf("type" to "remoteVideoStopped"))
+            }
+        }
+    }
+
+    private fun enqueueRemoteFrame(frame: RemoteFrameCopy, generation: Long) {
+        synchronized(previewLock) {
+            if (generation != sessionGeneration || remoteSources.blocked) return
             pendingRemoteFrame = frame
             if (remoteDrainGeneration != generation) {
                 remoteDrainGeneration = generation
-                shouldPost = true
+                val sourceEpoch = remoteSourceEpoch
+                main.post { drainRemoteFrame(generation, sourceEpoch) }
             }
         }
-        if (shouldPost) main.post { drainRemoteFrame(generation) }
     }
 
-    private fun drainRemoteFrame(generation: Long) {
+    private fun drainRemoteFrame(generation: Long, sourceEpoch: Long) {
         val frame = synchronized(previewLock) {
-            if (
-                generation != sessionGeneration ||
-                remoteDrainGeneration != generation
-            ) {
-                return
-            }
+            if (generation != sessionGeneration || remoteDrainGeneration != generation ||
+                sourceEpoch != remoteSourceEpoch || remoteSources.blocked) return
             pendingRemoteFrame.also { pendingRemoteFrame = null }
         }
         if (frame != null && generation == sessionGeneration) {
             publishDirectVideoSize("remote", frame.width, frame.height, frame.rotation, generation)
-            renderers["remote"]?.let { renderCopiedFrame(it, frame) }
+            renderOrRetain("remote", frame, generation)
         }
-        var postAgain = false
         synchronized(previewLock) {
-            if (remoteDrainGeneration != generation) return
+            if (remoteDrainGeneration != generation || sourceEpoch != remoteSourceEpoch) return
             if (generation != sessionGeneration) {
                 pendingRemoteFrame = null
                 remoteDrainGeneration = 0L
                 return
             }
             if (pendingRemoteFrame != null) {
-                postAgain = true
+                main.post { drainRemoteFrame(generation, sourceEpoch) }
             } else {
                 remoteDrainGeneration = 0L
             }
         }
-        if (postAgain) main.post { drainRemoteFrame(generation) }
     }
 
     private fun enqueueLocalFrame(frame: VideoFrame, generation: Long) {
@@ -1141,7 +1322,10 @@ class CallMediaPlugin(
     }
 
     private fun clearPreviewMailboxes() {
+        unmountedFrames.clear()
         val local = synchronized(previewLock) {
+            remoteSources = DirectVideoSources()
+            remoteSourceEpoch++
             pendingRemoteFrame = null
             remoteDrainGeneration = 0L
             val retained = pendingLocalFrame?.frame

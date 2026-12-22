@@ -2,6 +2,7 @@
 #import "CallVideoTexture.h"
 #import "DesktopAudioIO.h"
 #import "DesktopCameraCapture.h"
+#import "CallScreenCapture.h"
 
 #import <AVFoundation/AVFoundation.h>
 
@@ -234,6 +235,8 @@ struct VideoSendState : std::enable_shared_from_this<VideoSendState> {
     };
   }
 
+  ntg_stream_device_enum device = NTG_STREAM_CAMERA;
+  std::function<void()> onFailure;
   const uintptr_t ntg;
   const int64_t chatId;
   const uint64_t generation;
@@ -258,6 +261,10 @@ struct VideoSendContext {
     auto* self = static_cast<VideoSendContext*>(userData);
     auto state = self->state;
     if (self->errorCode != 0 || self->errorMessage) {
+      if (state->onFailure) {
+        state->SetAccepting(false);
+        state->onFailure();
+      }
       static std::atomic<int64_t> logged{0};
       if (logged.fetch_add(1) % 500 == 0) {
         NSLog(@"CallMediaVid: async send failed code=%d message=%s", self->errorCode,
@@ -287,7 +294,7 @@ void StartVideoSend(const std::shared_ptr<VideoSendState>& state,
   fd.rotation = 0;
   ntg_async_struct future{ctx, &ctx->errorCode, &ctx->errorMessage, &VideoSendContext::OnDone};
   const int rc = ntg_send_external_frame(
-      state->ntg, state->chatId, NTG_STREAM_CAMERA, ctx->frame->bytes.data(),
+      state->ntg, state->chatId, state->device, ctx->frame->bytes.data(),
       static_cast<int>(ctx->frame->bytes.size()), fd, future);
   if (rc != 0) {
     ctx->errorCode = rc;
@@ -340,6 +347,7 @@ NSString* StateName(ntg_connection_state_enum state) {
   BOOL _videoEnabled;
   BOOL _useFront;
   std::mutex _textureMutex;
+  std::mutex _remoteFrameMutex;
   navo::DirectVideoDimensions _directVideoDimensions;
 #if NAVO_HAS_NTGCALLS
   uintptr_t _ntg;
@@ -348,6 +356,9 @@ NSString* StateName(ntg_connection_state_enum state) {
   std::mutex _audioMutex;
   std::mutex _videoSendMutex;
   std::shared_ptr<VideoSendState> _videoSender;
+  std::shared_ptr<VideoSendState> _screenSender;
+  CallScreenCapture* _screen;
+  BOOL _presentationCreated;
   uint64_t _sessionGeneration;
   std::atomic<bool> _nativeTimedOut;
 #endif
@@ -494,6 +505,8 @@ NSString* StateName(ntg_connection_state_enum state) {
 
 - (void)abandonTimedOutNtgHandle:(uintptr_t)handle {
   if (handle == 0 || _ntg != handle) return;
+  [self detachScreen];
+  _presentationCreated = NO;
   [self stopCameraCapture];
   _videoEnabled = NO;
   auto staleSender = [self invalidateVideoSendSession];
@@ -774,6 +787,15 @@ NSString* StateName(ntg_connection_state_enum state) {
         [self stopInternal];
         // stopAudioIO schedules AudioUnit shutdown on the main queue.
         dispatch_async(dispatch_get_main_queue(), ^{ [self endAudioSession]; });
+      } else if ([call.method isEqualToString:@"prepareScreenShare"]) {
+        if ([call.arguments[@"session"] longLongValue] != _directSession) throw std::runtime_error("stale call");
+        [self prepareScreen:result];
+        return;
+      } else if ([call.method isEqualToString:@"startScreenShare"]) {
+        if ([call.arguments[@"session"] longLongValue] != _directSession) throw std::runtime_error("stale call");
+        [self publishScreen];
+      } else if ([call.method isEqualToString:@"stopScreenShare"]) {
+        [self stopMobileScreen];
       } else if ([call.method isEqualToString:@"setMuted"]) {
         const BOOL muted = [call.arguments boolValue];
         if (!muted && !_microphoneEnabled) { _microphoneEnabled = YES; [self stopAudioIO]; [self setCaptureSourcesVideo:_videoEnabled]; [self startAudioIO]; }
@@ -855,6 +877,28 @@ static void OnConnection(uintptr_t handle, int64_t, ntg_network_info_struct info
   [self emit:@{@"type" : type, @"state" : self->_groupMode ? [StateName(info.state) lowercaseString] : StateName(info.state)}];
 }
 
+static void OnRemoteSource(uintptr_t handle, int64_t, ntg_remote_source_struct source,
+                           void* userData) {
+  auto* self = (__bridge CallMediaPluginObjC*)userData;
+  if (!self || self->_groupMode ||
+      (source.device != NTG_STREAM_CAMERA && source.device != NTG_STREAM_SCREEN)) return;
+  std::lock_guard<std::mutex> frameLock(self->_remoteFrameMutex);
+  if (![self isActiveNtgHandle:handle] ||
+      !self->_directVideoDimensions.SetRemoteActive(self->_directSession,
+          source.device == NTG_STREAM_SCREEN, source.state == NTG_ACTIVE)) return;
+  // Replace the last pixels even on views attached to a second Flutter engine.
+  const uint8_t black[] = {16, 16, 16, 16, 128, 128};
+  CallVideoTexture* tex = nil;
+  {
+    std::lock_guard<std::mutex> lock(self->_textureMutex);
+    tex = self->_remoteTexture;
+  }
+  [tex updateWithI420:black size:6 width:2 height:2 rotation:0];
+  if (tex) [[NSNotificationCenter defaultCenter]
+      postNotificationName:@"NavoRemoteCallVideoFrame" object:tex];
+  [self emit:@{@"type": @"remoteVideoStopped"}];
+}
+
 static void OnFrames(uintptr_t handle, int64_t, ntg_stream_mode_enum mode,
                      ntg_stream_device_enum device,
                      ntg_frame_struct* frames, uint64_t count, void* userData) {
@@ -896,6 +940,9 @@ static void OnFrames(uintptr_t handle, int64_t, ntg_stream_mode_enum mode,
     return;
   }
   if (device != NTG_STREAM_CAMERA) return;
+  std::lock_guard<std::mutex> frameLock(self->_remoteFrameMutex);
+  if (![self isActiveNtgHandle:handle] ||
+      !self->_directVideoDimensions.AcceptsRemote(self->_directSession)) return;
   CallVideoTexture* tex = nil;
   {
     std::lock_guard<std::mutex> lock(self->_textureMutex);
@@ -955,8 +1002,89 @@ static void OnGroupPart(uintptr_t handle, int64_t, ntg_segment_part_request_stru
   if ([self isActiveNtgHandle:handle]) [self emit:@{@"type": @"broadcastPart", @"segmentId": @(request.segmentId), @"partId": @(request.partId), @"timestamp": @(request.timestamp), @"channelId": @(request.channelId), @"quality": @(request.quality), @"qualityUpdate": @(request.qualityUpdate)}];
 }
 - (void)handleGroupScreenSources:(FlutterResult)result { result(@[]); }
-- (void)startGroupScreen:(NSString*)source result:(FlutterResult)result { [self replyError:result message:@"Screen sharing unavailable"]; }
-- (void)stopGroupScreen { if (_ntg) RunSync([&](ntg_async_struct f) { return ntg_stop_presentation(_ntg, _chatId, f); }); }
+// These entry points run on _worker. ReplayKit waits for consent outside of
+// the queue so stopping the call never waits for a system prompt.
+- (void)prepareScreen:(FlutterResult)result {
+  if (!_ntg || _screen) throw std::runtime_error("Screen capture unavailable");
+  CallScreenCapture* capture = [[CallScreenCapture alloc] init];
+  _screen = capture;
+  __weak CallMediaPluginObjC* weakSelf = self;
+  __weak CallScreenCapture* weakCapture = capture;
+  capture.onInterrupted = ^{
+    CallMediaPluginObjC* plugin = weakSelf;
+    CallScreenCapture* interrupted = weakCapture;
+    if (!plugin || !interrupted) return;
+    dispatch_async(plugin->_worker, ^{
+      if (plugin->_screen != interrupted) return;
+      try {
+        [plugin stopMobileScreen];
+      } catch (const NtgTimeoutError& ex) {
+        [plugin markNativeTimeoutForHandle:plugin->_ntg message:@(ex.what())];
+      } catch (const std::exception&) {}
+      [plugin emit:@{@"type": @"screenShareStopped"}];
+    });
+  };
+  [capture prepare:^(BOOL granted, NSString* failure) {
+    if (!granted) {
+      dispatch_async(self->_worker, ^{
+        if (self->_screen == capture) self->_screen = nil;
+      });
+    }
+    if (failure) [self replyError:result message:failure];
+    else result(@(granted));
+  }];
+}
+
+- (void)publishScreen {
+  if (!_ntg || !_screen.ready || _screenSender || (_groupMode && !_presentationCreated)) {
+    throw std::runtime_error("No active screen capture");
+  }
+  auto sender = std::make_shared<VideoSendState>(_ntg, _chatId, [self activeVideoGeneration], true);
+  // Private calls have a single outgoing video track. Group presentations
+  // have a separate transport and keep the existing camera sender active.
+  sender->device = _groupMode ? NTG_STREAM_SCREEN : NTG_STREAM_CAMERA;
+  __weak CallScreenCapture* weakCapture = _screen;
+  sender->onFailure = [weakCapture] { [weakCapture sendFailed]; };
+  _screenSender = sender;
+  try {
+    [self setCaptureSourcesVideo:_videoEnabled];
+  } catch (...) {
+    _screenSender.reset();
+    throw;
+  }
+  if (!_groupMode) {
+    [self setVideoSendingEnabled:NO];
+    [self stopCameraCapture];
+    _videoEnabled = NO;
+  }
+  [_screen publish:^(NSData* i420, int64_t timestampMs) {
+    if (!sender->IsAccepting(sender->generation) || i420.length != 720 * 1280 * 3 / 2) return;
+    auto frame = std::make_unique<VideoFrameToSend>();
+    frame->generation = sender->generation;
+    frame->timestampMs = timestampMs;
+    const auto* bytes = static_cast<const uint8_t*>(i420.bytes);
+    frame->bytes.assign(bytes, bytes + i420.length);
+    sender->Enqueue(std::move(frame));
+  }];
+}
+
+- (BOOL)detachScreen {
+  [_screen stop];
+  _screen = nil;
+  auto sender = std::move(_screenSender);
+  return !sender || sender->DeactivateAndDrain(std::chrono::milliseconds(1200));
+}
+
+- (void)stopMobileScreen {
+  const bool publishing = _screenSender != nullptr;
+  if (![self detachScreen]) throw NtgTimeoutError("screen send drain timed out");
+  if (!_ntg) return;
+  if (_presentationCreated) {
+    RunSync([&](ntg_async_struct f) { return ntg_stop_presentation(_ntg, _chatId, f); });
+    _presentationCreated = NO;
+  }
+  if (publishing) [self setCaptureSourcesVideo:_videoEnabled];
+}
 
 - (void)handleGroupMethod:(FlutterMethodCall*)call result:(FlutterResult)result {
   if ([call.method isEqualToString:@"isAvailable"]) { result(@(!_nativeTimedOut.load())); return; }
@@ -1012,10 +1140,15 @@ static void OnGroupPart(uintptr_t handle, int64_t, ntg_segment_part_request_stru
         bool presentation = [method isEqualToString:@"connectPresentation"];
         RunSync([&](ntg_async_struct f) { return ntg_connect(self->_ntg, self->_chatId, (char*)payload.UTF8String, presentation, f); });
         if (!presentation) [self startGroupPlayback];
+      } else if ([method isEqualToString:@"prepareScreenShare"]) {
+        [self prepareScreen:result];
+        return;
       } else if ([method isEqualToString:@"initPresentation"]) {
+        if (!_screen.ready) throw std::runtime_error("No screen capture grant");
         auto output = std::make_shared<navo::NtgOutput>();
         RunSync([&](ntg_async_struct f) { return ntg_init_presentation(self->_ntg, self->_chatId, &output->payload, f); },
                 std::chrono::seconds(8), "group payload", false, output);
+        self->_presentationCreated = YES;
         NSString* text = output->payload ? @(output->payload) : @"";
         NSDictionary* json = [NSJSONSerialization JSONObjectWithData:[text dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
         dispatch_async(dispatch_get_main_queue(), ^{ result(@{@"payload": text, @"audio_source_id": @([json[@"ssrc"] intValue])}); }); return;
@@ -1066,9 +1199,9 @@ static void OnGroupPart(uintptr_t handle, int64_t, ntg_segment_part_request_stru
       } else if ([method isEqualToString:@"setSpeaker"]) {
         std::lock_guard<std::mutex> lock(self->_audioMutex); [self->_audioIO setSpeakerphoneOn:[args[@"enabled"] boolValue]];
       } else if ([method isEqualToString:@"startScreenShare"]) {
-        [self startGroupScreen:args[@"sourceId"] result:result]; return;
+        [self publishScreen];
       } else if ([method isEqualToString:@"stopScreenShare"]) {
-        [self stopGroupScreen];
+        [self stopMobileScreen];
       } else { dispatch_async(dispatch_get_main_queue(), ^{ result(FlutterMethodNotImplemented); }); return; }
       [self replyOk:result];
     } catch (const NtgTimeoutError& ex) {
@@ -1083,7 +1216,11 @@ static void OnGroupPart(uintptr_t handle, int64_t, ntg_segment_part_request_stru
   if (_ntg == 0) return;
   ntg_audio_description_struct mic = ExternalAudioDesc();
   ntg_video_description_struct camera{NTG_EXTERNAL, (char*)"", 720, 1280, 30, false};
-  ntg_media_description_struct capture{(_groupMode || _microphoneEnabled) ? &mic : nullptr, nullptr, video ? &camera : nullptr, nullptr};
+  ntg_video_description_struct screen{NTG_EXTERNAL, (char*)"", 720, 1280, 15, false};
+  ntg_media_description_struct capture{
+      (_groupMode || _microphoneEnabled) ? &mic : nullptr, nullptr,
+      (!_groupMode && _screenSender) ? &screen : (video ? &camera : nullptr),
+      (_groupMode && _screenSender) ? &screen : nullptr};
   RunSync([&](ntg_async_struct f) {
     return ntg_set_stream_sources(_ntg, _chatId, NTG_STREAM_CAPTURE, capture, f);
   });
@@ -1237,6 +1374,7 @@ static void OnGroupPart(uintptr_t handle, int64_t, ntg_segment_part_request_stru
 }
 
 - (void)applyVideoEnabled:(BOOL)enabled {
+  if (!_groupMode && _screenSender) return;
   if (enabled && !_groupMode) _directVideoDimensions.ResetLocal(_directSession);
   _videoEnabled = enabled;
   if (_ntg != 0) {
@@ -1278,6 +1416,7 @@ static void OnGroupPart(uintptr_t handle, int64_t, ntg_segment_part_request_stru
   [self beginVideoSendSessionWithHandle:_ntg chatId:_chatId enabled:isVideo];
   ntg_on_signaling_data(_ntg, &OnSignaling, (__bridge void*)self);
   ntg_on_connection_change(_ntg, &OnConnection, (__bridge void*)self);
+  ntg_on_remote_source_change(_ntg, &OnRemoteSource, (__bridge void*)self);
   ntg_on_frames(_ntg, &OnFrames, (__bridge void*)self);
 
   RunSync([&](ntg_async_struct f) { return ntg_create_p2p(_ntg, _chatId, f); });
@@ -1355,12 +1494,14 @@ static void OnGroupPart(uintptr_t handle, int64_t, ntg_segment_part_request_stru
 
 - (void)stopInternal {
   // Capture is stopped synchronously before the call generation is invalidated.
+  const BOOL screenDrained = [self detachScreen];
+  _presentationCreated = NO;
   [self stopCameraCapture];
   _videoEnabled = NO;
   auto staleSender = [self invalidateVideoSendSession];
   const bool drained =
       !staleSender || staleSender->DeactivateAndDrain(std::chrono::milliseconds(1200));
-  if (!drained) {
+  if (!drained || !screenDrained) {
     const uintptr_t handle = _ntg;
     [self stopAudioIO];
     [self markNativeTimeoutForHandle:handle message:@"video send drain timed out"];

@@ -17,7 +17,7 @@ void main() {
       expect(policy.nativeMedia, mobile || desktop);
       expect(policy.cameraFlip, mobile);
       expect(policy.speakerToggle, mobile);
-      expect(policy.screenSharing, desktop);
+      expect(policy.screenSharing, mobile || desktop);
       expect(policy.cameraSelection, desktop);
       expect(policy.remoteVideoLimit, desktop ? 9 : 4);
       expect(policy.backgroundFor(AppLifecycleState.inactive), isNull);

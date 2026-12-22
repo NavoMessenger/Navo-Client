@@ -53,6 +53,7 @@ void main() {
 
   for (final mismatch in [
     {'is_video_chat': false},
+    {'is_video_chat': null},
     {'is_live_story': true},
     {'id': 9},
     {'scheduled_start_date': 1980000000},
@@ -85,6 +86,23 @@ void main() {
     await expectLater(join(), throwsStateError);
     expect(engine.calls, isNot(contains('connect')));
     expect(requests.last['@type'], 'leaveGroupCall');
+  });
+
+  test('empty presentation reply tears down only sharing', () async {
+    await join();
+    manager.store.updateParticipant(
+      participant(7, 'a', self: true)..['can_unmute_self'] = true,
+    );
+    response = '';
+    await expectLater(
+      manager.setSharing('display'),
+      throwsA(isA<GroupCallSharingException>()),
+    );
+    expect(engine.calls, isNot(contains('connectPresentation')));
+    expect(engine.calls.last, 'stopScreenShare');
+    expect(requests.last['@type'], 'endGroupCallScreenSharing');
+    expect(manager.sharing, isFalse);
+    expect(manager.active, isTrue);
   });
 
   test('switch to a read-only broadcast releases native capture', () async {

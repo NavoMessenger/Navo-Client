@@ -648,6 +648,26 @@ class CallMediaHost {
     self->Emit(std::move(map));
   }
 
+  static void OnRemoteSource(uintptr_t handle, int64_t, ntg_remote_source_struct source,
+                             void* userData) {
+    auto* self = static_cast<CallMediaHost*>(userData);
+    if (!self || self->group_mode_ ||
+        (source.device != NTG_STREAM_CAMERA && source.device != NTG_STREAM_SCREEN)) return;
+    std::lock_guard<std::mutex> frame_lock(self->remote_frame_mutex_);
+    if (!self->NtgAlive() || self->ntg_ != handle ||
+        !self->direct_video_dimensions_.SetRemoteActive(self->direct_session_,
+            source.device == NTG_STREAM_SCREEN, source.state == NTG_ACTIVE)) return;
+    std::shared_ptr<CallVideoTexture> tex;
+    {
+      std::lock_guard<std::mutex> lock(self->texture_mutex_);
+      tex = self->remote_texture_;
+    }
+    const uint8_t black[] = {16, 16, 16, 16, 128, 128};
+    if (tex) tex->UpdateI420(black, 6, 2, 2, 0);
+    BroadcastAttachedCallFrame("remote", black, 6, 2, 2, 0);
+    self->Emit({{EncodableValue("type"), EncodableValue("remoteVideoStopped")}});
+  }
+
   static void OnFrames(uintptr_t handle, int64_t, ntg_stream_mode_enum mode,
                        ntg_stream_device_enum device, ntg_frame_struct* frames,
                        uint64_t count, void* userData) {
@@ -708,6 +728,9 @@ class CallMediaHost {
       return;
     }
     if (device != NTG_STREAM_CAMERA) return;
+    std::lock_guard<std::mutex> frame_lock(self->remote_frame_mutex_);
+    if (!self->NtgAlive() || self->ntg_ != handle ||
+        !self->direct_video_dimensions_.AcceptsRemote(self->direct_session_)) return;
     std::shared_ptr<CallVideoTexture> tex;
     {
       std::lock_guard<std::mutex> lock(self->texture_mutex_);
@@ -1068,6 +1091,7 @@ class CallMediaHost {
     if (ntg_ == 0) throw std::runtime_error("ntg_init failed");
     ntg_on_signaling_data(ntg_, &OnSignaling, this);
     ntg_on_connection_change(ntg_, &OnConnection, this);
+    ntg_on_remote_source_change(ntg_, &OnRemoteSource, this);
     ntg_on_frames(ntg_, &OnFrames, this);
     CallNtg("ntg_create_p2p", [&](ntg_async_struct f) {
       return ntg_create_p2p(ntg_, chat_id_, f);
@@ -1596,6 +1620,7 @@ class CallMediaHost {
   std::mutex audio_mutex_;
   std::shared_ptr<DesktopAudioIO> audio_io_;
   std::mutex texture_mutex_;
+  std::mutex remote_frame_mutex_;
   navo::DirectVideoDimensions direct_video_dimensions_;
   std::shared_ptr<CallVideoTexture> remote_texture_;
   std::shared_ptr<CallVideoTexture> local_texture_;

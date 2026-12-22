@@ -7,7 +7,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../chat/media_send_prepare.dart';
+import '../chat/outgoing_media_files.dart';
 import '../l10n/app_localizations.dart';
+import '../media/telegram_video_export.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import 'community_badge_engagement.dart';
@@ -20,8 +22,15 @@ enum CommunityBadgeStoryPrivacy { everyone, contacts, closeFriends }
 /// the final server outcome for that temporary identifier.
 String? communityBadgeStoryOutcome(
   Map<String, dynamic> update,
-  int temporaryStoryId,
-) {
+  int temporaryStoryId, {
+  int? posterChatId,
+}) {
+  if (posterChatId != null) {
+    final poster = update.type == 'updateStoryDeleted'
+        ? update.int64('story_poster_chat_id')
+        : update.obj('story')?.int64('poster_chat_id');
+    if (poster != posterChatId) return null;
+  }
   if (update.type == 'updateStoryPostSucceeded' &&
       update.int64('old_story_id') == temporaryStoryId) {
     return 'posted';
@@ -345,11 +354,18 @@ class CommunityBadgeTelegramActions {
     required int slot,
     required int clientId,
     bool rememberAudience = true,
+    int? posterChatId,
+    TelegramVideo? video,
+    int activePeriod = 86400,
+    bool protectContent = false,
+    bool keepOnProfile = false,
+    TdClient? client,
   }) async {
-    if (pngBytes.isEmpty) {
+    if (!const [21600, 43200, 86400, 172800].contains(activePeriod) ||
+        (pngBytes.isEmpty && video == null)) {
       throw const CommunityPassportException('encode_failed');
     }
-    final td = TdClient.shared;
+    final td = client ?? TdClient.shared;
     void checkAccount() {
       if (!td.isClientActiveForSlot(slot, clientId)) {
         throw const CommunityPassportException('account_changed');
@@ -363,13 +379,20 @@ class CommunityBadgeTelegramActions {
     if (userId <= 0) {
       throw const CommunityPassportException('account_changed');
     }
-    final saved = await td.queryTo({
-      '@type': 'createPrivateChat',
-      'user_id': userId,
-      'force': false,
-    }, clientId);
+    if (activePeriod != 86400 && me['is_premium'] != true) {
+      throw const CommunityPassportException('story_premium_required');
+    }
+    final saved = posterChatId == null
+        ? await td.queryTo({
+            '@type': 'createPrivateChat',
+            'user_id': userId,
+            'force': false,
+          }, clientId)
+        : null;
     checkAccount();
-    final savedChatId = saved.int64('id') ?? 0;
+    if (posterChatId != null && posterChatId >= 0)
+      throw const CommunityPassportException('story_unavailable');
+    final savedChatId = posterChatId ?? saved?.int64('id') ?? 0;
     final ability = await td.queryTo({
       '@type': 'canPostStory',
       'chat_id': savedChatId,
@@ -397,12 +420,9 @@ class CommunityBadgeTelegramActions {
       } catch (_) {}
     }
     checkAccount();
-    final dir = await getTemporaryDirectory();
-    final file = File(
-      '${dir.path}${Platform.pathSeparator}navo-passport-story-'
-      '${DateTime.now().microsecondsSinceEpoch}.png',
-    );
-    await file.writeAsBytes(pngBytes, flush: true);
+    final dir = await (await OutgoingMediaFiles.root()).createTemp('story-');
+    final file = File('${dir.path}/story.${video == null ? 'png' : 'mp4'}');
+    OutgoingMediaFiles.register(file.path);
     StreamSubscription<TdScopedUpdate>? subscription;
     final updates = <Map<String, dynamic>>[];
     final outcome = Completer<String>();
@@ -418,11 +438,26 @@ class CommunityBadgeTelegramActions {
         }
         return;
       }
-      final result = communityBadgeStoryOutcome(event.update, id);
+      final result = communityBadgeStoryOutcome(
+        event.update,
+        id,
+        posterChatId: savedChatId,
+      );
       if (result != null && !outcome.isCompleted) outcome.complete(result);
     });
     var submitted = false;
     try {
+      if (video == null) {
+        await file.writeAsBytes(pngBytes, flush: true);
+      } else {
+        await video.file.copy(file.path);
+      }
+      checkAccount();
+      await OutgoingMediaFiles.handOffStory(
+        file.path,
+        slot: slot,
+        poster: savedChatId,
+      );
       checkAccount();
       // Keep the source file if TDLib accepts the request but its response is
       // delayed or lost; the upload may still be reading it asynchronously.
@@ -430,11 +465,13 @@ class CommunityBadgeTelegramActions {
       final temporaryStory = await td.queryTo({
         '@type': 'postStory',
         'chat_id': savedChatId,
-        'content': {
-          '@type': 'inputStoryContentPhoto',
-          'photo': {'@type': 'inputFileLocal', 'path': file.path},
-          'added_sticker_file_ids': <int>[],
-        },
+        'content': video == null
+            ? {
+                '@type': 'inputStoryContentPhoto',
+                'photo': {'@type': 'inputFileLocal', 'path': file.path},
+                'added_sticker_file_ids': <int>[],
+              }
+            : TelegramVideo(file, video.seconds, video.silent).storyInput,
         'areas': canUseLinkArea
             ? {
                 '@type': 'inputStoryAreas',
@@ -462,20 +499,27 @@ class CommunityBadgeTelegramActions {
         },
         'privacy_settings': _privacy(privacy),
         'album_ids': <int>[],
-        'active_period': 86400,
+        'active_period': activePeriod,
         'from_story_full_id': null,
-        'is_posted_to_chat_page': false,
-        'protect_content': false,
+        'is_posted_to_chat_page': keepOnProfile,
+        'protect_content': protectContent,
       }, clientId);
-      checkAccount();
-      temporaryStoryId = temporaryStory.int64('id');
-      if (temporaryStoryId == null) {
-        throw const CommunityPassportException('story_unavailable');
+      final id = temporaryStory.int64('id');
+      if (id == null || temporaryStory.int64('poster_chat_id') != savedChatId) {
+        throw const CommunityPassportException('story_pending');
       }
+      // Preserve ownership on the original slot even if the UI changed accounts.
+      temporaryStoryId = id;
       for (final update in updates) {
-        final result = communityBadgeStoryOutcome(update, temporaryStoryId);
+        final result = communityBadgeStoryOutcome(
+          update,
+          id,
+          posterChatId: savedChatId,
+        );
         if (result != null && !outcome.isCompleted) outcome.complete(result);
       }
+      await OutgoingMediaFiles.bindStory(file.path, id);
+      checkAccount();
       final result = await outcome.future.timeout(
         const Duration(seconds: 120),
         onTimeout: () => 'story_pending',
@@ -487,18 +531,20 @@ class CommunityBadgeTelegramActions {
       } catch (_) {
         // The story was confirmed even if saving the preference failed.
       }
+    } on TimeoutException {
+      throw const CommunityPassportException('story_pending');
+    } on TdError catch (e) {
+      if (e.code < 400 || e.code == 408 || e.code >= 500) {
+        throw const CommunityPassportException('story_pending');
+      }
+      submitted = false;
+      rethrow;
     } finally {
       await subscription.cancel();
-      if (submitted) {
-        Timer(const Duration(minutes: 10), () async {
-          try {
-            if (await file.exists()) await file.delete();
-          } catch (_) {}
-        });
-      } else {
-        try {
-          if (await file.exists()) await file.delete();
-        } catch (_) {}
+      // An early terminal update may precede the temporary ID. For timeouts
+      // the application-wide listener retains ownership across route exits.
+      if (!submitted || outcome.isCompleted) {
+        await OutgoingMediaFiles.release(file.path);
       }
     }
   }

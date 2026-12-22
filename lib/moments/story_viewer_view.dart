@@ -32,6 +32,7 @@ import '../tdlib/td_image_loader.dart';
 import '../tdlib/td_models.dart';
 import '../tdlib/td_reports.dart';
 import 'story_actions.dart';
+import 'story_management.dart';
 
 class _StoryMedia {
   _StoryMedia(
@@ -41,8 +42,9 @@ class _StoryMedia {
     this.videoFile,
     this.forwardable,
     this.replyable,
+    this.manageable,
   );
-  final bool forwardable, replyable;
+  final bool forwardable, replyable, manageable;
   final TdFileRef? imageFile; // photo, or a video's thumbnail
   final String caption;
   final bool isVideo;
@@ -159,10 +161,11 @@ class _StoryViewerViewState extends State<StoryViewerView>
               _current != null) {
             // Drop stale media or controls when the publisher changes or removes a story.
             final media = _current!;
-            if ((updated?['can_be_forwarded'] == true) != media.forwardable ||
-                (updated?['can_be_replied'] == true && widget.chatId > 0) !=
+            if (storyCommands(updated!).isNotEmpty != media.manageable ||
+                (updated['can_be_forwarded'] == true) != media.forwardable ||
+                (updated['can_be_replied'] == true && widget.chatId > 0) !=
                     media.replyable ||
-                (updated?.obj('caption')?.str('text') ?? '') != media.caption) {
+                (updated.obj('caption')?.str('text') ?? '') != media.caption) {
               unawaited(_load(_index));
             }
           }
@@ -278,6 +281,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
           videoFile,
           story.boolean('can_be_forwarded') == true,
           story.boolean('can_be_replied') == true && widget.chatId > 0,
+          storyCommands(story).isNotEmpty,
         ),
       );
     } catch (_) {
@@ -465,6 +469,33 @@ class _StoryViewerViewState extends State<StoryViewerView>
     }
   }
 
+  Future<void> _manage() async {
+    if (_acting || !_active || _current?.manageable != true) return;
+    final generation = _loadGeneration;
+    final sid = widget.storyIds[_index];
+    bool current() =>
+        _active &&
+        generation == _loadGeneration &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    setState(() => _acting = true);
+    try {
+      await _videoController?.pause();
+      if (!mounted || !current()) return;
+      await manageStory(
+        context,
+        widget.chatId,
+        sid,
+        (q) => TdClient.shared.queryTo(q, _reports.clientId, refresh: true),
+        current,
+      );
+    } catch (_) {
+      if (mounted && current())
+        showToast(context, AppStringKeys.topicPostContentActionFailed);
+    } finally {
+      if (mounted) setState(() => _acting = false);
+    }
+  }
+
   double _fill(int i) => i < _index ? 1 : (i == _index ? 0.7 : 0);
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -573,6 +604,15 @@ class _StoryViewerViewState extends State<StoryViewerView>
                             ),
                           ),
                         ),
+                        if (_current?.manageable == true)
+                          IconButton(
+                            tooltip: AppStrings.t(AppStringKeys.chatMenuMore),
+                            onPressed: _acting ? null : _manage,
+                            icon: const Icon(
+                              Icons.more_horiz_rounded,
+                              color: Colors.white,
+                            ),
+                          ),
                         if (_current?.replyable == true)
                           IconButton(
                             tooltip: AppStrings.t(

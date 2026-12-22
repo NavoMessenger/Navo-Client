@@ -1,8 +1,7 @@
-import '../tdlib/td_reports.dart';
 //
 //  location_detail_view.dart
 //
-//  Read-only map screen for a received location / venue message. Uses native
+//  Location / venue map and live marker for the original message. Uses native
 //  Apple Maps on iOS and flutter_map + OpenStreetMap elsewhere, matching the
 //  sender-side location picker stack.
 //
@@ -20,10 +19,17 @@ import 'package:navo/theme/glass_surface_style.dart';
 
 import '../components/app_icons.dart';
 import '../components/desktop.dart';
+import '../components/toast.dart';
 import '../components/ui_components.dart';
+import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
+import '../tdlib/td_reports.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
+import 'live_location_controls.dart';
+import 'live_location_service.dart';
+import 'live_location_strings.dart';
+import 'live_location_tracker.dart';
 
 class LocationDetailView extends StatefulWidget {
   const LocationDetailView({
@@ -44,14 +50,26 @@ class LocationDetailView extends StatefulWidget {
 class _LocationDetailViewState extends State<LocationDetailView> {
   final MapController _map = MapController();
   late final TdMediaReports _reports;
+  LiveLocationTracker? _tracker;
+  amap.AppleMapController? _apple;
+  bool _mapReady = false;
+  bool _extending = false;
+  LatLng? _lastPoint;
+  MessageLocation get _location => _tracker?.location ?? widget.location;
   String _resolvedAddress = '';
   bool _geocoding = false;
   String _languageTag = 'en';
 
-  LatLng get _point =>
-      LatLng(widget.location.latitude, widget.location.longitude);
+  LatLng get _point => LatLng(_location.latitude, _location.longitude);
 
   String get _title {
+    if (widget.location.isLive) {
+      return AppStrings.t(
+        (_tracker?.remaining ?? _location.remainingAt(DateTime.now())) > 0
+            ? AppStringKeys.navoLiveLocation
+            : AppStringKeys.navoLocationEnded,
+      );
+    }
     final t = widget.location.title?.trim();
     if (t != null && t.isNotEmpty) return t;
     final resolved = _resolvedAddress.trim();
@@ -60,6 +78,10 @@ class _LocationDetailViewState extends State<LocationDetailView> {
   }
 
   String get _subtitle {
+    final tracker = _tracker;
+    if (tracker != null && tracker.remaining > 0) {
+      return LiveLocationStrings.current.remaining(tracker.remaining);
+    }
     final address = widget.location.address?.trim();
     if (address != null && address.isNotEmpty) return address;
     return _resolvedAddress.trim();
@@ -69,6 +91,21 @@ class _LocationDetailViewState extends State<LocationDetailView> {
   void initState() {
     super.initState();
     _reports = TdMediaReports(accountSlot: widget.accountSlot);
+    if (widget.location.isLive &&
+        widget.chatId != null &&
+        widget.messageId != null) {
+      _lastPoint = _point;
+      _tracker =
+          LiveLocationTracker(
+              TdClient.shared,
+              widget.location,
+              slot: widget.accountSlot ?? TdClient.shared.activeSlot,
+              chatId: widget.chatId!,
+              messageId: widget.messageId!,
+            )
+            ..addListener(_onLiveUpdate)
+            ..start();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (widget.chatId != null &&
@@ -76,6 +113,7 @@ class _LocationDetailViewState extends State<LocationDetailView> {
           (ModalRoute.of(context)?.isCurrent ?? true)) {
         unawaited(_reports.opened(widget.chatId!, widget.messageId!));
       }
+      if (widget.location.isLive) return;
       if ((widget.location.title?.trim().isEmpty ?? true) ||
           (widget.location.address?.trim().isEmpty ?? true)) {
         unawaited(_reverseGeocode());
@@ -91,8 +129,81 @@ class _LocationDetailViewState extends State<LocationDetailView> {
 
   @override
   void dispose() {
+    _tracker?.dispose();
     _map.dispose();
     super.dispose();
+  }
+
+  void _onLiveUpdate() {
+    if (!mounted) return;
+    final moved = _lastPoint != _point;
+    _lastPoint = _point;
+    setState(() {});
+    if (moved && _tracker!.following) _centerMarker();
+  }
+
+  void _centerMarker() {
+    if (!_mapReady) return;
+    _tracker?.following = true;
+    if (Platform.isIOS) {
+      unawaited(
+        _apple?.animateCamera(
+          amap.CameraUpdate.newLatLng(
+            amap.LatLng(_point.latitude, _point.longitude),
+          ),
+        ),
+      );
+    } else {
+      _map.move(_point, _map.camera.zoom);
+    }
+  }
+
+  Future<void> _extend(LiveLocationShare share) async {
+    final seconds = await chooseLiveDuration(context);
+    if (!mounted || seconds == null || _tracker?.bound != true) return;
+    setState(() => _extending = true);
+    final ok = await LiveLocationService.shared.extend(share, seconds);
+    if (!mounted) return;
+    setState(() => _extending = false);
+    if (!ok) showToast(context, LiveLocationStrings.current.failed);
+  }
+
+  Widget _controls(LiveLocationTracker tracker) {
+    final service = LiveLocationService.shared;
+    return ListenableBuilder(
+      listenable: service,
+      builder: (context, _) {
+        final share = tracker.bound
+            ? service.find(tracker.slot, tracker.chatId, tracker.messageId)
+            : null;
+        final labels = LiveLocationStrings.current;
+        return Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            IconButton(
+              tooltip: AppStrings.t(AppStringKeys.composerLocation),
+              onPressed: _centerMarker,
+              icon: AppIcon(
+                HeroAppIcons.locationDot,
+                size: 20,
+                color: context.colors.action,
+              ),
+            ),
+            if (share != null && !share.pendingStop) ...[
+              if (!share.infinite && tracker.remaining > 0)
+                TextButton(
+                  onPressed: _extending ? null : () => _extend(share),
+                  child: Text(labels.extend),
+                ),
+              TextButton(
+                onPressed: () => service.stop(share),
+                child: Text(labels.stop),
+              ),
+            ],
+          ],
+        );
+      },
+    );
   }
 
   Future<void> _reverseGeocode() async {
@@ -135,6 +246,10 @@ class _LocationDetailViewState extends State<LocationDetailView> {
           target: amap.LatLng(_point.latitude, _point.longitude),
           zoom: 16,
         ),
+        onMapCreated: (controller) {
+          _apple = controller;
+          _mapReady = true;
+        },
         rotateGesturesEnabled: false,
         pitchGesturesEnabled: false,
         annotations: {
@@ -152,6 +267,10 @@ class _LocationDetailViewState extends State<LocationDetailView> {
     return FlutterMap(
       mapController: _map,
       options: MapOptions(
+        onMapReady: () => _mapReady = true,
+        onPositionChanged: (_, gesture) {
+          if (gesture) _tracker?.following = false;
+        },
         initialCenter: _point,
         initialZoom: 16,
         interactionOptions: const InteractionOptions(
@@ -206,7 +325,13 @@ class _LocationDetailViewState extends State<LocationDetailView> {
                 title: AppStrings.t(AppStringKeys.composerLocation),
                 onBack: () => Navigator.of(context).pop(),
               ),
-              Expanded(child: _mapWidget()),
+              Expanded(
+                child: Listener(
+                  onPointerMove: (_) => _tracker?.following = false,
+                  child: _mapWidget(),
+                ),
+              ),
+              if (_tracker case final tracker?) _controls(tracker),
               glassSurface(
                 semantic: GlassSemantic.control,
                 width: double.infinity,
@@ -247,7 +372,7 @@ class _LocationDetailViewState extends State<LocationDetailView> {
                                         .locationDetailFetchingLocation,
                                   )
                                 : (_subtitle.isEmpty
-                                      ? '${widget.location.latitude.toStringAsFixed(6)}, ${widget.location.longitude.toStringAsFixed(6)}'
+                                      ? '${_location.latitude.toStringAsFixed(6)}, ${_location.longitude.toStringAsFixed(6)}'
                                       : _subtitle),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,

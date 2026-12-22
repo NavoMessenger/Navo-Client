@@ -15,6 +15,8 @@ files = %w[
   CallMediaPluginObjC.h
   CallVideoTexture.h
   CallVideoTexture.mm
+  CallScreenCapture.h
+  CallScreenCapture.mm
   DesktopCameraCapture.h
   DesktopCameraCapture.mm
   DesktopAudioIO.h
@@ -90,6 +92,7 @@ end
       Metal
       MetalKit
       QuartzCore
+      ReplayKit
       VideoToolbox
     ].each do |fw|
       flag = "-framework #{fw}"
@@ -113,6 +116,7 @@ end
       Metal
       MetalKit
       QuartzCore
+      ReplayKit
       VideoToolbox
     ].each do |fw|
       other_ld.reject! { |v| v == "-framework #{fw}" }

@@ -1,6 +1,7 @@
 package im.navo.app
 
 import android.content.Context
+import android.graphics.SurfaceTexture
 import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
@@ -29,7 +30,12 @@ private class VideoPlatformView(
     private val plugin: CallMediaPlugin,
     private val role: String,
 ) : PlatformView {
-    private val renderer = TextureViewRenderer(context).apply {
+    private val renderer = object : TextureViewRenderer(context) {
+        override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+            super.onSurfaceTextureAvailable(surface, width, height)
+            plugin.rendererReady(role, this)
+        }
+    }.apply {
         init(plugin.eglContext(), null)
         setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
         setEnableHardwareScaler(true)

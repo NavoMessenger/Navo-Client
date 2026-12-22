@@ -1352,11 +1352,25 @@ class MessageLocation {
     required this.longitude,
     this.title,
     this.address,
+    this.livePeriod,
+    this.expiresAt,
   });
   final double latitude;
   final double longitude;
   String? title;
   String? address;
+
+  static const forever = 0x7fffffff;
+  final int? livePeriod;
+  final DateTime? expiresAt;
+
+  bool get isLive => livePeriod != null;
+
+  int remainingAt(DateTime now) {
+    final end = expiresAt;
+    if (end == null) return livePeriod == forever ? forever : 0;
+    return math.max(0, (end.difference(now).inMilliseconds + 999) ~/ 1000);
+  }
 }
 
 /// Structured payload for a Telegram `messageContact` message.
@@ -3704,9 +3718,17 @@ abstract final class TDParse {
             lon.isFinite &&
             lat.abs() <= 90 &&
             lon.abs() <= 180) {
+          final period = live
+              ? content.obj('location')?.integer('live_period')
+              : null;
+          final remaining = content.integer('expires_in') ?? 0;
           return MessageLocation(
             latitude: lat,
             longitude: lon,
+            livePeriod: period,
+            expiresAt: live && (period != MessageLocation.forever || remaining <= 0)
+                ? DateTime.now().add(Duration(seconds: math.max(remaining, 0)))
+                : null,
             title: live ? messageText(content) : null,
           );
         }

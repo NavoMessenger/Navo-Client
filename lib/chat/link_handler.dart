@@ -343,15 +343,16 @@ Future<void> _openTelegramLink(
           );
         }
       case 'internalLinkTypeChatBoost':
-        if (!context.mounted) return;
+        if (!context.mounted || !transaction.isCurrent) return;
         try {
-          final info = await TdClient.shared.query({
+          final info = await TdClient.shared.queryTo({
             '@type': 'getChatBoostLinkInfo',
             'url': type.str('url') ?? link,
-          });
+          }, transaction.clientId);
+          if (!transaction.isCurrent) return;
           final chatId = info.int64('chat_id') ?? 0;
           if (chatId != 0 && context.mounted) {
-            await ChatBoostView.show(context, chatId: chatId);
+            await ChatBoostView.show(context, chatId: chatId, openSlots: true);
           } else if (context.mounted) {
             showToast(
               context,
@@ -359,7 +360,7 @@ Future<void> _openTelegramLink(
             );
           }
         } catch (_) {
-          if (context.mounted) {
+          if (transaction.isCurrent && context.mounted) {
             showToast(
               context,
               AppStrings.t(AppStringKeys.linkHandlerUnsupportedTelegramLink),

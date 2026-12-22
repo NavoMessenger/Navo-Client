@@ -26,6 +26,12 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
+    // FVP and FFmpegKit ship the shared NDK runtime. Package a single
+    // copy per ABI so both native modules resolve the same C++ symbols.
+    packaging {
+        jniLibs.pickFirsts += "lib/*/libc++_shared.so"
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

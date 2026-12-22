@@ -506,7 +506,20 @@ extension _ChatHeaderMenu on _ChatViewState {
     }
     if (!mounted || !isCurrent()) return;
     if (!permissions.canChange) {
-      showToast(context, AppStringKeys.chatAppearanceBoostRequired);
+      final open = await confirmDialog(
+        context,
+        title: AppStringKeys.boostAdminTitle,
+        message: AppStringKeys.chatAppearanceBoostRequired,
+        confirmText: AppStringKeys.boostFeatures,
+      );
+      if (open && mounted && isCurrent()) {
+        await ChatBoostView.show(
+          context,
+          chatId: widget.chatId,
+          title: _vm.peerTitle,
+          openFeatures: true,
+        );
+      }
       return;
     }
 

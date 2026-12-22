@@ -1,6 +1,6 @@
 /* Localized versions of Info.plist keys */
 "NSCameraUsageDescription" = "Navo 需要使用相机以进行视频通话、拍摄你要发送的照片或视频，以及扫描 Telegram 登录二维码。";
-"NSLocationWhenInUseUsageDescription" = "Navo 仅在你使用应用期间需要位置权限，以便在聊天中分享你的位置。";
+"NSLocationWhenInUseUsageDescription" = "Navo 使用你的位置在聊天中发送地点。如果你开启实时位置共享，进入后台后也会继续更新。";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "仅当你选择在聊天中共享实时位置时，Navo 才会使用你的位置，包括应用在后台运行期间。";
 "NSMicrophoneUsageDescription" = "Navo 需要麦克风以进行语音/视频通话并录制语音消息。";
 "NSPhotoLibraryUsageDescription" = "Navo 需要访问相册，以便你在聊天中选择并发送照片和视频。";

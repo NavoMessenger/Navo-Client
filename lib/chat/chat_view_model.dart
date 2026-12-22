@@ -1,3 +1,4 @@
+import '../media/telegram_video_export.dart';
 import '../tdlib/forum_topic_pages.dart';
 import '../theme/conversation_appearance.dart';
 import '../tdlib/user_read_refresh.dart';
@@ -16,6 +17,7 @@ import 'outgoing_media_files.dart';
 //
 
 import 'dart:async';
+import 'dart:io' show File;
 import 'dart:ui' show Offset;
 import 'live_message_motion.dart';
 import '../app/transition_idle_work.dart';
@@ -54,6 +56,7 @@ import 'chat_target_history_window.dart';
 import 'composer_local_media.dart';
 import 'draft_session_store.dart';
 import 'forward_options.dart';
+import 'live_location_service.dart';
 import 'media_send_prepare.dart';
 import 'message_optimistic.dart';
 import 'outgoing_send_context.dart';
@@ -1606,10 +1609,11 @@ class ChatViewModel extends ChangeNotifier {
       !isChannel &&
       !isDirectMessagesGroup &&
       !_broadcastGroup;
+  bool _boostSlowMode = false;
   bool get canBoostToSend =>
       _boostEligible &&
-      groupBoost.missing > 0 &&
-      !sendPermissions.any &&
+      groupBoost.offersUnlock(sendPermissions, slowMode: _boostSlowMode) &&
+      !requiresPaidMessage &&
       !currentTopicClosedForMe &&
       !isPeerRestricted &&
       !isTelegramTosRestricted;
@@ -1633,6 +1637,7 @@ class ChatViewModel extends ChangeNotifier {
 
   void _setBoostAccess(Map<String, dynamic> full) {
     if (!full.containsKey('unrestrict_boost_count')) return;
+    _boostSlowMode = (full.integer('slow_mode_delay') ?? 0) > 0;
     groupBoost = GroupBoostAccess.fromFull(full);
     if (_memberStatusType == 'chatMemberStatusMember') _applyMemberDefaults();
   }
@@ -4887,6 +4892,46 @@ class ChatViewModel extends ChangeNotifier {
     _removeMessages([messageId]);
   }
 
+  bool get canSendLiveLocation =>
+      canSendBasicMessages &&
+      !isSecretChat &&
+      pendingScheduleDate == null &&
+      !pendingScheduleWhenOnline &&
+      meId != null;
+
+  Future<bool> sendLiveLocation(
+    int seconds, {
+    required int approvedStars,
+    required bool Function() stillConfirmed,
+  }) async {
+    final owner = _ownedLifecycle();
+    final user = meId;
+    if (owner == null || user == null || !_isLifecycleCurrent(owner)) {
+      return false;
+    }
+    return LiveLocationService.shared.send(
+      slot: owner.slot,
+      clientId: owner.clientId,
+      userId: user,
+      chatId: chatId,
+      seconds: seconds,
+      buildRequest: (content) {
+        if (!stillConfirmed() ||
+            !_isLifecycleCurrent(owner) ||
+            !canSendLiveLocation ||
+            paidMessageStarCount != approvedStars ||
+            meId != user) {
+          return null;
+        }
+        return _outgoingSend({
+          '@type': 'sendMessage',
+          'chat_id': chatId,
+          'input_message_content': content,
+        });
+      },
+    );
+  }
+
   void sendLocation(double latitude, double longitude) {
     if (!canSendBasicMessages) return;
     _dispatchOutgoing(
@@ -4920,6 +4965,52 @@ class ChatViewModel extends ChangeNotifier {
       !isTelegramTosRestricted &&
       peerUserId != 777000 &&
       !requiresPaidMessage;
+
+  Future<void> sendVideoNote(
+    TelegramVideo video, {
+    required bool once,
+    required bool Function() stillConfirmed,
+  }) async {
+    final lifecycle = _ownedLifecycle();
+    bool valid() =>
+        lifecycle != null &&
+        _isLifecycleCurrent(lifecycle) &&
+        stillConfirmed() &&
+        canSendVideoNotes &&
+        (!once || canSendOneTimeNote);
+    if (!valid()) return;
+    final target = await OutgoingMediaFiles.copy(video.file.path);
+    var dispatched = false;
+    try {
+      if (!valid()) return;
+      await OutgoingMediaFiles.handOff([target]);
+      if (!valid()) return;
+      final outgoing = _snapshotOutgoingSendContext(
+        clientId: lifecycle!.clientId,
+      );
+      final request = _buildOutgoingRequest({
+        '@type': 'sendMessage',
+        'chat_id': chatId,
+        'input_message_content': TelegramVideo(
+          File(target),
+          video.seconds,
+          video.silent,
+        ).noteInput(once),
+      }, outgoing);
+      // An unknown result can still be uploading. An explicit refusal
+      // has no later file event to release this application-owned copy.
+      dispatched = true;
+      final result = await _client.queryTo(request, lifecycle.clientId);
+      if (result.type == 'error') throw TdError(result);
+      if (result.type == 'message' && _isLifecycleCurrent(lifecycle))
+        _consumeOutgoingComposerState(outgoing);
+    } on TdError catch (e) {
+      if (e.code != 408 && e.code < 500) dispatched = false;
+      rethrow;
+    } finally {
+      if (!dispatched) await OutgoingMediaFiles.release(target);
+    }
+  }
 
   void sendVoice(
     String path,

@@ -21,20 +21,29 @@ import 'package:navo/l10n/app_localizations.dart';
 import 'package:navo/theme/glass_surface_style.dart';
 
 import '../components/app_icons.dart';
+import '../components/navo_glass_components.dart';
+import '../components/toast.dart';
 import '../components/ui_components.dart';
 import '../platform/permission_settings_guide.dart';
-import '../components/navo_glass_components.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
+import 'live_location_controls.dart';
+import 'live_location_strings.dart';
 
 class LocationPickerView extends StatefulWidget {
   const LocationPickerView({
     super.key,
     required this.initial,
     this.locateOnOpen = false,
+    this.recipient = '',
+    this.stars = 0,
+    this.onShare,
   });
   final LatLng initial;
   final bool locateOnOpen;
+  final String recipient;
+  final int stars;
+  final Future<bool> Function(int seconds, bool Function() visible)? onShare;
 
   @override
   State<LocationPickerView> createState() => _LocationPickerViewState();
@@ -47,6 +56,7 @@ class _LocationPickerViewState extends State<LocationPickerView> {
   String _address = '';
   bool _geocoding = false;
   bool _locating = false;
+  bool _sharing = false;
   String? _locationErrorKey;
   String _languageTag = 'en';
   Timer? _debounce;
@@ -208,6 +218,31 @@ class _LocationPickerViewState extends State<LocationPickerView> {
     }
   }
 
+  Future<void> _share() async {
+    if (_sharing || widget.onShare == null) return;
+    final seconds = await chooseLiveDuration(
+      context,
+      recipient: widget.recipient,
+      stars: widget.stars,
+    );
+    if (!mounted || seconds == null) return;
+    setState(() => _sharing = true);
+    bool visible() => mounted && (ModalRoute.of(context)?.isCurrent ?? false);
+    try {
+      if (_locationErrorKey != null) await _myLocation();
+      if (!mounted || !visible()) return;
+      final ok = await widget.onShare!(seconds, visible);
+      if (!mounted || !visible()) return;
+      if (ok) {
+        Navigator.of(context).pop();
+      } else {
+        showToast(context, LiveLocationStrings.current.failed);
+      }
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
+  }
+
   void _send() => Navigator.of(context).pop(_center);
 
   /// Native Apple Maps (MapKit) on iOS; flutter_map + OSM tiles elsewhere.
@@ -275,7 +310,7 @@ class _LocationPickerViewState extends State<LocationPickerView> {
               onBack: () => Navigator.of(context).pop(),
               trailing: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: _send,
+                onTap: _sharing ? null : _send,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 4,
@@ -339,6 +374,21 @@ class _LocationPickerViewState extends State<LocationPickerView> {
                 ],
               ),
             ),
+            if (widget.onShare != null)
+              TextButton.icon(
+                onPressed: _sharing || _locating ? null : _share,
+                icon: _sharing
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : AppIcon(
+                        HeroAppIcons.locationDot,
+                        size: 18,
+                        color: context.colors.action,
+                      ),
+                label: Text(LiveLocationStrings.current.share),
+              ),
             _addressBar(),
           ],
         ),

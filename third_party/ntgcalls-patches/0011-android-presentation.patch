@@ -1,0 +1,29 @@
+--- a/android/app/src/main/jni/ntgcalls.cpp
++++ b/android/app/src/main/jni/ntgcalls.cpp
+@@ -232,6 +232,25 @@
+     return nullptr;
+ }
+-
++
++// Match the C ABI's independent group presentation. The published 2.2.5
++// Java API supports connect(..., true) but omits both lifecycle methods.
++extern "C"
++JNIEXPORT jstring JNICALL Java_im_navo_app_CallMediaPlugin_initPresentationNative(
++        JNIEnv *env, jobject, jobject engine, jlong chatId) {
++    try {
++        return parseJString(env, getInstance(env, engine)->initPresentation(chatId)).Release();
++    } HANDLE_EXCEPTIONS
++    return nullptr;
++}
++
++extern "C"
++JNIEXPORT void JNICALL Java_im_navo_app_CallMediaPlugin_stopPresentationNative(
++        JNIEnv *env, jobject, jobject engine, jlong chatId) {
++    try {
++        getInstance(env, engine)->stopPresentation(chatId);
++    } HANDLE_EXCEPTIONS
++}
++
+ extern "C"
+ JNIEXPORT void JNICALL Java_io_github_pytgcalls_NTgCalls_connect(JNIEnv *env, jobject thiz, jlong chatId, jstring params, jboolean isPresentation) {
+     try {

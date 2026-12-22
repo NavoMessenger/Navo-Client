@@ -462,6 +462,7 @@ void BroadcastAttachedTexture(const char* role, const uint8_t* data, int size,
   BOOL _screenSharing;
   BOOL _useFront;
   std::mutex _textureMutex;
+  std::mutex _remoteFrameMutex;
   navo::DirectVideoDimensions _directVideoDimensions;
   std::mutex _audioMutex;
   std::mutex _videoSendMutex;
@@ -1010,6 +1011,27 @@ static void OnConnection(uintptr_t handle, int64_t, ntg_network_info_struct info
   [self emit:@{@"type" : type, @"state" : self->_groupMode ? [StateName(info.state) lowercaseString] : StateName(info.state)}];
 }
 
+static void OnRemoteSource(uintptr_t handle, int64_t, ntg_remote_source_struct source,
+                           void* userData) {
+  auto* self = (__bridge CallMediaPluginObjC*)userData;
+  if (!self || self->_groupMode ||
+      (source.device != NTG_STREAM_CAMERA && source.device != NTG_STREAM_SCREEN)) return;
+  std::lock_guard<std::mutex> frameLock(self->_remoteFrameMutex);
+  if (![self isActiveNtgHandle:handle] ||
+      !self->_directVideoDimensions.SetRemoteActive(self->_directSession,
+          source.device == NTG_STREAM_SCREEN, source.state == NTG_ACTIVE)) return;
+  // Replace the last pixels even on views attached to a second Flutter engine.
+  const uint8_t black[] = {16, 16, 16, 16, 128, 128};
+  CallVideoTexture* tex = nil;
+  {
+    std::lock_guard<std::mutex> lock(self->_textureMutex);
+    tex = self->_remoteTexture;
+  }
+  [tex updateWithI420:black size:6 width:2 height:2 rotation:0];
+  BroadcastAttachedTexture("remote", black, 6, 2, 2, 0);
+  [self emit:@{@"type": @"remoteVideoStopped"}];
+}
+
 static void OnFrames(uintptr_t handle, int64_t, ntg_stream_mode_enum mode,
                      ntg_stream_device_enum device,
                      ntg_frame_struct* frames, uint64_t count, void* userData) {
@@ -1067,6 +1089,9 @@ static void OnFrames(uintptr_t handle, int64_t, ntg_stream_mode_enum mode,
     return;
   }
   if (device != NTG_STREAM_CAMERA) return;
+  std::lock_guard<std::mutex> frameLock(self->_remoteFrameMutex);
+  if (![self isActiveNtgHandle:handle] ||
+      !self->_directVideoDimensions.AcceptsRemote(self->_directSession)) return;
   CallVideoTexture* tex = nil;
   {
     std::lock_guard<std::mutex> lock(self->_textureMutex);
@@ -1770,6 +1795,7 @@ static void OnGroupPart(uintptr_t handle, int64_t, ntg_segment_part_request_stru
   [self beginVideoSendSessionWithHandle:_ntg chatId:_chatId enabled:isVideo];
   ntg_on_signaling_data(_ntg, &OnSignaling, (__bridge void*)self);
   ntg_on_connection_change(_ntg, &OnConnection, (__bridge void*)self);
+  ntg_on_remote_source_change(_ntg, &OnRemoteSource, (__bridge void*)self);
   ntg_on_frames(_ntg, &OnFrames, (__bridge void*)self);
 
   RunSync([&](ntg_async_struct f) { return ntg_create_p2p(_ntg, _chatId, f); });

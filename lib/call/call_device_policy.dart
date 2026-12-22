@@ -19,7 +19,8 @@ class CallDevicePolicy {
       !web &&
       (platform == TargetPlatform.macOS || platform == TargetPlatform.windows);
   bool get nativeMedia => mobile || desktop;
-  bool get screenSharing => desktop;
+  bool get screenSharing => nativeMedia;
+  static const mobileScreen = 'mobile';
   bool get cameraSelection => desktop;
   bool get cameraFlip => mobile;
   bool get speakerToggle => mobile;

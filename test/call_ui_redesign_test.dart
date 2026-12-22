@@ -245,6 +245,15 @@ void main() {
       );
       manager.notifyListeners();
       await tester.pumpAndSettle();
+      expect(find.byType(CallActionControl), findsNWidgets(4));
+      expect(
+        find.text(AppStrings.t(AppStringKeys.callScreenShare)),
+        findsOneWidget,
+      );
+      expect(
+        find.text(AppStrings.t(AppStringKeys.callSpeakerphone)),
+        findsOneWidget,
+      );
       final control = tester.widget<CallActionControl>(
         find.byType(CallActionControl).first,
       );

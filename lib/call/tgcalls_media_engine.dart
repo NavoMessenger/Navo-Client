@@ -9,14 +9,15 @@
 //    • inbound: TDLib updateNewCallSignalingData → receiveSignaling() → ntgcalls.
 //
 
-import 'dart:convert';
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-import 'call_media_engine.dart';
+import 'call_device_policy.dart';
 import 'call_media_devices.dart';
+import 'call_media_engine.dart';
 
 class TgcallsMediaEngine implements CallMediaEngine {
   TgcallsMediaEngine({this.cameraStartTimeout = const Duration(seconds: 8)});
@@ -37,6 +38,10 @@ class TgcallsMediaEngine implements CallMediaEngine {
   Completer<void>? _cameraReady;
   int _cameraRevision = 0;
   static int? activeSession;
+  VoidCallback? _onScreenShareStopped;
+  @override
+  set onScreenShareStopped(VoidCallback? callback) =>
+      _onScreenShareStopped = callback;
   void Function(String)? _onConnectionState;
   @override
   set onConnectionState(void Function(String state)? callback) =>
@@ -107,6 +112,10 @@ class TgcallsMediaEngine implements CallMediaEngine {
       case 'signaling':
         final data = event['data'];
         if (data is Uint8List) _onSignalingData?.call(data);
+      case 'remoteVideoStopped':
+        remoteVideoSize.value = null;
+      case 'screenShareStopped':
+        _onScreenShareStopped?.call();
       case 'state':
         _onConnectionState?.call(event['state'].toString().toLowerCase());
       case 'error':
@@ -346,7 +355,37 @@ class TgcallsMediaEngine implements CallMediaEngine {
 
   @override
   Future<void> startScreenShare(String sourceId) async {
-    await _invokeForSession<void>('startScreenShare', {'sourceId': sourceId});
+    if (sourceId != CallDevicePolicy.mobileScreen) {
+      await _invokeForSession<void>('startScreenShare', {'sourceId': sourceId});
+      return;
+    }
+    final session = _session;
+    if (session == null || activeSession != session) {
+      throw PlatformException(code: 'cancelled');
+    }
+    // Consent must not hold the serialized queue used by hang-up and signaling.
+    final granted = await _methods.invokeMethod<bool>('prepareScreenShare', {
+      'session': session,
+    });
+    if (session != _session || activeSession != session) {
+      throw PlatformException(code: 'cancelled');
+    }
+    if (granted != true) throw const ScreenShareCancelled();
+    try {
+      await _invokeForSession<void>('startScreenShare', {
+        'sourceId': sourceId,
+        'session': session,
+      });
+      _cancelCameraStart();
+      localVideoSize.value = null;
+    } catch (_) {
+      if (session == _session && activeSession == session) {
+        try {
+          await stopScreenShare();
+        } catch (_) {}
+      }
+      rethrow;
+    }
   }
 
   @override

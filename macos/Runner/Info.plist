@@ -73,7 +73,7 @@
 		<key>NSScreenCaptureUsageDescription</key>
 		<string>Navo needs screen recording access to share your screen during video calls.</string>
 		<key>NSLocationUsageDescription</key>
-		<string>Navo uses your location only when you choose Location in a chat, so you can select and send your current position to that conversation.</string>
+		<string>Navo uses your location to send a position you select or to update a live location you choose to share, including while the window is in the background.</string>
 		<key>NSUserNotificationAlertStyle</key>
 		<string>banner</string>
 	</dict>

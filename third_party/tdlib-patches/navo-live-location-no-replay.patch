@@ -1,0 +1,15 @@
+diff --git a/td/telegram/MessagesManager.cpp b/td/telegram/MessagesManager.cpp
+--- a/td/telegram/MessagesManager.cpp
++++ b/td/telegram/MessagesManager.cpp
+@@ -36133,5 +36133,11 @@
+       dialog_id != td_->dialog_manager_->get_my_dialog_id()) {
+     can_send_status = Status::Error(400, "Message is too old to be re-sent automatically");
+   }
++  // Temporary IDs change during binlog replay. A queued first location
++  // cannot be matched safely to its local opt-in or a later offline stop.
++  // Use the normal failed-send path and require a new user action.
++  if (result_message->content->get_type() == MessageContentType::LiveLocation) {
++    can_send_status = Status::Error(400, "LIVE_LOCATION_RESTARTED");
++  }
+   if (can_send_status.is_error()) {
+     LOG(INFO) << "Can't continue to send a message to " << dialog_id << ": " << can_send_status;

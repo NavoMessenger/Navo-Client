@@ -7,9 +7,9 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
-import '../call_session_coordinator.dart';
 import '../call_device_policy.dart';
 import '../call_media_devices.dart';
+import '../call_session_coordinator.dart';
 import 'group_call_media_engine.dart';
 import 'group_call_platform_policy.dart';
 import 'group_call_store.dart';
@@ -28,6 +28,12 @@ Future<bool> requestGroupCallPermission(
     nativeRequest: (kind) async =>
         await engine.command('requestPermission', {'kind': kind}) == true,
   );
+}
+
+class _PresentationAttempt {
+  bool cancelled = false;
+  bool interrupted = false;
+  bool serverStarted = false;
 }
 
 class GroupCallSharingException implements Exception {
@@ -84,7 +90,11 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
   bool handBusy = false;
   bool get handRaised =>
       _handRaised ?? store.self?.boolean('is_hand_raised') ?? false;
-  bool _allowRejoin = true, _presentationFailed = false;
+  bool _allowRejoin = true;
+  _PresentationAttempt? _presentation;
+  Future<void>? _stoppingShare;
+  bool get startingShare =>
+      _sharingWork != null && _presentation?.cancelled == false && !sharing;
   int _rejoinAttempts = 0;
   String title = '', inviteHash = '', error = '';
   String? pinned;
@@ -229,6 +239,20 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
     return task;
   }
 
+  static (int, String) _joinPayload(Map<String, dynamic> params) {
+    final source = params['audio_source_id'];
+    final payload = params.str('payload');
+    if (source is! int ||
+        source == 0 ||
+        source < -2147483648 ||
+        source > 2147483647 ||
+        payload == null ||
+        payload.trim().isEmpty) {
+      throw StateError('media_initialization_failed');
+    }
+    return (source, payload);
+  }
+
   Future<void> _join(
     int accountSlot,
     int accountClientId,
@@ -281,7 +305,7 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
       store.updateCall(info);
       // Conferences and live stories require different TDLib methods and media.
       if (info.integer('id') != callId ||
-          info.boolean('is_video_chat') == false ||
+          info.boolean('is_video_chat') != true ||
           info.boolean('is_live_story') == true ||
           info.integer('scheduled_start_date') != 0 ||
           info.boolean('is_active') != true) {
@@ -296,16 +320,7 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
         if (identical(_creating, creation)) _creating = null;
       }
       if (!current(epoch)) return;
-      final source = params['audio_source_id'];
-      final payload = params.str('payload');
-      if (source is! int ||
-          source == 0 ||
-          source < -2147483648 ||
-          source > 2147483647 ||
-          payload == null ||
-          payload.trim().isEmpty) {
-        throw StateError('media_initialization_failed');
-      }
+      final (source, payload) = _joinPayload(params);
       phase = GroupCallPhase.joining;
       changed();
       if (!current(epoch)) return;
@@ -374,7 +389,7 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
             _handRaised = p.boolean('is_hand_raised') ?? false;
             if (!store.canSpeak) {
               if (videoEnabled) _runInBackground(setVideo(false));
-              if (sharing) _runInBackground(setSharing(null));
+              if (sharing || startingShare) _runInBackground(setSharing(null));
             }
           }
           if (p.boolean('is_current_user') == true &&
@@ -409,22 +424,18 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
         } else if (state == 'failed' || state == 'timeout') {
           _runInBackground(_rejoin());
         }
+      case 'screenShareStopped':
+        _interruptPresentation();
       case 'presentationState':
         final state = event.str('state')?.toLowerCase();
-        // Presentation is a second connection. Its failure/closure must never
-        // reconnect or leave the working microphone/camera connection.
-        if (state == 'failed' || state == 'timeout') {
-          _presentationFailed = true;
-          error = 'screen_connection';
-          if (sharing && _sharingWork == null) {
-            _runInBackground(_stopFailedPresentation());
-          }
-        } else if (state == 'closed' && sharing && _sharingWork == null) {
-          _runInBackground(_stopFailedPresentation());
+        // Presentation has its own connection. Invalidate an unfinished start
+        // as soon as the transport closes, without touching the main call.
+        if (state == 'failed' || state == 'timeout' || state == 'closed') {
+          _interruptPresentation(errorState: state != 'closed');
         }
       case 'videoSize':
         final endpoint = event.str('endpoint') ?? '';
-        if (endpoint == 'local_screen' && !sharing && _sharingWork == null) {
+        if (endpoint == 'local_screen' && !sharing && !startingShare) {
           return;
         }
         textures[endpoint] = event;
@@ -830,73 +841,121 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> setSharing(String? source) {
-    // Duplicate clicks must not initialize two presentation connections.
-    if (_sharingWork != null) return _sharingWork!;
+    final epoch = generation;
+    if (!active || !current(epoch) || store.isRtmp) return Future.value();
+    if (_stoppingShare != null) return _stoppingShare!;
     late final Future<void> work;
-    work = _setSharing(source).whenComplete(() {
-      if (identical(_sharingWork, work)) _sharingWork = null;
-    });
-    _sharingWork = work;
+    if (source == null) {
+      final attempt = _presentation;
+      if (!sharing && (attempt == null || attempt.cancelled))
+        return Future.value();
+      final endRemote = sharing || attempt?.serverStarted == true;
+      attempt?.cancelled = true;
+      sharing = false;
+      textures.remove('local_screen');
+      work = _stopShare(epoch, endRemote).whenComplete(() {
+        if (identical(_stoppingShare, work)) _stoppingShare = null;
+      });
+      _stoppingShare = work;
+    } else {
+      // Only starts are coalesced. A stop must interrupt even a system prompt.
+      if (_sharingWork != null) return _sharingWork!;
+      if (sharing) return Future.value();
+      final attempt = _presentation = _PresentationAttempt();
+      work = _startShare(source, epoch, attempt).whenComplete(() {
+        if (identical(_sharingWork, work)) {
+          _sharingWork = null;
+          if (!sharing) _presentation = null;
+          changed();
+        }
+      });
+      _sharingWork = work;
+    }
+    changed();
     return work;
   }
 
-  Future<void> _setSharing(String? source) async {
-    final epoch = generation;
-    if (!active || !current(epoch) || store.isRtmp) return;
-    if (source == null) {
-      try {
-        await action('endGroupCallScreenSharing');
-      } finally {
-        if (current(epoch)) {
-          await engine.command('stopScreenShare');
-          if (current(epoch)) {
-            sharing = false;
-            textures.remove('local_screen');
-            changed();
-          }
-        }
-      }
-      return;
-    }
-    if (sharing) return;
-    if (!store.canBroadcastVideo) throw StateError('video_unavailable');
-    _presentationFailed = false;
-    var stage = 'initialization';
+  Future<void> _stopShare(int epoch, bool endRemote) async {
     try {
+      await engine.command('stopScreenShare');
+    } finally {
+      if (current(epoch) && endRemote)
+        await action('endGroupCallScreenSharing');
+    }
+  }
+
+  Future<void> _startShare(
+    String source,
+    int epoch,
+    _PresentationAttempt attempt,
+  ) async {
+    if (!store.canBroadcastVideo) throw StateError('video_unavailable');
+    var stage = 'initialization';
+    var serverRequested = false;
+    bool canContinue() {
+      if (!current(epoch)) return false;
+      if (attempt.interrupted) {
+        throw GroupCallSharingException(
+          'connection',
+          StateError('presentation_failed'),
+        );
+      }
+      if (attempt.cancelled) return false;
+      if (!store.canBroadcastVideo) throw StateError('video_unavailable');
+      return true;
+    }
+
+    try {
+      if (source == CallDevicePolicy.mobileScreen) {
+        stage = 'capture';
+        final granted = await engine.command('prepareScreenShare');
+        if (!canContinue() || granted != true) return;
+        stage = 'initialization';
+      }
       final params = Map<String, dynamic>.from(
         await engine.command('initPresentation') as Map,
       );
-      if (!current(epoch)) return;
-      _checkPresentation();
+      if (!canContinue()) return;
+      final (audioSource, payload) = _joinPayload(params);
       stage = 'server';
+      serverRequested = true;
       final response = await action('startGroupCallScreenSharing', {
-        'audio_source_id': params['audio_source_id'],
-        'payload': params['payload'],
+        'audio_source_id': audioSource,
+        'payload': payload,
       });
       if (!current(epoch)) return;
+      attempt.serverStarted = true;
+      if (attempt.cancelled) {
+        // The stop already released local capture before TDLib accepted the
+        // presentation. Only end it on the same call and account.
+        await action('endGroupCallScreenSharing');
+      }
+      if (!canContinue()) return;
+      final answer = response.str('text');
+      if (answer == null || answer.trim().isEmpty) {
+        throw StateError('connection_failed');
+      }
       stage = 'connection';
-      await engine.command('connectPresentation', {
-        'payload': response.str('text'),
-      });
-      if (!current(epoch)) return;
-      _checkPresentation();
+      await engine.command('connectPresentation', {'payload': answer});
+      if (!canContinue()) return;
       stage = 'capture';
       await engine.command('startScreenShare', {'sourceId': source});
-      if (!current(epoch)) return;
-      _checkPresentation();
+      if (current(epoch) && attempt.cancelled) {
+        // A native producer may have completed asynchronously after stop.
+        await engine.command('stopScreenShare');
+      }
+      if (!canContinue()) return;
       sharing = true;
       changed();
     } catch (error, stack) {
-      if (current(epoch)) {
-        // Run both cleanup steps; cleanup failures must not hide the cause.
+      if (!current(epoch)) return;
+      if (attempt.cancelled) {
+        if (!attempt.interrupted) return;
+      } else {
+        attempt.cancelled = true;
         try {
-          await engine.command('stopScreenShare');
+          await _stopShare(epoch, serverRequested);
         } catch (_) {}
-        if (current(epoch) && stage != 'initialization') {
-          try {
-            await action('endGroupCallScreenSharing');
-          } catch (_) {}
-        }
         if (current(epoch)) {
           sharing = false;
           textures.remove('local_screen');
@@ -912,25 +971,19 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _stopFailedPresentation() async {
-    try {
-      await setSharing(null);
-    } catch (_) {
-      if (active) {
-        error = 'screen_connection';
-        changed();
-      }
-    }
-  }
-
-  void _checkPresentation() {
-    if (!store.canBroadcastVideo) throw StateError('video_unavailable');
-    if (_presentationFailed) {
-      throw GroupCallSharingException(
-        'connection',
-        StateError('presentation_failed'),
-      );
-    }
+  void _interruptPresentation({bool errorState = false}) {
+    if (_stoppingShare != null || (!sharing && !startingShare)) return;
+    if (errorState) error = 'screen_connection';
+    _presentation?.interrupted = true;
+    final epoch = generation;
+    unawaited(
+      setSharing(null).catchError((Object _) {
+        if (current(epoch)) {
+          error = 'screen_connection';
+          changed();
+        }
+      }),
+    );
   }
 
   @override
@@ -1014,6 +1067,8 @@ class GroupCallManager extends ChangeNotifier with WidgetsBindingObserver {
             _subscriptionWork = Future.value();
             _parts.clear();
             _sharingWork = null;
+            _stoppingShare = null;
+            _presentation = null;
             _controlWork = Future.value();
             _timeRequestEpoch = null;
             participantId = null;

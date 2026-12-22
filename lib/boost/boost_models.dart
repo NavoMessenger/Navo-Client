@@ -47,7 +47,17 @@ class BoostStatus {
   final double premiumMemberPercentage;
   final int prepaidGiveawayCount;
 
-  bool get isMaxLevel => nextLevelBoostCount <= 0;
+  // TDLib reports cumulative thresholds, not the number of boosts earned
+  // within the current level. Keep the level cost separate from the shortfall.
+  bool canApply(int requiredForUnlock) =>
+      !isMaxLevel || requiredForUnlock > appliedSlotIds.length;
+  bool get isMaxLevel => nextLevelBoostCount <= currentLevelBoostCount;
+  int get levelCost =>
+      isMaxLevel ? 0 : nextLevelBoostCount - currentLevelBoostCount;
+  int get remaining =>
+      isMaxLevel ? 0 : (nextLevelBoostCount - boostCount).clamp(0, levelCost);
+  double get progress => isMaxLevel ? 1 : (levelCost - remaining) / levelCost;
+  String get premiumPercent => '${premiumMemberPercentage.toStringAsFixed(2)}%';
 }
 
 /// `chatBoostSlot` — one of the caller's premium boost slots.
@@ -75,6 +85,8 @@ class BoostSlot {
   final int cooldownUntilDate;
 
   bool inCooldown(int now) => cooldownUntilDate > now;
+  bool availableFor(int chatId, int now) =>
+      boostedChatId != chatId && !inCooldown(now) && expirationDate > now;
 }
 
 /// A transfer is approved for a specific set of source chats. Read Telegram's
@@ -86,6 +98,7 @@ Future<TdObject?> submitVerifiedBoost({
   required List<BoostSlot> displayed,
   required List<int> applied,
   required Future<TdObject> Function(TdObject) query,
+  int requiredForUnlock = 0,
   required Future<bool> Function() confirmTransfer,
   required bool Function() current,
 }) async {
@@ -103,6 +116,8 @@ Future<TdObject?> submitVerifiedBoost({
     final ids = status.int64Array('applied_slot_ids');
     if (!current() ||
         status.type != 'chatBoostStatus' ||
+        (status.integer('next_level_boost_count') == 0 &&
+            requiredForUnlock <= applied.length) ||
         ids == null ||
         ids.length != applied.length ||
         !applied.every(ids.contains) ||
@@ -197,6 +212,9 @@ class ChatBoostEntry {
   final int startDate;
   final int expirationDate;
 
+  int get durationMonths => startDate > 0 && expirationDate > startDate
+      ? ((expirationDate - startDate) / (30 * 86400)).round()
+      : 0;
   bool get isPremium => sourceType == 'chatBoostSourcePremium';
   bool get isGiftCode => sourceType == 'chatBoostSourceGiftCode';
   bool get isGiveaway => sourceType == 'chatBoostSourceGiveaway';

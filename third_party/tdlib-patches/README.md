@@ -65,3 +65,12 @@ The guard-bot fix is now upstream; the builders accept its reverse check.
 The TON revenue patch retains the existing request names while adapting to
 the upstream Gram revenue result types. Rebuild native artifacts per platform
 with the matching pinned source and patches before release.
+
+## `navo-live-location-no-replay.patch`
+
+TDLib reassigns temporary message IDs when replaying its outgoing queue after a
+restart. An ID stored before shutdown cannot safely identify a pending live
+location or its cancellation. Route only replayed live locations through the
+normal failed-send path. A new location requires a fresh user action. Static
+locations, other outgoing messages and already published live locations are
+unchanged. Rebuild the four TDLib binaries before relying on this behavior.

@@ -23,12 +23,14 @@ Future<void> openGiveawayAdmin(
   BuildContext context,
   int chatId, {
   int? expectedClientId,
+  String? prepaidId,
 }) async {
   final session = GiveawaySession.capture();
   if (!session.canOpen(expectedClientId)) return;
   await NavoRouter.pushPage<void>(
     context,
     _GiveawayAdminPage(
+      prepaidId: prepaidId,
       admin: GiveawayAdmin(
         session,
         chatId,
@@ -39,7 +41,8 @@ Future<void> openGiveawayAdmin(
 }
 
 class _GiveawayAdminPage extends StatefulWidget {
-  const _GiveawayAdminPage({required this.admin});
+  const _GiveawayAdminPage({required this.admin, this.prepaidId});
+  final String? prepaidId;
   final GiveawayAdmin admin;
   @override
   State<_GiveawayAdminPage> createState() => _GiveawayAdminPageState();
@@ -122,6 +125,14 @@ class _GiveawayAdminPageState extends State<_GiveawayAdminPage> {
     }
 
     await loadOptions(null);
+    // A prepaid shortcut must never fall back to a new paid purchase.
+    final id = widget.prepaidId;
+    if (id != null) {
+      _offers.removeWhere((offer) => !offer.isPrepaid || offer.prepaid != id);
+      if (_offers.length != 1) throw const GiveawayUnavailable();
+      _selected = _offers.single;
+      return;
+    }
     if (_active) setState(() {});
     try {
       final access = await _admin.purchaseAccess();
@@ -385,7 +396,7 @@ class _GiveawayAdminPageState extends State<_GiveawayAdminPage> {
                             ),
                         ],
                         const Divider(height: 24),
-                        if (!_enabled && !_busy)
+                        if (widget.prepaidId == null && !_enabled && !_busy)
                           Text(
                             !_admin.direct
                                 ? l.t(AppStringKeys.giveawayChannelBlocked)

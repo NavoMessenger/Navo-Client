@@ -13,19 +13,19 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
-import 'call_media_engine.dart';
+import 'call_connection_diagnostics.dart';
 import 'call_device_policy.dart';
+import 'call_media_engine.dart';
 import 'call_ringtone.dart';
 import 'call_session_coordinator.dart';
-import 'call_connection_diagnostics.dart';
 import 'tgcalls_media_engine.dart';
 
 enum CallPhase {
@@ -137,6 +137,12 @@ class CallManager extends ChangeNotifier with WidgetsBindingObserver {
         }
         notifyListeners();
       }
+    };
+    _engine.onScreenShareStopped = () {
+      if (call == null || _disposedManager) return;
+      _screenInterrupted = true;
+      isScreenSharing = false;
+      notifyListeners();
     };
     _engine.onConnectionState = _handleConnection;
   }
@@ -303,6 +309,7 @@ class CallManager extends ChangeNotifier with WidgetsBindingObserver {
   bool isSpeaker = false;
   bool isVideoEnabled = false;
   bool isScreenSharing = false;
+  bool _screenInterrupted = false;
   bool useFrontCamera = true; // last-selected lens (front by default)
 
   /// Desktop (macOS/Windows) replaces speakerphone with screen share.
@@ -808,18 +815,21 @@ class CallManager extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> startScreenShare(ScreenSource source) async {
     if (!controlsEnabled || busy) return;
     final epoch = generation;
+    _screenInterrupted = false;
     pendingOperations.add("screen");
     notifyListeners();
     try {
       await _engine.startScreenShare(source.id);
       if (!_current(epoch)) return;
-      isScreenSharing = true;
+      isScreenSharing = !_screenInterrupted;
       call?.isVideo = true;
       isVideoEnabled = false;
       mediaError = null;
       notifyListeners();
+    } on ScreenShareCancelled {
+      return;
     } catch (e) {
-      if (!_current(epoch)) rethrow;
+      if (!_current(epoch)) return;
       mediaError = AppStrings.t(AppStringKeys.callScreenShareFailed);
       debugPrint('📞 startScreenShare failed: $e');
       notifyListeners();

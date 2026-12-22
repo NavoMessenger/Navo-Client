@@ -280,6 +280,10 @@ GIVEAWAY_PATCH="$REPO_ROOT/third_party/tdlib-patches/navo-giveaway-config.patch"
 git -C "$TD_SRC" apply --check "$GIVEAWAY_PATCH"
 git -C "$TD_SRC" apply "$GIVEAWAY_PATCH"
 
+LIVE_LOCATION_PATCH="$REPO_ROOT/third_party/tdlib-patches/navo-live-location-no-replay.patch"
+git -C "$TD_SRC" apply --check "$LIVE_LOCATION_PATCH"
+git -C "$TD_SRC" apply "$LIVE_LOCATION_PATCH"
+
 OUT="$BUILD_DIR/build-windows"
 rm_rf_retry "$OUT"
 if [[ -z "${CMAKE_GENERATOR:-}" ]]; then

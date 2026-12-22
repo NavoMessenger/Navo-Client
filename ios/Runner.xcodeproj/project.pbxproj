@@ -33,6 +33,7 @@
 		C17B0A942026101600000001 /* NavoClipboardFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = C17B0A942026101600000002 /* NavoClipboardFiles.swift */; };
 		C4A1E9D82B7F4E1A9C305F62 /* CalendarChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5B2F0E93C8A5F2B0D416073 /* CalendarChannel.swift */; };
 		D907E7F496ED439BBC888E1D /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 52BC63221F064879B89C2065 /* InfoPlist.strings */; };
+		E4DF07FD97E232A223E36888 /* CallScreenCapture.mm in Sources */ = {isa = PBXBuildFile; fileRef = B1C2A19747C549A38B04BA5B /* CallScreenCapture.mm */; };
 		F34D7D16F7EBFB67EAA51E84 /* DesktopCameraCapture.mm in Sources */ = {isa = PBXBuildFile; fileRef = A3392D5DDA2FBAD408CE5488 /* DesktopCameraCapture.mm */; };
 /* End PBXBuildFile section */
 
@@ -83,6 +84,7 @@
 		331C807B294A618700263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		331C8081294A63A400263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
+		3EFAF6984BDA5E58E57DCF83 /* CallScreenCapture.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = CallScreenCapture.h; sourceTree = "<group>"; };
 		451351DAB06C8F6C965F1B9C /* DesktopCameraCapture.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = DesktopCameraCapture.h; sourceTree = "<group>"; };
 		4722587BC4AC3EEC7575A44C /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		496F80788063D31900EC91D8 /* TelegramWidgetPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = TelegramWidgetPlugin.swift; path = ../native/widget/TelegramWidgetPlugin.swift; sourceTree = "<group>"; };
@@ -104,6 +106,7 @@
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		9AE1F80607B45379F5468F27 /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
+		B1C2A19747C549A38B04BA5B /* CallScreenCapture.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = CallScreenCapture.mm; sourceTree = "<group>"; };
 		A3392D5DDA2FBAD408CE5488 /* DesktopCameraCapture.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = DesktopCameraCapture.mm; sourceTree = "<group>"; };
 		A71000000000000000000002 /* WebProxyPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../darwin/WebProxyPlugin.swift; sourceTree = "<group>"; };
 		B85226D67B1C49A7833FA6C2 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -224,7 +227,9 @@
 				FA2DFBEF7DF10F2F619CCB52 /* CallMediaPluginObjC.h */,
 				2132F63843F6171FFA515800 /* CallVideoTexture.h */,
 				07FFEFEF15F84C9D09ED68A9 /* CallVideoTexture.mm */,
+				3EFAF6984BDA5E58E57DCF83 /* CallScreenCapture.h */,
 				451351DAB06C8F6C965F1B9C /* DesktopCameraCapture.h */,
+				B1C2A19747C549A38B04BA5B /* CallScreenCapture.mm */,
 				A3392D5DDA2FBAD408CE5488 /* DesktopCameraCapture.mm */,
 				194307DFE3B89C5DC87514E7 /* DesktopAudioIO.h */,
 				0802E11ABBF3509B418245A0 /* DesktopAudioIO.mm */,
@@ -567,6 +572,7 @@
 				C4A1E9D82B7F4E1A9C305F62 /* CalendarChannel.swift in Sources */,
 				97A16B06F3B5BB4F8743CC54 /* CallMediaPlugin.mm in Sources */,
 				6A4C3E2B4AFE58B955F3F917 /* CallVideoTexture.mm in Sources */,
+				E4DF07FD97E232A223E36888 /* CallScreenCapture.mm in Sources */,
 				F34D7D16F7EBFB67EAA51E84 /* DesktopCameraCapture.mm in Sources */,
 				2903418373718966156EBE68 /* DesktopAudioIO.mm in Sources */,
 				1374A719C0E360DC512969C2 /* TelegramWidgetPlugin.swift in Sources */,
@@ -731,6 +737,8 @@
 					"-lbz2",
 					"$(NTGCALLS_LDFLAGS)",
 					"-framework",
+					ReplayKit,
+					"-framework",
 					AVFoundation,
 					"-framework",
 					AudioToolbox,
@@ -829,6 +837,8 @@
 					"-lz",
 					"-lbz2",
 					"$(NTGCALLS_LDFLAGS)",
+					"-framework",
+					ReplayKit,
 					"-framework",
 					AVFoundation,
 					"-framework",
@@ -1079,6 +1089,8 @@
 					"-lbz2",
 					"$(NTGCALLS_LDFLAGS)",
 					"-framework",
+					ReplayKit,
+					"-framework",
 					AVFoundation,
 					"-framework",
 					AudioToolbox,
@@ -1201,6 +1213,8 @@
 					"-lbz2",
 					"$(NTGCALLS_LDFLAGS)",
 					"-framework",
+					ReplayKit,
+					"-framework",
 					AVFoundation,
 					"-framework",
 					AudioToolbox,
@@ -1302,6 +1316,8 @@
 					"-lbz2",
 					"$(NTGCALLS_LDFLAGS)",
 					"-framework",
+					ReplayKit,
+					"-framework",
 					AVFoundation,
 					"-framework",
 					AudioToolbox,
@@ -1401,6 +1417,8 @@
 					"-lz",
 					"-lbz2",
 					"$(NTGCALLS_LDFLAGS)",
+					"-framework",
+					ReplayKit,
 					"-framework",
 					AVFoundation,
 					"-framework",

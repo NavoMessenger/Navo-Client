@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/call/call_session_coordinator.dart';
@@ -91,6 +92,56 @@ void main() {
       );
     });
   });
+
+  for (final exit in [false, true]) {
+    testWidgets(
+      'mobile share can ${exit ? 'leave' : 'cancel'} during consent',
+      (tester) async {
+        final engine = FakeEngine();
+        final barrier = engine.barriers['prepareScreenShare'] =
+            Completer<void>();
+        engine.results['prepareScreenShare'] = true;
+        final manager = GroupCallManager(
+          engine: engine,
+          coordinator: CallSessionCoordinator(),
+          query: (_, _) async => {},
+        );
+        manager.phase = GroupCallPhase.connected;
+        manager.groupCallId = 8;
+        manager.store.updateCall({
+          'can_enable_video': true,
+          'loaded_all_participants': true,
+        });
+        manager.store.updateParticipant(
+          participant(7, 'a', self: true)..['can_unmute_self'] = true,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: const [AppLocalizations.delegate],
+            home: ListenableBuilder(
+              listenable: manager,
+              builder: (_, _) => GroupCallScreen(manager: manager),
+            ),
+          ),
+        );
+        await tester.tap(find.byIcon(Icons.screen_share));
+        await tester.pump();
+        expect(engine.calls.last, 'prepareScreenShare');
+        await tester.tap(
+          find.byIcon(exit ? Icons.call_end : Icons.stop_screen_share),
+        );
+        await tester.pump(const Duration(milliseconds: 1));
+        expect(engine.calls, contains(exit ? 'stop' : 'stopScreenShare'));
+        barrier.complete();
+        await tester.pumpAndSettle();
+        expect(engine.calls, isNot(contains('initPresentation')));
+        await tester.pumpWidget(const SizedBox());
+        manager.phase = GroupCallPhase.ended;
+        manager.dispose();
+        await engine.stream.close();
+      },
+    );
+  }
 
   testWidgets('participant list loads the next page without a button', (
     tester,

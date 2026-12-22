@@ -8,6 +8,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   connectivity_plus
   desktop_drop
   desktop_multi_window
+  ffmpeg_kit_flutter_new_min_gpl
   file_selector_windows
   firebase_core
   flutter_secure_storage_windows

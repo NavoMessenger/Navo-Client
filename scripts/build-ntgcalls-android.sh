@@ -42,7 +42,7 @@ if [[ ! -d "$SRC/.git" ]]; then
 fi
 [[ "$(git -C "$SRC" rev-parse HEAD)" == 1f4e4baadc77ce74753c037741c21ca95b1ca737 ]] || exit 1
 git -C "$SRC" submodule update --init deps/oboe
-for name in 0003-unregister-outgoing-sinks.patch 0009-android-release-native.patch; do
+for name in 0003-unregister-outgoing-sinks.patch 0009-android-release-native.patch 0011-android-presentation.patch; do
   PATCH="$REPO_ROOT/third_party/ntgcalls-patches/$name"
   if ! git -C "$SRC" apply --reverse --check "$PATCH" 2>/dev/null; then git -C "$SRC" apply "$PATCH"; fi
 done
@@ -109,7 +109,15 @@ PY
     -DCMAKE_TOOLCHAIN_FILE="$JNI_BUILD/toolchain.cmake" \
     -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-21 -DANDROID_STL=none -DCMAKE_BUILD_TYPE=Release
   cmake --build "$BUILD/jni" --parallel 6
-  "$NDK/toolchains/llvm/prebuilt/$(if [[ "$CLANG_HOST" == Mac_arm64 ]]; then echo darwin-x86_64; else echo linux-x86_64; fi)/bin/llvm-strip" --strip-unneeded "$BUILD/jni/libntgcalls.so"
+  LLVM_BIN="$NDK/toolchains/llvm/prebuilt/$(if [[ "$CLANG_HOST" == Mac_arm64 ]]; then echo darwin-x86_64; else echo linux-x86_64; fi)/bin"
+  "$LLVM_BIN/llvm-strip" --strip-unneeded "$BUILD/jni/libntgcalls.so"
+  "$LLVM_BIN/llvm-nm" -D --defined-only "$BUILD/jni/libntgcalls.so" > "$BUILD/jni/navo-exports.txt"
+  for method in initPresentationNative stopPresentationNative releaseNative; do
+    grep -q " Java_im_navo_app_CallMediaPlugin_${method}$" "$BUILD/jni/navo-exports.txt" || {
+      echo "ERROR: missing call-media JNI method $method ($ABI)" >&2
+      exit 1
+    }
+  done
 done
 python3 - "$REPO_ROOT" "$BASE" "$DEST" <<'PY'
 import hashlib, json, sys, zipfile
@@ -125,7 +133,7 @@ with zipfile.ZipFile(base) as source, zipfile.ZipFile(output, 'w', zipfile.ZIP_D
         target.writestr(item, libraries[item.filename].read_bytes() if item.filename in libraries else source.read(item))
 data = {'version': '2.2.5', 'sourceCommit': '1f4e4baadc77ce74753c037741c21ca95b1ca737',
         'patches': {name: hashlib.sha256((repo / 'third_party/ntgcalls-patches' / name).read_bytes()).hexdigest()
-                    for name in ('0003-unregister-outgoing-sinks.patch', '0009-android-release-native.patch', 'apply_android_build_patches.py')},
+                    for name in ('0003-unregister-outgoing-sinks.patch', '0009-android-release-native.patch', '0011-android-presentation.patch', 'apply_android_build_patches.py')},
         'compiler': 'Chromium clang llvmorg-22-init-20115-g2a8be8bd-1',
         'ndk': '28.2.13676358',
         'libraries': {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in libraries.items()},

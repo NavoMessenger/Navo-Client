@@ -30,11 +30,13 @@ import '../theme/app_theme.dart';
 import '../theme/navo_motion.dart';
 import '../theme/theme_controller.dart';
 import 'call_action_control.dart';
+import 'call_device_policy.dart';
 import 'call_duration_text.dart';
 import 'call_manager.dart';
 import 'call_media_engine.dart';
 import 'call_video_view.dart';
 import 'group/group_call_screen_picker.dart';
+import 'mobile_screen_consent.dart';
 import 'tgcalls_media_engine.dart';
 
 class CallScreen extends StatefulWidget {
@@ -310,7 +312,8 @@ class _CallScreenState extends State<CallScreen> {
   Widget _localPreview() {
     // Show our own camera/screen feed when it's on; otherwise a placeholder.
     final showVideo =
-        widget.manager.isVideoEnabled || widget.manager.isScreenSharing;
+        widget.manager.isVideoEnabled ||
+        (widget.manager.isScreenSharing && CallDevicePolicy.current.desktop);
     return Positioned(
       top: 56,
       right: 16,
@@ -393,7 +396,7 @@ class _CallScreenState extends State<CallScreen> {
       await m.disableVideo();
       return;
     }
-    if (CallManager.supportsScreenShare) {
+    if (CallDevicePolicy.current.cameraSelection) {
       final epoch = m.generation;
       try {
         final devices = await m.listCameraDevices();
@@ -431,6 +434,28 @@ class _CallScreenState extends State<CallScreen> {
     final m = widget.manager;
     if (m.isScreenSharing) {
       await m.stopScreenShare();
+      return;
+    }
+    if (CallDevicePolicy.current.mobile) {
+      final epoch = m.generation;
+      if (!await confirmMobileScreenShare(context) ||
+          !mounted ||
+          epoch != m.generation) {
+        return;
+      }
+      try {
+        await m.startScreenShare(
+          const ScreenSource(
+            id: CallDevicePolicy.mobileScreen,
+            name: '',
+            isDisplay: true,
+          ),
+        );
+      } catch (_) {
+        if (mounted && epoch == m.generation) {
+          showToast(context, AppStringKeys.callScreenShareFailed);
+        }
+      }
       return;
     }
     await _showScreenSourcePicker();
@@ -654,18 +679,24 @@ class _CallScreenState extends State<CallScreen> {
                   ? _onCameraToggle
                   : null,
             ),
-            if (CallManager.supportsScreenShare)
+            if (CallManager.supportsScreenShare &&
+                (CallDevicePolicy.current.desktop || m.controlsEnabled))
               _CallToggle(
                 icon: HeroAppIcons.computerDesktop.data,
-                label: AppStrings.t(AppStringKeys.callScreenShare),
+                label: AppStrings.t(
+                  m.isScreenSharing
+                      ? AppStringKeys.callStopScreenShare
+                      : AppStringKeys.callScreenShare,
+                ),
+                busy: m.pendingOperations.contains('screen'),
                 isOn: m.isScreenSharing,
                 onTap: m.controlsEnabled && !m.busy
                     ? () {
                         unawaited(_onScreenShareToggle());
                       }
                     : null,
-              )
-            else
+              ),
+            if (CallDevicePolicy.current.speakerToggle)
               _CallToggle(
                 icon: HeroAppIcons.volumeHigh.data,
                 label: AppStrings.t(AppStringKeys.callSpeakerphone),

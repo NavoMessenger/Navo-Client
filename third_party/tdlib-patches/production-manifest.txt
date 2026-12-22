@@ -11,3 +11,4 @@ patch navo-force-server-older-history.patch
 patch navo-bot-ton-revenue.patch
 patch navo-shared-client-scheduler.patch
 patch navo-giveaway-config.patch
+patch navo-live-location-no-replay.patch

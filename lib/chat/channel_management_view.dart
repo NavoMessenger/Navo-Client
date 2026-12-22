@@ -17,6 +17,7 @@ import 'package:navo/l10n/app_localizations.dart';
 import '../ads/owner_ad_slots_view.dart';
 import '../community_passport/community_passport_views.dart';
 import '../app/navo_router.dart';
+import '../boost/chat_boost_view.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
@@ -267,21 +268,39 @@ class _ChannelManagementViewState extends State<ChannelManagementView> {
                               ),
                               _gap(),
                             ],
-                            if (_canGetStatistics) ...[
+                            if (_canGetStatistics ||
+                                (_isStaff && _supergroupId != null)) ...[
                               _section(
                                 AppStrings.t(AppStringKeys.channelStatsTitle),
                                 [
-                                  _navRow(
-                                    AppStrings.t(
-                                      AppStringKeys.channelStatsTitle,
+                                  if (_canGetStatistics)
+                                    _navRow(
+                                      AppStrings.t(
+                                        AppStringKeys.channelStatsTitle,
+                                      ),
+                                      leading: AppIcon(
+                                        HeroAppIcons.bars,
+                                        size: 18,
+                                        color: context.colors.textPrimary,
+                                      ),
+                                      onTap: _openStatistics,
                                     ),
-                                    leading: AppIcon(
-                                      HeroAppIcons.bars,
-                                      size: 18,
-                                      color: context.colors.textPrimary,
+                                  if (_isStaff && _supergroupId != null)
+                                    _navRow(
+                                      AppStrings.t(
+                                        AppStringKeys.boostAdminTitle,
+                                      ),
+                                      leading: AppIcon(
+                                        HeroAppIcons.flash,
+                                        size: 18,
+                                        color: context.colors.action,
+                                      ),
+                                      onTap: () => ChatBoostView.show(
+                                        context,
+                                        chatId: widget.chatId,
+                                        title: _title,
+                                      ),
                                     ),
-                                    onTap: _openStatistics,
-                                  ),
                                 ],
                               ),
                               _gap(),

@@ -267,12 +267,16 @@ void main() {
     late FakeEngine engine;
     late GroupCallManager manager;
     late List<(Map<String, dynamic>, int)> requests;
-    Completer<Map<String, dynamic>>? joinBarrier, segmentBarrier, muteBarrier;
+    Completer<Map<String, dynamic>>? joinBarrier,
+        segmentBarrier,
+        muteBarrier,
+        shareBarrier;
     bool privateInvite = false;
     final failingQueries = <String>{};
     setUp(() {
       privateInvite = false;
       failingQueries.clear();
+      shareBarrier = null;
       segmentBarrier = null;
       muteBarrier = null;
       engine = FakeEngine();
@@ -287,12 +291,16 @@ void main() {
           if (req['@type'] == 'toggleGroupCallParticipantIsMuted' &&
               muteBarrier != null)
             return await muteBarrier!.future;
-          if (req['@type'] == 'startGroupCallScreenSharing')
-            return {'text': '{}'};
+          if (req['@type'] == 'startGroupCallScreenSharing') {
+            return shareBarrier == null
+                ? {'text': '{}'}
+                : await shareBarrier!.future;
+          }
           if (req['@type'] == 'getGroupCall')
             return {
               'id': 5,
               'is_active': true,
+              'is_video_chat': true,
               'scheduled_start_date': 0,
               'title': 'test',
             };
@@ -667,6 +675,159 @@ void main() {
         },
       );
     }
+    test('refusing mobile capture never opens a presentation', () async {
+      await join();
+      authorizePublishing();
+      engine.results['prepareScreenShare'] = false;
+      await manager.setSharing('mobile');
+      expect(engine.calls.last, 'prepareScreenShare');
+      expect(engine.calls, isNot(contains('initPresentation')));
+      expect(
+        requests.any((r) => r.$1['@type'] == 'startGroupCallScreenSharing'),
+        false,
+      );
+      expect(manager.sharing, false);
+    });
+
+    test('mobile revocation during grant cannot publish to Telegram', () async {
+      await join();
+      authorizePublishing();
+      final barrier = engine.barriers['prepareScreenShare'] = Completer<void>();
+      engine.results['prepareScreenShare'] = true;
+      final start = manager.setSharing('mobile');
+      manager.handleMediaEvent({
+        'session': manager.generation,
+        'type': 'screenShareStopped',
+      });
+      barrier.complete();
+      await expectLater(start, throwsA(isA<GroupCallSharingException>()));
+      expect(engine.calls, isNot(contains('initPresentation')));
+      expect(
+        requests.any((r) => r.$1['@type'] == 'startGroupCallScreenSharing'),
+        false,
+      );
+      expect(manager.sharing, false);
+    });
+
+    test(
+      'invalid mobile presentation payload is never sent to Telegram',
+      () async {
+        await join();
+        authorizePublishing();
+        engine.results['prepareScreenShare'] = true;
+        engine.results['initPresentation'] = {
+          'audio_source_id': 0,
+          'payload': '',
+        };
+        await expectLater(
+          manager.setSharing('mobile'),
+          throwsA(isA<GroupCallSharingException>()),
+        );
+        expect(engine.calls.last, 'stopScreenShare');
+        expect(
+          requests.any((r) => r.$1['@type'] == 'startGroupCallScreenSharing'),
+          isFalse,
+        );
+        expect(manager.sharing, isFalse);
+        expect(manager.active, isTrue);
+      },
+    );
+
+    test('mobile OS stop leaves camera, mic and main call running', () async {
+      await join();
+      authorizePublishing();
+      manager.phase = GroupCallPhase.connected;
+      manager.muted = false;
+      manager.videoEnabled = true;
+      engine.results['prepareScreenShare'] = true;
+      await manager.setSharing('mobile');
+      expect(
+        engine.calls,
+        containsAllInOrder([
+          'prepareScreenShare',
+          'initPresentation',
+          'connectPresentation',
+          'startScreenShare',
+        ]),
+      );
+      expect(manager.sharing, true);
+      manager.handleMediaEvent({
+        'session': manager.generation - 1,
+        'type': 'screenShareStopped',
+      });
+      expect(manager.sharing, true);
+      manager.handleMediaEvent({
+        'session': manager.generation,
+        'type': 'screenShareStopped',
+      });
+      await Future<void>.delayed(Duration.zero);
+      expect(engine.calls.last, 'stopScreenShare');
+      expect(requests.last.$1['@type'], 'endGroupCallScreenSharing');
+      expect(manager.sharing, false);
+      expect(manager.phase, GroupCallPhase.connected);
+      expect(manager.muted, false);
+      expect(manager.videoEnabled, true);
+      expect(engine.calls, isNot(contains('stop')));
+    });
+
+    test('cancel during consent stops locally before a late grant', () async {
+      await join();
+      authorizePublishing();
+      final gate = engine.barriers['prepareScreenShare'] = Completer<void>();
+      engine.results['prepareScreenShare'] = true;
+      final starting = manager.setSharing('mobile');
+      final stopping = manager.setSharing(null);
+      expect(engine.calls.last, 'stopScreenShare');
+      await stopping;
+      gate.complete();
+      await starting;
+      expect(engine.calls, isNot(contains('initPresentation')));
+      expect(manager.sharing, false);
+      expect(manager.active, true);
+    });
+
+    test('cancelling pending server join undoes late success', () async {
+      await join();
+      authorizePublishing();
+      shareBarrier = Completer();
+      final starting = manager.setSharing('display');
+      await Future<void>.delayed(Duration.zero);
+      expect(requests.last.$1['@type'], 'startGroupCallScreenSharing');
+      final stopping = manager.setSharing(null);
+      expect(engine.calls.last, 'stopScreenShare');
+      await stopping;
+      shareBarrier!.complete({'text': '{}'});
+      await starting;
+      expect(engine.calls, isNot(contains('connectPresentation')));
+      expect(requests.last.$1['@type'], 'endGroupCallScreenSharing');
+      expect(manager.sharing, false);
+      expect(manager.active, true);
+    });
+
+    for (final step in ['connectPresentation', 'startScreenShare']) {
+      test('presentation closed during $step cannot finish sharing', () async {
+        await join();
+        authorizePublishing();
+        final barrier = engine.barriers[step] = Completer<void>();
+        final starting = manager.setSharing('display');
+        await Future<void>.delayed(Duration.zero);
+        expect(engine.calls.last, step);
+        manager.handleMediaEvent({
+          'session': manager.generation,
+          'type': 'presentationState',
+          'state': 'closed',
+        });
+        expect(engine.calls.last, 'stopScreenShare');
+        barrier.complete();
+        await expectLater(starting, throwsA(isA<GroupCallSharingException>()));
+        expect(manager.sharing, false);
+        expect(manager.active, true);
+        expect(requests.last.$1['@type'], 'endGroupCallScreenSharing');
+        if (step == 'connectPresentation')
+          expect(engine.calls, isNot(contains('startScreenShare')));
+      });
+    }
+
     test('duplicate screen share clicks initialize one presentation', () async {
       await join();
       engine.presentationBarrier = Completer();

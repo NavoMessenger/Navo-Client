@@ -88,7 +88,7 @@
     },
     {
       "file": "lib/boost/chat_boost_view.dart",
-      "line": 100,
+      "line": 147,
       "owner": "_query",
       "method": "queryTo",
       "kind": "dynamic-transport-review"
@@ -116,14 +116,14 @@
     },
     {
       "file": "lib/call/call_manager.dart",
-      "line": 444,
+      "line": 451,
       "owner": "_sendSignaling",
       "method": "sendCallSignalingData",
       "kind": "tdlib-command"
     },
     {
       "file": "lib/call/group/group_call_manager.dart",
-      "line": 58,
+      "line": 64,
       "owner": "<initializer>",
       "method": "queryTo",
       "kind": "dynamic-transport-review"
@@ -256,7 +256,7 @@
     },
     {
       "file": "lib/chat/chat_picker_view.dart",
-      "line": 118,
+      "line": 122,
       "owner": "_read",
       "method": "queryTo",
       "kind": "dynamic-transport-review"
@@ -298,154 +298,168 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 791,
+      "line": 794,
       "owner": "switchMessageThread",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 791,
+      "line": 794,
       "owner": "switchMessageThread",
       "method": "openChat",
       "kind": "tdlib-command"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 2308,
+      "line": 2313,
       "owner": "query",
       "method": "queryTo",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 2681,
+      "line": 2686,
       "owner": "onAppear",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 2681,
+      "line": 2686,
       "owner": "onAppear",
       "method": "openChat",
       "kind": "tdlib-command"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3358,
+      "line": 3363,
       "owner": "_prepareDisappearOnce",
       "method": "closeChat",
       "kind": "tdlib-command"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3362,
+      "line": 3367,
       "owner": "_prepareDisappearOnce",
       "method": "closeChat",
       "kind": "tdlib-command"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3370,
+      "line": 3375,
       "owner": "_mirrorDraftToSession",
       "method": "put",
       "kind": "backend-http-boundary-review"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3385,
+      "line": 3390,
       "owner": "_mirrorDraftToSession",
       "method": "put",
       "kind": "backend-http-boundary-review"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3497,
+      "line": 3502,
       "owner": "sendTyping",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3498,
+      "line": 3503,
       "owner": "sendTyping",
       "method": "sendChatAction",
       "kind": "tdlib-command"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3559,
+      "line": 3564,
       "owner": "writeInlineDraftToChat",
       "method": "setChatDraftMessage",
       "kind": "tdlib-command"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3571,
+      "line": 3576,
       "owner": "_setChatDraftRequest",
       "method": "setChatDraftMessage",
       "kind": "tdlib-command"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 4008,
+      "line": 4013,
       "owner": "_applyRemoteDraft",
       "method": "put",
       "kind": "backend-http-boundary-review"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 4452,
+      "line": 4457,
       "owner": "_dispatchMedia",
       "method": "sendTo",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 4458,
+      "line": 4463,
       "owner": "_dispatchOutgoing",
       "method": "sendTo",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6304,
+      "line": 4912,
+      "owner": "sendLiveLocation",
+      "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 5003,
+      "owner": "sendVideoNote",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 6395,
       "owner": "_loadChatHeader",
       "method": "put",
       "kind": "backend-http-boundary-review"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6326,
+      "line": 6417,
       "owner": "_loadChatHeader",
       "method": "put",
       "kind": "backend-http-boundary-review"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 7004,
+      "line": 7095,
       "owner": "loadDirectMessagesTopics",
       "method": "openChat",
       "kind": "tdlib-command"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 8339,
+      "line": 8430,
       "owner": "_sendViewReceipt",
       "method": "viewMessages",
       "kind": "tdlib-command"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 8356,
+      "line": 8447,
       "owner": "_sendViewReceipt",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 11678,
+      "line": 11769,
       "owner": "_resolveUserSender",
       "method": "put",
       "kind": "backend-http-boundary-review"
@@ -480,22 +494,43 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1232,
+      "line": 1233,
       "owner": "_openTelegramFallback",
       "method": "queryTo",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1670,
+      "line": 1671,
       "owner": "_setChatDraft",
       "method": "setChatDraftMessage",
       "kind": "tdlib-command"
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1879,
+      "line": 1880,
       "owner": "joinChatInviteWithConfirmation",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/live_location_service.dart",
+      "line": 305,
+      "owner": "send",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/live_location_service.dart",
+      "line": 508,
+      "owner": "_tryStop",
+      "method": "queryTo",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/chat/live_location_service.dart",
+      "line": 636,
+      "owner": "_edit",
       "method": "queryTo",
       "kind": "dynamic-transport-review"
     },
@@ -536,7 +571,7 @@
     },
     {
       "file": "lib/chat/service_message_row.dart",
-      "line": 834,
+      "line": 960,
       "owner": "acquire",
       "method": "queryTo",
       "kind": "dynamic-transport-review"
@@ -809,7 +844,7 @@
     },
     {
       "file": "lib/gift/gift_auction_view.dart",
-      "line": 81,
+      "line": 226,
       "owner": "query",
       "method": "queryTo",
       "kind": "dynamic-transport-review"
@@ -837,7 +872,7 @@
     },
     {
       "file": "lib/giveaway/giveaway_service.dart",
-      "line": 31,
+      "line": 28,
       "owner": "<initializer>",
       "method": "queryTo",
       "kind": "dynamic-transport-review"
@@ -858,14 +893,14 @@
     },
     {
       "file": "lib/main.dart",
-      "line": 303,
+      "line": 307,
       "owner": "_initTelemetry",
       "method": "setAnalyticsCollectionEnabled",
       "kind": "backend-or-sdk-report"
     },
     {
       "file": "lib/main.dart",
-      "line": 307,
+      "line": 311,
       "owner": "_initTelemetry",
       "method": "logAppOpen",
       "kind": "backend-or-sdk-report"
@@ -900,7 +935,7 @@
     },
     {
       "file": "lib/miniapp/telegram_invoice_checkout.dart",
-      "line": 219,
+      "line": 220,
       "owner": "_reviewPendingInvoice",
       "method": "queryTo",
       "kind": "dynamic-transport-review"
@@ -914,16 +949,23 @@
     },
     {
       "file": "lib/moments/story_viewer_view.dart",
-      "line": 449,
+      "line": 453,
       "owner": "_send",
       "method": "queryTo",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/moments/story_viewer_view.dart",
-      "line": 452,
+      "line": 456,
       "owner": "_send",
       "method": "send",
+      "kind": "dynamic-transport-review"
+    },
+    {
+      "file": "lib/moments/story_viewer_view.dart",
+      "line": 488,
+      "owner": "_manage",
+      "method": "queryTo",
       "kind": "dynamic-transport-review"
     },
     {
@@ -1369,154 +1411,154 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 553,
+      "line": 558,
       "owner": "_initialize",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 700,
+      "line": 705,
       "owner": "_shutdown",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 774,
+      "line": 779,
       "owner": "_stopReceivePump",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 847,
+      "line": 852,
       "owner": "_consumeReceiveBatch",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 863,
+      "line": 868,
       "owner": "addSlot",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 898,
+      "line": 903,
       "owner": "restartActiveClientPreservingData",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 999,
+      "line": 1004,
       "owner": "_restoreImportedSessionSlot",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1041,
+      "line": 1046,
       "owner": "_createFreshSessionWithQrLogin",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1667,
+      "line": 1673,
       "owner": "closeSlotAndWait",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1757,
+      "line": 1764,
       "owner": "_closeClientForSlot",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1952,
+      "line": 1959,
       "owner": "_closeStaleDebugClients",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1989,
+      "line": 1996,
       "owner": "_sendParameters",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1992,
+      "line": 1999,
       "owner": "_sendParameters",
       "method": "setNetworkType",
       "kind": "tdlib-command"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2006,
+      "line": 2013,
       "owner": "_sendParameters",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2052,
+      "line": 2059,
       "owner": "<initializer>",
       "method": "queryTo",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2279,
+      "line": 2286,
       "owner": "_applyProxyConfigToClient",
       "method": "setNetworkType",
       "kind": "tdlib-command"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2346,
+      "line": 2353,
       "owner": "_applyProxyConfigToClient",
       "method": "setNetworkType",
       "kind": "tdlib-command"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2358,
+      "line": 2365,
       "owner": "send",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2367,
+      "line": 2374,
       "owner": "sendTo",
       "method": "send",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2378,
+      "line": 2385,
       "owner": "query",
       "method": "queryTo",
       "kind": "dynamic-transport-review"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2422,
+      "line": 2438,
       "owner": "_queryUncached",
       "method": "setNetworkType",
       "kind": "tdlib-command"
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2438,
+      "line": 2454,
       "owner": "_queryUncached",
       "method": "send",
       "kind": "dynamic-transport-review"

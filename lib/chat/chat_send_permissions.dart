@@ -123,6 +123,20 @@ class GroupBoostAccess {
   bool get unlocked => enabled && applied >= required;
   int get missing => enabled && !unlocked ? required - applied : 0;
 
+  bool offersUnlock(ChatSendPermissions p, {required bool slowMode}) =>
+      missing > 0 &&
+      (slowMode ||
+          !p.basicMessages ||
+          !p.audios ||
+          !p.documents ||
+          !p.photos ||
+          !p.videos ||
+          !p.videoNotes ||
+          !p.voiceNotes ||
+          !p.polls ||
+          !p.otherMessages ||
+          !p.linkPreviews);
+
   static bool eligible(TdObject group) =>
       group.obj('status')?.type == 'chatMemberStatusMember' &&
       group['is_channel'] != true &&

@@ -58,6 +58,8 @@ import 'channels/forum_topic_controller.dart';
 import 'chat/auto_translate_chat_store.dart';
 import 'chat/chat_data_provider.dart';
 import 'chat/chat_state_store.dart';
+import 'chat/live_location_controls.dart';
+import 'chat/live_location_service.dart';
 import 'chat/music_player_controller.dart';
 import 'chat/text_input_clamp.dart';
 import 'chat/video_player_orientation.dart';
@@ -458,6 +460,7 @@ class _NavoAppState extends State<NavoApp> {
       handler: (payload, id) =>
           PushDeviceRegistrar.shared.processForegroundPush(payload, id),
     );
+    LiveLocationService.shared.start(widget.prefs);
     TdPresenceReporter.shared.start();
     _auth.start();
     ChatListWarmup.shared.start();
@@ -517,6 +520,7 @@ class _NavoAppState extends State<NavoApp> {
       NavoRouter.detach(session);
       session.dispose();
     }
+    LiveLocationService.shared.close();
     ResourceRecoveryCoordinator.shared.dispose();
     ChatListWarmup.shared.dispose();
     _chatData.dispose();
@@ -762,7 +766,9 @@ class _NavoAppState extends State<NavoApp> {
                               style: AppTextStyle.body(
                                 context.colors.textPrimary,
                               ),
-                              child: AppLockGate(child: appChild),
+                              child: AppLockGate(
+                                child: LiveLocationHost(child: appChild),
+                              ),
                             ),
                           ),
                         );

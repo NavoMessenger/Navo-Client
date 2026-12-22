@@ -39,6 +39,8 @@ import '../components/app_icons.dart';
 import '../components/adaptive_anchored_surface.dart';
 import '../components/button_label_text.dart';
 import '../components/confirm_dialog.dart';
+import '../components/navo_glass_dialog.dart';
+import '../media/telegram_video_export.dart';
 import '../components/navo_glass_components.dart';
 import '../components/desktop.dart';
 import 'package:navo/theme/glass_surface_style.dart';
@@ -62,6 +64,8 @@ import 'chat_auto_delete_settings.dart';
 import 'chat_composer_controller.dart';
 import 'chat_view_model.dart';
 import 'chat_picker_view.dart';
+import 'bot_share_consent.dart';
+import '../boost/chat_boost_view.dart';
 import 'interactive_links.dart';
 import 'checklist_composer_view.dart';
 import 'composer_enter_handling.dart';
@@ -72,6 +76,7 @@ import 'desktop_camera_capture_view.dart';
 import 'desktop_composer_camera.dart';
 import 'desktop_chat_paste.dart';
 import 'desktop_voice_recorder.dart';
+import 'video_note_capture.dart';
 import 'voice_waveform.dart';
 import 'emoji_store.dart';
 import 'emoji_text_controller.dart';
@@ -2479,6 +2484,29 @@ class _ChatInputBarState extends State<ChatInputBar> {
                 ],
               ),
             ),
+          if (vm.canBoostToSend &&
+              vm.canSendAnyMessages &&
+              vm.editingMessage == null)
+            TextButton.icon(
+              icon: const AppIcon(HeroAppIcons.flash, size: 18),
+              label: Text(
+                '${AppStrings.t(AppStringKeys.boostFreeMedia)} · ${AppStrings.t(AppStringKeys.boostLeftToSend, {'value1': vm.groupBoost.applied, 'value2': vm.groupBoost.missing})}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              onPressed: () async {
+                final owner = vm;
+                if (!owner.canBoostToSend) return;
+                await ChatBoostView.show(
+                  context,
+                  chatId: owner.chatId,
+                  title: owner.peerTitle,
+                  unlockCount: owner.groupBoost.required,
+                );
+                if (mounted && identical(vm, owner))
+                  await owner.refreshGroupBoost();
+              },
+            ),
           if (_mediaPasteBusy) const LinearProgressIndicator(),
           LocalMediaTasks(
             clientId: vm.mediaSendClientId,
@@ -2917,6 +2945,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
     final owner = vm;
     final client = owner.keyboardClientId;
     final source = owner.keyboardMessageId;
+    final account = owner.meId;
     final peer = owner.peerUserId;
     final spec = button.request!;
     if (!owner.peerIsBot ||
@@ -2937,6 +2966,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
         identical(owner, vm) &&
         owner.keyboardClientId == client &&
         owner.keyboardMessageId == source &&
+        owner.meId == account &&
         identical(owner.activeReplyKeyboard, original) &&
         !owner.requiresPaidMessage;
     final actions = InteractiveLinks(context, client, current);
@@ -2969,8 +2999,12 @@ class _ChatInputBarState extends State<ChatInputBar> {
               title: title,
               message: AppStringKeys.composerLocation,
             ) &&
-            actions.active)
-          await _sendLocation(isCurrent: () => actions.active);
+            actions.active) {
+          await _sendLocation(
+            singleFixOnly: true,
+            isCurrent: () => actions.active,
+          );
+        }
         return;
       case 'keyboardButtonTypeRequestPoll':
         await _createPoll(
@@ -2979,55 +3013,116 @@ class _ChatInputBarState extends State<ChatInputBar> {
         );
         return;
     }
-    final chat = button.type == 'keyboardButtonTypeRequestChat';
-    final managed = button.type == 'keyboardButtonTypeRequestManagedBot';
-    if ((!chat &&
-            !managed &&
-            button.type != 'keyboardButtonTypeRequestUsers') ||
-        (chat &&
-            (spec.obj('bot_administrator_rights') != null ||
-                spec['bot_is_member'] == true))) {
-      // shareChatWithBot may automatically grant admin rights. Never grant
-      // permissions from an ordinary data-sharing confirmation.
+    if (!mounted || !actions.active) return;
+    if (account == null ||
+        account <= 0 ||
+        !const {
+          'keyboardButtonTypeRequestChat',
+          'keyboardButtonTypeRequestManagedBot',
+          'keyboardButtonTypeRequestUsers',
+        }.contains(button.type)) {
       showToast(context, AppStringKeys.chatButtonUnsupported);
       return;
     }
-    int? id;
-    String description;
+    final attempt = BotShareAttempt.acquire((
+      slot: TdClient.shared.activeSlot,
+      client: client,
+      account: account,
+      chat: owner.chatId,
+      source: source,
+      button: spec.integer('id')!,
+    ));
+    if (attempt == null) return;
+    try {
+      await _shareBotTargets(attempt, actions, button, owner, peer, title);
+    } finally {
+      attempt.finish();
+    }
+  }
+
+  Future<void> _shareBotTargets(
+    BotShareAttempt attempt,
+    InteractiveLinks actions,
+    MessageButton button,
+    ChatViewModel owner,
+    int peer,
+    String title,
+  ) async {
+    final spec = button.request!;
+    final chat = button.type == 'keyboardButtonTypeRequestChat';
+    final managed = button.type == 'keyboardButtonTypeRequestManagedBot';
+    final buttonId = attempt.key.button;
+    final source = attempt.key.source;
+    Future<void> checkShare() async {
+      if (!attempt.pending || !actions.active) return;
+      try {
+        final messages = await actions.ask({
+          '@type': 'getChatHistory',
+          'chat_id': owner.chatId,
+          'from_message_id': 0,
+          'offset': 0,
+          'limit': 40,
+          'only_local': false,
+        });
+        if (actions.active &&
+            (messages.objects('messages') ?? const <TdObject>[]).any(
+              attempt.acceptReceipt,
+            )) {
+          if (mounted && actions.active) {
+            showToast(context, AppStringKeys.chatDeleteActionsDone);
+          }
+          return;
+        }
+      } catch (_) {
+        /* retain the outstanding request until an actual receipt */
+      }
+      if (mounted && actions.active) {
+        showToast(context, AppStringKeys.navoShareUnknown);
+      }
+    }
+
+    if (attempt.pending) return checkShare();
+    final channel = spec['chat_is_channel'] == true;
+    final max = managed || chat ? 1 : spec.integer('max_quantity') ?? 1;
+    if (max < 1 || max > 10) throw const FormatException();
+    final ids = <int>{};
     if (managed) {
       final bot = await actions.ask({'@type': 'getUser', 'user_id': peer});
       final manager = TDParse.primaryUsername(bot);
       if (manager.isEmpty) throw const FormatException();
-      id = await actions.createManagedBot(bot, manager, spec, viaLink: false);
+      final id = await actions.createManagedBot(
+        bot,
+        manager,
+        spec,
+        viaLink: false,
+      );
       if (id == null) return;
-      description = 'Bot · $id';
+      ids.add(id);
     } else {
-      final selected = await NavoRouter.pushPage<ChatSummary>(
+      final picked = await NavoRouter.pushPage<Object>(
         context,
         ChatPickerView(
+          initiallySelected: max > 1 ? <int>{} : null,
+          maxSelection: max > 1 ? max : null,
           chatFilter: (row) {
             if (chat)
-              return spec['chat_is_channel'] == true
+              return channel
                   ? row.kind == ChatKind.channel
                   : row.kind == ChatKind.group;
-            if (row.kind != ChatKind.bot && row.kind != ChatKind.privateChat)
+            if (row.peerIsDeleted ||
+                (row.kind != ChatKind.privateChat && row.kind != ChatKind.bot))
               return false;
             return spec['restrict_user_is_bot'] != true ||
                 (row.kind == ChatKind.bot) == (spec['user_is_bot'] == true);
           },
         ),
       );
-      if (selected == null || !actions.active) return;
-      id = selected.id;
-      if (!chat) {
-        final target = await actions.ask({'@type': 'getChat', 'chat_id': id});
-        if (target.obj('type')?.type != 'chatTypePrivate')
-          throw const FormatException();
-        id = target.obj('type')!.int64('user_id')!;
-      }
-      description = '${selected.title} · $id';
+      if (!actions.active || picked == null) return;
+      if (picked is ChatSummary) ids.add(picked.id);
+      if (picked is Set<int>) ids.addAll(picked);
     }
-    final payload = {
+    if (ids.isEmpty || ids.length > max || ids.contains(0)) return;
+    final payload = <String, dynamic>{
       '@type': chat ? 'shareChatWithBot' : 'shareUsersWithBot',
       'source': {
         '@type': 'keyboardButtonSourceMessage',
@@ -3035,20 +3130,147 @@ class _ChatInputBarState extends State<ChatInputBar> {
         'message_id': source,
       },
       'button_id': spec.integer('id')!,
-      if (chat) 'shared_chat_id': id else 'shared_user_ids': [id],
+      if (chat)
+        'shared_chat_id': ids.single
+      else
+        'shared_user_ids': ids.toList(),
     };
-    await actions.ask({...payload, 'only_check': true});
-    if (!mounted ||
-        !await confirmDialog(
-          context,
-          title: title,
-          message:
-              '$description\n\n${AppStrings.t(AppStringKeys.navoShareBotInfo)}',
-        ) ||
-        !actions.active)
-      return;
-    await actions.ask({...payload, 'only_check': false});
-    if (mounted) showToast(context, AppStringKeys.chatDeleteActionsDone);
+    String? originalRights;
+    String submitLabel = AppStringKeys.confirmOk;
+    Future<String> review() async {
+      final msg = await actions.ask({
+        '@type': 'getMessage',
+        'chat_id': owner.chatId,
+        'message_id': source,
+      });
+      final keyboard = TDParse.replyKeyboardMarkup(msg.obj('reply_markup'));
+      final matches = keyboard?.rows
+          .expand((row) => row)
+          .where((b) => b.request?.integer('id') == buttonId)
+          .toList();
+      if (msg.int64('chat_id') != owner.chatId ||
+          msg.int64('id') != source ||
+          msg.obj('sender_id')?.int64('user_id') != peer ||
+          matches == null ||
+          matches.length != 1 ||
+          matches.single.text != button.text ||
+          matches.single.type != button.type ||
+          !sameBotRequest(matches.single.request, spec)) {
+        throw StateError('Changed or ambiguous button');
+      }
+      await actions.ask({...payload, 'only_check': true});
+      final details = <String>[];
+      if (chat) {
+        final id = ids.single;
+        final target = await actions.ask({'@type': 'getChat', 'chat_id': id});
+        if (target.int64('id') != id || target.str('title') == null)
+          throw const FormatException();
+        details.add('${target.str("title")} · $id');
+        if (spec.obj('bot_administrator_rights') != null ||
+            spec['bot_is_member'] == true) {
+          Future<TdObject> status(int user) async {
+            final res = await actions.ask({
+              '@type': 'getChatMember',
+              'chat_id': id,
+              'member_id': {'@type': 'messageSenderUser', 'user_id': user},
+            });
+            if (res.obj('member_id')?.int64('user_id') != user)
+              throw const FormatException();
+            return res.obj('status')!;
+          }
+
+          final statuses = await Future.wait([
+            status(owner.meId!),
+            status(peer),
+          ]);
+          final snapshot = jsonEncode([
+            owner.meId,
+            peer,
+            id,
+            statuses,
+            target.obj('permissions'),
+          ]);
+          originalRights ??= snapshot;
+          if (originalRights != snapshot)
+            throw StateError('Permissions changed');
+          final grant = botGrant(
+            spec,
+            statuses.first,
+            statuses.last,
+            target.obj('permissions') ?? {},
+          );
+          submitLabel = grant.added.isNotEmpty
+              ? AppStringKeys.botAuthorizeShare
+              : grant.invite
+              ? AppStringKeys.botInviteShare
+              : AppStringKeys.confirmOk;
+          details.add(botRightsSummary(grant, channel: channel));
+        }
+      } else {
+        final users = await Future.wait(
+          ids.map((id) => actions.ask({'@type': 'getUser', 'user_id': id})),
+        );
+        for (final user in users) {
+          if (!ids.contains(user.int64('id')) ||
+              user.obj('type')?.type == 'userTypeDeleted')
+            throw const FormatException();
+          details.add('${TDParse.userName(user)} · ${user.int64("id")}');
+        }
+      }
+      // request_* flags are bot-only in TDLib. Treat all optional public
+      // fields as potentially shared, even when all flags are false.
+      return [
+        ...details,
+        '',
+        AppStrings.t(AppStringKeys.navoBotPossibleFields),
+      ].join('\n');
+    }
+
+    bool shared;
+    try {
+      shared = await confirmBotShare(
+        check: review,
+        confirm: (message) async =>
+            mounted &&
+            actions.active &&
+            await confirmDialog(
+              context,
+              title: title,
+              message: message,
+              confirmText: submitLabel,
+            ),
+        submit: () async {
+          final botChat = await actions.ask({
+            '@type': 'getChat',
+            'chat_id': owner.chatId,
+          });
+          if (botChat.int64('id') != owner.chatId || !actions.active) {
+            throw const FormatException();
+          }
+          await attempt.submit(
+            targets: ids,
+            sharingChat: chat,
+            after: math.max(
+              source,
+              botChat.obj('last_message')?.int64('id') ?? source,
+            ),
+            send: () async {
+              final reply = await actions.ask({
+                ...payload,
+                'only_check': false,
+              });
+              if (reply.type != 'ok') throw StateError('Unknown share outcome');
+            },
+          );
+        },
+      );
+    } catch (_) {
+      if (attempt.pending) return checkShare();
+      rethrow;
+    }
+    if (shared && mounted && actions.active) {
+      showToast(context, AppStringKeys.chatDeleteActionsDone);
+    }
   }
 
   // MARK: - Reply / edit banners
@@ -4380,6 +4602,113 @@ class _ChatInputBarState extends State<ChatInputBar> {
   }
 
   /// 相机: capture a photo or record a video, then open send sheet.
+
+  bool _recordingVideoNote = false;
+  Future<void> _recordVideoNote() async {
+    if (_recordingVideoNote) return;
+    final owner = vm;
+    final id = owner.keyboardClientId,
+        thread = owner.messageThreadId,
+        stars = owner.paidMessageStarCount;
+    bool current() =>
+        mounted &&
+        identical(owner, vm) &&
+        id != null &&
+        owner.keyboardClientId == id &&
+        owner.messageThreadId == thread &&
+        owner.editingMessage == null &&
+        owner.canSendVideoNotes &&
+        stars == owner.paidMessageStarCount;
+    if (!current()) return;
+    if (CallSessionCoordinator.shared.occupied) {
+      showToast(context, AppStrings.t('groupCallMessageRecordingBlocked'));
+      return;
+    }
+    _recordingVideoNote = true;
+    TelegramVideo? clip;
+    try {
+      if (await PermissionSettingsGuide.explainPriorDenial(
+            context,
+            DevicePermission.camera,
+          ) ||
+          !mounted ||
+          !current() ||
+          CallSessionCoordinator.shared.occupied) {
+        return;
+      }
+      final path = DesktopComposerCamera.isSupported
+          ? await openDesktopCameraCapture(
+              context,
+              mode: DesktopCameraMode.video,
+            )
+          : (await ImagePicker().pickVideo(
+              source: ImageSource.camera,
+              preferredCameraDevice: CameraDevice.front,
+              maxDuration: const Duration(seconds: 60),
+            ))?.path;
+      if (path == null) return;
+      final video = clip = await withVideoNoteCapture(path, () async {
+        if (!mounted || !current()) return null;
+        return prepareTelegramVideo(context, path, story: false);
+      });
+      if (video == null || !mounted || !current()) return;
+      var once = false;
+      final result = await showNavoGlassDialog<bool>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, update) => NavoGlassDialog(
+            title: Text(AppStrings.t(AppStringKeys.navoVideoNote)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  height: 200,
+                  child: TelegramVideoPreview(video, circle: true),
+                ),
+                Text(
+                  owner.peerTitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (stars > 0)
+                  Text(
+                    AppStrings.t(AppStringKeys.composerPaidMessageCost, {
+                      'value1': stars,
+                    }),
+                  ),
+                if (owner.canSendOneTimeNote)
+                  FilterChip(
+                    avatar: const Icon(Icons.looks_one_outlined, size: 18),
+                    label: Text(AppStrings.t(AppStringKeys.oneTimeNote)),
+                    selected: once,
+                    onSelected: (v) => update(() => once = v),
+                  ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(AppStrings.t(AppStringKeys.countryPickerCancel)),
+              ),
+              NavoGlassButton(
+                prominent: true,
+                onPressed: () => Navigator.pop(ctx, once),
+                child: Text(AppStrings.t(AppStringKeys.composerSend)),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (result == null || !current()) return;
+      await owner.sendVideoNote(video, once: result, stillConfirmed: current);
+    } catch (_) {
+      if (current()) _pickFailed(AppStrings.t(AppStringKeys.navoVideoNote));
+    } finally {
+      _recordingVideoNote = false;
+      await clip?.discard();
+    }
+  }
+
   Future<void> _takePhoto() async {
     if (CallSessionCoordinator.shared.occupied) {
       showToast(context, AppStrings.t('groupCallMessageRecordingBlocked'));
@@ -4610,21 +4939,42 @@ class _ChatInputBarState extends State<ChatInputBar> {
   }
 
   /// 位置: open a map picker centred on the GPS fix; send the chosen point.
-  Future<void> _sendLocation({bool Function()? isCurrent}) async {
+  Future<void> _sendLocation({
+    bool singleFixOnly = false,
+    bool Function()? isCurrent,
+  }) async {
     final owner = vm;
-    if (!vm.canSendBasicMessages) return;
+    final client = owner.keyboardClientId;
+    final recipient = owner.peerTitle;
+    final stars = owner.paidMessageStarCount;
+    if (!owner.canSendBasicMessages || client == null) return;
+    bool current() =>
+        mounted &&
+        identical(owner, vm) &&
+        owner.keyboardClientId == client &&
+        (isCurrent?.call() ?? true);
     final picked = await NavoRouter.pushPage<LatLng>(
       context,
-      const LocationPickerView(
-        initial: LatLng(39.9087, 116.3975),
+      LocationPickerView(
+        initial: const LatLng(39.9087, 116.3975),
         locateOnOpen: true,
+        recipient: recipient,
+        stars: stars,
+        onShare:
+            singleFixOnly ||
+                !owner.canSendLiveLocation ||
+                recipient.trim().isEmpty
+            ? null
+            : (seconds, visible) => owner.sendLiveLocation(
+                seconds,
+                approvedStars: stars,
+                stillConfirmed: () =>
+                    current() && owner.peerTitle == recipient && visible(),
+              ),
       ),
       pageKey: 'composer-location-picker',
     );
-    if (mounted &&
-        identical(owner, vm) &&
-        picked != null &&
-        (isCurrent?.call() ?? true)) {
+    if (current() && picked != null) {
       owner.sendLocation(picked.latitude, picked.longitude);
     }
   }
@@ -4752,6 +5102,13 @@ class _ChatInputBarState extends State<ChatInputBar> {
           HeroAppIcons.camera.data,
           AppStrings.t(AppStringKeys.composerCamera),
           _takePhoto,
+          false,
+        ),
+      if (vm.canSendVideoNotes && vm.editingMessage == null)
+        (
+          Icons.play_circle_outline_rounded,
+          AppStrings.t(AppStringKeys.navoVideoNote),
+          _recordVideoNote,
           false,
         ),
       if (vm.canSendOtherMessages)

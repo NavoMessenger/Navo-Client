@@ -24,6 +24,8 @@ const timerReasons = <String, String>{
       'Sample local display changes during interaction, stop while idle',
   'lib/call/call_duration_text.dart':
       'Refresh the on-screen call duration in foreground only',
+  'lib/chat/live_location_service.dart':
+      'Expire authorized shares, check permission and retry outstanding stops only while shares exist',
   'lib/chat/private_note_player.dart':
       'Dismiss private playback when local lock, lifecycle or account changes',
   'lib/settings/web_proxy/web_proxy_transport.dart':

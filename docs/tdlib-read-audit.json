@@ -299,8 +299,96 @@
       "reason": "Page/action/protocol data with no complete retained-update contract; not globally memoized (including auth and security checks)"
     },
     {
+      "file": "lib/boost/boost_action_sheet.dart",
+      "line": 86,
+      "owner": "chooseBoostGift",
+      "method": "getUser",
+      "category": "subscription-cache",
+      "reason": "TdClient client-scoped cache; bootstrap only if unknown; live update merge; explicit refresh/command invalidation permitted"
+    },
+    {
+      "file": "lib/boost/boost_action_sheet.dart",
+      "line": 94,
+      "owner": "chooseBoostGift",
+      "method": "getOption",
+      "category": "subscription-cache",
+      "reason": "TdClient client-scoped cache; bootstrap only if unknown; live update merge; explicit refresh/command invalidation permitted"
+    },
+    {
+      "file": "lib/boost/boost_action_sheet.dart",
+      "line": 141,
+      "owner": "read",
+      "method": "getChat",
+      "category": "subscription-cache",
+      "reason": "TdClient client-scoped cache; bootstrap only if unknown; live update merge; explicit refresh/command invalidation permitted"
+    },
+    {
+      "file": "lib/boost/boost_action_sheet.dart",
+      "line": 145,
+      "owner": "read",
+      "method": "getSupergroup",
+      "category": "subscription-cache",
+      "reason": "TdClient client-scoped cache; bootstrap only if unknown; live update merge; explicit refresh/command invalidation permitted"
+    },
+    {
+      "file": "lib/boost/boost_action_sheet.dart",
+      "line": 147,
+      "owner": "read",
+      "method": "getChatBoostStatus",
+      "category": "on-demand-protocol-or-query-only",
+      "reason": "Page/action/protocol data with no complete retained-update contract; not globally memoized (including auth and security checks)"
+    },
+    {
+      "file": "lib/boost/boost_action_sheet.dart",
+      "line": 151,
+      "owner": "read",
+      "method": "getChatBoostLevelFeatures",
+      "category": "on-demand-protocol-or-query-only",
+      "reason": "Page/action/protocol data with no complete retained-update contract; not globally memoized (including auth and security checks)"
+    },
+    {
+      "file": "lib/boost/boost_action_sheet.dart",
+      "line": 161,
+      "owner": "read",
+      "method": "getSupergroupFullInfo",
+      "category": "subscription-cache",
+      "reason": "TdClient client-scoped cache; bootstrap only if unknown; live update merge; explicit refresh/command invalidation permitted"
+    },
+    {
+      "file": "lib/boost/boost_action_sheet.dart",
+      "line": 176,
+      "owner": "manageBoostPerk",
+      "method": "getThemedChatEmojiStatuses",
+      "category": "on-demand-protocol-or-query-only",
+      "reason": "Page/action/protocol data with no complete retained-update contract; not globally memoized (including auth and security checks)"
+    },
+    {
+      "file": "lib/boost/boost_action_sheet.dart",
+      "line": 177,
+      "owner": "manageBoostPerk",
+      "method": "getDefaultChatEmojiStatuses",
+      "category": "on-demand-protocol-or-query-only",
+      "reason": "Page/action/protocol data with no complete retained-update contract; not globally memoized (including auth and security checks)"
+    },
+    {
+      "file": "lib/boost/boost_action_sheet.dart",
+      "line": 178,
+      "owner": "manageBoostPerk",
+      "method": "getDisallowedChatEmojiStatuses",
+      "category": "on-demand-protocol-or-query-only",
+      "reason": "Page/action/protocol data with no complete retained-update contract; not globally memoized (including auth and security checks)"
+    },
+    {
+      "file": "lib/boost/boost_action_sheet.dart",
+      "line": 235,
+      "owner": "manageBoostPerk",
+      "method": "getInstalledStickerSets",
+      "category": "id-detail-bootstrap",
+      "reason": "ID-only update projects cached metadata; getter needed for unknown items; concurrent reads coalesced"
+    },
+    {
       "file": "lib/boost/boost_models.dart",
-      "line": 100,
+      "line": 113,
       "owner": "verify",
       "method": "getChatBoostStatus",
       "category": "on-demand-protocol-or-query-only",
@@ -308,7 +396,7 @@
     },
     {
       "file": "lib/boost/boost_models.dart",
-      "line": 112,
+      "line": 127,
       "owner": "verify",
       "method": "getAvailableChatBoostSlots",
       "category": "on-demand-protocol-or-query-only",
@@ -316,7 +404,7 @@
     },
     {
       "file": "lib/boost/chat_boost_view.dart",
-      "line": 100,
+      "line": 147,
       "owner": "_query",
       "method": "queryTo",
       "category": "dynamic-wrapper",
@@ -324,7 +412,15 @@
     },
     {
       "file": "lib/boost/chat_boost_view.dart",
-      "line": 170,
+      "line": 272,
+      "owner": "_optional",
+      "method": "_query",
+      "category": "dynamic-wrapper",
+      "reason": "Runtime request type is routed through TdClient policy; injected transports/test engines retain their protocol contract"
+    },
+    {
+      "file": "lib/boost/chat_boost_view.dart",
+      "line": 289,
       "owner": "_load",
       "method": "getChatBoostStatus",
       "category": "on-demand-protocol-or-query-only",
@@ -332,15 +428,7 @@
     },
     {
       "file": "lib/boost/chat_boost_view.dart",
-      "line": 175,
-      "owner": "_load",
-      "method": "getAvailableChatBoostSlots",
-      "category": "on-demand-protocol-or-query-only",
-      "reason": "Page/action/protocol data with no complete retained-update contract; not globally memoized (including auth and security checks)"
-    },
-    {
-      "file": "lib/boost/chat_boost_view.dart",
-      "line": 193,
+      "line": 293,
       "owner": "_load",
       "method": "getChat",
       "category": "subscription-cache",
@@ -348,7 +436,7 @@
     },
     {
       "file": "lib/boost/chat_boost_view.dart",
-      "line": 205,
+      "line": 311,
       "owner": "_load",
       "method": "getSupergroup",
       "category": "subscription-cache",
@@ -356,7 +444,7 @@
     },
     {
       "file": "lib/boost/chat_boost_view.dart",
-      "line": 216,
+      "line": 316,
       "owner": "_load",
       "method": "getSupergroupFullInfo",
       "category": "subscription-cache",
@@ -364,7 +452,7 @@
     },
     {
       "file": "lib/boost/chat_boost_view.dart",
-      "line": 229,
+      "line": 318,
       "owner": "_load",
       "method": "getChatBoostFeatures",
       "category": "on-demand-protocol-or-query-only",
@@ -372,15 +460,39 @@
     },
     {
       "file": "lib/boost/chat_boost_view.dart",
-      "line": 242,
+      "line": 322,
       "owner": "_load",
-      "method": "getChatBoosts",
+      "method": "getChatBoostLink",
       "category": "on-demand-protocol-or-query-only",
       "reason": "Page/action/protocol data with no complete retained-update contract; not globally memoized (including auth and security checks)"
     },
     {
       "file": "lib/boost/chat_boost_view.dart",
-      "line": 522,
+      "line": 332,
+      "owner": "_load",
+      "method": "getChatBoostLevelFeatures",
+      "category": "on-demand-protocol-or-query-only",
+      "reason": "Page/action/protocol data with no complete retained-update contract; not globally memoized (including auth and security checks)"
+    },
+    {
+      "file": "lib/boost/chat_boost_view.dart",
+      "line": 423,
+      "owner": "_readSlots",
+      "method": "getAvailableChatBoostSlots",
+      "category": "on-demand-protocol-or-query-only",
+      "reason": "Page/action/protocol data with no complete retained-update contract; not globally memoized (including auth and security checks)"
+    },
+    {
+      "file": "lib/boost/chat_boost_view.dart",
+      "line": 435,
+      "owner": "_resolveSource",
+      "method": "getChat",
+      "category": "subscription-cache",
+      "reason": "TdClient client-scoped cache; bootstrap only if unknown; live update merge; explicit refresh/command invalidation permitted"
+    },
+    {
+      "file": "lib/boost/chat_boost_view.dart",
+      "line": 489,
       "owner": "_loadMoreBoosts",
       "method": "getChatBoosts",
       "category": "on-demand-protocol-or-query-only",
@@ -388,7 +500,15 @@
     },
     {
       "file": "lib/boost/chat_boost_view.dart",
-      "line": 924,
+      "line": 741,
+      "owner": "_buildBody",
+      "method": "getUser",
+      "category": "subscription-cache",
+      "reason": "TdClient client-scoped cache; bootstrap only if unknown; live update merge; explicit refresh/command invalidation permitted"
+    },
+    {
+      "file": "lib/boost/chat_boost_view.dart",
+      "line": 1204,
       "owner": "_refreshPreviousChat",
       "method": "getChatBoostStatus",
       "category": "on-demand-protocol-or-query-only",
@@ -396,15 +516,15 @@
     },
     {
       "file": "lib/boost/my_boosts_view.dart",
-      "line": 57,
+      "line": 59,
       "owner": "_load",
-      "method": "getChatBoostStatus",
+      "method": "getAvailableChatBoostSlots",
       "category": "on-demand-protocol-or-query-only",
       "reason": "Page/action/protocol data with no complete retained-update contract; not globally memoized (including auth and security checks)"
     },
     {
       "file": "lib/boost/my_boosts_view.dart",
-      "line": 73,
+      "line": 84,
       "owner": "_load",
       "method": "getChat",
       "category": "subscription-cache",
@@ -924,7 +1044,7 @@
     },
     {
       "file": "lib/call/call_manager.dart",
-      "line": 1151,
+      "line": 1161,
       "owner": "_resolvePeer",
       "method": "getUser",
       "category": "subscription-cache",
@@ -948,7 +1068,7 @@
     },
     {
       "file": "lib/call/group/group_call_manager.dart",
-      "line": 58,
+      "line": 64,
       "owner": "<initializer>",
       "method": "queryTo",
       "category": "dynamic-wrapper",
@@ -956,7 +1076,7 @@
     },
     {
       "file": "lib/call/group/group_call_manager.dart",
-      "line": 279,
+      "line": 303,
       "owner": "_join",
       "method": "getGroupCall",
       "category": "subscription-cache",
@@ -964,7 +1084,7 @@
     },
     {
       "file": "lib/call/group/group_call_manager.dart",
-      "line": 333,
+      "line": 348,
       "owner": "_join",
       "method": "loadGroupCallParticipants",
       "category": "on-demand-search-pagination",
@@ -972,7 +1092,7 @@
     },
     {
       "file": "lib/call/group/group_call_manager.dart",
-      "line": 491,
+      "line": 502,
       "owner": "_broadcastTime",
       "method": "getGroupCallStreams",
       "category": "on-demand-protocol-or-query-only",
@@ -980,7 +1100,7 @@
     },
     {
       "file": "lib/call/group/group_call_manager.dart",
-      "line": 528,
+      "line": 539,
       "owner": "_broadcastPart",
       "method": "getGroupCallStreamSegment",
       "category": "on-demand-protocol-or-query-only",
@@ -988,7 +1108,7 @@
     },
     {
       "file": "lib/call/group/group_call_manager.dart",
-      "line": 618,
+      "line": 629,
       "owner": "inviteLink",
       "method": "getVideoChatInviteLink",
       "category": "on-demand-protocol-or-query-only",
@@ -996,7 +1116,7 @@
     },
     {
       "file": "lib/call/group/group_call_ui.dart",
-      "line": 166,
+      "line": 167,
       "owner": "openGroupCall",
       "method": "getChat",
       "category": "subscription-cache",
@@ -1004,7 +1124,7 @@
     },
     {
       "file": "lib/call/group/group_call_ui.dart",
-      "line": 169,
+      "line": 170,
       "owner": "openGroupCall",
       "method": "query",
       "category": "dynamic-wrapper",
@@ -1012,7 +1132,7 @@
     },
     {
       "file": "lib/call/group/group_call_ui.dart",
-      "line": 184,
+      "line": 185,
       "owner": "openGroupCall",
       "method": "getGroupCall",
       "category": "subscription-cache",
@@ -1020,7 +1140,7 @@
     },
     {
       "file": "lib/call/group/group_call_ui.dart",
-      "line": 185,
+      "line": 186,
       "owner": "openGroupCall",
       "method": "getVideoChatAvailableParticipants",
       "category": "on-demand-protocol-or-query-only",
@@ -1028,7 +1148,7 @@
     },
     {
       "file": "lib/call/group/group_call_ui.dart",
-      "line": 194,
+      "line": 195,
       "owner": "openGroupCall",
       "method": "getUser",
       "category": "subscription-cache",
@@ -1036,7 +1156,7 @@
     },
     {
       "file": "lib/call/group/group_call_ui.dart",
-      "line": 197,
+      "line": 198,
       "owner": "openGroupCall",
       "method": "getChat",
       "category": "subscription-cache",
@@ -1044,7 +1164,7 @@
     },
     {
       "file": "lib/call/group/group_call_ui.dart",
-      "line": 487,
+      "line": 488,
       "owner": "build",
       "method": "getVideoChatRtmpUrl",
       "category": "on-demand-protocol-or-query-only",
@@ -1052,7 +1172,7 @@
     },
     {
       "file": "lib/call/group/group_call_ui.dart",
-      "line": 503,
+      "line": 504,
       "owner": "build",
       "method": "getVideoChatRtmpUrl",
       "category": "on-demand-protocol-or-query-only",
@@ -1060,7 +1180,7 @@
     },
     {
       "file": "lib/call/group/group_call_ui.dart",
-      "line": 729,
+      "line": 730,
       "owner": "_loadMoreParticipants",
       "method": "loadGroupCallParticipants",
       "category": "on-demand-search-pagination",
@@ -1068,7 +1188,7 @@
     },
     {
       "file": "lib/call/group/group_call_ui.dart",
-      "line": 1355,
+      "line": 1378,
       "owner": "_controlBar",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -1076,7 +1196,7 @@
     },
     {
       "file": "lib/call/group/group_call_ui.dart",
-      "line": 1364,
+      "line": 1387,
       "owner": "_controlBar",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -1084,7 +1204,7 @@
     },
     {
       "file": "lib/call/group/group_call_ui.dart",
-      "line": 1374,
+      "line": 1397,
       "owner": "_controlBar",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -1092,7 +1212,7 @@
     },
     {
       "file": "lib/call/group/group_call_ui.dart",
-      "line": 1395,
+      "line": 1418,
       "owner": "_controlBar",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -1100,7 +1220,7 @@
     },
     {
       "file": "lib/call/group/group_call_ui.dart",
-      "line": 1404,
+      "line": 1445,
       "owner": "_controlBar",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -1108,7 +1228,7 @@
     },
     {
       "file": "lib/call/group/group_call_ui.dart",
-      "line": 1414,
+      "line": 1453,
       "owner": "_controlBar",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -1116,15 +1236,7 @@
     },
     {
       "file": "lib/call/group/group_call_ui.dart",
-      "line": 1422,
-      "owner": "_controlBar",
-      "method": "action",
-      "category": "dynamic-wrapper",
-      "reason": "Runtime request type is routed through TdClient policy; injected transports/test engines retain their protocol contract"
-    },
-    {
-      "file": "lib/call/group/group_call_ui.dart",
-      "line": 1831,
+      "line": 1860,
       "owner": "details",
       "method": "getGroupCall",
       "category": "subscription-cache",
@@ -1132,7 +1244,7 @@
     },
     {
       "file": "lib/call/group/group_call_ui.dart",
-      "line": 1888,
+      "line": 1917,
       "owner": "_start",
       "method": "getChat",
       "category": "subscription-cache",
@@ -1644,7 +1756,7 @@
     },
     {
       "file": "lib/chat/channel_management_view.dart",
-      "line": 102,
+      "line": 103,
       "owner": "_load",
       "method": "getChat",
       "category": "subscription-cache",
@@ -1652,7 +1764,7 @@
     },
     {
       "file": "lib/chat/channel_management_view.dart",
-      "line": 115,
+      "line": 116,
       "owner": "_load",
       "method": "getSupergroup",
       "category": "subscription-cache",
@@ -1660,7 +1772,7 @@
     },
     {
       "file": "lib/chat/channel_management_view.dart",
-      "line": 120,
+      "line": 121,
       "owner": "_load",
       "method": "getSupergroupFullInfo",
       "category": "subscription-cache",
@@ -1668,7 +1780,7 @@
     },
     {
       "file": "lib/chat/channel_management_view.dart",
-      "line": 142,
+      "line": 143,
       "owner": "_load",
       "method": "getChat",
       "category": "subscription-cache",
@@ -1676,7 +1788,7 @@
     },
     {
       "file": "lib/chat/channel_management_view.dart",
-      "line": 164,
+      "line": 165,
       "owner": "_loadSelfRights",
       "method": "getMe",
       "category": "subscription-cache",
@@ -1684,7 +1796,7 @@
     },
     {
       "file": "lib/chat/channel_management_view.dart",
-      "line": 169,
+      "line": 170,
       "owner": "_loadSelfRights",
       "method": "getChatMember",
       "category": "on-demand-protocol-or-query-only",
@@ -1692,7 +1804,7 @@
     },
     {
       "file": "lib/chat/channel_management_view.dart",
-      "line": 189,
+      "line": 190,
       "owner": "_loadReactions",
       "method": "getChat",
       "category": "subscription-cache",
@@ -1700,7 +1812,7 @@
     },
     {
       "file": "lib/chat/channel_management_view.dart",
-      "line": 631,
+      "line": 650,
       "owner": "_editDmPrice",
       "method": "getOption",
       "category": "subscription-cache",
@@ -1708,7 +1820,7 @@
     },
     {
       "file": "lib/chat/channel_management_view.dart",
-      "line": 706,
+      "line": 725,
       "owner": "_readDmPrice",
       "method": "getChat",
       "category": "subscription-cache",
@@ -1716,7 +1828,7 @@
     },
     {
       "file": "lib/chat/channel_management_view.dart",
-      "line": 713,
+      "line": 732,
       "owner": "_readDmPrice",
       "method": "getSupergroup",
       "category": "subscription-cache",
@@ -1724,7 +1836,7 @@
     },
     {
       "file": "lib/chat/channel_management_view.dart",
-      "line": 727,
+      "line": 746,
       "owner": "_refreshDmInfo",
       "method": "getSupergroupFullInfo",
       "category": "subscription-cache",
@@ -1732,7 +1844,7 @@
     },
     {
       "file": "lib/chat/channel_management_view.dart",
-      "line": 1085,
+      "line": 1104,
       "owner": "_load",
       "method": "getMe",
       "category": "subscription-cache",
@@ -1740,7 +1852,7 @@
     },
     {
       "file": "lib/chat/channel_management_view.dart",
-      "line": 1087,
+      "line": 1106,
       "owner": "_load",
       "method": "getSuitableDiscussionChats",
       "category": "on-demand-protocol-or-query-only",
@@ -1748,7 +1860,7 @@
     },
     {
       "file": "lib/chat/channel_management_view.dart",
-      "line": 1092,
+      "line": 1111,
       "owner": "_load",
       "method": "getChat",
       "category": "subscription-cache",
@@ -1756,7 +1868,7 @@
     },
     {
       "file": "lib/chat/channel_management_view.dart",
-      "line": 1098,
+      "line": 1117,
       "owner": "_load",
       "method": "getChatMember",
       "category": "on-demand-protocol-or-query-only",
@@ -1956,7 +2068,7 @@
     },
     {
       "file": "lib/chat/chat_header_menu.dart",
-      "line": 518,
+      "line": 531,
       "owner": "_showConversationWallpaperMenu",
       "method": "getUser",
       "category": "subscription-cache",
@@ -1964,7 +2076,7 @@
     },
     {
       "file": "lib/chat/chat_header_menu.dart",
-      "line": 632,
+      "line": 645,
       "owner": "_exportChatHistory",
       "method": "getChat",
       "category": "subscription-cache",
@@ -2092,7 +2204,7 @@
     },
     {
       "file": "lib/chat/chat_input_bar.dart",
-      "line": 1103,
+      "line": 1108,
       "owner": "_searchMentions",
       "method": "searchChatMembers",
       "category": "on-demand-search-pagination",
@@ -2100,7 +2212,7 @@
     },
     {
       "file": "lib/chat/chat_input_bar.dart",
-      "line": 1126,
+      "line": 1131,
       "owner": "_searchMentions",
       "method": "getUser",
       "category": "subscription-cache",
@@ -2108,7 +2220,7 @@
     },
     {
       "file": "lib/chat/chat_input_bar.dart",
-      "line": 2949,
+      "line": 2979,
       "owner": "_handleBotRequest",
       "method": "getMe",
       "category": "subscription-cache",
@@ -2116,16 +2228,56 @@
     },
     {
       "file": "lib/chat/chat_input_bar.dart",
-      "line": 2998,
-      "owner": "_handleBotRequest",
+      "line": 3060,
+      "owner": "checkShare",
+      "method": "getChatHistory",
+      "category": "on-demand-search-pagination",
+      "reason": "User query/cursor/media or transaction page; result is not replaceable with entity updates"
+    },
+    {
+      "file": "lib/chat/chat_input_bar.dart",
+      "line": 3090,
+      "owner": "_shareBotTargets",
       "method": "getUser",
       "category": "subscription-cache",
       "reason": "TdClient client-scoped cache; bootstrap only if unknown; live update merge; explicit refresh/command invalidation permitted"
     },
     {
       "file": "lib/chat/chat_input_bar.dart",
-      "line": 3023,
-      "owner": "_handleBotRequest",
+      "line": 3142,
+      "owner": "review",
+      "method": "getMessage",
+      "category": "id-detail-bootstrap",
+      "reason": "ID-only update projects cached metadata; getter needed for unknown items; concurrent reads coalesced"
+    },
+    {
+      "file": "lib/chat/chat_input_bar.dart",
+      "line": 3165,
+      "owner": "review",
+      "method": "getChat",
+      "category": "subscription-cache",
+      "reason": "TdClient client-scoped cache; bootstrap only if unknown; live update merge; explicit refresh/command invalidation permitted"
+    },
+    {
+      "file": "lib/chat/chat_input_bar.dart",
+      "line": 3173,
+      "owner": "status",
+      "method": "getChatMember",
+      "category": "on-demand-protocol-or-query-only",
+      "reason": "Page/action/protocol data with no complete retained-update contract; not globally memoized (including auth and security checks)"
+    },
+    {
+      "file": "lib/chat/chat_input_bar.dart",
+      "line": 3211,
+      "owner": "review",
+      "method": "getUser",
+      "category": "subscription-cache",
+      "reason": "TdClient client-scoped cache; bootstrap only if unknown; live update merge; explicit refresh/command invalidation permitted"
+    },
+    {
+      "file": "lib/chat/chat_input_bar.dart",
+      "line": 3244,
+      "owner": "_shareBotTargets",
       "method": "getChat",
       "category": "subscription-cache",
       "reason": "TdClient client-scoped cache; bootstrap only if unknown; live update merge; explicit refresh/command invalidation permitted"
@@ -2236,7 +2388,7 @@
     },
     {
       "file": "lib/chat/chat_picker_view.dart",
-      "line": 118,
+      "line": 122,
       "owner": "_read",
       "method": "queryTo",
       "category": "dynamic-wrapper",
@@ -2244,7 +2396,7 @@
     },
     {
       "file": "lib/chat/chat_picker_view.dart",
-      "line": 143,
+      "line": 147,
       "owner": "_nextPage",
       "method": "getContacts",
       "category": "subscription-cache",
@@ -2252,7 +2404,7 @@
     },
     {
       "file": "lib/chat/chat_picker_view.dart",
-      "line": 301,
+      "line": 306,
       "owner": "_resolve",
       "method": "getUser",
       "category": "subscription-cache",
@@ -2260,7 +2412,7 @@
     },
     {
       "file": "lib/chat/chat_picker_view.dart",
-      "line": 315,
+      "line": 320,
       "owner": "_resolve",
       "method": "getChat",
       "category": "subscription-cache",
@@ -2268,7 +2420,7 @@
     },
     {
       "file": "lib/chat/chat_picker_view.dart",
-      "line": 327,
+      "line": 332,
       "owner": "_resolve",
       "method": "getUser",
       "category": "subscription-cache",
@@ -2276,7 +2428,7 @@
     },
     {
       "file": "lib/chat/chat_picker_view.dart",
-      "line": 338,
+      "line": 343,
       "owner": "_resolve",
       "method": "getSupergroup",
       "category": "subscription-cache",
@@ -2284,7 +2436,7 @@
     },
     {
       "file": "lib/chat/chat_picker_view.dart",
-      "line": 382,
+      "line": 394,
       "owner": "_pick",
       "method": "getChat",
       "category": "subscription-cache",
@@ -2292,7 +2444,7 @@
     },
     {
       "file": "lib/chat/chat_picker_view.dart",
-      "line": 386,
+      "line": 398,
       "owner": "_pick",
       "method": "getSupergroup",
       "category": "subscription-cache",
@@ -2308,7 +2460,7 @@
     },
     {
       "file": "lib/chat/chat_send_permissions.dart",
-      "line": 140,
+      "line": 154,
       "owner": "exempts",
       "method": "getSupergroupFullInfo",
       "category": "subscription-cache",
@@ -2444,7 +2596,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 791,
+      "line": 794,
       "owner": "switchMessageThread",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -2452,7 +2604,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 1654,
+      "line": 1659,
       "owner": "refreshGroupBoost",
       "method": "_queryHeader",
       "category": "dynamic-wrapper",
@@ -2460,7 +2612,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 1655,
+      "line": 1660,
       "owner": "refreshGroupBoost",
       "method": "getChatBoostStatus",
       "category": "on-demand-protocol-or-query-only",
@@ -2468,7 +2620,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 2080,
+      "line": 2085,
       "owner": "_createServiceMessages",
       "method": "_queryTo",
       "category": "dynamic-wrapper",
@@ -2476,7 +2628,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 2271,
+      "line": 2276,
       "owner": "_query",
       "method": "_queryTo",
       "category": "dynamic-wrapper",
@@ -2484,7 +2636,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 2284,
+      "line": 2289,
       "owner": "_queryHeader",
       "method": "_queryTo",
       "category": "dynamic-wrapper",
@@ -2492,7 +2644,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 2285,
+      "line": 2290,
       "owner": "_queryHeader",
       "method": "_queryTo",
       "category": "dynamic-wrapper",
@@ -2500,7 +2652,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 2308,
+      "line": 2313,
       "owner": "query",
       "method": "queryTo",
       "category": "dynamic-wrapper",
@@ -2508,7 +2660,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 2434,
+      "line": 2439,
       "owner": "loadScheduledMessages",
       "method": "getChatScheduledMessages",
       "category": "on-demand-protocol-or-query-only",
@@ -2516,7 +2668,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 2681,
+      "line": 2686,
       "owner": "onAppear",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -2524,7 +2676,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3061,
+      "line": 3066,
       "owner": "_threadHistoryRequest",
       "method": "getDirectMessagesChatTopicHistory",
       "category": "on-demand-search-pagination",
@@ -2532,7 +2684,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3071,
+      "line": 3076,
       "owner": "_threadHistoryRequest",
       "method": "getForumTopicHistory",
       "category": "on-demand-search-pagination",
@@ -2540,7 +2692,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3080,
+      "line": 3085,
       "owner": "_threadHistoryRequest",
       "method": "getMessageThreadHistory",
       "category": "on-demand-search-pagination",
@@ -2548,7 +2700,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3097,
+      "line": 3102,
       "owner": "query",
       "method": "_query",
       "category": "dynamic-wrapper",
@@ -2556,7 +2708,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3097,
+      "line": 3102,
       "owner": "query",
       "method": "_queryTo",
       "category": "dynamic-wrapper",
@@ -2564,7 +2716,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3104,
+      "line": 3109,
       "owner": "_queryThreadHistory",
       "method": "query",
       "category": "dynamic-wrapper",
@@ -2572,7 +2724,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3129,
+      "line": 3134,
       "owner": "_loadMe",
       "method": "getMe",
       "category": "subscription-cache",
@@ -2580,7 +2732,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3143,
+      "line": 3148,
       "owner": "_loadAvailableMessageSenders",
       "method": "_queryHeader",
       "category": "dynamic-wrapper",
@@ -2588,7 +2740,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3144,
+      "line": 3149,
       "owner": "_loadAvailableMessageSenders",
       "method": "getChatAvailableMessageSenders",
       "category": "on-demand-protocol-or-query-only",
@@ -2596,7 +2748,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3165,
+      "line": 3170,
       "owner": "_loadAvailableMessageSenders",
       "method": "_queryHeader",
       "category": "dynamic-wrapper",
@@ -2604,7 +2756,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3166,
+      "line": 3171,
       "owner": "_loadAvailableMessageSenders",
       "method": "getChat",
       "category": "subscription-cache",
@@ -2612,7 +2764,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3215,
+      "line": 3220,
       "owner": "_messageSenderOption",
       "method": "getUser",
       "category": "subscription-cache",
@@ -2620,7 +2772,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3238,
+      "line": 3243,
       "owner": "_messageSenderOption",
       "method": "getChat",
       "category": "subscription-cache",
@@ -2628,7 +2780,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3497,
+      "line": 3502,
       "owner": "sendTyping",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -2636,7 +2788,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3685,
+      "line": 3690,
       "owner": "_clearRemoteDraftInScope",
       "method": "_queryTo",
       "category": "dynamic-wrapper",
@@ -2644,7 +2796,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 3720,
+      "line": 3725,
       "owner": "submit",
       "method": "_queryTo",
       "category": "dynamic-wrapper",
@@ -2652,7 +2804,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 4070,
+      "line": 4075,
       "owner": "_restoreDraftReply",
       "method": "getMessage",
       "category": "id-detail-bootstrap",
@@ -2660,7 +2812,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 4247,
+      "line": 4252,
       "owner": "_entitiesWithTdDetection",
       "method": "getTextEntities",
       "category": "on-demand-protocol-or-query-only",
@@ -2668,7 +2820,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 4452,
+      "line": 4457,
       "owner": "_dispatchMedia",
       "method": "sendTo",
       "category": "dynamic-wrapper",
@@ -2676,7 +2828,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 4458,
+      "line": 4463,
       "owner": "_dispatchOutgoing",
       "method": "sendTo",
       "category": "dynamic-wrapper",
@@ -2684,7 +2836,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 4719,
+      "line": 4724,
       "owner": "_formattedCaption",
       "method": "getTextEntities",
       "category": "on-demand-protocol-or-query-only",
@@ -2692,7 +2844,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 4735,
+      "line": 4740,
       "owner": "_formattedCaption",
       "method": "getTextEntities",
       "category": "on-demand-protocol-or-query-only",
@@ -2700,7 +2852,23 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 4994,
+      "line": 4912,
+      "owner": "sendLiveLocation",
+      "method": "send",
+      "category": "dynamic-wrapper",
+      "reason": "Runtime request type is routed through TdClient policy; injected transports/test engines retain their protocol contract"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 5003,
+      "owner": "sendVideoNote",
+      "method": "queryTo",
+      "category": "dynamic-wrapper",
+      "reason": "Runtime request type is routed through TdClient policy; injected transports/test engines retain their protocol contract"
+    },
+    {
+      "file": "lib/chat/chat_view_model.dart",
+      "line": 5085,
       "owner": "sendAudioFromMessage",
       "method": "_queryTo",
       "category": "dynamic-wrapper",
@@ -2708,7 +2876,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 5003,
+      "line": 5094,
       "owner": "sendAudioFromMessage",
       "method": "_query",
       "category": "dynamic-wrapper",
@@ -2716,7 +2884,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 5089,
+      "line": 5180,
       "owner": "sendPoll",
       "method": "_queryTo",
       "category": "dynamic-wrapper",
@@ -2724,7 +2892,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 5135,
+      "line": 5226,
       "owner": "repeatMessage",
       "method": "_query",
       "category": "dynamic-wrapper",
@@ -2732,7 +2900,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 5197,
+      "line": 5288,
       "owner": "submitBotCommand",
       "method": "_queryTo",
       "category": "dynamic-wrapper",
@@ -2740,7 +2908,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 5214,
+      "line": 5305,
       "owner": "answerCallbackButton",
       "method": "getCallbackQueryAnswer",
       "category": "on-demand-protocol-or-query-only",
@@ -2748,7 +2916,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 5319,
+      "line": 5410,
       "owner": "saveToFavoritesMany",
       "method": "getMe",
       "category": "subscription-cache",
@@ -2756,7 +2924,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 5453,
+      "line": 5544,
       "owner": "submitMessageReport",
       "method": "_query",
       "category": "dynamic-wrapper",
@@ -2764,7 +2932,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 5534,
+      "line": 5625,
       "owner": "actionBarAddContact",
       "method": "getUser",
       "category": "subscription-cache",
@@ -2772,7 +2940,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 5540,
+      "line": 5631,
       "owner": "actionBarAddContact",
       "method": "_query",
       "category": "dynamic-wrapper",
@@ -2780,7 +2948,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 5576,
+      "line": 5667,
       "owner": "actionBarBlockPeer",
       "method": "_query",
       "category": "dynamic-wrapper",
@@ -2788,7 +2956,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 5624,
+      "line": 5715,
       "owner": "actionBarReportSpam",
       "method": "_query",
       "category": "dynamic-wrapper",
@@ -2796,7 +2964,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 5672,
+      "line": 5763,
       "owner": "_reportTelegramContent",
       "method": "_query",
       "category": "dynamic-wrapper",
@@ -2804,7 +2972,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 5965,
+      "line": 6056,
       "owner": "_loadLatestHistory",
       "method": "getChatHistory",
       "category": "on-demand-search-pagination",
@@ -2812,7 +2980,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 5973,
+      "line": 6064,
       "owner": "_loadLatestHistory",
       "method": "_queryTo",
       "category": "dynamic-wrapper",
@@ -2820,7 +2988,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6003,
+      "line": 6094,
       "owner": "_prefetchInitialLatestPage",
       "method": "getChatHistory",
       "category": "on-demand-search-pagination",
@@ -2828,7 +2996,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6073,
+      "line": 6164,
       "owner": "_refreshInitialLatestPageFromNetwork",
       "method": "getChatHistory",
       "category": "on-demand-search-pagination",
@@ -2836,7 +3004,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6269,
+      "line": 6360,
       "owner": "_loadChatHeader",
       "method": "getChat",
       "category": "subscription-cache",
@@ -2844,7 +3012,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6294,
+      "line": 6385,
       "owner": "_loadChatHeader",
       "method": "getSupergroup",
       "category": "subscription-cache",
@@ -2852,7 +3020,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6460,
+      "line": 6551,
       "owner": "query",
       "method": "_queryHeader",
       "category": "dynamic-wrapper",
@@ -2860,7 +3028,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6469,
+      "line": 6560,
       "owner": "_enrichChatHeader",
       "method": "getMe",
       "category": "subscription-cache",
@@ -2868,7 +3036,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6478,
+      "line": 6569,
       "owner": "_enrichChatHeader",
       "method": "getUser",
       "category": "subscription-cache",
@@ -2876,7 +3044,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6508,
+      "line": 6599,
       "owner": "_enrichChatHeader",
       "method": "getUser",
       "category": "subscription-cache",
@@ -2884,7 +3052,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6528,
+      "line": 6619,
       "owner": "_enrichChatHeader",
       "method": "getBasicGroup",
       "category": "subscription-cache",
@@ -2892,7 +3060,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6549,
+      "line": 6640,
       "owner": "_enrichChatHeader",
       "method": "getSupergroup",
       "category": "subscription-cache",
@@ -2900,7 +3068,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6628,
+      "line": 6719,
       "owner": "_loadSecretChatState",
       "method": "_queryHeader",
       "category": "dynamic-wrapper",
@@ -2908,7 +3076,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6629,
+      "line": 6720,
       "owner": "_loadSecretChatState",
       "method": "getSecretChat",
       "category": "on-demand-protocol-or-query-only",
@@ -2916,7 +3084,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6727,
+      "line": 6818,
       "owner": "_refreshMessageFromContent",
       "method": "getMessage",
       "category": "id-detail-bootstrap",
@@ -2924,7 +3092,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6809,
+      "line": 6900,
       "owner": "query",
       "method": "_queryHeader",
       "category": "dynamic-wrapper",
@@ -2932,7 +3100,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6812,
+      "line": 6903,
       "owner": "_loadSupergroupFullInfo",
       "method": "getSupergroupFullInfo",
       "category": "subscription-cache",
@@ -2940,7 +3108,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6843,
+      "line": 6934,
       "owner": "query",
       "method": "_queryHeader",
       "category": "dynamic-wrapper",
@@ -2948,7 +3116,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6846,
+      "line": 6937,
       "owner": "_loadBasicGroupFullInfo",
       "method": "getBasicGroupFullInfo",
       "category": "subscription-cache",
@@ -2956,7 +3124,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6868,
+      "line": 6959,
       "owner": "query",
       "method": "_queryHeader",
       "category": "dynamic-wrapper",
@@ -2964,7 +3132,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6872,
+      "line": 6963,
       "owner": "_loadPrivatePaidMessageInfo",
       "method": "getUserFullInfo",
       "category": "subscription-cache",
@@ -2972,7 +3140,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 6905,
+      "line": 6996,
       "owner": "loadForumTopics",
       "method": "_queryTo",
       "category": "dynamic-wrapper",
@@ -2980,7 +3148,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 7003,
+      "line": 7094,
       "owner": "loadDirectMessagesTopics",
       "method": "_queryHeader",
       "category": "dynamic-wrapper",
@@ -2988,7 +3156,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 7008,
+      "line": 7099,
       "owner": "loadDirectMessagesTopics",
       "method": "_queryHeader",
       "category": "dynamic-wrapper",
@@ -2996,7 +3164,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 7009,
+      "line": 7100,
       "owner": "loadDirectMessagesTopics",
       "method": "loadDirectMessagesChatTopics",
       "category": "on-demand-search-pagination",
@@ -3004,7 +3172,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 7084,
+      "line": 7175,
       "owner": "_resolveDmSender",
       "method": "_queryHeader",
       "category": "dynamic-wrapper",
@@ -3012,7 +3180,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 7085,
+      "line": 7176,
       "owner": "_resolveDmSender",
       "method": "getUser",
       "category": "subscription-cache",
@@ -3020,7 +3188,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 7091,
+      "line": 7182,
       "owner": "_resolveDmSender",
       "method": "_queryHeader",
       "category": "dynamic-wrapper",
@@ -3028,7 +3196,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 7092,
+      "line": 7183,
       "owner": "_resolveDmSender",
       "method": "getChat",
       "category": "subscription-cache",
@@ -3036,7 +3204,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 7565,
+      "line": 7656,
       "owner": "toggleMute",
       "method": "getChat",
       "category": "subscription-cache",
@@ -3044,7 +3212,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 7602,
+      "line": 7693,
       "owner": "joinChat",
       "method": "_queryTo",
       "category": "dynamic-wrapper",
@@ -3052,7 +3220,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 7671,
+      "line": 7762,
       "owner": "_loadPinnedMessage",
       "method": "getChatPinnedMessage",
       "category": "on-demand-protocol-or-query-only",
@@ -3060,7 +3228,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 7673,
+      "line": 7764,
       "owner": "_loadPinnedMessage",
       "method": "_query",
       "category": "dynamic-wrapper",
@@ -3068,7 +3236,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 7674,
+      "line": 7765,
       "owner": "_loadPinnedMessage",
       "method": "_queryTo",
       "category": "dynamic-wrapper",
@@ -3076,7 +3244,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 7684,
+      "line": 7775,
       "owner": "_loadPinnedMessage",
       "method": "searchChatMessages",
       "category": "on-demand-search-pagination",
@@ -3084,7 +3252,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 7698,
+      "line": 7789,
       "owner": "_loadPinnedMessage",
       "method": "searchMessagesFilterPinned",
       "category": "on-demand-search-pagination",
@@ -3092,7 +3260,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 7701,
+      "line": 7792,
       "owner": "_loadPinnedMessage",
       "method": "_query",
       "category": "dynamic-wrapper",
@@ -3100,7 +3268,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 7702,
+      "line": 7793,
       "owner": "_loadPinnedMessage",
       "method": "_queryTo",
       "category": "dynamic-wrapper",
@@ -3108,7 +3276,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 8064,
+      "line": 8155,
       "owner": "_loadAroundMessage",
       "method": "getChatHistory",
       "category": "on-demand-search-pagination",
@@ -3116,7 +3284,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 8142,
+      "line": 8233,
       "owner": "_loadUnreadWindow",
       "method": "getChatHistory",
       "category": "on-demand-search-pagination",
@@ -3124,7 +3292,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 8150,
+      "line": 8241,
       "owner": "_loadUnreadWindow",
       "method": "getChatHistory",
       "category": "on-demand-search-pagination",
@@ -3132,7 +3300,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 8221,
+      "line": 8312,
       "owner": "_fetchHistoryPage",
       "method": "getChatHistory",
       "category": "on-demand-search-pagination",
@@ -3140,7 +3308,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 8230,
+      "line": 8321,
       "owner": "_fetchHistoryPage",
       "method": "_query",
       "category": "dynamic-wrapper",
@@ -3148,7 +3316,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 8231,
+      "line": 8322,
       "owner": "_fetchHistoryPage",
       "method": "_queryTo",
       "category": "dynamic-wrapper",
@@ -3156,7 +3324,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 8356,
+      "line": 8447,
       "owner": "_sendViewReceipt",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -3164,7 +3332,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 8817,
+      "line": 8908,
       "owner": "_findUnreadAttention",
       "method": "_query",
       "category": "dynamic-wrapper",
@@ -3172,7 +3340,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 8817,
+      "line": 8908,
       "owner": "_findUnreadAttention",
       "method": "_queryTo",
       "category": "dynamic-wrapper",
@@ -3180,7 +3348,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 9991,
+      "line": 10082,
       "owner": "reactionUsers",
       "method": "getMessageAddedReactions",
       "category": "on-demand-protocol-or-query-only",
@@ -3188,7 +3356,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 10041,
+      "line": 10132,
       "owner": "_reactionSenderInfo",
       "method": "getUser",
       "category": "subscription-cache",
@@ -3196,7 +3364,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 10060,
+      "line": 10151,
       "owner": "_reactionSenderInfo",
       "method": "getChat",
       "category": "subscription-cache",
@@ -3204,7 +3372,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 10479,
+      "line": 10570,
       "owner": "query",
       "method": "_queryTo",
       "category": "dynamic-wrapper",
@@ -3212,7 +3380,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 10491,
+      "line": 10582,
       "owner": "_queryQuotedMessage",
       "method": "getMessageLocally",
       "category": "id-detail-bootstrap",
@@ -3220,7 +3388,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 10501,
+      "line": 10592,
       "owner": "_queryQuotedMessage",
       "method": "getRepliedMessage",
       "category": "on-demand-protocol-or-query-only",
@@ -3228,7 +3396,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 10660,
+      "line": 10751,
       "owner": "_loadQuotedSenderName",
       "method": "getUser",
       "category": "subscription-cache",
@@ -3236,7 +3404,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 10663,
+      "line": 10754,
       "owner": "_loadQuotedSenderName",
       "method": "getChat",
       "category": "subscription-cache",
@@ -3244,7 +3412,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 11613,
+      "line": 11704,
       "owner": "_resolveViaBotUsername",
       "method": "getUser",
       "category": "subscription-cache",
@@ -3252,7 +3420,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 11628,
+      "line": 11719,
       "owner": "_resolveForwardName",
       "method": "getUser",
       "category": "subscription-cache",
@@ -3260,7 +3428,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 11631,
+      "line": 11722,
       "owner": "_resolveForwardName",
       "method": "getChat",
       "category": "subscription-cache",
@@ -3268,7 +3436,7 @@
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 11755,
+      "line": 11846,
       "owner": "_resolveRole",
       "method": "getChatMember",
       "category": "on-demand-protocol-or-query-only",
@@ -3420,7 +3588,7 @@
     },
     {
       "file": "lib/chat/group_management_view.dart",
-      "line": 134,
+      "line": 135,
       "owner": "_load",
       "method": "getChat",
       "category": "subscription-cache",
@@ -3428,7 +3596,7 @@
     },
     {
       "file": "lib/chat/group_management_view.dart",
-      "line": 150,
+      "line": 151,
       "owner": "_load",
       "method": "getSupergroup",
       "category": "subscription-cache",
@@ -3436,7 +3604,7 @@
     },
     {
       "file": "lib/chat/group_management_view.dart",
-      "line": 159,
+      "line": 160,
       "owner": "_load",
       "method": "getSupergroupFullInfo",
       "category": "subscription-cache",
@@ -3444,7 +3612,7 @@
     },
     {
       "file": "lib/chat/group_management_view.dart",
-      "line": 174,
+      "line": 175,
       "owner": "_load",
       "method": "getBasicGroupFullInfo",
       "category": "subscription-cache",
@@ -3452,7 +3620,7 @@
     },
     {
       "file": "lib/chat/group_management_view.dart",
-      "line": 194,
+      "line": 195,
       "owner": "_loadSelfRights",
       "method": "getMe",
       "category": "subscription-cache",
@@ -3460,7 +3628,7 @@
     },
     {
       "file": "lib/chat/group_management_view.dart",
-      "line": 199,
+      "line": 200,
       "owner": "_loadSelfRights",
       "method": "getChatMember",
       "category": "on-demand-protocol-or-query-only",
@@ -3468,7 +3636,7 @@
     },
     {
       "file": "lib/chat/group_management_view.dart",
-      "line": 864,
+      "line": 883,
       "owner": "_changeBoostThreshold",
       "method": "getSupergroupFullInfo",
       "category": "subscription-cache",
@@ -3684,7 +3852,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 403,
+      "line": 404,
       "owner": "_openTelegramLink",
       "method": "searchUserByToken",
       "category": "on-demand-search-pagination",
@@ -3692,7 +3860,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 415,
+      "line": 416,
       "owner": "_openTelegramLink",
       "method": "getChat",
       "category": "subscription-cache",
@@ -3700,7 +3868,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 541,
+      "line": 542,
       "owner": "_openTelegramLink",
       "method": "getMe",
       "category": "subscription-cache",
@@ -3708,7 +3876,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 590,
+      "line": 591,
       "owner": "_openTelegramLink",
       "method": "getMe",
       "category": "subscription-cache",
@@ -3716,7 +3884,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 637,
+      "line": 638,
       "owner": "_openTelegramLink",
       "method": "getWebPageInstantView",
       "category": "on-demand-protocol-or-query-only",
@@ -3724,7 +3892,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 678,
+      "line": 679,
       "owner": "_openTelegramLink",
       "method": "searchPublicChat",
       "category": "on-demand-search-pagination",
@@ -3732,7 +3900,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 689,
+      "line": 690,
       "owner": "_openTelegramLink",
       "method": "searchPublicChat",
       "category": "on-demand-search-pagination",
@@ -3740,7 +3908,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 696,
+      "line": 697,
       "owner": "_openTelegramLink",
       "method": "getUser",
       "category": "subscription-cache",
@@ -3748,7 +3916,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1188,
+      "line": 1189,
       "owner": "_openTelegramFallback",
       "method": "getMessageLinkInfo",
       "category": "on-demand-protocol-or-query-only",
@@ -3756,7 +3924,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1232,
+      "line": 1233,
       "owner": "_openTelegramFallback",
       "method": "queryTo",
       "category": "dynamic-wrapper",
@@ -3764,7 +3932,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1354,
+      "line": 1355,
       "owner": "_resolvePublicChatId",
       "method": "getChat",
       "category": "subscription-cache",
@@ -3772,7 +3940,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1373,
+      "line": 1374,
       "owner": "_resolvePublicChatId",
       "method": "searchPublicChat",
       "category": "on-demand-search-pagination",
@@ -3780,7 +3948,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1427,
+      "line": 1428,
       "owner": "_openStory",
       "method": "getStoryAlbumStories",
       "category": "on-demand-protocol-or-query-only",
@@ -3788,7 +3956,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1444,
+      "line": 1445,
       "owner": "_openStory",
       "method": "getChatActiveStories",
       "category": "on-demand-protocol-or-query-only",
@@ -3796,7 +3964,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1502,
+      "line": 1503,
       "owner": "_addBotToChannelFromLink",
       "method": "getChat",
       "category": "subscription-cache",
@@ -3804,7 +3972,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1571,
+      "line": 1572,
       "owner": "_openBotStart",
       "method": "getChat",
       "category": "subscription-cache",
@@ -3812,7 +3980,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1607,
+      "line": 1608,
       "owner": "_openBotStartInGroup",
       "method": "getChat",
       "category": "subscription-cache",
@@ -3820,7 +3988,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1685,
+      "line": 1686,
       "owner": "_openSavedMessages",
       "method": "getOption",
       "category": "subscription-cache",
@@ -3828,7 +3996,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1706,
+      "line": 1707,
       "owner": "_openStickerSet",
       "method": "searchStickerSet",
       "category": "on-demand-search-pagination",
@@ -3836,7 +4004,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1726,
+      "line": 1727,
       "owner": "_openBusinessChat",
       "method": "getBusinessChatLinkInfo",
       "category": "on-demand-protocol-or-query-only",
@@ -3844,7 +4012,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1754,
+      "line": 1755,
       "owner": "_showDeepLinkInfo",
       "method": "getDeepLinkInfo",
       "category": "on-demand-protocol-or-query-only",
@@ -3852,7 +4020,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1762,
+      "line": 1763,
       "owner": "_resolveMessageIdForChat",
       "method": "getChat",
       "category": "subscription-cache",
@@ -3860,7 +4028,7 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1810,
+      "line": 1811,
       "owner": "_openChat",
       "method": "getChat",
       "category": "subscription-cache",
@@ -3868,11 +4036,67 @@
     },
     {
       "file": "lib/chat/link_handler.dart",
-      "line": 1879,
+      "line": 1880,
       "owner": "joinChatInviteWithConfirmation",
       "method": "queryTo",
       "category": "dynamic-wrapper",
       "reason": "Runtime request type is routed through TdClient policy; injected transports/test engines retain their protocol contract"
+    },
+    {
+      "file": "lib/chat/live_location_service.dart",
+      "line": 237,
+      "owner": "_identify",
+      "method": "getMe",
+      "category": "subscription-cache",
+      "reason": "TdClient client-scoped cache; bootstrap only if unknown; live update merge; explicit refresh/command invalidation permitted"
+    },
+    {
+      "file": "lib/chat/live_location_service.dart",
+      "line": 244,
+      "owner": "_identify",
+      "method": "getActiveSessions",
+      "category": "on-demand-protocol-or-query-only",
+      "reason": "Page/action/protocol data with no complete retained-update contract; not globally memoized (including auth and security checks)"
+    },
+    {
+      "file": "lib/chat/live_location_service.dart",
+      "line": 305,
+      "owner": "send",
+      "method": "queryTo",
+      "category": "dynamic-wrapper",
+      "reason": "Runtime request type is routed through TdClient policy; injected transports/test engines retain their protocol contract"
+    },
+    {
+      "file": "lib/chat/live_location_service.dart",
+      "line": 508,
+      "owner": "_tryStop",
+      "method": "queryTo",
+      "category": "dynamic-wrapper",
+      "reason": "Runtime request type is routed through TdClient policy; injected transports/test engines retain their protocol contract"
+    },
+    {
+      "file": "lib/chat/live_location_service.dart",
+      "line": 547,
+      "owner": "_verifyEnded",
+      "method": "getMessage",
+      "category": "id-detail-bootstrap",
+      "reason": "ID-only update projects cached metadata; getter needed for unknown items; concurrent reads coalesced"
+    },
+    {
+      "file": "lib/chat/live_location_service.dart",
+      "line": 636,
+      "owner": "_edit",
+      "method": "queryTo",
+      "category": "dynamic-wrapper",
+      "reason": "Runtime request type is routed through TdClient policy; injected transports/test engines retain their protocol contract"
+    },
+    {
+      "file": "lib/chat/live_location_tracker.dart",
+      "line": 92,
+      "owner": "_refresh",
+      "method": "getMessage",
+      "category": "id-detail-bootstrap",
+      "reason": "ID-only update projects cached metadata; getter needed for unknown items; concurrent reads coalesced"
     },
     {
       "file": "lib/chat/login_url_handler.dart",
@@ -4212,7 +4436,7 @@
     },
     {
       "file": "lib/chat/service_message_row.dart",
-      "line": 834,
+      "line": 960,
       "owner": "acquire",
       "method": "queryTo",
       "category": "dynamic-wrapper",
@@ -4524,7 +4748,7 @@
     },
     {
       "file": "lib/chats/chat_list_view.dart",
-      "line": 1411,
+      "line": 1392,
       "owner": "_contextMenuEntriesForChat",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -4532,7 +4756,7 @@
     },
     {
       "file": "lib/chats/chat_list_view.dart",
-      "line": 1416,
+      "line": 1397,
       "owner": "_contextMenuEntriesForChat",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -4540,7 +4764,7 @@
     },
     {
       "file": "lib/chats/chat_list_view.dart",
-      "line": 1431,
+      "line": 1412,
       "owner": "_contextMenuEntriesForChat",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -4548,7 +4772,7 @@
     },
     {
       "file": "lib/chats/chat_list_view.dart",
-      "line": 1439,
+      "line": 1420,
       "owner": "_contextMenuEntriesForChat",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -4556,7 +4780,7 @@
     },
     {
       "file": "lib/chats/chat_list_view.dart",
-      "line": 1451,
+      "line": 1432,
       "owner": "_contextMenuEntriesForChat",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -4564,7 +4788,7 @@
     },
     {
       "file": "lib/chats/chat_list_view.dart",
-      "line": 1461,
+      "line": 1442,
       "owner": "_contextMenuEntriesForChat",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -4572,7 +4796,7 @@
     },
     {
       "file": "lib/chats/chat_list_view.dart",
-      "line": 1477,
+      "line": 1458,
       "owner": "_contextMenuEntriesForChat",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -4580,7 +4804,7 @@
     },
     {
       "file": "lib/chats/chat_list_view.dart",
-      "line": 1482,
+      "line": 1463,
       "owner": "_contextMenuEntriesForChat",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -4588,7 +4812,7 @@
     },
     {
       "file": "lib/chats/chat_list_view.dart",
-      "line": 1502,
+      "line": 1483,
       "owner": "_submenuFor",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -4596,7 +4820,7 @@
     },
     {
       "file": "lib/chats/chat_list_view.dart",
-      "line": 1507,
+      "line": 1488,
       "owner": "_submenuFor",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -4604,7 +4828,7 @@
     },
     {
       "file": "lib/chats/chat_list_view.dart",
-      "line": 1512,
+      "line": 1493,
       "owner": "_submenuFor",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -4612,7 +4836,7 @@
     },
     {
       "file": "lib/chats/chat_list_view.dart",
-      "line": 1517,
+      "line": 1498,
       "owner": "_submenuFor",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -4620,7 +4844,7 @@
     },
     {
       "file": "lib/chats/chat_list_view.dart",
-      "line": 1528,
+      "line": 1509,
       "owner": "_submenuFor",
       "method": "action",
       "category": "dynamic-wrapper",
@@ -4852,7 +5076,7 @@
     },
     {
       "file": "lib/community_passport/community_badge_actions.dart",
-      "line": 162,
+      "line": 171,
       "owner": "sendClaimCard",
       "method": "getMe",
       "category": "subscription-cache",
@@ -4860,7 +5084,7 @@
     },
     {
       "file": "lib/community_passport/community_badge_actions.dart",
-      "line": 251,
+      "line": 260,
       "owner": "_optionLimit",
       "method": "getOption",
       "category": "subscription-cache",
@@ -4868,7 +5092,7 @@
     },
     {
       "file": "lib/community_passport/community_badge_actions.dart",
-      "line": 275,
+      "line": 284,
       "owner": "appendCommunityBadgeToBio",
       "method": "getMe",
       "category": "subscription-cache",
@@ -4876,7 +5100,7 @@
     },
     {
       "file": "lib/community_passport/community_badge_actions.dart",
-      "line": 287,
+      "line": 296,
       "owner": "appendCommunityBadgeToBio",
       "method": "getUserFullInfo",
       "category": "subscription-cache",
@@ -4884,7 +5108,7 @@
     },
     {
       "file": "lib/community_passport/community_badge_actions.dart",
-      "line": 360,
+      "line": 376,
       "owner": "publishCommunityBadgeStory",
       "method": "getMe",
       "category": "subscription-cache",
@@ -4892,7 +5116,7 @@
     },
     {
       "file": "lib/community_passport/community_badge_actions.dart",
-      "line": 393,
+      "line": 416,
       "owner": "publishCommunityBadgeStory",
       "method": "getOption",
       "category": "subscription-cache",
@@ -5428,7 +5652,31 @@
     },
     {
       "file": "lib/gift/gift_auction_view.dart",
-      "line": 81,
+      "line": 119,
+      "owner": "_user",
+      "method": "getUser",
+      "category": "subscription-cache",
+      "reason": "TdClient client-scoped cache; bootstrap only if unknown; live update merge; explicit refresh/command invalidation permitted"
+    },
+    {
+      "file": "lib/gift/gift_auction_view.dart",
+      "line": 151,
+      "owner": "choose",
+      "method": "getOption",
+      "category": "subscription-cache",
+      "reason": "TdClient client-scoped cache; bootstrap only if unknown; live update merge; explicit refresh/command invalidation permitted"
+    },
+    {
+      "file": "lib/gift/gift_auction_view.dart",
+      "line": 170,
+      "owner": "wins",
+      "method": "getGiftAuctionAcquiredGifts",
+      "category": "on-demand-protocol-or-query-only",
+      "reason": "Page/action/protocol data with no complete retained-update contract; not globally memoized (including auth and security checks)"
+    },
+    {
+      "file": "lib/gift/gift_auction_view.dart",
+      "line": 226,
       "owner": "query",
       "method": "queryTo",
       "category": "dynamic-wrapper",
@@ -5436,7 +5684,7 @@
     },
     {
       "file": "lib/gift/gift_auction_view.dart",
-      "line": 87,
+      "line": 232,
       "owner": "fetch",
       "method": "getGiftAuctionState",
       "category": "on-demand-protocol-or-query-only",
@@ -5444,11 +5692,19 @@
     },
     {
       "file": "lib/gift/gift_auction_view.dart",
-      "line": 111,
+      "line": 256,
       "owner": "refresh",
       "method": "getMe",
       "category": "subscription-cache",
       "reason": "TdClient client-scoped cache; bootstrap only if unknown; live update merge; explicit refresh/command invalidation permitted"
+    },
+    {
+      "file": "lib/gift/gift_auction_view.dart",
+      "line": 361,
+      "owner": "bid",
+      "method": "query",
+      "category": "dynamic-wrapper",
+      "reason": "Runtime request type is routed through TdClient policy; injected transports/test engines retain their protocol contract"
     },
     {
       "file": "lib/gift/gift_bubble.dart",
@@ -5700,7 +5956,7 @@
     },
     {
       "file": "lib/giveaway/giveaway_service.dart",
-      "line": 31,
+      "line": 28,
       "owner": "<initializer>",
       "method": "queryTo",
       "category": "dynamic-wrapper",
@@ -5708,7 +5964,7 @@
     },
     {
       "file": "lib/giveaway/giveaway_service.dart",
-      "line": 48,
+      "line": 45,
       "owner": "ask",
       "method": "_query",
       "category": "dynamic-wrapper",
@@ -5716,7 +5972,7 @@
     },
     {
       "file": "lib/giveaway/giveaway_service.dart",
-      "line": 55,
+      "line": 52,
       "owner": "me",
       "method": "getMe",
       "category": "subscription-cache",
@@ -5724,7 +5980,7 @@
     },
     {
       "file": "lib/giveaway/giveaway_service.dart",
-      "line": 61,
+      "line": 58,
       "owner": "chat",
       "method": "getChat",
       "category": "subscription-cache",
@@ -5732,7 +5988,7 @@
     },
     {
       "file": "lib/giveaway/giveaway_service.dart",
-      "line": 70,
+      "line": 67,
       "owner": "chat",
       "method": "getSupergroup",
       "category": "subscription-cache",
@@ -5740,7 +5996,7 @@
     },
     {
       "file": "lib/giveaway/giveaway_service.dart",
-      "line": 83,
+      "line": 80,
       "owner": "chat",
       "method": "getChatMember",
       "category": "on-demand-protocol-or-query-only",
@@ -5748,7 +6004,7 @@
     },
     {
       "file": "lib/giveaway/giveaway_service.dart",
-      "line": 147,
+      "line": 144,
       "owner": "inspect",
       "method": "getMessage",
       "category": "id-detail-bootstrap",
@@ -5756,7 +6012,7 @@
     },
     {
       "file": "lib/giveaway/giveaway_service.dart",
-      "line": 163,
+      "line": 160,
       "owner": "inspect",
       "method": "getGiveawayInfo",
       "category": "on-demand-protocol-or-query-only",
@@ -5764,7 +6020,7 @@
     },
     {
       "file": "lib/giveaway/giveaway_service.dart",
-      "line": 189,
+      "line": 186,
       "owner": "deposits",
       "method": "getStarTransactions",
       "category": "on-demand-search-pagination",
@@ -5796,7 +6052,15 @@
     },
     {
       "file": "lib/miniapp/invoice_journal.dart",
-      "line": 42,
+      "line": 47,
+      "owner": "recentInvoiceTransactions",
+      "method": "getChatBoosts",
+      "category": "on-demand-protocol-or-query-only",
+      "reason": "Page/action/protocol data with no complete retained-update contract; not globally memoized (including auth and security checks)"
+    },
+    {
+      "file": "lib/miniapp/invoice_journal.dart",
+      "line": 69,
       "owner": "recentInvoiceTransactions",
       "method": "getStarTransactions",
       "category": "on-demand-search-pagination",
@@ -5804,7 +6068,7 @@
     },
     {
       "file": "lib/miniapp/invoice_journal.dart",
-      "line": 60,
+      "line": 87,
       "owner": "recentInvoiceTransactions",
       "method": "getPaymentForm",
       "category": "on-demand-protocol-or-query-only",
@@ -5812,7 +6076,7 @@
     },
     {
       "file": "lib/miniapp/invoice_journal.dart",
-      "line": 66,
+      "line": 93,
       "owner": "recentInvoiceTransactions",
       "method": "getChatHistory",
       "category": "on-demand-search-pagination",
@@ -5964,7 +6228,7 @@
     },
     {
       "file": "lib/miniapp/telegram_invoice_checkout.dart",
-      "line": 69,
+      "line": 70,
       "owner": "openMessageInvoice",
       "method": "getMessage",
       "category": "id-detail-bootstrap",
@@ -5972,7 +6236,7 @@
     },
     {
       "file": "lib/miniapp/telegram_invoice_checkout.dart",
-      "line": 84,
+      "line": 85,
       "owner": "openMessageInvoice",
       "method": "getPaymentReceipt",
       "category": "on-demand-protocol-or-query-only",
@@ -5980,7 +6244,7 @@
     },
     {
       "file": "lib/miniapp/telegram_invoice_checkout.dart",
-      "line": 110,
+      "line": 111,
       "owner": "openMessageInvoice",
       "method": "getMe",
       "category": "subscription-cache",
@@ -5988,7 +6252,7 @@
     },
     {
       "file": "lib/miniapp/telegram_invoice_checkout.dart",
-      "line": 219,
+      "line": 220,
       "owner": "_reviewPendingInvoice",
       "method": "queryTo",
       "category": "dynamic-wrapper",
@@ -5996,7 +6260,7 @@
     },
     {
       "file": "lib/miniapp/telegram_invoice_checkout.dart",
-      "line": 265,
+      "line": 267,
       "owner": "openTelegramInvoiceCheckout",
       "method": "getMe",
       "category": "subscription-cache",
@@ -6315,8 +6579,48 @@
       "reason": "Page/action/protocol data with no complete retained-update contract; not globally memoized (including auth and security checks)"
     },
     {
+      "file": "lib/moments/story_composer.dart",
+      "line": 61,
+      "owner": "openStoryComposer",
+      "method": "getChat",
+      "category": "subscription-cache",
+      "reason": "TdClient client-scoped cache; bootstrap only if unknown; live update merge; explicit refresh/command invalidation permitted"
+    },
+    {
+      "file": "lib/moments/story_composer.dart",
+      "line": 167,
+      "owner": "_loadLimits",
+      "method": "getOption",
+      "category": "subscription-cache",
+      "reason": "TdClient client-scoped cache; bootstrap only if unknown; live update merge; explicit refresh/command invalidation permitted"
+    },
+    {
+      "file": "lib/moments/story_composer.dart",
+      "line": 196,
+      "owner": "choosePoster",
+      "method": "getChatsToPostStories",
+      "category": "on-demand-protocol-or-query-only",
+      "reason": "Page/action/protocol data with no complete retained-update contract; not globally memoized (including auth and security checks)"
+    },
+    {
+      "file": "lib/moments/story_management.dart",
+      "line": 121,
+      "owner": "read",
+      "method": "getStory",
+      "category": "on-demand-protocol-or-query-only",
+      "reason": "Page/action/protocol data with no complete retained-update contract; not globally memoized (including auth and security checks)"
+    },
+    {
+      "file": "lib/moments/story_management.dart",
+      "line": 264,
+      "owner": "manageStory",
+      "method": "query",
+      "category": "dynamic-wrapper",
+      "reason": "Runtime request type is routed through TdClient policy; injected transports/test engines retain their protocol contract"
+    },
+    {
       "file": "lib/moments/story_viewer_view.dart",
-      "line": 188,
+      "line": 191,
       "owner": "_resolveSender",
       "method": "getChat",
       "category": "subscription-cache",
@@ -6324,7 +6628,7 @@
     },
     {
       "file": "lib/moments/story_viewer_view.dart",
-      "line": 224,
+      "line": 227,
       "owner": "_load",
       "method": "getStory",
       "category": "on-demand-protocol-or-query-only",
@@ -6332,7 +6636,7 @@
     },
     {
       "file": "lib/moments/story_viewer_view.dart",
-      "line": 449,
+      "line": 453,
       "owner": "_send",
       "method": "queryTo",
       "category": "dynamic-wrapper",
@@ -6340,9 +6644,17 @@
     },
     {
       "file": "lib/moments/story_viewer_view.dart",
-      "line": 452,
+      "line": 456,
       "owner": "_send",
       "method": "send",
+      "category": "dynamic-wrapper",
+      "reason": "Runtime request type is routed through TdClient policy; injected transports/test engines retain their protocol contract"
+    },
+    {
+      "file": "lib/moments/story_viewer_view.dart",
+      "line": 488,
+      "owner": "_manage",
+      "method": "queryTo",
       "category": "dynamic-wrapper",
       "reason": "Runtime request type is routed through TdClient policy; injected transports/test engines retain their protocol contract"
     },
@@ -8316,7 +8628,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 429,
+      "line": 434,
       "owner": "refreshUnreadCounts",
       "method": "getCurrentState",
       "category": "on-demand-protocol-or-query-only",
@@ -8324,7 +8636,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 553,
+      "line": 558,
       "owner": "_initialize",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -8332,7 +8644,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 555,
+      "line": 560,
       "owner": "_initialize",
       "method": "getOption",
       "category": "subscription-cache",
@@ -8340,7 +8652,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 616,
+      "line": 621,
       "owner": "recoverStartup",
       "method": "getAuthorizationState",
       "category": "on-demand-protocol-or-query-only",
@@ -8348,7 +8660,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 700,
+      "line": 705,
       "owner": "_shutdown",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -8356,7 +8668,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 774,
+      "line": 779,
       "owner": "_stopReceivePump",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -8364,7 +8676,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 847,
+      "line": 852,
       "owner": "_consumeReceiveBatch",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -8372,7 +8684,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 863,
+      "line": 868,
       "owner": "addSlot",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -8380,7 +8692,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 863,
+      "line": 868,
       "owner": "addSlot",
       "method": "getOption",
       "category": "subscription-cache",
@@ -8388,7 +8700,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 898,
+      "line": 903,
       "owner": "restartActiveClientPreservingData",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -8396,7 +8708,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 900,
+      "line": 905,
       "owner": "restartActiveClientPreservingData",
       "method": "getOption",
       "category": "subscription-cache",
@@ -8404,7 +8716,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 965,
+      "line": 970,
       "owner": "createFreshSessionFromSlot",
       "method": "getMe",
       "category": "subscription-cache",
@@ -8412,7 +8724,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 999,
+      "line": 1004,
       "owner": "_restoreImportedSessionSlot",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -8420,7 +8732,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 999,
+      "line": 1004,
       "owner": "_restoreImportedSessionSlot",
       "method": "getOption",
       "category": "subscription-cache",
@@ -8428,7 +8740,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1041,
+      "line": 1046,
       "owner": "_createFreshSessionWithQrLogin",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -8436,7 +8748,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1041,
+      "line": 1046,
       "owner": "_createFreshSessionWithQrLogin",
       "method": "getOption",
       "category": "subscription-cache",
@@ -8444,7 +8756,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1081,
+      "line": 1086,
       "owner": "_waitForFreshSessionReadyOrInteractive",
       "method": "getAuthorizationState",
       "category": "on-demand-protocol-or-query-only",
@@ -8452,7 +8764,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1118,
+      "line": 1123,
       "owner": "_waitForQrLoginReady",
       "method": "getAuthorizationState",
       "category": "on-demand-protocol-or-query-only",
@@ -8460,7 +8772,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1147,
+      "line": 1152,
       "owner": "_waitForQrLoginLink",
       "method": "getAuthorizationState",
       "category": "on-demand-protocol-or-query-only",
@@ -8468,7 +8780,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1171,
+      "line": 1176,
       "owner": "_waitForRestoredSessionReady",
       "method": "getAuthorizationState",
       "category": "on-demand-protocol-or-query-only",
@@ -8476,7 +8788,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1207,
+      "line": 1212,
       "owner": "_verifyRestoredSessionStable",
       "method": "getMe",
       "category": "subscription-cache",
@@ -8484,7 +8796,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1219,
+      "line": 1224,
       "owner": "_verifyRestoredSessionStable",
       "method": "getAuthorizationState",
       "category": "on-demand-protocol-or-query-only",
@@ -8492,7 +8804,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1505,
+      "line": 1510,
       "owner": "_readySlotForUserId",
       "method": "getAuthorizationState",
       "category": "on-demand-protocol-or-query-only",
@@ -8500,7 +8812,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1509,
+      "line": 1514,
       "owner": "_readySlotForUserId",
       "method": "getMe",
       "category": "subscription-cache",
@@ -8508,7 +8820,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1667,
+      "line": 1673,
       "owner": "closeSlotAndWait",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -8516,7 +8828,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1757,
+      "line": 1764,
       "owner": "_closeClientForSlot",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -8524,7 +8836,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1952,
+      "line": 1959,
       "owner": "_closeStaleDebugClients",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -8532,7 +8844,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1989,
+      "line": 1996,
       "owner": "_sendParameters",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -8540,7 +8852,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2006,
+      "line": 2013,
       "owner": "_sendParameters",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -8548,7 +8860,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2052,
+      "line": 2059,
       "owner": "<initializer>",
       "method": "queryTo",
       "category": "dynamic-wrapper",
@@ -8556,7 +8868,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2198,
+      "line": 2205,
       "owner": "ensureProxyConfigOnAllSlots",
       "method": "getProxies",
       "category": "on-demand-protocol-or-query-only",
@@ -8564,7 +8876,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2223,
+      "line": 2230,
       "owner": "removeMatchingProxyFromAllSlots",
       "method": "getProxies",
       "category": "on-demand-protocol-or-query-only",
@@ -8572,7 +8884,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2303,
+      "line": 2310,
       "owner": "_applyProxyConfigToClient",
       "method": "getProxies",
       "category": "on-demand-protocol-or-query-only",
@@ -8580,7 +8892,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2325,
+      "line": 2332,
       "owner": "_applyProxyConfigToClient",
       "method": "getProxies",
       "category": "on-demand-protocol-or-query-only",
@@ -8588,7 +8900,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2358,
+      "line": 2365,
       "owner": "send",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -8596,7 +8908,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2367,
+      "line": 2374,
       "owner": "sendTo",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -8604,7 +8916,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2378,
+      "line": 2385,
       "owner": "query",
       "method": "queryTo",
       "category": "dynamic-wrapper",
@@ -8612,7 +8924,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 2438,
+      "line": 2454,
       "owner": "_queryUncached",
       "method": "send",
       "category": "dynamic-wrapper",
@@ -8872,28 +9184,28 @@
     },
     {
       "file": "lib/chat/chat_input_bar.dart",
-      "line": 237,
+      "line": 242,
       "owner": "_startDesktopVoiceMeter",
       "interval": "const Duration(milliseconds: 100)",
       "reason": "Local recording duration presentation"
     },
     {
       "file": "lib/chat/chat_input_bar.dart",
-      "line": 1796,
+      "line": 1801,
       "owner": "_startRecImpl",
       "interval": "const Duration(milliseconds: 100)",
       "reason": "Local recording duration presentation"
     },
     {
       "file": "lib/chat/chat_input_bar.dart",
-      "line": 1820,
+      "line": 1825,
       "owner": "_startRecImpl",
       "interval": "const Duration(milliseconds: 100)",
       "reason": "Local recording duration presentation"
     },
     {
       "file": "lib/chat/chat_view_model.dart",
-      "line": 2941,
+      "line": 2946,
       "owner": "_startChannelViewsRefresh",
       "interval": "_channelViewsReportPeriod",
       "reason": "Protocol reporting of viewed channel messages; not a getter"
@@ -8904,6 +9216,13 @@
       "owner": "_startRecording",
       "interval": "const Duration(seconds: 1)",
       "reason": "Local recording duration presentation"
+    },
+    {
+      "file": "lib/chat/live_location_service.dart",
+      "line": 699,
+      "owner": "_changed",
+      "interval": "const Duration(seconds: 15)",
+      "reason": "Expire authorized shares, check permission and retry outstanding stops only while shares exist"
     },
     {
       "file": "lib/chat/private_note_player.dart",
@@ -8963,7 +9282,7 @@
     },
     {
       "file": "lib/tdlib/td_client.dart",
-      "line": 1931,
+      "line": 1938,
       "owner": "_startDebugReceivePump",
       "interval": "const Duration(milliseconds: 33)",
       "reason": "Native update receive pump / request deadline expiry; required transport housekeeping"

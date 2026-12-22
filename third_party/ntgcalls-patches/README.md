@@ -97,7 +97,7 @@ Patch `0009` adds explicit JNI teardown after stop and releases broadcast
 callback references. Rebuild the AAR to avoid relying on Java finalization.
 
 `scripts/build-ntgcalls-android.sh` rebuilds arm64-v8a, armeabi-v7a and x86_64
-JNI libraries from the pinned commit with `0003` and `0009`. It preserves classes/resources
+JNI libraries from the pinned commit with `0003`, `0009` and `0011`. It preserves classes/resources
 from the official Maven AAR, replaces the three native libraries, and removes
 the unsupported upstream x86 library. Gradle consumes this local AAR.
 
@@ -106,6 +106,12 @@ selection to an installed NDK on macOS arm64/Linux x86_64. Pinned Chromium clang
 22 compiles upstream Chromium libc++ headers; NDK 28.2 supplies the Android
 sysroot and compiler runtime for linking. The Oboe submodule is initialized.
 `ntgcalls-navo-build.json` records the source, patches and per-ABI library hashes.
+
+Patch `0011` adds Navo's Android JNI entry points for opening and stopping a
+group presentation. The stock 2.2.5 Java API exposes only the connect step.
+Rebuild the three-ABI AAR with `scripts/build-ntgcalls-android.sh` before using
+`--skip-native` with these controls. The build verifies both presentation
+exports and the existing explicit release entry point after stripping.
 
 ## Windows
 

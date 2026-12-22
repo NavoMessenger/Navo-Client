@@ -91,6 +91,7 @@ class HeroAppIcons {
   static const eyeSlash = AppIconData(NavoGlyph.eyeSlash);
   static const file = AppIconData(HeroiconsOutline.document);
   static const filter = AppIconData(HeroiconsOutline.funnel);
+  static const gift = AppIconData(HeroiconsOutline.gift);
   static const flash = AppIconData(HeroiconsOutline.bolt);
   static const folder = AppIconData(HeroiconsOutline.folder);
   static const font = AppIconData(HeroiconsOutline.documentText);

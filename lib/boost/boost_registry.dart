@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../tdlib/td_client.dart';
+import 'boost_models.dart';
 
 class BoostedChatRecord {
   const BoostedChatRecord({
@@ -49,6 +50,32 @@ class BoostedChatRecord {
     'expiration_date': expirationDate,
     'updated_at': updatedAt,
   };
+}
+
+/// Show the earliest upcoming expiration per chat. A later slot expiring
+/// does not extend the earlier one.
+List<BoostedChatRecord> recordsFromBoostSlots(
+  Iterable<BoostSlot> slots,
+  int now,
+) {
+  final records = <int, BoostedChatRecord>{};
+  for (final slot in slots) {
+    final id = slot.boostedChatId;
+    if (id == 0 || slot.expirationDate <= now) continue;
+    final old = records[id];
+    records[id] = BoostedChatRecord(
+      chatId: id,
+      boostCount: (old?.boostCount ?? 0) + 1,
+      expirationDate: old != null && old.expirationDate < slot.expirationDate
+          ? old.expirationDate
+          : slot.expirationDate,
+      updatedAt: old != null && old.updatedAt > slot.startDate
+          ? old.updatedAt
+          : slot.startDate,
+    );
+  }
+  return records.values.toList()
+    ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 }
 
 /// Per-account, device-local boosted-chat overview.

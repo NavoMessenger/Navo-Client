@@ -1,10 +1,9 @@
-import 'package:intl/intl.dart';
-
 import '../l10n/app_localizations.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/service_message_event.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
+import '../theme/date_text.dart';
 
 String giveawayCountry(AppLocalizations l, String code) {
   final key = 'country$code';
@@ -12,9 +11,7 @@ String giveawayCountry(AppLocalizations l, String code) {
   return name == key ? code : '$name ($code)';
 }
 
-String giveawayDate(int unix) => DateFormat(
-  'yyyy-MM-dd HH:mm',
-).format(DateTime.fromMillisecondsSinceEpoch(unix * 1000));
+String giveawayDate(int unix) => DateText.fullDateTime(unix);
 
 typedef GiveawayQuery = Future<TdObject> Function(TdObject request);
 

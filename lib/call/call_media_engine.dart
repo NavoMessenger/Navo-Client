@@ -15,6 +15,11 @@
 
 import 'package:flutter/foundation.dart';
 
+/// The operating system declined or dismissed the request before capture.
+class ScreenShareCancelled implements Exception {
+  const ScreenShareCancelled();
+}
+
 /// A display or window that can be shared in a desktop video call.
 class ScreenSource {
   const ScreenSource({
@@ -105,6 +110,7 @@ abstract class CallMediaEngine {
   /// Native media start/runtime failures (missing ntgcalls, permission, etc.).
   set onMediaError(void Function(String message)? callback) {}
 
+  set onScreenShareStopped(VoidCallback? callback) {}
   set onConnectionState(void Function(String state)? callback) {}
   Future<bool> requestPermission(String kind) async => false;
   Future<Uint8List?> screenSourcePreview(String sourceId, int width) async =>
@@ -180,6 +186,8 @@ class NoopCallMediaEngine implements CallMediaEngine {
 
   @override
   set onMediaError(void Function(String message)? callback) {}
+  @override
+  set onScreenShareStopped(VoidCallback? callback) {}
   @override
   set onConnectionState(void Function(String state)? callback) {}
   @override

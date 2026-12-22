@@ -146,15 +146,12 @@ class _PremiumGiftDetailSheetState extends State<PremiumGiftDetailSheet> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final sticker = widget.gift.sticker;
-    final zh = Localizations.localeOf(context).languageCode == 'zh';
     final unavailable =
         !_session.current() || _status == GiftCodeStatus.unavailable;
     final status = _isCode && unavailable
         ? (_loading
-              ? (zh ? '正在查验礼品码' : 'Checking gift code')
-              : (zh
-                    ? '无法确认礼品码状态，请重新查验'
-                    : 'Unable to verify code. Check again.'))
+              ? AppStrings.t(AppStringKeys.navoCodeChecking)
+              : AppStrings.t(AppStringKeys.navoCodeUnknown))
         : _isCode
         ? (_status == GiftCodeStatus.used
               ? AppStrings.t(AppStringKeys.premiumGiftClaimed)
@@ -200,8 +197,8 @@ class _PremiumGiftDetailSheetState extends State<PremiumGiftDetailSheet> {
                   _info?.boolean('is_from_giveaway') == true)
                 Text(
                   widget.gift.isUnclaimed
-                      ? (zh ? '未分配的抽奖名额' : 'Undistributed giveaway prize')
-                      : (zh ? '抽奖礼品码' : 'Giveaway gift code'),
+                      ? AppStrings.t(AppStringKeys.navoCodeUnclaimed)
+                      : AppStrings.t(AppStringKeys.navoCodeGiveaway),
                 ),
               if (widget.gift.text.trim().isNotEmpty) ...[
                 const SizedBox(height: 10),
@@ -223,7 +220,7 @@ class _PremiumGiftDetailSheetState extends State<PremiumGiftDetailSheet> {
                   widget.gift.premiumGiftCode.isNotEmpty)
                 NavoGlassButton(
                   onPressed: _checkCode,
-                  label: zh ? '重新查验' : 'Check again',
+                  label: AppStrings.t(AppStringKeys.navoCodeAgain),
                 )
               else if (_canClaim)
                 SizedBox(

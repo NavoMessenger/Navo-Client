@@ -87,6 +87,8 @@ dependencies:
   # Animated .webm (VP9 + alpha) video stickers. fvp is an MDK/FFmpeg backend for
   # video_player that decodes VP8/VP9 transparent WebM (Telegram video stickers) —
   # replaces the old ffmpeg_kit→WebP transcode.
+  # Local, bounded story / video note export. Playback stays on the existing players.
+  ffmpeg_kit_flutter_new_min_gpl: 4.0.0
   video_player: ^2.9.2
   video_player_android: ^2.13.0
   video_player_platform_interface: ^6.9.0

@@ -339,6 +339,11 @@ class TdClient {
 
   int? clientId(int slot) => _clientForSlot[slot];
 
+  /// Optional lifecycle hooks for the foreground app's location publisher.
+  /// Headless push clients never start location tracking.
+  Future<void> Function(int clientId)? beforeLocationLogout;
+  void Function(int slot)? onLocationSlotRemoved;
+
   /// Availability of a captured sending account, independent of foreground UI.
   bool isClientReady(int clientId) {
     final slot = _slotForClient[clientId];
@@ -1658,6 +1663,7 @@ class TdClient {
     }
     final clientId = _clientForSlot[slot];
     if (clientId == null) return;
+    onLocationSlotRemoved?.call(slot);
     if (!_closedClientIds.contains(clientId)) {
       final existing = _clientClosedWaiters[clientId];
       final waiter = existing ?? Completer<void>();
@@ -1732,6 +1738,7 @@ class TdClient {
   }
 
   void _closeAndForgetSlot(int slot) {
+    onLocationSlotRemoved?.call(slot);
     unawaited(NotificationAccounts.shared.revoke(slot));
     _closeClientForSlot(slot);
     _deviceModelOverrideBySlot.remove(slot);
@@ -2391,6 +2398,7 @@ class TdClient {
     Duration timeout = const Duration(seconds: 45),
     bool refresh = false,
   }) {
+    final stop = beforeLocationLogout;
     if (TdReadCache.methods.contains(request.type) ||
         TdReadCache.transientMethods.contains(request.type)) {
       return _readCache.read(
@@ -2404,7 +2412,15 @@ class TdClient {
     return _readCache.runCommand(
       clientId,
       request,
-      () => _queryUncached(request, clientId, timeout: timeout),
+      () {
+        if (stop != null &&
+            (request.type == 'logOut' || request.type == 'deleteAccount')) {
+          return stop(clientId).then(
+            (_) => _queryUncached(request, clientId, timeout: timeout),
+          );
+        }
+        return _queryUncached(request, clientId, timeout: timeout);
+      },
     );
   }
 
