@@ -129,6 +129,15 @@ python scripts/release/credentials.py run windows -- --arch=amd64
 
 在本仓库的 Actions Secrets 中添加 `NAVO_RELEASES_TOKEN`，使用仅授权 `NavoMessenger/Navo` 的细粒度令牌，赋予 Contents 读写权限。本仓库使用工作流自带令牌。两个草稿均校验通过后再公开，标签为 `v<版本>-build.<UTC 构建号>`。发布中断时，在原运行中重新执行失败的任务即可。新运行不会覆盖同名版本。
 
+**直装版更新**
+
+发布时使用 Actions Secret `NAVO_UPDATE_SIGNING_KEY` 中的 Ed25519 PEM 私钥签署更新清单和 DMG。公钥固定在 `lib/update/update_key.dart`，现有用户依赖它，请勿单独替换密钥。发布任务在创建草稿前核对密钥。两个仓库都会收到 `update.json`、`update.json.sig`、`appcast.xml`，客户端读取公开仓库 `NavoMessenger/Navo` 的最新正式版本。仅打包无需私钥。
+
+- `update_priority` 默认 `normal`，可以稍后提醒或跳过版本。`important` 只能稍后提醒。`required` 要求先更新，发布前须确认两种 APK、Windows 安装程序、macOS 签名和公证均可用。
+- `update_notes` 可填写公开文本或按语言填写 JSON，例如 `{"zhHans":"修复消息显示","en":"Fixed message display"}`。还支持 `zhHant`、`de`、`es`、`fr`、`ja`、`ko`。留空时从最新一次同步涉及的组件生成摘要。
+- 客户端的“设置 → 关于 Navo → 软件更新”支持手动检查。Android APK 和 Windows EXE 可选择仅在 Wi-Fi 下自动下载，安装需用户确认。macOS 直装版交给 Sparkle。Google Play、App Store 和 Microsoft Store 版只使用相应商店。
+- 在发布下一版本之前，先安装带有更新功能的版本。用测试账号在各渠道验证更新、取消和重新检查。历史上关闭了更新检查的版本仍需手动升级一次。
+
 **`upload_to_app_store_connect`**
 
 默认只打包。打开上传开关后，工作流会将所选的 IPA 或 PKG 上传至 App Store Connect。选 `all` 并开启上传时还会生成 PKG。上传完成后，在 App Store Connect 里选包并手动送审。

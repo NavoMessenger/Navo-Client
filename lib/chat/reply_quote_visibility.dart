@@ -11,7 +11,9 @@ bool shouldShowReplyQuote(
 }) {
   final replyId = message.replyToMessageId;
   if (replyId == null) return false;
-  if (message.replyToQuoteIsManual || message.replyToPollOptionId != null) {
+  if (message.replyToQuoteIsManual ||
+      message.replyToChecklistTaskId != null ||
+      message.replyToPollOptionId != null) {
     return true;
   }
   final replyChatId = message.replyToChatId ?? message.chatId;

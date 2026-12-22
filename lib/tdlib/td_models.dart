@@ -591,6 +591,7 @@ class ChatMessage {
     required this.isOutgoing,
     required this.text,
     this.mediaCaption,
+    this.captionAboveMedia = false,
     required this.date,
     this.chatId,
     this.senderName,
@@ -635,6 +636,7 @@ class ChatMessage {
     this.contact,
     this.voice,
     this.gift,
+    this.product,
     this.replyToMessageId,
     this.replyToDate,
     this.replyToEntities = const [],
@@ -679,6 +681,7 @@ class ChatMessage {
   /// Authoritative TDLib caption, including an empty caption. Null is reserved
   /// for non-media/legacy models whose [text] may contain a list preview.
   String? mediaCaption;
+  bool captionAboveMedia;
 
   String get captionText {
     final caption = mediaCaption;
@@ -762,6 +765,7 @@ class ChatMessage {
   MessageContact? contact;
   MessageVoice? voice;
   MessageGiftInfo? gift;
+  MessageProduct? product;
 
   // 引用 / reply: the message this one replies to, resolved lazily for the quote.
   int? replyToMessageId;
@@ -775,6 +779,7 @@ class ChatMessage {
   TdFileRef? replyToImage; // media/poll thumb shown in the quote chrome
   bool replyToQuoteIsManual =
       false; // textQuote.is_manual — keep selected snippet
+  int? replyToChecklistTaskId;
   String? replyToPollOptionId; // reply linked to a specific poll option
 
   ReplyQuoteState replyQuoteState;
@@ -840,11 +845,19 @@ class ChatMessage {
       return;
     }
 
+    if ((replyToChecklistTaskId != null &&
+            replyToChecklistTaskId != previous.replyToChecklistTaskId) ||
+        (replyToPollOptionId != null &&
+            replyToPollOptionId != previous.replyToPollOptionId)) {
+      return;
+    }
     replyToChatId ??= previous.replyToChatId;
     replyToPreview = (replyToPreview?.trim().isNotEmpty ?? false)
         ? replyToPreview
         : previous.replyToPreview;
-    if (replyToEntities.isEmpty) replyToEntities = previous.replyToEntities;
+    if (replyToEntities.isEmpty && replyToPreview == previous.replyToPreview) {
+      replyToEntities = previous.replyToEntities;
+    }
     replyToSender = (replyToSender?.trim().isNotEmpty ?? false)
         ? replyToSender
         : previous.replyToSender;
@@ -853,6 +866,7 @@ class ChatMessage {
     replyToImage ??= previous.replyToImage;
     replyToQuoteIsManual =
         replyToQuoteIsManual || previous.replyToQuoteIsManual;
+    replyToChecklistTaskId ??= previous.replyToChecklistTaskId;
     replyToPollOptionId ??= previous.replyToPollOptionId;
 
     final nextState = replyQuoteState;
@@ -1245,14 +1259,32 @@ class MessageDocument {
   }
 }
 
+/// Display fields only. Never keep payment payloads or infer a purchase
+/// from an inline button. Locked media supplies no full-size attachment.
+class MessageProduct {
+  const MessageProduct({
+    required this.currency,
+    required this.amount,
+    required this.blocks,
+    required this.locked,
+    required this.isTest,
+  });
+  final String currency;
+  final int amount;
+  final List<RichMessageBlock> blocks;
+  final bool locked, isTest;
+}
+
 class MessageChecklistTask {
   MessageChecklistTask({
     required this.id,
     required this.text,
     required this.isCompleted,
+    this.entities = const [],
     this.completionDate = 0,
     this.completedBy,
   });
+  final List<MessageTextEntity> entities;
   final int completionDate;
   final TdObject? completedBy;
   bool updating = false;
@@ -1265,11 +1297,15 @@ class MessageChecklist {
   MessageChecklist({
     required this.title,
     required this.tasks,
+    this.titleEntities = const [],
+    this.othersCanMarkAsDone = false,
     this.canMarkAsDone = false,
     this.canAddTasks = false,
   });
   final String title;
   final List<MessageChecklistTask> tasks;
+  final List<MessageTextEntity> titleEntities;
+  final bool othersCanMarkAsDone;
   final bool canMarkAsDone;
   final bool canAddTasks;
 
@@ -1280,6 +1316,8 @@ class MessagePollOption {
   MessagePollOption({
     this.id = '',
     required this.text,
+    this.entities = const [],
+    this.votePercentage,
     required this.voterCount,
     required this.isChosen,
     this.isBeingChosen = false,
@@ -1289,6 +1327,8 @@ class MessagePollOption {
   });
   final String id;
   final String text;
+  final List<MessageTextEntity> entities;
+  final int? votePercentage;
   final int voterCount;
   final bool isChosen;
   final bool isBeingChosen;
@@ -1302,6 +1342,16 @@ class MessagePoll {
     required this.question,
     required this.options,
     required this.totalVoterCount,
+    this.questionEntities = const [],
+    this.descriptionEntities = const [],
+    this.optionOrder = const [],
+    this.canSeeResults,
+    this.allowsRevoting = true,
+    this.restricted = false,
+    this.correctOptionIds = const [],
+    this.explanation = '',
+    this.explanationEntities = const [],
+    this.explanationImage,
     this.isAnonymous = true,
     this.allowMultipleAnswers = false,
     this.isClosed = false,
@@ -1314,6 +1364,17 @@ class MessagePoll {
   final String question;
   final List<MessagePollOption> options;
   final int totalVoterCount;
+  final List<MessageTextEntity> questionEntities, descriptionEntities;
+  // Keep TDLib indices stable when only the display order is shuffled.
+  final List<int> optionOrder;
+  final bool? canSeeResults;
+  final bool allowsRevoting, restricted;
+  final List<int> correctOptionIds;
+  final String explanation;
+  final List<MessageTextEntity> explanationEntities;
+  final TdFileRef? explanationImage;
+  int displayIndex(int index) =>
+      optionOrder.isEmpty ? index : optionOrder[index];
   final bool isAnonymous;
   final bool allowMultipleAnswers;
   final bool isClosed;
@@ -1328,7 +1389,7 @@ class MessagePoll {
   final int? imageHeight;
 
   bool get hasChosen => options.any((o) => o.isChosen);
-  bool get showResults => isClosed || hasChosen;
+  bool get showResults => canSeeResults ?? (isClosed || hasChosen);
 }
 
 class MessageMusic {
@@ -1914,6 +1975,7 @@ abstract final class TDParse {
     List<MessageTextEntity> replyToEntities = const [];
     var replyToQuoteIsManual = false;
     var hasInlineReplyContent = false;
+    int? replyToChecklistTaskId;
     String? replyToPollOptionId;
     if (replyTo?.type == 'messageReplyToMessage') {
       final rid = replyTo?.int64('message_id');
@@ -1933,12 +1995,26 @@ abstract final class TDParse {
       replyToQuoteIsManual = quote?.boolean('is_manual') ?? false;
       final pollOptionId = _cleanString(replyTo?.str('poll_option_id'));
       replyToPollOptionId = pollOptionId;
+      final taskId = replyTo?.integer('checklist_task_id') ?? 0;
+      if (taskId != 0) replyToChecklistTaskId = taskId;
       final replyContent = replyTo?.obj('content');
       hasInlineReplyContent = replyContent != null;
-      final rawContentPreview = replyContent == null
-          ? null
-          : messageText(replyContent);
-      final contentEntities = messageTextEntities(replyContent);
+      final part = replyPart(
+        list: taskId == 0 ? null : checklistAttachment(replyContent),
+        taskId: replyToChecklistTaskId,
+        poll: pollOptionId == null ? null : pollAttachment(replyContent),
+        optionId: pollOptionId,
+      );
+      final formatted = formattedTextForContent(replyContent)?.str('text');
+      final rawContentPreview =
+          part?.text ??
+          (formatted != null && formatted.isNotEmpty
+              ? formatted
+              : replyContent == null
+              ? null
+              : messageText(replyContent));
+      final contentEntities =
+          part?.entities ?? messageTextEntities(replyContent);
       // Manual selection keeps the snippet; otherwise prefer full content
       // (poll question / caption) so short auto-quotes like "Trakt" don't win.
       if (replyToQuoteIsManual && rawQuoteText != null) {
@@ -1978,6 +2054,10 @@ abstract final class TDParse {
     final markdown =
         !service &&
             content?.type != 'messageGame' &&
+            content?.type != 'messageInvoice' &&
+            content?.type != 'messagePaidMedia' &&
+            content?.type != 'messageChecklist' &&
+            content?.type != 'messagePoll' &&
             parsedEntities.isEmpty &&
             !_containsPublicMention(text) &&
             !_containsUrlLike(text)
@@ -1992,8 +2072,18 @@ abstract final class TDParse {
         ? content?.obj('game')?.obj('text')?.str('text') ?? ''
         : markdown?.text ?? text;
     var displayEntities = markdown?.entities ?? parsedEntities;
-    final richBlocks = <RichMessageBlock>[...richMessageBlocks(content)];
-    if (content?.type != 'messageRichMessage') {
+    final richBlocks = <RichMessageBlock>[
+      if (service)
+        ...serviceTextBlocks(content)
+      else
+        ...richMessageBlocks(content),
+    ];
+    if (!service &&
+        content?.type != 'messageRichMessage' &&
+        content?.type != 'messageInvoice' &&
+        content?.type != 'messagePaidMedia' &&
+        content?.type != 'messageChecklist' &&
+        content?.type != 'messagePoll') {
       final extracted = _extractMarkdownTables(displayText, displayEntities);
       displayText = extracted.text;
       displayEntities = extracted.entities;
@@ -2006,6 +2096,8 @@ abstract final class TDParse {
         id: id,
         isOutgoing: outgoing,
         text: displayText,
+        captionAboveMedia:
+            content?.boolean('show_caption_above_media') ?? false,
         mediaCaption: caption == null
             ? null
             : caption.isEmpty
@@ -2077,6 +2169,7 @@ abstract final class TDParse {
             : null,
         voice: voiceAttachment(content),
         gift: GiftParse.messageGiftInfo(content),
+        product: productAttachment(content),
         replyToMessageId: replyToMessageId,
         customEmoji: customEmojiEntitiesFrom(parsedEntities),
         textEntities: displayEntities,
@@ -2151,6 +2244,7 @@ abstract final class TDParse {
       ..replyToSenderUserId = replyToSenderUserId
       ..replyToImage = replyToImage
       ..replyToQuoteIsManual = replyToQuoteIsManual
+      ..replyToChecklistTaskId = replyToChecklistTaskId
       ..replyToPollOptionId = replyToPollOptionId
       ..replyQuoteState = replyToMessageId == null
           ? ReplyQuoteState.none
@@ -2747,6 +2841,10 @@ abstract final class TDParse {
     Map<String, dynamic>? content,
   ) {
     switch (content?.type) {
+      case 'messageChecklist':
+        return content?.obj('list')?.obj('title');
+      case 'messagePoll':
+        return content?.obj('poll')?.obj('question');
       case 'messageGame':
         return content?.obj('game')?.obj('text');
       case 'messageText':
@@ -2809,6 +2907,26 @@ abstract final class TDParse {
 
   static List<MessageTextEntity> richTextEntities(Map<String, dynamic>? value) {
     return _richText(value).entities;
+  }
+
+  // Only copy the specific formatted fields meant to be displayed. Keep
+  // action labels and generated summaries separate from UTF-16 offsets.
+  static List<RichMessageBlock> serviceTextBlocks(TdObject? content) {
+    final fields = switch (content?.type) {
+      'messagePollOptionAdded' ||
+      'messagePollOptionDeleted' => [content?.obj('text')],
+      'messageChecklistTasksAdded' => [
+        for (final task in content?.objects('tasks') ?? const <TdObject>[])
+          task.obj('text'),
+      ],
+      _ => const <TdObject?>[],
+    };
+    return [
+      for (final field in fields)
+        if (field?.str('text') case final String text
+            when text.trim().isNotEmpty)
+          RichMessageBlock(text: text, entities: textEntities(field)),
+    ];
   }
 
   static List<RichMessageBlock> richMessageBlocks(
@@ -3563,6 +3681,79 @@ abstract final class TDParse {
     return _ParsedMarkdownText(buffer.toString(), entities);
   }
 
+  static ({String text, List<MessageTextEntity> entities})? replyPart({
+    MessageChecklist? list,
+    int? taskId,
+    MessagePoll? poll,
+    String? optionId,
+  }) {
+    if (taskId != null && list != null) {
+      for (final task in list.tasks) {
+        if (task.id == taskId) {
+          return (text: task.text, entities: task.entities);
+        }
+      }
+    }
+    if (optionId != null && poll != null) {
+      for (final option in poll.options) {
+        if (option.id == optionId) {
+          return (text: option.text, entities: option.entities);
+        }
+      }
+    }
+    return null;
+  }
+
+  static MessageProduct? productAttachment(TdObject? content) {
+    if (content == null) return null;
+    final invoice = content.type == 'messageInvoice';
+    if (!invoice && content.type != 'messagePaidMedia') return null;
+    final product = content.obj('product_info');
+    final blocks = <RichMessageBlock>[];
+    void addPhoto(MediaAttachment media) {
+      if (media.image != null) blocks.add(RichMessageBlock(photo: media));
+    }
+
+    void addText(TdObject? formatted) {
+      final text = formatted?.str('text') ?? '';
+      if (text.trim().isNotEmpty) {
+        blocks.add(
+          RichMessageBlock(text: text, entities: textEntities(formatted)),
+        );
+      }
+    }
+
+    if (invoice) {
+      addPhoto(photoAttachment(product?.obj('photo')));
+      addText(product?.obj('description'));
+    }
+    final paid = invoice
+        ? [?content.obj('paid_media')]
+        : content.objects('media') ?? const <TdObject>[];
+    var locked = false;
+    for (final item in paid) {
+      switch (item.type) {
+        case 'paidMediaPreview':
+          locked = true;
+        case 'paidMediaPhoto':
+          addPhoto(photoAttachment(item.obj('photo')));
+        case 'paidMediaVideo':
+          final cover = photoAttachment(item.obj('cover'));
+          addPhoto(
+            cover.image == null ? videoAttachment(item.obj('video')) : cover,
+          );
+      }
+    }
+    if (invoice) addText(content.obj('paid_media_caption'));
+    return MessageProduct(
+      currency: invoice ? content.str('currency') ?? '' : 'XTR',
+      amount: content.int64(invoice ? 'total_amount' : 'star_count') ?? 0,
+      locked: locked,
+      isTest: content.boolean('is_test') ?? false,
+      blocks: blocks,
+    );
+  }
+
   static MessageChecklist? checklistAttachment(Map<String, dynamic>? content) {
     if (content?.type != 'messageChecklist') return null;
     final list = content?.obj('list');
@@ -3575,6 +3766,7 @@ abstract final class TDParse {
           MessageChecklistTask(
             id: id,
             text: t.obj('text')?.str('text') ?? '',
+            entities: textEntities(t.obj('text')),
             isCompleted:
                 (t.integer('completion_date') ?? 0) > 0 ||
                 t.obj('completed_by') != null,
@@ -3584,6 +3776,9 @@ abstract final class TDParse {
     ];
     return MessageChecklist(
       title: title,
+      titleEntities: textEntities(list.obj('title')),
+      othersCanMarkAsDone:
+          list.boolean('others_can_mark_tasks_as_done') ?? false,
       tasks: tasks,
       canMarkAsDone: list.boolean('can_mark_tasks_as_done') ?? false,
       canAddTasks: list.boolean('can_add_tasks') ?? false,
@@ -3603,6 +3798,8 @@ abstract final class TDParse {
           return MessagePollOption(
             id: o.str('id') ?? '',
             text: o.obj('text')?.str('text') ?? o.str('text') ?? '',
+            entities: textEntities(o.obj('text')),
+            votePercentage: o.integer('vote_percentage'),
             voterCount: o.integer('voter_count') ?? 0,
             isChosen: o.boolean('is_chosen') ?? false,
             isBeingChosen: o.boolean('is_being_chosen') ?? false,
@@ -3612,15 +3809,39 @@ abstract final class TDParse {
           );
         }(),
     ];
+    final rawOrder = poll['option_order'];
+    final order = rawOrder is List
+        ? rawOrder.whereType<int>().toList()
+        : const <int>[];
+    final shuffled =
+        order.isNotEmpty &&
+        order.length == options.length &&
+        order.toSet().length == options.length &&
+        order.every((i) => i >= 0 && i < options.length);
+    final correct = type?['correct_option_ids'];
+    final explanation = type?.obj('explanation');
     final pollMedia = content?.obj('media');
     final pollSize = pollMediaSize(pollMedia);
     return MessagePoll(
       question: poll.obj('question')?.str('text') ?? poll.str('question') ?? '',
       options: options,
+      questionEntities: textEntities(poll.obj('question')),
+      descriptionEntities: textEntities(content?.obj('description')),
+      optionOrder: shuffled ? order : const [],
+      canSeeResults: poll.boolean('can_see_results'),
+      allowsRevoting:
+          poll.boolean('allows_revoting') ?? type?.type != 'pollTypeQuiz',
+      restricted: poll.obj('vote_restriction_reason') != null,
+      correctOptionIds: correct is List
+          ? correct.whereType<int>().toList()
+          : const [],
+      explanation: explanation?.str('text') ?? '',
+      explanationEntities: textEntities(explanation),
+      explanationImage: pollMediaImage(type?.obj('explanation_media')),
       totalVoterCount: poll.integer('total_voter_count') ?? 0,
       isAnonymous: poll.boolean('is_anonymous') ?? true,
       allowMultipleAnswers:
-          type?.type == 'pollTypeRegular' &&
+          poll.boolean('allows_multiple_answers') ??
           (type?.boolean('allow_multiple_answers') ?? false),
       isClosed: poll.boolean('is_closed') ?? false,
       isQuiz: type?.type == 'pollTypeQuiz',
@@ -3726,7 +3947,8 @@ abstract final class TDParse {
             latitude: lat,
             longitude: lon,
             livePeriod: period,
-            expiresAt: live && (period != MessageLocation.forever || remaining <= 0)
+            expiresAt:
+                live && (period != MessageLocation.forever || remaining <= 0)
                 ? DateTime.now().add(Duration(seconds: math.max(remaining, 0)))
                 : null,
             title: live ? messageText(content) : null,
@@ -3981,7 +4203,10 @@ abstract final class TDParse {
       case 'messageVideoNote':
         return telegramText(AppStringKeys.tdMessageVideoMessage);
       case 'messageVoiceNote':
-        return telegramText(AppStringKeys.composerVoicePreview);
+        final caption = mediaCaption(content) ?? '';
+        return caption.isEmpty
+            ? telegramText(AppStringKeys.composerVoicePreview)
+            : caption;
       case 'messageAudio':
         final caption = content.obj('caption')?.str('text') ?? '';
         return caption.isEmpty
@@ -4062,7 +4287,10 @@ abstract final class TDParse {
         return content.obj('game')?.str('title') ??
             telegramText(AppStringKeys.tdMessageGame);
       case 'messageInvoice':
-        return telegramText(AppStringKeys.tdMessageProduct);
+        final title = content.obj('product_info')?.str('title') ?? '';
+        return title.trim().isEmpty
+            ? telegramText(AppStringKeys.tdMessageProduct)
+            : title;
       case 'messageStory':
         return telegramText(AppStringKeys.tdMessageForwardedStory);
       case 'messageGiveaway':
@@ -4070,7 +4298,10 @@ abstract final class TDParse {
       case 'messageGiveawayCompleted':
         return telegramText(AppStringKeys.tdMessageGiveaway);
       case 'messagePaidMedia':
-        return telegramText(AppStringKeys.tdMessagePaidContent);
+        final caption = mediaCaption(content) ?? '';
+        return caption.isEmpty
+            ? telegramText(AppStringKeys.tdMessagePaidContent)
+            : caption;
       case 'messagePaidMessagePriceChanged':
       case 'messageDirectMessagePriceChanged':
         return telegramText(AppStringKeys.tdMessagePaidMessageSettingsChanged);

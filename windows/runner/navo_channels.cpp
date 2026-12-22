@@ -679,12 +679,15 @@ void RegisterNavoRefreshRate(flutter::FlutterEngine* engine, HWND window) {
   // The messenger owns the handler until the engine is destroyed.
 }
 
+void RegisterStoreUpdates(flutter::BinaryMessenger* messenger);
+
 void RegisterNavoChannels(flutter::FlutterEngine* engine, HWND main_window) {
   if (!engine) return;
   RegisterNavoRefreshRate(engine, main_window);
   const auto messenger = engine->messenger();
   const auto& codec = flutter::StandardMethodCodec::GetInstance();
 
+  RegisterStoreUpdates(messenger);
   auto telegram_protocol = std::make_unique<MethodChannel<EncodableValue>>(
       messenger, "navo/telegram_protocol_handler", &codec);
   telegram_protocol->SetMethodCallHandler([](const auto& call, auto result) {

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../chat/telegram_rich_text.dart';
 import '../components/confirm_dialog.dart';
 import '../components/navo_glass_components.dart';
 import '../components/toast.dart';
@@ -202,9 +203,9 @@ class _PremiumGiftDetailSheetState extends State<PremiumGiftDetailSheet> {
                 ),
               if (widget.gift.text.trim().isNotEmpty) ...[
                 const SizedBox(height: 10),
-                Text(
-                  widget.gift.text,
-                  textAlign: TextAlign.center,
+                TelegramRichText(
+                  text: widget.gift.text,
+                  entities: widget.gift.textEntities,
                   style: AppTextStyle.callout(c.textSecondary),
                 ),
               ],

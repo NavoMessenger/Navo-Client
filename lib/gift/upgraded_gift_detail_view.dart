@@ -14,6 +14,7 @@ import 'package:intl/intl.dart';
 import 'package:navo/components/app_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../chat/telegram_rich_text.dart';
 import '../chat/custom_emoji.dart';
 import '../components/confirm_dialog.dart';
 import '../components/navo_feedback.dart';
@@ -1425,6 +1426,7 @@ class _RegularGiftSheetState extends State<_RegularGiftSheet> {
         receivedGiftId: result.str('received_gift_id') ?? _gift.receivedGiftId,
         date: _gift.date,
         text: _gift.text,
+        textEntities: _gift.textEntities,
         isSaved: result.boolean('is_saved') ?? _gift.isSaved,
         isPinned: _gift.isPinned,
         isUpgraded: true,
@@ -1572,12 +1574,12 @@ class _RegularGiftSheetState extends State<_RegularGiftSheet> {
                       ),
                     ),
                   ),
-                  if (_gift.text.isNotEmpty)
+                  if (_gift.text.trim().isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-                      child: Text(
-                        _gift.text,
-                        textAlign: TextAlign.center,
+                      child: TelegramRichText(
+                        text: _gift.text,
+                        entities: _gift.textEntities,
                         style: AppTextStyle.body(c.textSecondary),
                       ),
                     ),

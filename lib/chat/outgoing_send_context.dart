@@ -54,7 +54,9 @@ class OutgoingReplySnapshot {
     if (message.replyToSender?.trim().isEmpty ?? true) {
       message.replyToSender = sender;
     }
-    if (message.replyToEntities.isEmpty) message.replyToEntities = entities;
+    if (message.replyToEntities.isEmpty && message.replyToPreview == preview) {
+      message.replyToEntities = entities;
+    }
     message.replyToDate ??= date > 0 ? date : null;
     message.replyToSenderUserId ??= senderUserId;
     message.replyToImage ??= image;

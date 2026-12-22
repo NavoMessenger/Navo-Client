@@ -73,8 +73,8 @@ dependencies:
   # System share sheet (summary share image, etc.).
   share_plus: ^11.0.0
 
-  # In-app upgrade prompt via hosted Appcast (Sparkle-style RSS).
-  upgrader: ^13.5.0
+  # Verify signed GitHub Release manifests on direct distributions.
+  cryptography: ^2.9.0
 
   # System in-app review / store listing (Play / App Store).
   in_app_review: ^2.0.12

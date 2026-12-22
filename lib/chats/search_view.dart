@@ -729,31 +729,50 @@ Only use ids from the corpus. No preamble.
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                EntityNameLine(
-                  name: hit.title,
-                  nameStyle: AppTextStyle.bodyLarge(
-                    c.textPrimary,
-                    weight: AppTextWeight.semibold,
+                if (hit.message case final msg?
+                    when msg.textEntities.isNotEmpty && hit.title == msg.text)
+                  Text.rich(
+                    messagePreviewSpan(
+                      hit.title.replaceAll('\n', ' '),
+                      source: msg,
+                      style: AppTextStyle.bodyLarge(
+                        c.textPrimary,
+                        weight: AppTextWeight.semibold,
+                      ),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  )
+                else
+                  EntityNameLine(
+                    name: hit.title,
+                    nameStyle: AppTextStyle.bodyLarge(
+                      c.textPrimary,
+                      weight: AppTextWeight.semibold,
+                    ),
+                    isPremium: chat?.peerIsPremium ?? false,
+                    emojiStatusId: chat?.peerEmojiStatusId ?? 0,
+                    isVerified: chat?.isVerified ?? false,
+                    isScam: chat?.isScam ?? false,
+                    isFake: chat?.isFake ?? false,
+                    brandEmojiId: chat?.brandEmojiId ?? 0,
+                    showEmojiStatus: context
+                        .watch<ThemeController>()
+                        .showPremiumEmojiStatus,
+                    badgeSize: 14,
+                    emojiStatusSize: 18,
+                    animateEmojiStatus: true,
+                    emojiStatusIsGift:
+                        chat?.peerEmojiStatusIsCollectible ?? false,
                   ),
-                  isPremium: chat?.peerIsPremium ?? false,
-                  emojiStatusId: chat?.peerEmojiStatusId ?? 0,
-                  isVerified: chat?.isVerified ?? false,
-                  isScam: chat?.isScam ?? false,
-                  isFake: chat?.isFake ?? false,
-                  brandEmojiId: chat?.brandEmojiId ?? 0,
-                  showEmojiStatus: context
-                      .watch<ThemeController>()
-                      .showPremiumEmojiStatus,
-                  badgeSize: 14,
-                  emojiStatusSize: 18,
-                  animateEmojiStatus: true,
-                  emojiStatusIsGift:
-                      chat?.peerEmojiStatusIsCollectible ?? false,
-                ),
                 if (hit.subtitle.isNotEmpty) ...[
                   const SizedBox(height: 4),
-                  Text(
-                    hit.subtitle,
+                  Text.rich(
+                    messagePreviewSpan(
+                      hit.subtitle,
+                      source: hit.message ?? chat?.lastChatMessage,
+                      style: AppTextStyle.footnote(c.textSecondary),
+                    ),
                     maxLines: showNames ? null : 1,
                     overflow: showNames
                         ? TextOverflow.clip
@@ -2395,7 +2414,7 @@ class _SearchHit {
     final document = message.document;
     final music = message.music;
     final title = document?.fileName ?? music?.title ?? _messageTitle(message);
-    final subtitle = _messageSubtitle(message, source.title);
+    final subtitle = _messageSubtitle(message, source.title, title);
     return _SearchHit(
       title: title,
       subtitle: subtitle,
@@ -2463,6 +2482,9 @@ class _SearchHit {
     if (message.voice != null) {
       return telegramText(AppStringKeys.sharedMediaVoiceMessages);
     }
+    if (message.textEntities.isNotEmpty && message.text.trim().isNotEmpty) {
+      return message.text;
+    }
     if (message.video != null) {
       final text = message.text.trim();
       return text.isEmpty ||
@@ -2482,7 +2504,11 @@ class _SearchHit {
         : message.text.trim();
   }
 
-  static String _messageSubtitle(ChatMessage message, String sourceTitle) {
+  static String _messageSubtitle(
+    ChatMessage message,
+    String sourceTitle,
+    String title,
+  ) {
     final pieces = <String>[];
     final document = message.document;
     if (document != null && document.size > 0) {
@@ -2494,11 +2520,11 @@ class _SearchHit {
       pieces.add(_duration(message.voice!.duration));
     }
     if (sourceTitle.isNotEmpty) pieces.add(sourceTitle);
-    final text = message.text.trim();
-    if (text.isNotEmpty &&
-        document == null &&
-        music == null &&
-        message.voice == null &&
+    final text = message.mediaCaption ?? message.text;
+    if (text.trim().isNotEmpty &&
+        text.trim() != title.trim() &&
+        (message.mediaCaption != null ||
+            (document == null && music == null && message.voice == null)) &&
         text != telegramText(AppStringKeys.composerImagePreview) &&
         text != telegramText(AppStringKeys.chatVideoPlaceholder)) {
       pieces.add(text.replaceAll('\n', ' '));

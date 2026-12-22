@@ -343,6 +343,7 @@ class _ChatRowViewState extends State<ChatRowView> {
                           child: ChatPreviewText(
                             sender: chat.lastSender,
                             message: chat.displayLastMessage,
+                            source: chat.lastChatMessage,
                           ),
                         ),
                       ],

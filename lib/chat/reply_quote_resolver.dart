@@ -98,8 +98,7 @@ Future<void> _applyLocalQuote(
   if (!m.replyToQuoteIsManual ||
       m.replyToPreview == null ||
       m.replyToPreview!.trim().isEmpty) {
-    m.replyToPreview = replyQuotePreview(quoted);
-    m.replyToEntities = quoted.textEntities;
+    setReplyPreview(m, quoted);
   }
   m.replyToImage ??= TDParse.replyQuoteImage(
     quoted,
@@ -307,7 +306,24 @@ void finishReplyQuoteAfterTransientFailure(ChatMessage m) {
   m.replyQuoteState = ReplyQuoteState.failed;
 }
 
+/// Never reuse UTF-16 offsets on a translated media label or another task.
+void setReplyPreview(ChatMessage reply, ChatMessage source) {
+  final part = TDParse.replyPart(
+    list: source.checklist,
+    taskId: reply.replyToChecklistTaskId,
+    poll: source.poll,
+    optionId: reply.replyToPollOptionId,
+  );
+  final preview = part?.text ?? replyQuotePreview(source);
+  reply.replyToPreview = preview;
+  reply.replyToEntities =
+      part?.entities ??
+      (preview == source.text ? source.textEntities : const []);
+}
+
 String replyQuotePreview(ChatMessage q) {
+  if (q.textEntities.isNotEmpty && q.text.trim().isNotEmpty) return q.text;
+  if (q.mediaCaption?.trim().isNotEmpty == true) return q.mediaCaption!;
   if (q.poll != null) {
     return q.poll!.question.isEmpty
         ? telegramText(AppStringKeys.tdMessagePoll)

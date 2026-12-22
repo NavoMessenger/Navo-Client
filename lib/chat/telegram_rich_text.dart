@@ -386,11 +386,19 @@ class _TelegramRichTextState extends State<TelegramRichText> {
     // Disposing its recognizers here invalidates an active SelectableText and
     // makes the selection overlay detach/re-attach (and request scrolling).
     _retireRecognizersAfterFrame();
-    final baseStyle =
-        widget.style ??
-        DefaultTextStyle.of(
-          context,
-        ).style.copyWith(color: context.colors.textPrimary);
+    // RichText and the shared emoji paragraph both bypass Text's inherited
+    // font selection. Keep the same family as the surrounding message.
+    final inherited = DefaultTextStyle.of(context).style;
+    final style = widget.style;
+    final baseStyle = style == null
+        ? inherited.copyWith(color: context.colors.textPrimary)
+        : style.inherit && style.fontFamily == null
+        ? style.copyWith(
+            fontFamily: inherited.fontFamily,
+            fontFamilyFallback:
+                style.fontFamilyFallback ?? inherited.fontFamilyFallback,
+          )
+        : style;
     final linkColor = widget.linkColor ?? context.colors.linkBlue;
     if (widget.selectable &&
         !widget.selectionOnly &&

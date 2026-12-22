@@ -443,6 +443,8 @@ class _MessageRepliesSheetState extends State<_MessageRepliesSheet> {
       }
     } finally {
       task.updating = false;
+      // A failed reload keeps the old row mounted. Re-enable its task.
+      if (mounted && _messages.contains(message)) setState(() {});
     }
   }
 

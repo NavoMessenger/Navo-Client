@@ -963,7 +963,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
       if (!message.replyToQuoteIsManual ||
           message.replyToPreview == null ||
           message.replyToPreview!.trim().isEmpty) {
-        message.replyToPreview = _replyPreview(quoted);
+        setReplyPreview(message, quoted);
       }
       message.replyToImage ??= TDParse.replyQuoteImage(
         quoted,
@@ -1073,13 +1073,14 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
         final message = entry.message;
         message.chatId ??= entry.chatId;
         final senderName = await _senderName(message);
+        final preview = replyQuotePreview(message);
         comments.add(
           ChannelPostComment(
             chatId: entry.chatId,
             messageId: message.id,
             senderName: senderName ?? AppStringKeys.topicChatUsers,
-            text: _commentPreviewText(message),
-            entities: _commentEntities(message),
+            text: preview,
+            entities: preview == message.text ? message.textEntities : const [],
             source: message,
           ),
         );
@@ -1091,47 +1092,6 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
       _loadingComments.remove(key);
       if (mounted) setState(() {});
     }
-  }
-
-  String _commentPreviewText(ChatMessage message) {
-    return _replyPreview(message);
-  }
-
-  String _replyPreview(ChatMessage message) {
-    if (message.document != null) {
-      return AppStrings.t(AppStringKeys.composerFilePreview, {
-        'value1': message.document!.fileName,
-      });
-    }
-    if (message.voice != null) {
-      return telegramText(AppStringKeys.composerVoicePreview);
-    }
-    if (message.location != null) {
-      return telegramText(AppStringKeys.composerLocationPreview);
-    }
-    if (message.animatedSticker != null) {
-      return telegramText(AppStringKeys.composerAnimatedEmojiPreview);
-    }
-    if (message.video != null) {
-      return message.text.isEmpty
-          ? telegramText(AppStringKeys.chatVideoPlaceholder)
-          : message.text;
-    }
-    if (message.image != null) {
-      return message.text.isEmpty
-          ? telegramText(AppStringKeys.composerImagePreview)
-          : message.text;
-    }
-    final text = message.text.trim();
-    return text.isEmpty
-        ? telegramText(AppStringKeys.chatSearchMessageResultLabel)
-        : text;
-  }
-
-  List<MessageTextEntity> _commentEntities(ChatMessage message) {
-    return message.text == message.text.trim()
-        ? message.textEntities
-        : const [];
   }
 
   void _appendPosts(int channelId, List<ChannelPost> posts) {
@@ -1150,8 +1110,7 @@ class _ChannelMomentsViewState extends State<ChannelMomentsView> {
           post.authorName = previous.authorName;
           post.authorPhoto = previous.authorPhoto;
         }
-        post.message.replyToSender = previous.message.replyToSender;
-        post.message.replyToPreview = previous.message.replyToPreview;
+        post.message.mergeReplyQuoteSnapshotFrom(previous.message);
         final likesChanged =
             _reactionCount(previous.message) != _reactionCount(post.message);
         final commentsChanged =
@@ -2318,14 +2277,15 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
         final sender = await _commentSender(message);
         message.senderName ??= sender.name;
         message.senderPhoto ??= sender.photo;
+        final preview = replyQuotePreview(message);
         comments.add(
           ChannelPostComment(
             chatId: chatId,
             messageId: message.id,
             senderName: sender.name,
             senderPhoto: sender.photo,
-            text: _commentPreviewText(message),
-            entities: _commentEntities(message),
+            text: preview,
+            entities: preview == message.text ? message.textEntities : const [],
             date: message.date,
             replyToMessageId: message.replyToMessageId,
             reactionCount: _reactionCount(message),
@@ -2342,45 +2302,6 @@ class _ChannelPostDetailViewState extends State<ChannelPostDetailView> {
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
-  }
-
-  String _commentPreviewText(ChatMessage message) {
-    if (message.poll != null) {
-      return message.poll!.question.isEmpty
-          ? telegramText(AppStringKeys.tdMessagePoll)
-          : message.poll!.question;
-    }
-    if (message.document != null) {
-      return AppStrings.t(AppStringKeys.composerFilePreview, {
-        'value1': message.document!.fileName,
-      });
-    }
-    if (message.voice != null) {
-      return telegramText(AppStringKeys.composerVoicePreview);
-    }
-    if (message.location != null) {
-      return telegramText(AppStringKeys.composerLocationPreview);
-    }
-    if (message.video != null) {
-      return message.text.trim().isEmpty
-          ? telegramText(AppStringKeys.chatVideoPlaceholder)
-          : message.text.trim();
-    }
-    if (message.image != null) {
-      return message.text.trim().isEmpty
-          ? telegramText(AppStringKeys.composerImagePreview)
-          : message.text.trim();
-    }
-    final text = message.text.trim();
-    return text.isEmpty
-        ? telegramText(AppStringKeys.chatSearchMessageResultLabel)
-        : text;
-  }
-
-  List<MessageTextEntity> _commentEntities(ChatMessage message) {
-    return message.text == message.text.trim()
-        ? message.textEntities
-        : const [];
   }
 
   int _reactionCount(ChatMessage message) =>
@@ -3809,7 +3730,7 @@ class _PostReplyQuote extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final sender = message.replyToSender?.trim();
-    final preview = message.replyToPreview?.trim() ?? '';
+    final preview = message.replyToPreview ?? '';
     final thumb = message.replyToImage;
     return Container(
       width: double.infinity,
@@ -3859,9 +3780,12 @@ class _PostReplyQuote extends StatelessWidget {
                       weight: FontWeight.w500,
                     ).copyWith(height: 1.35),
                   ),
-                if (preview.isNotEmpty)
-                  Text(
-                    preview.replaceAll('\n', ' '),
+                if (preview.trim().isNotEmpty)
+                  TelegramRichText(
+                    text: preview,
+                    entities: message.replyToEntities,
+                    chatId: message.chatId,
+                    animationsActive: false,
                     maxLines: 4,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.body(

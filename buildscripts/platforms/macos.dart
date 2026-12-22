@@ -238,6 +238,7 @@ class MacosCommand extends PlatformBuildCommand {
         '--release',
         if (storeProfile == null && outMode != 'app')
           '--dart-define=NAVO_DIRECT_INVOICES=true',
+        if (storeProfile == null) '--dart-define=NAVO_SPARKLE=true',
         '--build-name=$version',
         '--build-number=$stamp',
         ...defines,
@@ -259,6 +260,11 @@ class MacosCommand extends PlatformBuildCommand {
       throw StateError('Expected $appPath after flutter build macos');
     }
     await Build.validateMacosAppArm64(appPath);
+    await Build.execScript(
+      'scripts/release/embed-sparkle.sh',
+      args: [appPath, storeProfile == null ? 'direct' : 'store'],
+      name: 'prepare distribution-specific update components',
+    );
 
     if (storeProfile != null) {
       await Build.ensureDistDir();

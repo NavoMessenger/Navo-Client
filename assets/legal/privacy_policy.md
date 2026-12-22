@@ -51,7 +51,7 @@ If you pick a Google Font in Appearance settings, the font file may be downloade
 
 ## 6. Updates
 
-Desktop and sideload builds may check a hosted Appcast feed (`www.navo.im`) for available updates. Store builds should prefer the respective app store’s update mechanism.
+Direct Android, macOS and Windows builds check GitHub Releases for updates. GitHub receives standard connection information, including your IP address. Navo does not send your chats, phone number or Telegram account ID for these checks. Downloads require your action unless you enable automatic downloads on Wi-Fi. Store builds check for updates through the relevant store. Apple lookups include the app identifier and region.
 
 ## 7. Account deletion
 

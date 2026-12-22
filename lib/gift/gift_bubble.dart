@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../chat/telegram_rich_text.dart';
 import '../components/app_icons.dart';
 import '../chat/message_bubble_chrome.dart';
 import '../l10n/app_localizations.dart';
@@ -52,6 +53,7 @@ class GiftBubble extends StatelessWidget {
       receivedGiftId: gift.receivedGiftId,
       date: message.date,
       text: gift.text,
+      textEntities: gift.textEntities,
       isPrivate: gift.isPrivate,
       isSaved: gift.isSaved,
       starCount: gift.starCount,
@@ -131,7 +133,7 @@ class GiftBubble extends StatelessWidget {
       title = AppStrings.t(AppStringKeys.giftBubbleRegular);
     }
 
-    final text = gift?.text.trim() ?? '';
+    final text = gift?.text ?? '';
     final starCount = gift?.starCount ?? 0;
     final sticker = gift?.sticker;
     final tappable =
@@ -147,10 +149,13 @@ class GiftBubble extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(AppRadius.card),
-        border: outgoing ? messageSurfaceBorder(
-          brightness: Theme.of(context).brightness,
-          color: palette.border, width: 0.6,
-        ) : null,
+        border: outgoing
+            ? messageSurfaceBorder(
+                brightness: Theme.of(context).brightness,
+                color: palette.border,
+                width: 0.6,
+              )
+            : null,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -197,11 +202,13 @@ class GiftBubble extends StatelessWidget {
               ],
             ),
           ],
-          if (text.isNotEmpty) ...[
+          if (text.trim().isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(
-              text,
-              textAlign: TextAlign.center,
+            TelegramRichText(
+              text: text,
+              entities: gift?.textEntities ?? const [],
+              chatId: message.chatId,
+              animationsActive: active,
               style: AppTextStyle.callout(secondary).copyWith(height: 1.35),
             ),
           ],

@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 import subprocess
 
+import update_feed
+
 MIRROR = "NavoMessenger/Navo"
 SUFFIXES = (
     "arm64-v8a-release.apk", "armeabi-v7a-release.apk", "release.aab",
@@ -74,9 +76,10 @@ def main():
     version = re.search(r"^version:\s*(\d+\.\d+\.\d+)\+", Path("pubspec.yaml").read_text(), re.M)[1]
     directory = Path("release-assets")
     assets = packages(directory, version, stamp)
+    summary_text = update_feed.prepare(directory, assets, version, stamp)
     tag = f"v{version}-build.{stamp}"
     title = f"Navo {version} ({stamp})"
-    notes = (f"Android · iOS · macOS · Windows\n\n"
+    notes = (f"{summary_text}\n\nAndroid · iOS · macOS · Windows\n\n"
              f"<!-- {source} run {os.environ['GITHUB_RUN_ID']} commit {os.environ['GITHUB_SHA']} -->")
     targets = {source: os.environ["GITHUB_SHA"], MIRROR: "main"}
     if len(targets) != 2:

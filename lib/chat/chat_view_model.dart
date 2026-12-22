@@ -2495,10 +2495,11 @@ class ChatViewModel extends ChangeNotifier {
       });
     } catch (_) {
       task.isCompleted = previous;
-      notifyTranscript();
       rethrow;
     } finally {
       task.updating = false;
+      // The task control is disabled while the request is in flight.
+      if (_messageById(message.id)?.checklist == checklist) notifyTranscript();
     }
   }
 
@@ -6759,6 +6760,11 @@ class ChatViewModel extends ChangeNotifier {
       if (previous != null && previous.voice != null) {
         previous.voice = TDParse.voiceAttachment(content);
         previous.mediaCaption = TDParse.mediaCaption(content);
+        previous.text = TDParse.messageText(content);
+        previous.textEntities = TDParse.messageTextEntities(content);
+        previous.customEmoji = TDParse.customEmojiEntitiesFrom(
+          previous.textEntities,
+        );
         messages = List<ChatMessage>.of(messages);
         notifyTranscript();
         return;
@@ -6770,10 +6776,13 @@ class ChatViewModel extends ChangeNotifier {
         message.contentType = content.type;
         message.htmlWidget = TDParse.htmlWidgetAttachment(content);
         message.mediaCaption = TDParse.mediaCaption(content);
+        message.captionAboveMedia =
+            content.boolean('show_caption_above_media') ?? false;
         _replaceText(
           messageId,
           message.mediaCaption ?? '',
           entities: TDParse.messageTextEntities(content),
+          customEmoji: TDParse.customEmojiEntitiesForContent(content),
         );
       }
       return;
@@ -6808,6 +6817,7 @@ class ChatViewModel extends ChangeNotifier {
               previous.senderId,
         }, topicId: previous.serviceEvent?.topicId);
         previous.text = TDParse.serviceText(content, isChannel: isChannel);
+        previous.richBlocks = TDParse.serviceTextBlocks(content);
         messages = List<ChatMessage>.of(messages);
         notifyTranscript();
         return;
@@ -6832,6 +6842,8 @@ class ChatViewModel extends ChangeNotifier {
         final m = _allMessages[idx];
         m.checklist = TDParse.checklistAttachment(content);
         m.text = TDParse.messageText(content);
+        m.textEntities = TDParse.messageTextEntities(content);
+        m.customEmoji = TDParse.customEmojiEntitiesFrom(m.textEntities);
         m.contentType = content.type;
         // 新列表身份使 transcript 的 identical() 缓存失效，内容立即刷新。
         messages = List<ChatMessage>.of(messages);
@@ -6845,6 +6857,8 @@ class ChatViewModel extends ChangeNotifier {
         final m = _allMessages[idx];
         m.poll = TDParse.pollAttachment(content);
         m.text = TDParse.messageText(content);
+        m.textEntities = TDParse.messageTextEntities(content);
+        m.customEmoji = TDParse.customEmojiEntitiesFrom(m.textEntities);
         m.contentType = content.type;
         // 新列表身份使 transcript 的 identical() 缓存失效，内容立即刷新。
         messages = List<ChatMessage>.of(messages);
@@ -6852,6 +6866,8 @@ class ChatViewModel extends ChangeNotifier {
       }
       return;
     }
+    _messageById(messageId)?.captionAboveMedia =
+        content.boolean('show_caption_above_media') ?? false;
     _replaceText(
       messageId,
       TDParse.messageText(content),
@@ -10630,12 +10646,10 @@ class ChatViewModel extends ChangeNotifier {
   }
 
   void _applyReply(ChatMessage m, ChatMessage quoted) {
-    final preview = _replyPreview(quoted);
     if (!m.replyToQuoteIsManual ||
         m.replyToPreview == null ||
         m.replyToPreview!.trim().isEmpty) {
-      m.replyToPreview = preview;
-      m.replyToEntities = quoted.textEntities;
+      setReplyPreview(m, quoted);
     }
     m.replyToImage ??= TDParse.replyQuoteImage(
       quoted,
@@ -10756,58 +10770,6 @@ class ChatViewModel extends ChangeNotifier {
     } catch (_) {
       return null;
     }
-  }
-
-  String _replyPreview(ChatMessage q) {
-    if (q.poll != null) {
-      return q.poll!.question.isEmpty
-          ? telegramText(AppStringKeys.tdMessagePoll)
-          : q.poll!.question;
-    }
-    if (q.checklist != null) {
-      return q.checklist!.title.isEmpty
-          ? telegramText(AppStringKeys.tdMessageChecklist)
-          : q.checklist!.title;
-    }
-    if (q.music != null) {
-      return q.music!.title.isEmpty
-          ? telegramText(AppStringKeys.tdMessageMusic)
-          : q.music!.title;
-    }
-    if (q.document != null) {
-      return AppStrings.t(AppStringKeys.composerFilePreview, {
-        'value1': q.document!.fileName,
-      });
-    }
-    if (q.voice != null) {
-      return telegramText(AppStringKeys.composerVoicePreview);
-    }
-    if (q.location != null) {
-      return telegramText(AppStringKeys.composerLocationPreview);
-    }
-    if (q.isDice) {
-      return q.diceEmoji ?? q.text;
-    }
-    if (q.isAnimatedEmoji) {
-      return q.text;
-    }
-    if (q.animatedSticker != null || q.videoSticker != null) {
-      return telegramText(AppStringKeys.composerAnimatedEmojiPreview);
-    }
-    if (q.video != null) {
-      return q.text.trim().isEmpty
-          ? telegramText(AppStringKeys.chatVideoPlaceholder)
-          : q.text.trim();
-    }
-    if (q.image != null) {
-      return q.text.trim().isEmpty
-          ? telegramText(AppStringKeys.composerImagePreview)
-          : q.text.trim();
-    }
-    final text = q.text.trim();
-    return text.isEmpty
-        ? telegramText(AppStringKeys.chatSearchMessageResultLabel)
-        : text;
   }
 
   // MARK: - Merge / mutate

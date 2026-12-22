@@ -34,6 +34,7 @@ class ServiceMessagePresentation {
     ChatMessage? target,
     String fallbackActor = '',
     bool includeActor = true,
+    bool includeOptionText = true,
   }) {
     String tr(String zh, String en) => chinese ? zh : en;
     final f = e.fields;
@@ -183,7 +184,9 @@ class ServiceMessagePresentation {
       case 'messagePollOptionAdded':
       case 'messagePollOptionDeleted':
         who();
-        targetPart(e.label(chinese) + quoted(f['text']));
+        targetPart(
+          e.label(chinese) + (includeOptionText ? quoted(f['text']) : ''),
+        );
       case 'messageGroupCall':
         plain(
           isChannel && f['is_active'] == true

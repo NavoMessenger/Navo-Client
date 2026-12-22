@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:provider/provider.dart';
 
+import '../chat/custom_emoji.dart';
 import '../l10n/app_localizations.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
@@ -681,10 +682,12 @@ class ChatPreviewText extends StatelessWidget {
     super.key,
     this.sender,
     required this.message,
+    this.source,
     this.draft = false,
   });
   final String? sender;
   final String message;
+  final ChatMessage? source;
   final bool draft; // render a red "[草稿]" prefix and ignore sender
 
   static const _redTags = [
@@ -722,9 +725,10 @@ class ChatPreviewText extends StatelessWidget {
               text: '$sender: ',
               style: TextStyle(color: c.textSecondary),
             ),
-          TextSpan(
-            text: _previewMessage(context),
-            style: TextStyle(
+          messagePreviewSpan(
+            _previewMessage(context),
+            source: draft ? null : source,
+            style: baseStyle.copyWith(
               color: !draft && isRed ? c.danger : c.textSecondary,
             ),
           ),
@@ -742,4 +746,73 @@ class ChatPreviewText extends StatelessWidget {
     }
     return text;
   }
+}
+
+/// Passive one-line previews must not steal taps, start playback or reveal a
+/// spoiler. Apply offsets only to matching source text, after any badge prefix.
+TextSpan messagePreviewSpan(
+  String display, {
+  required TextStyle style,
+  ChatMessage? source,
+}) {
+  final plain = TextSpan(text: display, style: style);
+  if (source == null || source.textEntities.isEmpty || display.isEmpty) {
+    return plain;
+  }
+  final text = source.text.replaceAll('\n', ' ');
+  if (text.isEmpty || !display.endsWith(text)) return plain;
+  final entities = source.textEntities
+      .where(
+        (e) =>
+            (e.type == 'textEntityTypeSpoiler' || e.isCustomEmoji) &&
+            e.offset >= 0 &&
+            e.length > 0 &&
+            e.end <= text.length,
+      )
+      .toList();
+  if (entities.isEmpty) return plain;
+  // Nested custom emoji can precede their spoiler in the wire event.
+  entities.sort((a, b) {
+    if (a.offset != b.offset) return a.offset.compareTo(b.offset);
+    if (a.isCustomEmoji != b.isCustomEmoji) return a.isCustomEmoji ? 1 : -1;
+    return b.end.compareTo(a.end);
+  });
+  final spans = <InlineSpan>[];
+  final start = display.length - text.length;
+  var cursor = 0;
+  var emojis = 0;
+  for (final entity in entities) {
+    final spoiler = entity.type == 'textEntityTypeSpoiler';
+    final id = entity.customEmojiId;
+    if (!spoiler && (id == null || emojis >= 32)) continue;
+    final offset = start + entity.offset;
+    final end = start + entity.end;
+    if (offset < cursor || end > display.length || end <= offset) continue;
+    if (cursor < offset) {
+      spans.add(TextSpan(text: display.substring(cursor, offset)));
+    }
+    if (spoiler) {
+      spans.add(const TextSpan(text: '••••'));
+    } else {
+      emojis++;
+      spans.add(
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: CustomEmojiView(
+            id: id!,
+            size: (style.fontSize ?? 14) * 1.24,
+            static: true,
+            active: false,
+            color: style.color,
+          ),
+        ),
+      );
+    }
+    cursor = end;
+  }
+  if (spans.isEmpty) return plain;
+  if (cursor < display.length) {
+    spans.add(TextSpan(text: display.substring(cursor)));
+  }
+  return TextSpan(style: style, children: spans);
 }

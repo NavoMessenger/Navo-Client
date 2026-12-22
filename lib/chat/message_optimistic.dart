@@ -33,6 +33,7 @@ MessagePoll optimisticPollAnswer(MessagePoll poll, List<int> optionIds) {
       MessagePollOption(
         id: option.id,
         text: option.text,
+        entities: option.entities,
         voterCount: voters,
         isChosen: nextChosen,
         isBeingChosen: option.isBeingChosen,
@@ -44,6 +45,16 @@ MessagePoll optimisticPollAnswer(MessagePoll poll, List<int> optionIds) {
   }
   return MessagePoll(
     question: poll.question,
+    questionEntities: poll.questionEntities,
+    descriptionEntities: poll.descriptionEntities,
+    optionOrder: poll.optionOrder,
+    canSeeResults: poll.canSeeResults,
+    allowsRevoting: poll.allowsRevoting,
+    restricted: poll.restricted,
+    correctOptionIds: poll.correctOptionIds,
+    explanation: poll.explanation,
+    explanationEntities: poll.explanationEntities,
+    explanationImage: poll.explanationImage,
     options: options,
     totalVoterCount: math.max(0, poll.totalVoterCount + totalDelta),
     isAnonymous: poll.isAnonymous,

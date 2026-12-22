@@ -7928,6 +7928,7 @@ class _ChatViewState extends State<ChatView>
     final captionSelectionSurface =
         textSelectingCaption || (isDesktopPlatform && captionMessage != null);
     final hasCaption = captionMessage != null;
+    final above = captionMessage?.captionAboveMedia == true;
     final hasReactions = _albumMergedReactions(group).isNotEmpty;
     final showMeta = context.watch<ThemeController>().showMessageMetaIndicators;
     final commentHost =
@@ -7996,6 +7997,15 @@ class _ChatViewState extends State<ChatView>
                           ),
                         ),
                       ],
+                      if (hasCaption && above)
+                        _albumCaptionFooter(
+                          captionMessage: captionMessage,
+                          metaMessage: group.last,
+                          group: group,
+                          outgoing: outgoing,
+                          padding: MessagePresentationStyle.contentPadding,
+                          captionOnly: true,
+                        ),
                       SizedBox(
                         width: layout.width,
                         height: layout.height,
@@ -8024,7 +8034,8 @@ class _ChatViewState extends State<ChatView>
                                 ),
                               ),
                             // Bare media: white meta pill on the collage.
-                            if (!hasCaption && showMeta)
+                            if (showMeta &&
+                                (!hasCaption || (above && !hasReactions)))
                               Positioned(
                                 right: 4,
                                 bottom: 4,
@@ -8036,7 +8047,7 @@ class _ChatViewState extends State<ChatView>
                           ],
                         ),
                       ),
-                      if (hasCaption)
+                      if (hasCaption && !above)
                         _albumCaptionFooter(
                           captionMessage: captionMessage,
                           metaMessage: group.last,
@@ -8050,7 +8061,7 @@ class _ChatViewState extends State<ChatView>
                           child: _albumReactionRow(
                             group,
                             outgoing: outgoing,
-                            showMeta: false,
+                            showMeta: above && showMeta,
                             metaMessage: group.last,
                           ),
                         ),
@@ -8079,9 +8090,13 @@ class _ChatViewState extends State<ChatView>
     required List<ChatMessage> group,
     required bool outgoing,
     EdgeInsetsGeometry padding = EdgeInsets.zero,
+    bool captionOnly = false,
   }) {
-    final showMeta = context.watch<ThemeController>().showMessageMetaIndicators;
-    final hasReactions = _albumMergedReactions(group).isNotEmpty;
+    final showMeta =
+        !captionOnly &&
+        context.watch<ThemeController>().showMessageMetaIndicators;
+    final hasReactions =
+        !captionOnly && _albumMergedReactions(group).isNotEmpty;
     return Padding(
       padding: padding,
       child: StatefulBuilder(

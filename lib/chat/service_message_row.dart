@@ -31,6 +31,7 @@ import 'full_image_viewer.dart';
 import 'link_handler.dart';
 import 'message_metadata_updates.dart';
 import 'message_presentation.dart';
+import 'telegram_rich_text.dart';
 import 'message_reaction_chip.dart';
 import 'service_message_repository.dart';
 import 'service_message_style.dart';
@@ -321,10 +322,11 @@ class _ServiceMessageRowState extends State<ServiceMessageRow> {
     }
   }
 
-  ServiceMessagePresentation get _presentation =>
+  ServiceMessagePresentation _presentation({bool includeOptionText = true}) =>
       ServiceMessagePresentation.resolve(
         _event,
         chinese: _zh,
+        includeOptionText: includeOptionText,
         chatId: widget.message.chatId ?? 0,
         isChannel:
             widget.isChannel ??
@@ -369,10 +371,10 @@ class _ServiceMessageRowState extends State<ServiceMessageRow> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(_presentation.text),
+                    Text(_presentation().text),
                     const SizedBox(height: 12),
                     ..._detailLines().map(Text.new),
-                    ..._presentation.parts
+                    ..._presentation().parts
                         .where((p) => p.action != null)
                         .map(
                           (p) => TextButton(
@@ -620,7 +622,9 @@ class _ServiceMessageRowState extends State<ServiceMessageRow> {
             ? ServiceMessagePresentation([
                 ServiceTextPart(giveawayTitle(_event, context.l10n)),
               ], card: true)
-            : _presentation;
+            : _presentation(
+                includeOptionText: widget.message.richBlocks.isEmpty,
+              );
         for (final r in _recognizers) {
           r.dispose();
         }
@@ -698,6 +702,34 @@ class _ServiceMessageRowState extends State<ServiceMessageRow> {
             );
           },
         );
+        if (widget.message.isService && widget.message.richBlocks.isNotEmpty) {
+          label = Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              label,
+              for (final field in widget.message.richBlocks)
+                Container(
+                  margin: const EdgeInsets.only(top: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: background,
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                  ),
+                  child: TelegramRichText(
+                    text: field.text,
+                    entities: field.entities,
+                    chatId: widget.message.chatId,
+                    animationsActive: visible,
+                    style: AppTextStyle.callout(foreground),
+                    linkColor: foreground,
+                  ),
+                ),
+            ],
+          );
+        }
         final giveawayPost = _event.type == 'messageGiveaway';
         if (p.card)
           label = Container(

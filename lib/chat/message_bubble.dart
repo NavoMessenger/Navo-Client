@@ -12,6 +12,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:navo/l10n/app_localizations.dart';
@@ -40,6 +41,8 @@ import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_image_loader.dart';
 import '../tdlib/td_models.dart';
+import '../tdlib/telegram_entity_store.dart';
+import '../theme/date_text.dart';
 import '../theme/conversation_appearance.dart';
 import '../theme/app_theme.dart';
 import '../theme/appearance_apply_previews.dart';
@@ -62,6 +65,7 @@ import 'message_body_layout.dart';
 import 'message_content_sections.dart';
 import 'message_text_content.dart';
 import 'message_forward_header.dart';
+import 'telegram_rich_text.dart';
 import 'message_reaction_chip.dart';
 import 'phone_entity_actions.dart';
 import 'reply_quote_resolver.dart';
@@ -262,12 +266,32 @@ class _MessageBubbleState extends State<MessageBubble> {
   bool _videoStickerReady = false;
   bool _inlineVideoReady = false;
   bool _musicPressed = false;
+  Set<Object>? _pendingPollChoices;
+
+  // IDs survive option reordering. Legacy polls only had integer indices.
+  Object _optionKey(MessagePoll poll, int index) {
+    final id = poll.options[index].id;
+    return id.isEmpty ? index : id;
+  }
+
+  List<int> _pollSelection(MessagePoll poll) => [
+    for (var i = 0; i < poll.options.length; i++)
+      if (_pendingPollChoices?.contains(_optionKey(poll, i)) ??
+          poll.options[i].isChosen)
+        i,
+  ];
   double? _layoutWidth;
   String _selectedText = '';
 
   @override
   void didUpdateWidget(MessageBubble oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.message.id != message.id ||
+        oldWidget.message.chatId != message.chatId ||
+        message.poll == null ||
+        message.poll!.isClosed) {
+      _pendingPollChoices = null;
+    }
     if (oldWidget.message.id != widget.message.id ||
         oldWidget.message.voice?.file?.id != widget.message.voice?.file?.id) {
       _voicePlayer?.dispose();
@@ -754,6 +778,8 @@ class _MessageBubbleState extends State<MessageBubble> {
       body = _contactCard(message.contact!, outgoing);
     } else if (message.voice != null) {
       body = _voiceBubble(message.voice!, outgoing);
+    } else if (message.product case final product?) {
+      body = _productCard(product, outgoing);
     } else if (message.checklist != null) {
       body = _checklistCard(message.checklist!, outgoing);
     } else if (message.poll != null) {
@@ -764,6 +790,7 @@ class _MessageBubbleState extends State<MessageBubble> {
         outgoing: outgoing,
         maxWidth: _bubbleMaxWidth(),
         senderHeader: _senderHeaderRow(),
+        footer: _messageFooter(outgoing),
         active: widget.animationsActive,
       );
     } else {
@@ -817,19 +844,37 @@ class _MessageBubbleState extends State<MessageBubble> {
   );
 
   Widget _wrapReplyQuote(Widget child, bool outgoing) {
-    if (!shouldShowReplyQuote(message, threadRoots: widget.replyQuoteRoots)) {
-      return child;
-    }
+    final quote = shouldShowReplyQuote(
+      message,
+      threadRoots: widget.replyQuoteRoots,
+    );
+    final forward =
+        _hasForwardOrigin &&
+        (message.isGift ||
+            message.isDice ||
+            message.music != null ||
+            message.location != null ||
+            message.videoNote != null ||
+            message.stickerFileId != null ||
+            message.animatedSticker != null ||
+            message.videoSticker != null);
+    if (!quote && !forward) return child;
     return Column(
       crossAxisAlignment: outgoing
           ? CrossAxisAlignment.end
           : CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: _bubbleMaxWidth()),
-          child: _quoteRegion(outgoing),
-        ),
+        if (forward)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: _forwardHeader(false),
+          ),
+        if (quote)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: _bubbleMaxWidth()),
+            child: _quoteRegion(outgoing),
+          ),
         child,
       ],
     );
@@ -886,7 +931,7 @@ class _MessageBubbleState extends State<MessageBubble> {
 
   bool get _usesInlineMeta {
     if (message.isCall) return true;
-    if (message.isGift) return false;
+    if (message.isGift) return true;
     if (message.image != null || message.video != null) return false;
     if (message.animatedSticker != null || message.videoSticker != null) {
       return false;
@@ -1427,7 +1472,7 @@ class _MessageBubbleState extends State<MessageBubble> {
               appendMeta: _showMessageMeta && !hasReactions,
             ),
           ],
-          if (footer != null) footer,
+          ?footer,
         ],
       ),
     );
@@ -2184,7 +2229,12 @@ class _MessageBubbleState extends State<MessageBubble> {
       children: [
         card,
         const SizedBox(height: 4),
-        _textBubble(_captionText(caption), outgoing, includeReply: false),
+        _textBubble(
+          _captionText(caption),
+          outgoing,
+          includeReply: false,
+          includeForward: false,
+        ),
       ],
     );
   }
@@ -2359,18 +2409,28 @@ class _MessageBubbleState extends State<MessageBubble> {
               senderHeader,
               const SizedBox(height: 3),
             ],
-            Row(
-              mainAxisSize: MainAxisSize.min,
+            Wrap(
+              spacing: 10,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Icon(
-                  isVideo ? HeroAppIcons.video.data : HeroAppIcons.phone.data,
-                  size: 18,
-                  color: accent,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isVideo
+                          ? HeroAppIcons.video.data
+                          : HeroAppIcons.phone.data,
+                      size: 18,
+                      color: accent,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(label, style: AppTextStyle.body(accent)),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                Text(label, style: AppTextStyle.body(accent)),
-                if (_showMessageMeta) ...[
-                  const SizedBox(width: 10),
+                if (_showMessageMeta)
                   _messageMetaRow(
                     outgoing: outgoing,
                     compactSignature: true,
@@ -2378,7 +2438,6 @@ class _MessageBubbleState extends State<MessageBubble> {
                         ? context.colors.outgoingBubble.secondary
                         : c.textTertiary,
                   ),
-                ],
               ],
             ),
           ],
@@ -2513,6 +2572,35 @@ class _MessageBubbleState extends State<MessageBubble> {
   bool _groupsMediaCaption(String? caption) =>
       caption != null && context.watch<ThemeController>().groupImageMessages;
 
+  Widget _captionContent(bool outgoing, {bool includeFooter = true}) {
+    return MessageCaptionContent(
+      message: message,
+      outgoing: outgoing,
+      onBotCommandTap: widget.onBotCommandTap,
+      onRequestTextSelection: widget.onRequestTextSelection,
+      chatTitle: widget.peerTitle,
+      selectable: isDesktopPlatform || widget.textSelectMode,
+      selectionMode: widget.textSelectMode,
+      animationsActive: widget.animationsActive,
+      onOpenCustomEmoji: widget.onOpenCustomEmoji,
+      onToggleTranslation: _toggleTranslationView,
+      onSelectionChanged: (selection) {
+        _selectedText = selection.text;
+        widget.onTextSelectionChanged?.call(selection.text);
+        widget.onTextLinkSelectionChanged?.call(selection.linkTargets);
+      },
+      metadata: includeFooter && _showMessageMeta
+          ? _messageMetaRow(
+              outgoing: outgoing,
+              color: _inlineMetaColor(outgoing),
+            )
+          : null,
+      reactions: includeFooter && _hasReactions
+          ? _messageFooter(outgoing)
+          : null,
+    );
+  }
+
   Widget _mediaWithCaption({
     required Widget media,
     required String? caption,
@@ -2520,14 +2608,15 @@ class _MessageBubbleState extends State<MessageBubble> {
     double? mediaWidth,
   }) {
     final hasCaption = caption != null && caption.trim().isNotEmpty;
+    final above = hasCaption && message.captionAboveMedia;
+    final grouped = _groupsMediaCaption(caption);
     final mediaWithMeta = _overlayMediaMeta(
       media,
       outgoing,
-      // Reactions / meta live on the caption bubble when present (official).
       showReactions: !hasCaption,
-      showMeta: !hasCaption,
+      showMeta: !hasCaption || (above && grouped && !_hasReactions),
     );
-    if (!_groupsMediaCaption(caption)) {
+    if (!grouped) {
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: outgoing
@@ -2541,9 +2630,9 @@ class _MessageBubbleState extends State<MessageBubble> {
               child: _forwardHeader(false),
             ),
           ],
-          mediaWithMeta,
+          if (!above) mediaWithMeta,
           if (hasCaption) ...[
-            const SizedBox(height: 4),
+            if (!above) const SizedBox(height: 4),
             _textBubble(
               _captionText(caption),
               outgoing,
@@ -2551,12 +2640,12 @@ class _MessageBubbleState extends State<MessageBubble> {
               includeForward: false,
             ),
           ],
+          if (above) ...[const SizedBox(height: 4), mediaWithMeta],
         ],
       );
     }
 
     final c = context.colors;
-    final footer = _hasReactions ? _messageFooter(outgoing) : null;
     final attachComments = _attachCommentsInBubble;
     // Lock bubble to media width so long captions wrap under the image
     // instead of stretching the bubble and leaving empty space beside it.
@@ -2578,34 +2667,17 @@ class _MessageBubbleState extends State<MessageBubble> {
               padding: const EdgeInsets.fromLTRB(8, 7, 8, 0),
               child: _forwardHeader(outgoing),
             ),
-          mediaWithMeta,
+          if (!above) mediaWithMeta,
           Padding(
             padding: MessagePresentationStyle.contentPadding,
-            child: MessageCaptionContent(
-              message: message,
-              outgoing: outgoing,
-              onBotCommandTap: widget.onBotCommandTap,
-              onRequestTextSelection: widget.onRequestTextSelection,
-              chatTitle: widget.peerTitle,
-              selectable: isDesktopPlatform || widget.textSelectMode,
-              selectionMode: widget.textSelectMode,
-              animationsActive: widget.animationsActive,
-              onOpenCustomEmoji: widget.onOpenCustomEmoji,
-              onToggleTranslation: _toggleTranslationView,
-              onSelectionChanged: (selection) {
-                _selectedText = selection.text;
-                widget.onTextSelectionChanged?.call(selection.text);
-                widget.onTextLinkSelectionChanged?.call(selection.linkTargets);
-              },
-              metadata: _showMessageMeta
-                  ? _messageMetaRow(
-                      outgoing: outgoing,
-                      color: _inlineMetaColor(outgoing),
-                    )
-                  : null,
-              reactions: footer,
-            ),
+            child: _captionContent(outgoing, includeFooter: !above),
           ),
+          if (above) mediaWithMeta,
+          if (above && _hasReactions)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
+              child: _messageFooter(outgoing),
+            ),
           if (attachComments) ...[
             Divider(
               height: 0.5,
@@ -3007,117 +3079,310 @@ class _MessageBubbleState extends State<MessageBubble> {
     }
   }
 
+  // Each field has its own UTF-16 offset space. Never apply the title
+  // entities to another row or parse a generated label as a caption.
+  Widget _formattedField(
+    String text,
+    List<MessageTextEntity> entities,
+    TextStyle style,
+    bool outgoing,
+  ) => TelegramRichText(
+    text: text,
+    entities: entities,
+    style: style,
+    linkColor: outgoing
+        ? context.colors.outgoingBubble.link
+        : context.colors.linkBlue,
+    chatId: message.chatId,
+    chatTitle: widget.peerTitle,
+    onBotCommandTap: widget.onBotCommandTap,
+    onOpenCustomEmoji: widget.onOpenCustomEmoji,
+    animationsActive: widget.animationsActive,
+  );
+
+  Widget _cardSummary(Widget label, bool outgoing) {
+    final centered = Center(child: label);
+    if (_hasReactions || !_showMessageMeta) return centered;
+    return MessageBodyLayout(
+      body: centered,
+      forceFooterLine: message.poll != null,
+      footer: _messageMetaRow(
+        outgoing: outgoing,
+        color: _inlineMetaColor(outgoing),
+        compactSignature: true,
+      ),
+    );
+  }
+
+  Widget _productCard(MessageProduct product, bool outgoing) {
+    final c = context.colors;
+    final color = outgoing ? c.outgoingBubble.primary : c.bubbleIncomingText;
+    final secondary = outgoing ? c.outgoingBubble.secondary : c.textSecondary;
+    final invoice = message.contentType == 'messageInvoice';
+    final caption = invoice ? null : _caption();
+    final above = message.captionAboveMedia;
+    final sender = _senderHeaderRow();
+    String amount = '';
+    if (product.currency == 'XTR' && product.amount > 0) {
+      amount = '⭐ ${product.amount}';
+    } else if (product.currency.isNotEmpty && product.amount > 0) {
+      final format = NumberFormat.currency(name: product.currency);
+      amount = format.format(
+        product.amount / math.pow(10, format.decimalDigits ?? 2),
+      );
+    }
+    return Container(
+      constraints: BoxConstraints(maxWidth: math.min(350, _bubbleMaxWidth())),
+      decoration: _glassBubbleDecoration(outgoing),
+      padding: MessagePresentationStyle.contentPadding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (sender != null) ...[sender, const SizedBox(height: 4)],
+          if (_hasForwardOrigin) ...[
+            _forwardHeader(outgoing),
+            const SizedBox(height: 4),
+          ],
+          Text(
+            invoice ? message.text : AppStrings.t(AppStringKeys.paidMediaLabel),
+            style: AppTextStyle.body(color, weight: AppTextWeight.semibold),
+          ),
+          if (caption != null && above) ...[
+            const SizedBox(height: 6),
+            _captionContent(outgoing, includeFooter: false),
+          ],
+          if (product.blocks.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            ..._richBlockWidgets(product.blocks, outgoing),
+          ],
+          if (amount.isNotEmpty || product.locked || product.isTest)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Wrap(
+                spacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (product.locked)
+                    Icon(Icons.lock_outline, size: 15, color: secondary),
+                  if (amount.isNotEmpty)
+                    Text(amount, style: AppTextStyle.callout(color)),
+                  if (product.isTest)
+                    Text(
+                      AppStrings.t(AppStringKeys.testInvoiceLabel),
+                      style: AppTextStyle.footnote(secondary),
+                    ),
+                ],
+              ),
+            ),
+          if (caption != null && !above) ...[
+            const SizedBox(height: 6),
+            _captionContent(outgoing, includeFooter: false),
+          ],
+          ?_messageFooter(outgoing),
+        ],
+      ),
+    );
+  }
+
   Widget _checklistCard(MessageChecklist checklist, bool outgoing) {
     final c = context.colors;
-    final titleColor = outgoing
-        ? context.colors.outgoingBubble.primary
-        : c.textPrimary;
-    final subColor = outgoing
-        ? context.colors.outgoingBubble.secondary
-        : c.textSecondary;
-    final canToggle =
-        checklist.canMarkAsDone && widget.onToggleChecklistTask != null;
+    final primary = outgoing ? c.outgoingBubble.primary : c.textPrimary;
+    final secondary = outgoing ? c.outgoingBubble.secondary : c.textSecondary;
+    final accent = outgoing ? c.outgoingBubble.status : context.chatThemeAccent;
+    final interactive =
+        !_hasForwardOrigin && widget.onToggleChecklistTask != null;
     final senderHeader = _senderHeaderRow();
     final footer = _hasReactions ? _messageFooter(outgoing) : null;
+    final divider = secondary.withValues(alpha: .19);
     return Container(
-      constraints: BoxConstraints(maxWidth: _bubbleMaxWidth()),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      constraints: BoxConstraints(maxWidth: math.min(350, _bubbleMaxWidth())),
+      padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
       decoration: _glassBubbleDecoration(outgoing),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (senderHeader != null) ...[
             senderHeader,
             const SizedBox(height: 4),
           ],
+          if (_hasForwardOrigin) ...[
+            _forwardHeader(outgoing),
+            const SizedBox(height: 4),
+          ],
+          if (checklist.title.isNotEmpty) ...[
+            _formattedField(
+              checklist.title,
+              checklist.titleEntities,
+              AppTextStyle.body(primary, weight: AppTextWeight.semibold),
+              outgoing,
+            ),
+            const SizedBox(height: 3),
+          ],
           Text(
-            checklist.title.isEmpty
-                ? AppStrings.t(AppStringKeys.tdMessageChecklist)
-                : checklist.title,
-            style: AppTextStyle.body(
-              titleColor,
-              weight: AppTextWeight.semibold,
+            AppStrings.t(
+              checklist.othersCanMarkAsDone
+                  ? AppStringKeys.checklistGroupLabel
+                  : AppStringKeys.composerChecklist,
             ),
+            style: AppTextStyle.footnote(secondary),
           ),
-          const SizedBox(height: 4),
-          if (checklist.tasks.isEmpty && _showMessageMeta)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: Text(
-                    '${checklist.completedCount}/${checklist.tasks.length}',
-                    style: AppTextStyle.footnote(subColor),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _messageMetaRow(
-                  outgoing: outgoing,
-                  color: _inlineMetaColor(outgoing),
-                  compactSignature: true,
-                ),
-              ],
-            )
-          else
-            Text(
-              '${checklist.completedCount}/${checklist.tasks.length}',
-              style: AppTextStyle.footnote(subColor),
+          const SizedBox(height: 5),
+          for (final task in checklist.tasks) ...[
+            _checklistTask(
+              task,
+              outgoing: outgoing,
+              primary: primary,
+              secondary: secondary,
+              accent: accent,
+              enabled: interactive && checklist.canMarkAsDone && !task.updating,
             ),
-          const SizedBox(height: 8),
-          for (final entry in checklist.tasks.indexed)
-            InkWell(
-              onTap: !canToggle
-                  ? null
-                  : () {
-                      final task = entry.$2;
-                      final next = !task.isCompleted;
-                      widget.onToggleChecklistTask!(message, task.id, next);
-                    },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      entry.$2.isCompleted
-                          ? Icons.check_box_rounded
-                          : Icons.check_box_outline_blank_rounded,
-                      size: 20,
-                      color: titleColor,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        entry.$2.text,
-                        style: AppTextStyle.body(titleColor).copyWith(
-                          decoration: entry.$2.isCompleted
-                              ? TextDecoration.lineThrough
-                              : null,
-                        ),
-                      ),
-                    ),
-                    if (entry.$1 == checklist.tasks.length - 1 &&
-                        !_hasReactions &&
-                        _showMessageMeta) ...[
-                      const SizedBox(width: 8),
-                      _messageMetaRow(
-                        outgoing: outgoing,
-                        color: _inlineMetaColor(outgoing),
-                        compactSignature: true,
-                      ),
-                    ],
-                  ],
-                ),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 32),
+              child: Divider(
+                height: 1,
+                thickness: AppMetric.divider,
+                color: divider,
               ),
             ),
-          if (checklist.canAddTasks && widget.onToggleChecklistTask != null)
+          ],
+          if (interactive && checklist.canAddTasks)
             TextButton.icon(
               icon: const Icon(Icons.add),
               label: Text(AppStrings.t(AppStringKeys.checklistComposerAddTask)),
               onPressed: () => _addTask(checklist),
             ),
-          if (footer != null) footer,
+          const SizedBox(height: 8),
+          _cardSummary(
+            Text(
+              key: const ValueKey('checklist-progress'),
+              AppStrings.t(AppStringKeys.checklistProgress, {
+                'done': checklist.completedCount,
+                'total': checklist.tasks.length,
+              }),
+              textAlign: TextAlign.center,
+              style: AppTextStyle.footnote(secondary),
+            ),
+            outgoing,
+          ),
+          ?footer,
         ],
+      ),
+    );
+  }
+
+  Widget _checklistTask(
+    MessageChecklistTask task, {
+    required bool outgoing,
+    required Color primary,
+    required Color secondary,
+    required Color accent,
+    required bool enabled,
+  }) {
+    final done = task.isCompleted;
+    final sender = done ? task.completedBy : null;
+    final user = sender?.type == 'messageSenderUser';
+    final id = sender?.int64(user ? 'user_id' : 'chat_id');
+    final actor = id == null
+        ? null
+        : TelegramEntityStore.shared.cachedForSlot(
+            _accountSlot,
+            user ? TelegramEntityType.user : TelegramEntityType.chat,
+            id,
+          );
+    final name = actor == null
+        ? ''
+        : user
+        ? TDParse.userName(actor)
+        : actor.str('title') ?? '';
+    final completed = [
+      if (name.isNotEmpty) name,
+      if (done && task.completionDate > 0)
+        DateText.quoteLabel(task.completionDate),
+    ].join(' · ');
+    return Semantics(
+      key: ValueKey(('checklist-task', task.id)),
+      checked: done,
+      enabled: enabled,
+      child: InkWell(
+        onTap: enabled
+            ? () => widget.onToggleChecklistTask!(message, task.id, !done)
+            : null,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: isDesktopPlatform ? 36 : 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            child: Row(
+              children: [
+                SizedBox.square(
+                  dimension: 19,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: done ? accent : null,
+                      border: Border.all(
+                        color: done ? accent : secondary.withValues(alpha: .45),
+                        width: 1.3,
+                      ),
+                    ),
+                    child: done
+                        ? Icon(
+                            Icons.check_rounded,
+                            size: 15,
+                            color:
+                                ThemeData.estimateBrightnessForColor(accent) ==
+                                    Brightness.dark
+                                ? Colors.white
+                                : Colors.black,
+                          )
+                        : null,
+                  ),
+                ),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _formattedField(
+                        task.text,
+                        task.entities,
+                        AppTextStyle.body(done ? secondary : primary).copyWith(
+                          decoration: done ? TextDecoration.lineThrough : null,
+                        ),
+                        outgoing,
+                      ),
+                      if (completed.isNotEmpty)
+                        Row(
+                          children: [
+                            if (actor != null && name.isNotEmpty) ...[
+                              PhotoAvatar(
+                                size: 16,
+                                title: name,
+                                photo: TDParse.smallPhoto(
+                                  actor.obj(user ? 'profile_photo' : 'photo'),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                            ],
+                            Flexible(
+                              child: Text(
+                                completed,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyle.footnote(secondary),
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -3136,13 +3401,18 @@ class _MessageBubbleState extends State<MessageBubble> {
     final barFill = outgoing
         ? context.colors.outgoingBubble.status
         : context.chatThemeAccent;
-    final canVote = !poll.isClosed && widget.onVotePoll != null;
+    final canVote =
+        !poll.isClosed &&
+        !poll.restricted &&
+        !poll.options.any((o) => o.isBeingChosen) &&
+        (!poll.hasChosen || poll.allowsRevoting) &&
+        widget.onVotePoll != null;
     final showResults = poll.showResults;
     final total = poll.totalVoterCount;
     final senderHeader = _senderHeaderRow();
-    final footer = _messageFooter(outgoing);
+    final footer = _hasReactions ? _messageFooter(outgoing) : null;
     return Container(
-      constraints: BoxConstraints(maxWidth: _bubbleMaxWidth()),
+      constraints: BoxConstraints(maxWidth: math.min(350, _bubbleMaxWidth())),
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: _glassBubbleDecoration(outgoing),
       child: Column(
@@ -3156,18 +3426,37 @@ class _MessageBubbleState extends State<MessageBubble> {
             _forwardHeader(outgoing),
             const SizedBox(height: 6),
           ],
-          Text(
+          _formattedField(
             poll.question.isEmpty
                 ? AppStrings.t(AppStringKeys.tdMessagePoll)
                 : poll.question,
-            style: AppTextStyle.body(
-              titleColor,
-              weight: AppTextWeight.semibold,
-            ),
+            poll.questionEntities,
+            AppTextStyle.body(titleColor, weight: AppTextWeight.semibold),
+            outgoing,
+          ),
+          const SizedBox(height: 3),
+          Text(
+            [
+              AppStrings.t(
+                poll.isAnonymous
+                    ? AppStringKeys.pollAnonymousLabel
+                    : AppStringKeys.pollPublicLabel,
+              ),
+              if (poll.isQuiz) AppStrings.t(AppStringKeys.pollQuizLabel),
+              if (poll.allowMultipleAnswers)
+                AppStrings.t(AppStringKeys.pollMultipleLabel),
+              if (poll.isClosed) AppStrings.t(AppStringKeys.pollEndedLabel),
+            ].join(' · '),
+            style: AppTextStyle.footnote(subColor),
           ),
           if (poll.description.trim().isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(poll.description, style: AppTextStyle.footnote(subColor)),
+            const SizedBox(height: 5),
+            _formattedField(
+              poll.description,
+              poll.descriptionEntities,
+              AppTextStyle.callout(titleColor),
+              outgoing,
+            ),
           ],
           if (poll.image != null) ...[
             const SizedBox(height: 8),
@@ -3183,7 +3472,7 @@ class _MessageBubbleState extends State<MessageBubble> {
             if (i > 0) const SizedBox(height: 6),
             _pollOptionRow(
               poll: poll,
-              index: i,
+              index: poll.displayIndex(i),
               outgoing: outgoing,
               titleColor: titleColor,
               subColor: subColor,
@@ -3195,8 +3484,40 @@ class _MessageBubbleState extends State<MessageBubble> {
             ),
           ],
           const SizedBox(height: 8),
-          Center(
-            child: Text(
+          if (canVote && poll.allowMultipleAnswers)
+            Center(
+              child: TextButton(
+                key: const ValueKey('poll-submit'),
+                onPressed:
+                    _pendingPollChoices == null ||
+                        (!poll.hasChosen && _pollSelection(poll).isEmpty)
+                    ? null
+                    : () {
+                        final selected = _pollSelection(poll);
+                        setState(() => _pendingPollChoices = null);
+                        widget.onVotePoll?.call(message, selected);
+                      },
+                child: Text(AppStrings.t(AppStringKeys.pollSubmitVotes)),
+              ),
+            ),
+          if (poll.isQuiz && showResults) ...[
+            if (poll.explanationImage != null)
+              _pollMediaThumb(
+                poll.explanationImage!,
+                maxWidth: _bubbleMaxWidth() - 24,
+              ),
+            if (poll.explanation.isNotEmpty)
+              _formattedField(
+                poll.explanation,
+                poll.explanationEntities,
+                AppTextStyle.callout(titleColor),
+                outgoing,
+              ),
+            if (poll.explanationImage != null || poll.explanation.isNotEmpty)
+              const SizedBox(height: 8),
+          ],
+          _cardSummary(
+            Text(
               AppStrings.t(
                 total == 1
                     ? AppStringKeys.pollOneVote
@@ -3206,8 +3527,9 @@ class _MessageBubbleState extends State<MessageBubble> {
               textAlign: TextAlign.center,
               style: AppTextStyle.footnote(subColor),
             ),
+            outgoing,
           ),
-          if (footer != null) footer,
+          ?footer,
         ],
       ),
     );
@@ -3226,11 +3548,20 @@ class _MessageBubbleState extends State<MessageBubble> {
     required int total,
   }) {
     final option = poll.options[index];
-    final ratio = !showResults || total <= 0
-        ? 0.0
-        : (option.voterCount / total).clamp(0.0, 1.0);
-    final percent = (ratio * 100).round();
-    final chosen = option.isChosen;
+    final percent = !showResults
+        ? 0
+        : (option.votePercentage ??
+                  (total == 0 ? 0 : (100 * option.voterCount / total).round()))
+              .clamp(0, 100);
+    final ratio = percent / 100.0;
+    final chosen = canVote && poll.allowMultipleAnswers
+        ? _pendingPollChoices?.contains(_optionKey(poll, index)) ??
+              option.isChosen
+        : option.isChosen;
+    final graded =
+        showResults && poll.isQuiz && poll.correctOptionIds.isNotEmpty;
+    final correct = graded && poll.correctOptionIds.contains(index);
+    final wrong = graded && chosen && !correct;
     final child = Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
@@ -3256,17 +3587,31 @@ class _MessageBubbleState extends State<MessageBubble> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                poll.allowMultipleAnswers
-                    ? (chosen
-                          ? Icons.check_box_rounded
-                          : Icons.check_box_outline_blank_rounded)
-                    : (chosen
-                          ? Icons.radio_button_checked_rounded
-                          : Icons.radio_button_off_rounded),
-                size: 18,
-                color: titleColor,
-              ),
+              if (correct || wrong)
+                Icon(
+                  correct ? Icons.check_circle_rounded : Icons.cancel_rounded,
+                  color: correct
+                      ? barFill
+                      : Theme.of(context).colorScheme.error,
+                  semanticLabel: AppStrings.t(
+                    correct
+                        ? AppStringKeys.pollCorrectLabel
+                        : AppStringKeys.pollWrongLabel,
+                  ),
+                  size: 18,
+                )
+              else
+                Icon(
+                  poll.allowMultipleAnswers
+                      ? (chosen
+                            ? Icons.check_box_rounded
+                            : Icons.check_box_outline_blank_rounded)
+                      : (chosen
+                            ? Icons.radio_button_checked_rounded
+                            : Icons.radio_button_off_rounded),
+                  size: 18,
+                  color: titleColor,
+                ),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
@@ -3281,7 +3626,12 @@ class _MessageBubbleState extends State<MessageBubble> {
                       ),
                       const SizedBox(height: 6),
                     ],
-                    Text(option.text, style: AppTextStyle.body(titleColor)),
+                    _formattedField(
+                      option.text,
+                      option.entities,
+                      AppTextStyle.body(titleColor),
+                      outgoing,
+                    ),
                   ],
                 ),
               ),
@@ -3309,12 +3659,14 @@ class _MessageBubbleState extends State<MessageBubble> {
       borderRadius: BorderRadius.circular(AppRadius.control),
       onTap: () {
         if (poll.allowMultipleAnswers) {
-          final selected = <int>[
-            for (var i = 0; i < poll.options.length; i++)
-              if (poll.options[i].isChosen && i != index) i,
-          ];
-          if (!chosen) selected.add(index);
-          widget.onVotePoll?.call(message, selected);
+          setState(() {
+            final choices = _pendingPollChoices ??= <Object>{
+              for (var i = 0; i < poll.options.length; i++)
+                if (poll.options[i].isChosen) _optionKey(poll, i),
+            };
+            final key = _optionKey(poll, index);
+            if (!choices.remove(key)) choices.add(key);
+          });
         } else {
           widget.onVotePoll?.call(message, chosen ? const <int>[] : [index]);
         }
@@ -3461,9 +3813,11 @@ class _MessageBubbleState extends State<MessageBubble> {
         : context.chatThemeAccent;
     final senderHeader = _senderHeaderRow();
     final showMeta = _showMessageMeta;
+    final hasCaption = _caption() != null;
     return AnimatedBuilder(
       animation: player,
-      builder: (context, _) {
+      child: hasCaption ? _captionContent(outgoing) : null,
+      builder: (context, caption) {
         final total = player.total.inMilliseconds > 0
             ? player.total
             : Duration(seconds: voice.duration);
@@ -3483,6 +3837,10 @@ class _MessageBubbleState extends State<MessageBubble> {
             children: [
               if (senderHeader != null) ...[
                 senderHeader,
+                const SizedBox(height: 4),
+              ],
+              if (_hasForwardOrigin) ...[
+                _forwardHeader(outgoing),
                 const SizedBox(height: 4),
               ],
               VoiceMessageContent(
@@ -3512,7 +3870,7 @@ class _MessageBubbleState extends State<MessageBubble> {
                 ),
                 onSeek: (fraction) =>
                     player.seekFraction(fraction, voice.duration),
-                metadata: showMeta
+                metadata: showMeta && !hasCaption
                     ? _messageMetaRow(
                         outgoing: outgoing,
                         color: outgoing
@@ -3521,7 +3879,10 @@ class _MessageBubbleState extends State<MessageBubble> {
                       )
                     : null,
               ),
-              if (_hasReactions) ...[
+              if (caption != null) ...[
+                const SizedBox(height: 6),
+                caption,
+              ] else if (_hasReactions) ...[
                 const SizedBox(height: 6),
                 _reactionChips(onBubble: true, outgoing: outgoing),
               ],
@@ -3877,7 +4238,7 @@ class _MessageBubbleState extends State<MessageBubble> {
               outgoing,
               appendMeta: _showMessageMeta && !_hasReactions,
             ),
-            if (footer != null) footer,
+            ?footer,
           ],
           if (caption.isEmpty && footer != null) footer,
         ],

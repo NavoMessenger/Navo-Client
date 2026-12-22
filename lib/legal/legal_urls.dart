@@ -26,9 +26,6 @@ abstract final class LegalUrls {
   /// Support / privacy contact.
   static const supportEmail = 'mailto:support@navo.im';
 
-  /// Production Appcast feed for sideload / desktop upgrader builds.
-  static const appcast = 'https://www.navo.im/appcast.xml';
-
   /// Google Play store listing (Android package `im.navo.app`).
   static const playStorePackageId = 'im.navo.app';
 

@@ -35,6 +35,7 @@ class MessageGiftInfo {
     this.giftId = 0,
     this.starCount = 0,
     this.text = '',
+    this.textEntities = const [],
     this.receivedGiftId = '',
     this.isPrivate = false,
     this.isSaved = false,
@@ -58,6 +59,7 @@ class MessageGiftInfo {
   final int giftId;
   final int starCount;
   final String text;
+  final List<MessageTextEntity> textEntities;
   final String receivedGiftId;
   final bool isPrivate;
   final bool isSaved;
@@ -134,6 +136,7 @@ class ReceivedGiftItem {
     required this.receivedGiftId,
     required this.date,
     this.text = '',
+    this.textEntities = const [],
     this.isPrivate = false,
     this.isSaved = false,
     this.isPinned = false,
@@ -166,6 +169,7 @@ class ReceivedGiftItem {
   final String receivedGiftId;
   final int date;
   final String text;
+  final List<MessageTextEntity> textEntities;
   final bool isPrivate;
   final bool isSaved;
   final bool isPinned;
@@ -204,6 +208,7 @@ class ReceivedGiftItem {
       receivedGiftId: receivedGiftId,
       date: date,
       text: text,
+      textEntities: textEntities,
       isPrivate: isPrivate,
       isSaved: isSaved ?? this.isSaved,
       isPinned: isPinned ?? this.isPinned,
@@ -301,7 +306,8 @@ class GiftParse {
           giftId: gift?.int64('id') ?? 0,
           starCount:
               gift?.int64('star_count') ?? gift?.integer('star_count') ?? 0,
-          text: content.obj('text')?.str('text')?.trim() ?? '',
+          text: content.obj('text')?.str('text') ?? '',
+          textEntities: TDParse.textEntities(content.obj('text')),
           receivedGiftId: content.str('received_gift_id') ?? '',
           isPrivate: content.boolean('is_private') ?? false,
           isSaved: content.boolean('is_saved') ?? false,
@@ -311,7 +317,8 @@ class GiftParse {
         final gift = content.obj('gift');
         return MessageGiftInfo(
           kind: type!,
-          text: content.obj('text')?.str('text')?.trim() ?? '',
+          text: content.obj('text')?.str('text') ?? '',
+          textEntities: TDParse.textEntities(content.obj('text')),
           receivedGiftId: content.str('received_gift_id') ?? '',
           isPrivate: content.boolean('is_private') ?? false,
           isSaved: content.boolean('is_saved') ?? false,
@@ -329,7 +336,8 @@ class GiftParse {
           dayCount: content.integer('day_count') ?? 0,
           starCount:
               content.int64('star_count') ?? content.integer('star_count') ?? 0,
-          text: content.obj('text')?.str('text')?.trim() ?? '',
+          text: content.obj('text')?.str('text') ?? '',
+          textEntities: TDParse.textEntities(content.obj('text')),
         );
       case 'messageGiftedStars':
       case 'messageGiftedTon':
@@ -343,7 +351,8 @@ class GiftParse {
               content.integer('ton_amount') ??
               content.int64('gram_amount') ??
               0,
-          text: content.obj('text')?.str('text')?.trim() ?? '',
+          text: content.obj('text')?.str('text') ?? '',
+          textEntities: TDParse.textEntities(content.obj('text')),
         );
       case 'messagePremiumGiftCode':
         return MessageGiftInfo(
@@ -354,7 +363,8 @@ class GiftParse {
           monthCount: content.integer('month_count') ?? 0,
           dayCount: content.integer('day_count') ?? 0,
           sticker: stickerMedia(content.obj('sticker')),
-          text: content.obj('text')?.str('text')?.trim() ?? '',
+          text: content.obj('text')?.str('text') ?? '',
+          textEntities: TDParse.textEntities(content.obj('text')),
         );
       case 'messageRefundedUpgradedGift':
         return MessageGiftInfo(kind: type!);
@@ -466,7 +476,8 @@ class GiftParse {
     return ReceivedGiftItem(
       receivedGiftId: id,
       date: raw.integer('date') ?? 0,
-      text: raw.obj('text')?.str('text')?.trim() ?? '',
+      text: raw.obj('text')?.str('text') ?? '',
+      textEntities: TDParse.textEntities(raw.obj('text')),
       isPrivate: raw.boolean('is_private') ?? false,
       isSaved: raw.boolean('is_saved') ?? false,
       isPinned: raw.boolean('is_pinned') ?? false,

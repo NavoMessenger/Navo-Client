@@ -211,7 +211,10 @@ class MainActivity : FlutterActivity() {
 
     private var webProxyPlugin: WebProxyPlugin? = null
 
+    private var updates: AppUpdates? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        updates = AppUpdates(this, activityChannel(flutterEngine.dartExecutor.binaryMessenger, "navo/update"))
         activityChannel(flutterEngine.dartExecutor.binaryMessenger, "navo/mini_app_bridge")
             .setMethodCallHandler { call, result ->
                 val id = call.argument<Number>("id")?.toLong()
@@ -1243,6 +1246,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        updates?.dispose()
+        updates = null
         // Eviction runs before the replacement Activity installs its channels.
         // Clear Activity-owned handlers here, so a late onDestroy cannot erase
         // the replacement host's handlers on the retained messenger.

@@ -9,6 +9,7 @@ import 'gallery/live_photo_files.dart';
 //
 
 import 'local_media_tasks.dart';
+import '../update/update_service.dart';
 import 'dart:async';
 import '../call/call_session_coordinator.dart';
 import 'pending_voice_preview.dart';
@@ -262,6 +263,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
       _composer.setDesktopRecorderReady(value);
   bool get _recording => _composer.recording;
   set _recording(bool value) {
+    UpdateService.shared.recording(this, value);
     _composer.setRecording(value);
     vm.setComposerRecording(value);
   }
@@ -1287,6 +1289,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
 
   @override
   void dispose() {
+    UpdateService.shared.recording(this, false);
     _voiceDrag.dispose();
     MobileComposerPasteBridge.deactivate(this);
     CallSessionCoordinator.shared.unregisterInterruption(this);
@@ -4624,6 +4627,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
       showToast(context, AppStrings.t('groupCallMessageRecordingBlocked'));
       return;
     }
+    UpdateService.shared.recording(this, true);
     _recordingVideoNote = true;
     TelegramVideo? clip;
     try {
@@ -4704,6 +4708,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
     } catch (_) {
       if (current()) _pickFailed(AppStrings.t(AppStringKeys.navoVideoNote));
     } finally {
+      UpdateService.shared.recording(this, false);
       _recordingVideoNote = false;
       await clip?.discard();
     }

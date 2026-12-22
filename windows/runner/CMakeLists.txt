@@ -12,6 +12,7 @@ add_executable(${BINARY_NAME} WIN32
   "utils.cpp"
   "win32_window.cpp"
   "navo_channels.cpp"
+  "store_updates.cpp"
   "web_proxy_plugin.cpp"
   "navo_miniapp_window.cpp"
   "desktop_status_tray.cpp"

@@ -89,7 +89,9 @@ end;
 
 function InitializeSetup(): Boolean;
 begin
-  KillProcesses;
+  { In-app upgrades request an orderly shutdown after starting setup. }
+  if ExpandConstant('{param:NAVOUPDATE|0}') <> '1' then
+    KillProcesses;
   Result := True;
 end;
 

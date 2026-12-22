@@ -19,6 +19,7 @@ import 'package:navo/theme/glass_surface_style.dart';
 import 'package:provider/provider.dart';
 
 import '../app/app_version.dart';
+import '../update/update_service.dart';
 import '../app/branch_motion.dart';
 import '../auth/account_store.dart';
 import '../auth/auth_manager.dart';
@@ -299,6 +300,7 @@ class _SettingsViewState extends State<SettingsView> {
     IconData icon,
     String title, {
     String? trailing,
+    bool badge = false,
     bool selected = false,
     required VoidCallback onTap,
   }) {
@@ -316,10 +318,13 @@ class _SettingsViewState extends State<SettingsView> {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         leading: SizedBox.square(
           dimension: 28,
-          child: Icon(
-            icon,
-            size: 21,
-            color: selected ? c.action : c.textSecondary,
+          child: Badge(
+            isLabelVisible: badge,
+            child: Icon(
+              icon,
+              size: 21,
+              color: selected ? c.action : c.textSecondary,
+            ),
           ),
         ),
         title: Text(
@@ -371,13 +376,17 @@ class _SettingsViewState extends State<SettingsView> {
     final selected = widget.selectedDetailId == id;
     return FutureBuilder<AppVersion>(
       future: _versionFuture,
-      builder: (context, snapshot) => _rowLabel(
-        context,
-        HeroAppIcons.circleInfo.data,
-        AppStrings.t(AppStringKeys.settingsAboutNavo),
-        trailing: 'v${snapshot.data?.version ?? '...'}',
-        selected: selected,
-        onTap: () => _open(id, () => const AboutView()),
+      builder: (context, snapshot) => ValueListenableBuilder<String?>(
+        valueListenable: UpdateService.shared.badge,
+        builder: (context, version, _) => _rowLabel(
+          context,
+          HeroAppIcons.circleInfo.data,
+          AppStrings.t(AppStringKeys.settingsAboutNavo),
+          trailing: 'v${snapshot.data?.version ?? '...'}',
+          selected: selected,
+          onTap: () => _open(id, () => const AboutView()),
+          badge: version != null,
+        ),
       ),
     );
   }

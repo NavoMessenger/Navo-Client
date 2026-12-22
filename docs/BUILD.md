@@ -129,6 +129,15 @@ Off by default. Select `all` on `release` to publish both APKs, the AAB, IPA, DM
 
 Set repository secret `NAVO_RELEASES_TOKEN` to a fine-grained token limited to `NavoMessenger/Navo` with Contents read and write. This repository uses the workflow token. Both drafts are verified before publication. Tags use `v<version>-build.<UTC build number>`. Retry a failed publication by rerunning failed jobs in the same run. A new run cannot overwrite an existing release.
 
+**Direct updates**
+
+Set `NAVO_UPDATE_SIGNING_KEY` to the Ed25519 private key in PEM format in GitHub Actions. The publish job checks the key against `lib/update/update_key.dart` before staging. Keep that key stable across releases. Packaging alone needs no private key. Both repositories receive `update.json`, `update.json.sig` and `appcast.xml`. Direct clients use the latest public release in `NavoMessenger/Navo`.
+
+- `update_priority` defaults to `normal` and supports snooze or skip. `important` allows snooze only. Reserve `required` for mandatory upgrades after confirming that both APKs, the Windows installer and the notarized macOS DMG work.
+- `update_notes` accepts public text or a JSON object with keys `en`, `zhHans`, `zhHant`, `de`, `es`, `fr`, `ja` and `ko`. Leaving it blank summarizes changed components in the latest sync.
+- Open Settings → About Navo → Software update for a manual check. Direct APK and EXE builds offer optional Wi-Fi downloads. Installation needs a user action. Direct macOS uses Sparkle. Store builds use their respective stores.
+- Test upgrade, cancellation and rechecking on each distribution. Older builds with checks disabled need one manual upgrade.
+
 **`upload_to_app_store_connect`**
 
 Uploading is off by default. Enable it to send the selected IPA or PKG to App Store Connect. With `all`, this also builds the PKG. Choose builds and submit for review separately in App Store Connect.

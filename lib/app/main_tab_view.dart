@@ -17,7 +17,6 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:navo/theme/glass_surface_style.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:upgrader/upgrader.dart';
 
 import '../call/call_manager.dart';
 import '../call/call_screen.dart';
@@ -54,9 +53,8 @@ import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
 import '../theme/navo_motion.dart';
 import '../theme/theme_controller.dart';
-import '../update/app_upgrader.dart';
+import '../update/update_view.dart';
 import 'app_chrome_layout.dart';
-import 'app_navigator.dart';
 import 'app_review_prompt.dart';
 import 'app_shutdown.dart';
 import 'bottom_tab_destinations.dart';
@@ -854,14 +852,10 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
         ),
       ),
     );
-    final child = AppUpgrader.enabled
-        ? UpgradeAlert(
-            navigatorKey: appNavigatorKey,
-            dialogStyle: UpgradeDialogStyle.cupertino,
-            upgrader: AppUpgrader.instance,
-            child: content,
-          )
-        : content;
+    final child = UpdateHost(
+      blocked: () => _calls.call != null || _videoSplit.isOpen,
+      child: content,
+    );
 
     return Shortcuts(
       shortcuts: <ShortcutActivator, Intent>{

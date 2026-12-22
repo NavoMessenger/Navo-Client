@@ -13,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app/app_review_prompt.dart';
 import '../app/app_version.dart';
+import '../app/navo_router.dart';
 import '../chat/link_handler.dart';
 import '../components/app_icons.dart';
 import '../components/modern_ui.dart';
@@ -21,6 +22,8 @@ import '../legal/legal_urls.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
 import '../theme/glass_surface_style.dart';
+import '../update/update_service.dart';
+import '../update/update_view.dart';
 
 class AboutView extends StatefulWidget {
   const AboutView({super.key});
@@ -95,6 +98,19 @@ class _AboutViewState extends State<AboutView> {
                     const SizedBox(height: 30),
                     _AboutCard(
                       children: [
+                        ValueListenableBuilder<String?>(
+                          valueListenable: UpdateService.shared.badge,
+                          builder: (context, version, _) => _AboutLinkRow(
+                            icon: Icons.system_update_alt_rounded,
+                            title: AppStrings.t(AppStringKeys.updateSoftware),
+                            value: version ?? '',
+                            badge: version != null,
+                            onTap: () => NavoRouter.pushPage<void>(
+                              context,
+                              const UpdateView(),
+                            ),
+                          ),
+                        ),
                         _AboutLinkRow(
                           icon: HeroAppIcons.globe.data,
                           title: AppStrings.t(AppStringKeys.aboutWebsite),
@@ -189,6 +205,7 @@ class _AboutLinkRow extends StatelessWidget {
     required this.onTap,
     this.onLongPress,
     this.showDivider = true,
+    this.badge = false,
   });
 
   final IconData icon;
@@ -197,6 +214,7 @@ class _AboutLinkRow extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
   final bool showDivider;
+  final bool badge;
 
   @override
   Widget build(BuildContext context) {
@@ -210,7 +228,10 @@ class _AboutLinkRow extends StatelessWidget {
           onLongPress: onLongPress,
           minHeight: 52,
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          leading: Icon(icon, size: 20, color: context.colors.action),
+          leading: Badge(
+            isLabelVisible: badge,
+            child: Icon(icon, size: 20, color: context.colors.action),
+          ),
           title: Text(
             title,
             maxLines: 1,

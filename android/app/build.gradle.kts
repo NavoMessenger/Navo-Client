@@ -21,7 +21,13 @@ val requireReleaseSigning =
     providers.environmentVariable("NAVO_REQUIRE_RELEASE_SIGNING").orNull == "1"
 val bundleAbis = providers.gradleProperty("navo-bundle-abis").orNull
 
+val playBundle = bundleAbis != null || gradle.startParameter.taskNames.any {
+    it.substringAfterLast(':').startsWith("bundle", ignoreCase = true)
+}
+
 android {
+    sourceSets.getByName("main").java.srcDir(if (playBundle) "src/play/kotlin" else "src/direct/kotlin")
+    if (playBundle) sourceSets.getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")
     namespace = "im.navo.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
@@ -134,6 +140,7 @@ flutter {
 }
 
 dependencies {
+    if (playBundle) implementation("com.google.android.play:app-update:2.1.0")
     implementation(project(":telegram-widget-sandbox"))
     implementation("androidx.webkit:webkit:1.14.0")
     testImplementation("junit:junit:4.13.2")

@@ -746,6 +746,12 @@ class MediaSessionCoordinator {
     await operation;
   }
 
+  bool get hasForegroundPlayback => _sessions.any((session) =>
+      !session.isReleased &&
+      (session.owner == MediaSessionOwner.recording ||
+          (mediaOwnerRequiresNativeReleaseDrain(session.owner) &&
+              session.controller.value.isPlaying)));
+
   int get activeSessionCount => _sessions.length;
 
   int get activeAnimationSessionCount =>
