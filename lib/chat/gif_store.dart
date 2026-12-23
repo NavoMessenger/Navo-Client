@@ -367,7 +367,7 @@ class GifStore extends ChangeNotifier {
           thumbs.still ??
           (mini != null ? TdFileRef(id: 0, miniThumb: mini) : null),
       videoThumb: thumbs.video,
-      file: TdFileRef(id: id, miniThumb: mini),
+      file: TDParse.fileRef(file, miniThumb: mini),
     );
   }
 

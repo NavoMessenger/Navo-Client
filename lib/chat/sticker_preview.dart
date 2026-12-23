@@ -57,7 +57,7 @@ class StickerPreview extends StatelessWidget {
         ),
       );
     }
-    final file = TdFileRef(id: item.id);
+    final file = item.file ?? TdFileRef(id: item.id);
     if (item.isAnimated) {
       return AnimatedStickerView(
         file: file,

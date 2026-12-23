@@ -7,6 +7,7 @@
 //
 
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -509,6 +510,7 @@ class _TDImageState extends State<TDImage> {
   final Set<String> _rejectedLocalSeeds = {};
   bool _failed = false;
   int _loadGeneration = 0;
+  developer.TimelineTask? _firstImageTrace;
   final Set<String> _fileRecoveries = <String>{};
 
   @visibleForTesting
@@ -546,6 +548,8 @@ class _TDImageState extends State<TDImage> {
   final _retryDelays = <Timer, Completer<void>>{};
 
   void _invalidateRequests() {
+    _firstImageTrace?.finish(arguments: {'ready': false});
+    _firstImageTrace = null;
     _loadGeneration++;
     for (final entry in _retryDelays.entries) {
       entry.key.cancel();
@@ -602,6 +606,10 @@ class _TDImageState extends State<TDImage> {
     }
     if (refChanged) {
       _invalidateRequests();
+      if (!kReleaseMode && ref.id > 0) {
+        _firstImageTrace = developer.TimelineTask()
+          ..start('Media.imageFirstDecoded');
+      }
       _pendingThumbId = null;
       _pendingMainId = null;
       _rejectedLocalSeeds.clear();
@@ -992,6 +1000,12 @@ class _TDImageState extends State<TDImage> {
       gaplessPlayback: true,
       frameBuilder: (context, child, frame, synchronous) {
         final ready = synchronous || frame != null;
+        if (ready && _firstImageTrace != null) {
+          _firstImageTrace?.finish(
+            arguments: {'ready': true, 'thumbnail': thumbnail},
+          );
+          _firstImageTrace = null;
+        }
         if (ready && !thumbnail && widget.onFrame != null) {
           final onFrame = widget.onFrame;
           final identity = (_loadedSlot, widget.photo?.id);

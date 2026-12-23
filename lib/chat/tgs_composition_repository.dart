@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:developer' as developer;
 
 import 'package:flutter/foundation.dart';
 import 'package:lottie/lottie.dart';
@@ -43,6 +44,14 @@ class TgsCompositionRepository {
     var entry = _entries.remove(key);
     if (entry == null || entry.path != path) {
       entry = _TgsCompositionEntry(path);
+      if (!kReleaseMode) {
+        final trace = developer.TimelineTask()..start('Media.tgsComposition');
+        unawaited(
+          entry.result.future.then<void>((composition) {
+            trace.finish(arguments: {'ready': composition != null});
+          }),
+        );
+      }
       _queued[entry] = key;
       // Coalesce requests from one frame before choosing the closest source.
       scheduleMicrotask(_pump);

@@ -23,6 +23,36 @@ Map<String, dynamic> update(String type, String field, List<int> ids) => {
 };
 
 void main() {
+  testWidgets('saved GIF retains completed animation file metadata', (
+    tester,
+  ) async {
+    final td = TdClient.forTesting(
+      clients: {0: 10},
+      query: (_, _) async => {
+        'animations': [
+          {
+            'width': 100,
+            'height': 100,
+            'animation': {
+              'id': 1,
+              'local': {
+                'path': '/cached/gif.mp4',
+                'is_downloading_completed': true,
+              },
+            },
+          },
+        ],
+      },
+    );
+    final store = GifStore.forTesting(td);
+    store.loadSavedIfNeeded();
+    await tester.pump();
+    final file = store.saved.single.file;
+    expect(file?.localPath, '/cached/gif.mp4');
+    expect(file?.localIsCompleted, isTrue);
+    store.dispose();
+  });
+
   testWidgets(
     'saved GIF reorder/removal is subscription-only; unknown detail fetched once',
     (tester) async {

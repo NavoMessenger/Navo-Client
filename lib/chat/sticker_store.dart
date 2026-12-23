@@ -208,14 +208,10 @@ class StickerStore extends ChangeNotifier {
               'is_attached': false,
             });
       if (!_isCurrent(slot, generation)) return;
-      _recentProjection.seed(
-        parseStickers(recent.objects('stickers')),
-        (item) => item.id,
-      );
+      final recentItems = parseStickers(recent.objects('stickers'));
+      _recentProjection.seed(recentItems, (item) => item.id);
       if (!_recentProjection.hasOrder)
-        _recentProjection.setOrder(
-          parseStickers(recent.objects('stickers')).map((item) => item.id),
-        );
+        _recentProjection.setOrder(recentItems.map((item) => item.id));
       final items = _recentProjection.items;
       if (items.isNotEmpty) {
         result.add(
@@ -616,14 +612,10 @@ class StickerStore extends ChangeNotifier {
     try {
       final fav = await _td.query({'@type': 'getFavoriteStickers'});
       if (!_isCurrent(slot, generation)) return false;
-      _favoriteProjection.seed(
-        parseStickers(fav.objects('stickers')),
-        (item) => item.id,
-      );
+      final favoriteItems = parseStickers(fav.objects('stickers'));
+      _favoriteProjection.seed(favoriteItems, (item) => item.id);
       if (!_favoriteProjection.hasOrder)
-        _favoriteProjection.setOrder(
-          parseStickers(fav.objects('stickers')).map((item) => item.id),
-        );
+        _favoriteProjection.setOrder(favoriteItems.map((item) => item.id));
       favorites = _favoriteProjection.items;
       _applyNamedPack(
         favoritePackId,
@@ -732,6 +724,7 @@ class StickerStore extends ChangeNotifier {
     // webp / jpeg / png / gif — paint with TDImage in the tab strip.
     return StickerItem(
       id: file.id,
+      file: file,
       width: 100,
       height: 100,
       emoji: '',
@@ -746,6 +739,7 @@ class StickerStore extends ChangeNotifier {
     final fmt = thumb?.obj('format')?.type;
     return StickerItem(
       id: file.id,
+      file: file,
       width: 100,
       height: 100,
       emoji: '',

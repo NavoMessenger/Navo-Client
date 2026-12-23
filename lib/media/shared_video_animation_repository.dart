@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -267,9 +268,14 @@ class SharedVideoAnimationRepository with WidgetsBindingObserver {
           .length,
     );
     final reservation = size * size * 4;
-    _reclaimHiddenFrames();
-    if (_frameBytes + _reservedFrameBytes + reservation >
-            governor.textureBudgetBytes &&
+    // Keep recently hidden frames reusable while the existing texture budget
+    // has room. Reclaim them before refusing a visible decode for lack of space.
+    var requiredBytes = _frameBytes + _reservedFrameBytes + reservation;
+    if (requiredBytes > governor.textureBudgetBytes) {
+      _reclaimHiddenFrames();
+      requiredBytes = _frameBytes + _reservedFrameBytes + reservation;
+    }
+    if (requiredBytes > governor.textureBudgetBytes &&
         entry.frame != null &&
         entry.frame!.width * entry.frame!.height * 4 > reservation) {
       // A compact-budget transition can leave no space for old/new overlap.
@@ -277,9 +283,9 @@ class SharedVideoAnimationRepository with WidgetsBindingObserver {
       // keep its timeline so a one-shot animation does not restart.
       entry.clearFrame(preserveTimeline: true);
       entry.resourceLease?.update(estimatedBytes: 0);
+      requiredBytes = _frameBytes + _reservedFrameBytes + reservation;
     }
-    if (_frameBytes + _reservedFrameBytes + reservation >
-        governor.textureBudgetBytes) {
+    if (requiredBytes > governor.textureBudgetBytes) {
       _budgetWaits++;
       return;
     }
@@ -288,6 +294,9 @@ class SharedVideoAnimationRepository with WidgetsBindingObserver {
     worker.busy = true;
     _inFlight++;
     final generation = entry.generation;
+    final trace = !kReleaseMode && entry.frame == null
+        ? (developer.TimelineTask()..start('Media.videoFirstFrameDecode'))
+        : null;
     try {
       final request = AnimationDecodeRequest(
         workerId: worker.id,
@@ -417,6 +426,7 @@ class SharedVideoAnimationRepository with WidgetsBindingObserver {
       );
       await worker.reset();
     } finally {
+      trace?.finish(arguments: {'ready': entry.frame != null});
       _reservedFrameBytes -= reservation;
       entry.inFlight = false;
       worker.busy = false;

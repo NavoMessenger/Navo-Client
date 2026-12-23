@@ -7,6 +7,7 @@
 //
 
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -1149,7 +1150,10 @@ class TdFileCenter {
     final cached = cachedPath(fileId, accountSlot: slot);
     if (cached != null) return Future<String?>.value(cached);
 
-    return _pathFlights.run(
+    final trace = !kReleaseMode && !_pathFlights._hasFlight(k)
+        ? (developer.TimelineTask()..start('Media.filePath'))
+        : null;
+    final result = _pathFlights.run(
       k,
       timeout: timeout ?? intent?.timeout ?? const Duration(seconds: 180),
       start: (completion) {
@@ -1166,6 +1170,14 @@ class TdFileCenter {
             : _imageScheduler.schedule(intent, operation);
       },
     );
+    if (trace != null) {
+      unawaited(
+        result.then<void>((path) {
+          trace.finish(arguments: {'ready': path != null});
+        }),
+      );
+    }
+    return result;
   }
 
   Future<void> _startPathDownload(

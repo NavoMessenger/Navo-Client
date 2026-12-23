@@ -28,6 +28,67 @@ SharedAnimationSourceKey _key({bool once = false}) => SharedAnimationSourceKey(
 );
 
 void main() {
+  testWidgets('returning video reuses its hidden frame while budget permits', (
+    tester,
+  ) async {
+    AnimationResourceGovernor.shared.setLifecycle(
+      foreground: true,
+      compact: false,
+      severePressure: false,
+    );
+    final seed = (await tester.runAsync(_image))!;
+    final context = Object();
+    var sequence = 0;
+    final repository = SharedVideoAnimationRepository.forTesting(
+      now: tester.binding.clock.now,
+      decodeFrame: (_) async => AnimationDecodedFrame(
+        bytes: Uint8List(16),
+        width: 2,
+        height: 2,
+        durationMs: 1000,
+        context: context,
+        sequence: ++sequence,
+      ),
+      createImage: (_) async => seed.clone(),
+    );
+    final first = (await repository.acquire(
+      key: _key(),
+      path: '/first',
+      owner: MediaSessionOwner.decorative,
+    ))!;
+    first.updateVisibility(visible: true, normalizedDistanceToCenter: 0);
+    await tester.pump(const Duration(milliseconds: 34));
+    final frame = first.image;
+    expect(frame, isNotNull);
+    first.release();
+    final second = (await repository.acquire(
+      key: const SharedAnimationSourceKey(
+        accountSlot: 0,
+        fileId: 2,
+        format: SharedAnimationFormat.webm,
+        physicalSizeBucket: 64,
+        mode: SharedAnimationMode.loop,
+      ),
+      path: '/second',
+      owner: MediaSessionOwner.decorative,
+    ))!;
+    second.updateVisibility(visible: true, normalizedDistanceToCenter: 0);
+    await tester.pump(const Duration(milliseconds: 34));
+    expect(second.image, isNotNull);
+    final returning = (await repository.acquire(
+      key: _key(),
+      path: '/first',
+      owner: MediaSessionOwner.decorative,
+    ))!;
+    expect(identical(returning.image, frame), isTrue);
+    repository.clearInactive();
+    expect(returning.image, isNull);
+    returning.release();
+    second.release();
+    await repository.disposeForTesting();
+    seed.dispose();
+  });
+
   testWidgets(
     'retiring hidden decoders preserves the last image and one-shot timeline',
     (tester) async {

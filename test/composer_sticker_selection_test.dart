@@ -9,6 +9,33 @@ import 'package:navo/components/app_icons.dart';
 import 'package:navo/tdlib/td_models.dart';
 
 void main() {
+  for (final format in [
+    'stickerFormatTgs',
+    'stickerFormatWebm',
+    'stickerFormatWebp',
+  ]) {
+    test('picker preserves the completed file snapshot for $format', () {
+      final sticker = parseStickers([
+        {
+          'sticker': {
+            'id': 101,
+            'local': {
+              'path': '/cached/sticker',
+              'is_downloading_completed': true,
+            },
+          },
+          'format': {'@type': format},
+        },
+      ]).single;
+      expect(sticker.file?.id, 101);
+      expect(sticker.file?.localPath, '/cached/sticker');
+      expect(sticker.file?.localIsCompleted, isTrue);
+      if (format == 'stickerFormatWebp') {
+        expect(identical(sticker.thumb, sticker.file), isTrue);
+      }
+    });
+  }
+
   for (final remoteId in [null, '', 'remote-sticker']) {
     test('parsed sticker uses a usable input file, remoteId=$remoteId', () {
       final sticker = parseStickers([

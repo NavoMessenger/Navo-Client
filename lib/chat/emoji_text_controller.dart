@@ -545,6 +545,8 @@ class EmojiTextEditingController extends TextEditingController {
 
   /// Converts the field to (plainText, entities) for inputMessageText.
   (String, List<Map<String, dynamic>>) toFormatted() {
+    // Ordinary text has no UTF-16 remapping or entity serialization to do.
+    if (_byCode.isEmpty && _entities.isEmpty) return (text, const []);
     final buf = StringBuffer();
     final entities = <Map<String, dynamic>>[];
     final outputOffsets = List<int>.filled(text.length + 1, 0);

@@ -12,6 +12,7 @@ class StickerItem {
   const StickerItem({
     required this.id,
     this.remoteId,
+    this.file,
     required this.width,
     required this.height,
     required this.emoji,
@@ -40,6 +41,7 @@ class StickerItem {
 
   final int id;
   final String? remoteId;
+  final TdFileRef? file;
   final int width;
   final int height;
   final String emoji; // associated standard emoji (custom-emoji fallback)

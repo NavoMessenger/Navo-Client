@@ -38,15 +38,17 @@ List<StickerItem> parseStickers(List<Map<String, dynamic>>? array) {
     // File ids are int53/int64 — accept both numeric and string forms.
     final id = file?.int64('id') ?? file?.integer('id');
     if (file == null || id == null) continue;
+    final fileRef = TDParse.fileRef(file) ?? TdFileRef(id: id);
     final format = sticker.obj('format')?.type;
     final isAnimated = format == 'stickerFormatTgs';
     final isVideo = format == 'stickerFormatWebm';
     final thumb =
         TDParse.fileRef(sticker.obj('thumbnail')?.obj('file')) ??
-        (isVideo || isAnimated ? null : TdFileRef(id: id));
+        (isVideo || isAnimated ? null : fileRef);
     out.add(
       StickerItem(
         id: id,
+        file: fileRef,
         remoteId: file.obj('remote')?.str('id'),
         width: sticker.integer('width') ?? 512,
         height: sticker.integer('height') ?? 512,

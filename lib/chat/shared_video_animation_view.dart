@@ -183,12 +183,8 @@ class _SharedVideoAnimationViewState extends State<SharedVideoAnimationView> {
       allowUploadingLocalPath: widget.allowUploadingLocalPath,
       allowChannelUploadSource: widget.allowChannelUploadSource,
       preferCompletedPath: widget.preferCompletedPath,
-      completedPath: (id) async =>
-          TdFileCenter.shared.peekCompletedPath(id, accountSlot: accountSlot) ??
-          await TdFileCenter.shared.existingLocalPath(
-            id,
-            accountSlot: accountSlot,
-          ),
+      completedPath: (id) =>
+          TdFileCenter.shared.existingLocalPath(id, accountSlot: accountSlot),
       downloadPath: (id) => TdFileCenter.shared.path(
         id,
         accountSlot: accountSlot,

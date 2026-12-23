@@ -5,6 +5,20 @@ import 'package:navo/media/inline_animation_file.dart';
 import 'package:navo/tdlib/td_models.dart';
 
 void main() {
+  test('empty completed animation falls back to the TDLib download', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'navo-empty-animation-',
+    );
+    addTearDown(() => directory.delete(recursive: true));
+    final source = await File('${directory.path}/empty.mp4').create();
+    final result = await resolveInlineAnimationFile(
+      TdFileRef(id: 42, localPath: source.path, localIsCompleted: true),
+      allowUploadingLocalPath: false,
+      downloadPath: (_) async => '/tdlib/recovered.mp4',
+    );
+    expect(result, '/tdlib/recovered.mp4');
+  });
+
   test('TDLib records the sender upload path on the video file', () {
     final file = TDParse.fileRef({
       '@type': 'file',

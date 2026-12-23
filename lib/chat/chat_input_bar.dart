@@ -190,10 +190,13 @@ class _ChatInputBarState extends State<ChatInputBar> {
   ];
 
   final _controller = EmojiTextEditingController();
-  late final _autoDeleteIndicatorChanges = Listenable.merge([
-    _focus,
-    _controller,
-  ]);
+  final _showAutoDeleteIndicator = ValueNotifier<bool>(true);
+
+  void _updateAutoDeleteIndicator() {
+    _showAutoDeleteIndicator.value =
+        !_focus.hasFocus && _controller.text.isEmpty;
+  }
+
   final _focus = FocusNode();
   _Panel get _panel => _composer.panel;
   set _panel(_Panel value) => _composer.setPanel(value);
@@ -422,12 +425,15 @@ class _ChatInputBarState extends State<ChatInputBar> {
     }
     _syncedEditId = vm.editingMessage?.id;
     final (initialText, initialEntities) = _controller.toFormatted();
-    _lastCommittedSignature = jsonEncode([initialText, initialEntities]);
+    _lastCommittedSignature = _draftSignature(initialText, initialEntities);
     _syncedDraft = vm.draft;
     _hasText = vm.draft.trim().isNotEmpty;
     _syncedReplyId = vm.replyTo?.id;
     _controller.addListener(_onTextChanged);
+    _controller.addListener(_updateAutoDeleteIndicator);
+    _updateAutoDeleteIndicator();
     _focus.addListener(() {
+      _updateAutoDeleteIndicator();
       ChatListPerf.recordInputEvent(_focus.hasFocus ? 'focus' : 'blur');
       _syncNativeImagePaste();
       if (mounted && vm.activeReplyKeyboard != null) setState(() {});
@@ -546,7 +552,14 @@ class _ChatInputBarState extends State<ChatInputBar> {
   bool _previewLoading = false;
   Timer? _previewDebounce;
   int _previewGen = 0;
-  String? _lastCommittedSignature;
+  (String, String?)? _lastCommittedSignature;
+
+  // Compare text directly and encode only rich-text metadata. Ordinary input
+  // and caret movement no longer serialize the entire draft on each event.
+  (String, String?) _draftSignature(
+    String text,
+    List<Map<String, dynamic>> entities,
+  ) => (text, entities.isEmpty ? null : jsonEncode(entities));
   TextSelection? _lastHandledSelection;
   bool _pendingVmSync = false;
 
@@ -562,7 +575,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
       return;
     }
     final (text, entities) = _controller.toFormatted();
-    final signature = jsonEncode([text, entities]);
+    final signature = _draftSignature(text, entities);
     if (signature == _lastCommittedSignature) {
       if (selectionChanged) {
         _clearMentionSuggestions();
@@ -1259,7 +1272,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
     try {
       _writeVmDraftToController();
       final (text, entities) = _controller.toFormatted();
-      _lastCommittedSignature = jsonEncode([text, entities]);
+      _lastCommittedSignature = _draftSignature(text, entities);
     } finally {
       _controller.addListener(_onTextChanged);
     }
@@ -1315,8 +1328,10 @@ class _ChatInputBarState extends State<ChatInputBar> {
     // Remove before dispose so a final controller notification cannot wipe the
     // ViewModel draft to "" while prepareDisappear is flushing.
     _controller.removeListener(_onTextChanged);
+    _controller.removeListener(_updateAutoDeleteIndicator);
     _controller.dispose();
     _focus.dispose();
+    _showAutoDeleteIndicator.dispose();
     _suggestionsScrollController.dispose();
     _attachmentScrollController.dispose();
     _recTimer?.cancel();
@@ -2165,7 +2180,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
   void _clearComposerText() {
     _controller.removeListener(_onTextChanged);
     _controller.clear();
-    _lastCommittedSignature = jsonEncode(['', const []]);
+    _lastCommittedSignature = ('', null);
     _controller.addListener(_onTextChanged);
     _syncedDraft = '';
     _previewDebounce?.cancel();
@@ -4409,11 +4424,13 @@ class _ChatInputBarState extends State<ChatInputBar> {
                         if (vm.messageAutoDeleteTime > 0 &&
                             !vm.isSecretChat &&
                             editing == null)
-                          ListenableBuilder(
-                            listenable: _autoDeleteIndicatorChanges,
-                            builder: (context, _) {
-                              if (_focus.hasFocus ||
-                                  _controller.text.isNotEmpty) {
+                          ValueListenableBuilder<bool>(
+                            key: const ValueKey(
+                              'composer-auto-delete-indicator',
+                            ),
+                            valueListenable: _showAutoDeleteIndicator,
+                            builder: (context, show, _) {
+                              if (!show) {
                                 return const SizedBox.shrink();
                               }
                               return ChatAutoDeleteIndicator(

@@ -23,7 +23,14 @@ Future<String?> resolveInlineAnimationFile(
     if (file.localIsCompleted ||
         file.localIsUploadSource ||
         allowUploadingLocalPath) {
-      if (await candidate.exists()) return localPath;
+      try {
+        final stat = await candidate.stat();
+        if (stat.type == FileSystemEntityType.file && stat.size > 0) {
+          return localPath;
+        }
+      } on FileSystemException {
+        // A temporary or stale completed path can disappear during lookup.
+      }
     } else if (allowChannelUploadSource &&
         file.remoteIsUploadCompleted &&
         !file.localIsDownloadingActive &&
