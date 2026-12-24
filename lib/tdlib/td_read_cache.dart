@@ -552,6 +552,11 @@ class TdReadCache {
         for (final name in field)
           if (update.containsKey(name)) name: update[name],
       };
+      if (type == 'updateChatReplyMarkup' &&
+          update.containsKey('reply_markup_message')) {
+        patch['reply_markup_message_id'] =
+            update.obj('reply_markup_message')?.int64('id') ?? 0;
+      }
       if (type == 'updateChatPosition') {
         final position = update.obj('position');
         final old = _values[(client, 'getChat', '$chatId')];

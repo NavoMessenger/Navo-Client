@@ -750,6 +750,8 @@ class ChatViewModel extends ChangeNotifier {
     _replyMessageLoads.clear();
     _lifecycleSlot = slot;
     _lifecycleClientId = clientId;
+    _replyMarkupRevision++;
+    _updateDefaultReplyMarkup(_defaultReplyMarkupId);
     _postOpenWorkStarted = false;
     _headerEnrichmentStarted = false;
     // Pinned messages belong to the previous transcript scope. Clear them
@@ -1699,6 +1701,130 @@ class ChatViewModel extends ChangeNotifier {
   /// Active bot reply keyboard for this chat (composer area).
   ReplyKeyboardMarkup? activeReplyKeyboard;
   int? keyboardMessageId;
+  int _defaultReplyMarkupId = 0;
+  int _replyMarkupRevision = 0;
+  int _dismissedForceReplyId = 0;
+  int? _loadingReplyMarkupRevision;
+  ({ChatMessage message, int topicId, String placeholder})? _forceReply;
+
+  // A bot prompt is composer context. It must not replace an explicit draft
+  // reply, or become a reply-only draft synced to other devices.
+  ChatMessage? get _activeForceReply {
+    final prompt = _forceReply;
+    if (prompt == null ||
+        isChannel ||
+        !canSendBasicMessages ||
+        editingMessage != null ||
+        prompt.topicId != (messageThreadId ?? 0) ||
+        _isBlockedMessage(prompt.message)) {
+      return null;
+    }
+    final owner = _ownedLifecycle();
+    return owner != null && !_isLifecycleCurrent(owner) ? null : prompt.message;
+  }
+
+  bool get isForceReplyActive => replyTo == null && _activeForceReply != null;
+
+  ChatMessage? get composerReplyTo => replyTo ?? _activeForceReply;
+
+  void _updateDefaultReplyMarkup(
+    int id, {
+    Map<String, dynamic>? raw,
+    bool live = false,
+  }) {
+    if (id != _defaultReplyMarkupId || live) {
+      _replyMarkupRevision++;
+      _defaultReplyMarkupId = id;
+      _forceReply = null;
+    }
+    if (id <= 0 || id == _dismissedForceReplyId) return;
+    if (raw != null) {
+      _applyForceReplySource(raw);
+      return;
+    }
+    if (_forceReply != null) return;
+    final loaded = _messageById(id);
+    final payload = loaded == null ? null : _historyChanges.payload(loaded);
+    if (payload != null) {
+      _applyForceReplySource(payload, message: loaded);
+      return;
+    }
+    final owner = _ownedLifecycle();
+    final revision = _replyMarkupRevision;
+    if (owner == null ||
+        !_isLifecycleCurrent(owner) ||
+        _loadingReplyMarkupRevision == revision) {
+      return;
+    }
+    _loadingReplyMarkupRevision = revision;
+    unawaited(() async {
+      try {
+        final message = await _queryTo({
+          '@type': 'getMessage',
+          'chat_id': chatId,
+          'message_id': id,
+        }, owner.clientId);
+        if (!_isLifecycleCurrent(owner) ||
+            revision != _replyMarkupRevision ||
+            _forceReply != null) {
+          return;
+        }
+        if (_applyForceReplySource(message)) _publishComposer();
+      } catch (_) {
+        // The message can have been removed or be unavailable in this chat.
+      } finally {
+        if (_loadingReplyMarkupRevision == revision) {
+          _loadingReplyMarkupRevision = null;
+        }
+      }
+    }());
+  }
+
+  bool _applyForceReplySource(
+    Map<String, dynamic> raw, {
+    ChatMessage? message,
+  }) {
+    final id = raw.int64('id');
+    if (id == null ||
+        id <= 0 ||
+        id != _defaultReplyMarkupId ||
+        id == _dismissedForceReplyId ||
+        _deletedMessageIds.contains(id) ||
+        raw.int64('chat_id') != chatId) {
+      return false;
+    }
+    final placeholder = TDParse.forceReplyPlaceholder(raw.obj('reply_markup'));
+    if (placeholder == null) {
+      _forceReply = null;
+      return false;
+    }
+    final target = message ?? TDParse.message(raw);
+    if (target == null || target.isOutgoing) return false;
+    _forceReply = (
+      message: target,
+      topicId: _rawMessageThreadId(raw) ?? 0,
+      placeholder: placeholder,
+    );
+    if (_ownedLifecycle() != null) _resolveSendersIfNeeded([target]);
+    return true;
+  }
+
+  void _dismissForceReply(int id) {
+    if (_forceReply?.message.id != id) return;
+    _forceReply = null;
+    _dismissedForceReplyId = id;
+    _replyMarkupRevision++;
+    final owner = _ownedLifecycle();
+    if (owner == null || !_isLifecycleCurrent(owner)) return;
+    unawaited(
+      TdReports.shared.send(owner.clientId, {
+        '@type': 'deleteChatReplyMarkup',
+        'chat_id': chatId,
+        'message_id': id,
+      }),
+    );
+  }
+
   int? get keyboardClientId {
     final owner = _ownedLifecycle();
     return owner != null && _isLifecycleCurrent(owner) ? owner.clientId : null;
@@ -2054,11 +2180,15 @@ class ChatViewModel extends ChangeNotifier {
       _allMessages.isNotEmpty &&
       _hasNewerHistory;
   bool get requiresPaidMessage => paidMessageStarCount > 0;
-  String get inputPlaceholder => isSecretChat && messageAutoDeleteTime > 0
-      ? AppStrings.t(AppStringKeys.chatAutoDeleteCountdown, {
-          'value1': TDParse.formatDuration(messageAutoDeleteTime),
-        })
-      : AppStrings.t(AppStringKeys.chatMessageInputPlaceholder);
+  String get inputPlaceholder {
+    final placeholder = isForceReplyActive ? _forceReply?.placeholder : null;
+    if (placeholder != null && placeholder.isNotEmpty) return placeholder;
+    return isSecretChat && messageAutoDeleteTime > 0
+        ? AppStrings.t(AppStringKeys.chatAutoDeleteCountdown, {
+            'value1': TDParse.formatDuration(messageAutoDeleteTime),
+          })
+        : AppStrings.t(AppStringKeys.chatMessageInputPlaceholder);
+  }
 
   final Map<int, _SenderInfo> _senderCache = {};
   final Set<int> _resolvingSenders = {};
@@ -2137,48 +2267,53 @@ class ChatViewModel extends ChangeNotifier {
     _composerSnapshot = _captureComposerSnapshot();
   }
 
-  List<Object?> _captureComposerSnapshot() => [
-    messageThreadId,
-    draft,
-    draftFormattedText,
-    editingMessage?.id,
-    editingReplacementMedia,
-    replyTo?.id,
-    replyTo?.text,
-    replyTo?.senderName,
-    activeReplyKeyboard,
-    botCommands,
-    botMenu,
-    botCommandShowUsername,
-    selectedMessageSender,
-    availableMessageSenders,
-    inputPlaceholder,
-    messageAutoDeleteTime,
-    canChangeMessageAutoDelete,
-    canSendMessages,
-    sendPermissions,
-    groupBoost.applied,
-    groupBoost.required,
-    canBoostToSend,
-    requiresPaidMessage,
-    paidMessageStarCount,
-    peerIsBot,
-    peerTitle,
-    meName,
-    isMember,
-    canJoin,
-    joining,
-    joinRequested,
-    canJoin && joinByRequest,
-    isChannel,
-    isMuted,
-    requiresDirectMessagesTopicSelection,
-    isTelegramTosRestricted,
-    isPeerRestricted,
-    isPeerBlockedByMe,
-    sendDisabledReason,
-    initialLoaded && messages.isEmpty && peerIsBot && !botStartSent,
-  ];
+  List<Object?> _captureComposerSnapshot() {
+    final target = composerReplyTo;
+    return [
+      messageThreadId,
+      draft,
+      draftFormattedText,
+      editingMessage?.id,
+      editingReplacementMedia,
+      replyTo?.id,
+      target?.id,
+      target?.text,
+      target?.senderName,
+      isForceReplyActive,
+      activeReplyKeyboard,
+      botCommands,
+      botMenu,
+      botCommandShowUsername,
+      selectedMessageSender,
+      availableMessageSenders,
+      inputPlaceholder,
+      messageAutoDeleteTime,
+      canChangeMessageAutoDelete,
+      canSendMessages,
+      sendPermissions,
+      groupBoost.applied,
+      groupBoost.required,
+      canBoostToSend,
+      requiresPaidMessage,
+      paidMessageStarCount,
+      peerIsBot,
+      peerTitle,
+      meName,
+      isMember,
+      canJoin,
+      joining,
+      joinRequested,
+      canJoin && joinByRequest,
+      isChannel,
+      isMuted,
+      requiresDirectMessagesTopicSelection,
+      isTelegramTosRestricted,
+      isPeerRestricted,
+      isPeerBlockedByMe,
+      sendDisabledReason,
+      initialLoaded && messages.isEmpty && peerIsBot && !botStartSent,
+    ];
+  }
 
   void _publishComposer() {
     final next = _captureComposerSnapshot();
@@ -2543,9 +2678,9 @@ class ChatViewModel extends ChangeNotifier {
     chatId: chatId,
     topicKind: _outgoingTopicKind,
     messageThreadId: messageThreadId,
-    reply: !includeReply || replyTo == null
-        ? null
-        : OutgoingReplySnapshot.fromMessage(replyTo!),
+    reply: includeReply && composerReplyTo != null
+        ? OutgoingReplySnapshot.fromMessage(composerReplyTo!)
+        : null,
     paidMessageStarCount: paidMessageStarCount,
     scheduleDate: scheduleDate ?? pendingScheduleDate,
     scheduleWhenOnline: scheduleWhenOnline ?? pendingScheduleWhenOnline,
@@ -2557,7 +2692,12 @@ class ChatViewModel extends ChangeNotifier {
 
   void _consumeOutgoingComposerState(OutgoingSendContext context) {
     final reply = context.reply;
-    if (reply != null && replyTo?.id == reply.messageId) replyTo = null;
+    if (reply != null) {
+      if (replyTo?.id == reply.messageId) replyTo = null;
+      if (_activeForceReply?.id == reply.messageId) {
+        _dismissForceReply(reply.messageId);
+      }
+    }
     pendingScheduleDate = null;
     pendingScheduleWhenOnline = false;
     pendingReplyMarkup = null;
@@ -2679,6 +2819,10 @@ class ChatViewModel extends ChangeNotifier {
     final slot = _client.activeSlot;
     final clientId = _client.clientId(slot);
     if (clientId == null || clientId == 0) return;
+    if (_lifecycleClientId != null && _lifecycleClientId != clientId) {
+      _updateDefaultReplyMarkup(0, live: true);
+      _dismissedForceReplyId = 0;
+    }
     final lifecycle = (
       slot: slot,
       clientId: clientId,
@@ -4298,6 +4442,16 @@ class ChatViewModel extends ChangeNotifier {
 
   /// 引用: set (or clear) the reply target without changing draft text.
   void setReply(ChatMessage? message) {
+    final prompt = _activeForceReply;
+    if (message == null &&
+        prompt != null &&
+        (replyTo == null || replyTo?.id == prompt.id)) {
+      _dismissForceReply(prompt.id);
+      if (replyTo == null) {
+        _publishComposer();
+        return;
+      }
+    }
     if (message != null && editingMessage != null) {
       // Reply and edit are mutually exclusive; drop edit without restoring
       // the pre-edit draft (composer content stays as-is for the reply).
@@ -6372,6 +6526,7 @@ class ChatViewModel extends ChangeNotifier {
   ]) async {
     final lifecycle = requestedLifecycle ?? _ownedLifecycle();
     if (lifecycle != null && !_isLifecycleCurrent(lifecycle)) return false;
+    final markupRevision = _replyMarkupRevision;
     final checkpoint = TelegramEntityStore.shared.chatCheckpoint(chatId);
     Map<String, dynamic> chat;
     try {
@@ -6452,7 +6607,10 @@ class ChatViewModel extends ChangeNotifier {
             .state(chatId, accountSlot: lifecycle?.slot)
             ?.raw ??
         chat;
-    _applyChatHeaderBasics(chat);
+    _applyChatHeaderBasics(
+      chat,
+      applyReplyMarkup: markupRevision == _replyMarkupRevision,
+    );
     notifyListeners();
     _initialChatSnapshot = Map<String, dynamic>.from(chat);
     // Enrichment is not part of the first-readable-content barrier.
@@ -6471,8 +6629,15 @@ class ChatViewModel extends ChangeNotifier {
     unawaited(_enrichChatHeader(chat));
   }
 
-  void _applyChatHeaderBasics(Map<String, dynamic> chat) {
+  void _applyChatHeaderBasics(
+    Map<String, dynamic> chat, {
+    bool applyReplyMarkup = true,
+  }) {
     _applyConversationAppearance(chat);
+    final markupId = chat.int64('reply_markup_message_id');
+    if (applyReplyMarkup && markupId != null) {
+      _updateDefaultReplyMarkup(markupId);
+    }
     if (chat.containsKey('last_message')) {
       _confirmedChatTipId = chat.obj('last_message')?.int64('id');
     }
@@ -9328,6 +9493,16 @@ class ChatViewModel extends ChangeNotifier {
         }
         notifyListeners();
 
+      case 'updateChatReplyMarkup':
+        if (update.int64('chat_id') != chatId) return;
+        final source = update.obj('reply_markup_message');
+        _updateDefaultReplyMarkup(
+          source?.int64('id') ?? update.int64('reply_markup_message_id') ?? 0,
+          raw: source,
+          live: true,
+        );
+        _publishComposer();
+
       case 'updateMessageReplyMarkup':
         if (update.int64('chat_id') != chatId) return;
         final messageId = update.int64('message_id');
@@ -9447,6 +9622,7 @@ class ChatViewModel extends ChangeNotifier {
         messages = [];
         _rowIdentity.clear();
         activeReplyKeyboard = null;
+        _updateDefaultReplyMarkup(0);
         _hasOlderHistory = false;
         _hasNewerHistory = false;
 
@@ -10929,6 +11105,17 @@ class ChatViewModel extends ChangeNotifier {
     }
     if (trimLatestIfSafe) _trimLatestMessageWindowAfterLiveMerge();
     _syncActiveReplyKeyboard();
+    final defaultMarkupMessage = byId[_defaultReplyMarkupId];
+    final defaultMarkupPayload = defaultMarkupMessage == null
+        ? null
+        : _historyChanges.payload(defaultMarkupMessage);
+    if (defaultMarkupPayload != null &&
+        !identical(_forceReply?.message, defaultMarkupMessage)) {
+      _applyForceReplySource(
+        defaultMarkupPayload,
+        message: defaultMarkupMessage,
+      );
+    }
     if (notify) {
       _applyKeywordFilter();
     } else {
@@ -11178,6 +11365,20 @@ class ChatViewModel extends ChangeNotifier {
   }
 
   void _replaceReplyMarkup(int messageId, Map<String, dynamic>? replyMarkup) {
+    final prompt = _forceReply;
+    if (messageId == _defaultReplyMarkupId) {
+      final placeholder = TDParse.forceReplyPlaceholder(replyMarkup);
+      if (placeholder == null) {
+        _updateDefaultReplyMarkup(0);
+      } else if (prompt != null) {
+        _forceReply = (
+          message: prompt.message,
+          topicId: prompt.topicId,
+          placeholder: placeholder,
+        );
+      }
+      _publishComposer();
+    }
     final index = messages.indexWhere((m) => m.id == messageId);
     final allIndex = _allMessages.indexWhere((m) => m.id == messageId);
     if (index < 0 && allIndex < 0) return;
@@ -11494,6 +11695,9 @@ class ChatViewModel extends ChangeNotifier {
   void _removeMessages(List<int> ids) {
     if (ids.isEmpty) return;
     final removed = ids.toSet();
+    if (removed.contains(_defaultReplyMarkupId)) {
+      _updateDefaultReplyMarkup(0);
+    }
     for (final id in removed) {
       final sendingId = _sendingIdByTemporaryMessageId.remove(id);
       if (sendingId != null) _pendingOutgoingReplies.remove(sendingId);
@@ -11574,6 +11778,13 @@ class ChatViewModel extends ChangeNotifier {
       m.senderAccentColorId = info.accentColorId;
       m.senderEmojiStatusId = info.emojiStatusId;
       changed = true;
+    }
+    final prompt = _forceReply?.message;
+    if (prompt != null &&
+        prompt.senderId == senderId &&
+        prompt.senderName != info.name) {
+      prompt.senderName = info.name;
+      _publishComposer();
     }
     if (changed) _scheduleSenderPatchNotify();
   }

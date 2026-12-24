@@ -2422,7 +2422,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
   Widget _build(BuildContext context) {
     _syncNativeImagePaste();
     ChatListPerf.recordInputEvent('build');
-    final replyKeyboard = vm.activeReplyKeyboard;
+    final replyKeyboard = vm.isForceReplyActive ? null : vm.activeReplyKeyboard;
     final keyboardHeight = replyKeyboard == null
         ? 0.0
         : _replyKeyboardHeight(context);
@@ -2537,8 +2537,8 @@ class _ChatInputBarState extends State<ChatInputBar> {
             alignment: Alignment.bottomCenter,
             child: vm.editingMessage != null
                 ? _editBanner(vm.editingMessage!)
-                : vm.replyTo != null
-                ? _replyBanner(vm.replyTo!)
+                : vm.composerReplyTo != null
+                ? _replyBanner(vm.composerReplyTo!)
                 : const SizedBox.shrink(),
           ),
           if (_previewLoading) _linkPreviewLoadingRow(context),
@@ -2835,7 +2835,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
     // The split shell publishes the conversation pane size via MediaQuery.
     final roomy =
         size.width >= AppMetric.composerCompactWidth && size.height >= 600;
-    if (!roomy && (_focus.hasFocus || _hasText || vm.replyTo != null)) {
+    if (!roomy && (_focus.hasFocus || _hasText || vm.composerReplyTo != null)) {
       return 0;
     }
     return math.min(size.height * (roomy ? .36 : .25), 300);

@@ -3334,7 +3334,7 @@ class _ChatViewState extends State<ChatView>
           child: Actions(
             actions: <Type, Action<Intent>>{
               ClearReplyIntent: _ClearReplyAction(
-                hasReply: () => _vm.replyTo != null,
+                hasReply: () => _vm.composerReplyTo != null,
                 clear: () => _vm.setReply(null),
               ),
               ScrollTranscriptIntent:
