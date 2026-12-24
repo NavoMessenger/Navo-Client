@@ -2661,6 +2661,9 @@ class ChatViewModel extends ChangeNotifier {
       return;
     }
     initialMetadataError = false;
+    initialMetadataConnectionError = false;
+    historyFailure = null;
+    threadHistoryError = false;
     initialLoaded = false;
     _initialOpenModeResolved = false;
     _postOpenWorkStarted = false;
@@ -6039,6 +6042,7 @@ class ChatViewModel extends ChangeNotifier {
   Future<bool> _loadLatestHistory(
     _ChatLifecycleToken? owner, {
     bool Function()? canCommit,
+    bool recoverUnreadOpening = false,
   }) async {
     final requestVersion = ++_targetWindowRequestGeneration;
     bool current() =>
@@ -6062,12 +6066,34 @@ class ChatViewModel extends ChangeNotifier {
             'only_local': false,
           };
     try {
-      final response = await _queryTo(
-        request,
-        owner?.clientId ?? _client.requestClientId,
-      );
+      final clientId = owner?.clientId ?? _client.requestClientId;
+      final Map<String, dynamic> response;
+      if (recoverUnreadOpening && !isThreadMode) {
+        final result = await _historyRepository.localThenNetwork(
+          _historyScope(clientId),
+          {...request, 'only_local': true},
+          request,
+          isCurrent: current,
+          minimumLocalMessages: 12,
+        );
+        if (!current()) return false;
+        if (!result.succeeded) {
+          historyFailure = result.status;
+          return false;
+        }
+        _initialLatestPageWasLocal = result.fromLocal;
+        response = result.response!;
+      } else {
+        response = await _queryTo(request, clientId);
+      }
       if (!current()) return false;
       final page = _parseHistoryPage(response);
+      if (recoverUnreadOpening) {
+        _initialOpenMode = ChatInitialOpenMode.latest;
+        clearUnreadDivider(notify: false);
+        historyFailure = null;
+        openTrace.stage('unread.recovered');
+      }
       // Stage first. A failed request never destroys the readable window.
       _beginHistoryWindow();
       _allMessages = [];
@@ -6081,6 +6107,9 @@ class ChatViewModel extends ChangeNotifier {
       _scheduleHistoryHydration(page);
       return true;
     } catch (_) {
+      if (recoverUnreadOpening && current()) {
+        historyFailure ??= ConversationHistoryStatus.transientFailure;
+      }
       return false;
     }
   }
@@ -8021,13 +8050,7 @@ class ChatViewModel extends ChangeNotifier {
     // Default unread opening is never diverted by an optional mention search.
     // An explicit mention command has its own target-window transaction.
     captureUnreadDividerAnchor();
-    final loaded = await _loadUnreadWindow(
-      activeLastReadInboxId,
-      lifecycle: lifecycle,
-    );
-    if (_isLifecycleCurrent(lifecycle) && !loaded) {
-      historyFailure ??= ConversationHistoryStatus.transientFailure;
-    }
+    await _loadUnreadWindow(activeLastReadInboxId, lifecycle: lifecycle);
   }
 
   /// Deep link / search jump: load the target window first. The old
@@ -8234,53 +8257,81 @@ class ChatViewModel extends ChangeNotifier {
     required _ChatLifecycleToken? lifecycle,
   }) async {
     final owner = lifecycle;
-    if (owner != null && !_isLifecycleCurrent(owner)) return false;
-    try {
-      final response =
-          await (isThreadMode
-                  ? _queryThreadHistory(
-                      fromMessageId: boundaryId > 0 ? boundaryId : 1,
-                      offset: -30,
-                      limit: _historyPageSize,
-                      clientId: owner?.clientId,
-                    )
-                  : owner == null
-                  ? _query({
-                      '@type': 'getChatHistory',
-                      'chat_id': chatId,
-                      'from_message_id': boundaryId > 0 ? boundaryId : 1,
-                      'offset': -30,
-                      'limit': _historyPageSize,
-                      'only_local': false,
-                    })
-                  : _queryTo({
-                      '@type': 'getChatHistory',
-                      'chat_id': chatId,
-                      'from_message_id': boundaryId > 0 ? boundaryId : 1,
-                      'offset': -30,
-                      'limit': _historyPageSize,
-                      'only_local': false,
-                    }, owner.clientId))
-              .timeout(_networkInitialAroundTimeout);
-      if (owner != null && !_isLifecycleCurrent(owner)) return false;
-      final batch = (response.objects('messages') ?? const [])
-          .map(_parseHistoryMessage)
-          .whereType<ChatMessage>()
-          .toList();
-      if (batch.isEmpty) return false;
-      _beginHistoryWindow();
-      _allMessages = [];
-      messages = [];
-      _rowIdentity.clear();
-      _hasOlderHistory = true;
-      anchoredHistory = true;
-      _merge(batch);
-      _refreshHasNewerHistory();
-      _scheduleHistoryHydration(batch);
-      return true;
-    } catch (_) {
+    final windowGeneration = _windowGeneration;
+    final requestGeneration = ++_targetWindowRequestGeneration;
+    bool sameWindow() =>
+        !_isDisposed &&
+        windowGeneration == _windowGeneration &&
+        (owner == null || _isLifecycleCurrent(owner));
+    bool current() =>
+        sameWindow() && requestGeneration == _targetWindowRequestGeneration;
+
+    if (!current()) return false;
+    final from = boundaryId > 0 ? boundaryId : 1;
+    final request = isThreadMode
+        ? _threadHistoryRequest(
+            fromMessageId: from,
+            offset: -30,
+            limit: _historyPageSize,
+          )
+        : <String, dynamic>{
+            '@type': 'getChatHistory',
+            'chat_id': chatId,
+            'from_message_id': from,
+            'offset': -30,
+            'limit': _historyPageSize,
+            'only_local': false,
+          };
+    final result = await _historyRepository.fetch(
+      _historyScope(owner?.clientId ?? _client.requestClientId),
+      request,
+      isCurrent: current,
+    );
+    if (!current()) return false;
+    final error = result.error;
+    if (error is TdError &&
+        (error.code == 401 ||
+            error.code == 403 ||
+            const {
+              'CHAT_ACCESS_DENIED',
+              'CHAT_NOT_FOUND',
+              'CHANNEL_PRIVATE',
+            }.contains(error.message.toUpperCase()))) {
+      // A chat-level access error cannot be repaired by changing its cursor.
+      historyFailure = result.status;
+      openTrace.stage('unread.accessDenied');
       return false;
     }
+    List<ChatMessage> batch = const [];
+    if (result.succeeded) {
+      try {
+        batch = _parseHistoryPage(result.response!);
+      } catch (_) {
+        openTrace.stage('unread.parseFailed');
+      }
+    }
+    if (!batch.any((message) => !_isBlockedMessage(message))) {
+      // The unread cursor is an opening preference. It can be stale, or the
+      // account may have no real read cursor yet. Load the latest page of
+      // this same conversation before treating the open as failed.
+      openTrace.stage('unread.${result.status.name}');
+      return _loadLatestHistory(
+        owner,
+        canCommit: sameWindow,
+        recoverUnreadOpening: true,
+      );
+    }
+    historyFailure = null;
+    _beginHistoryWindow();
+    _allMessages = [];
+    messages = [];
+    _rowIdentity.clear();
+    _hasOlderHistory = true;
+    anchoredHistory = true;
+    _merge(batch);
+    _refreshHasNewerHistory();
+    _scheduleHistoryHydration(batch);
+    return true;
   }
 
   Future<bool> _fetchHistory(

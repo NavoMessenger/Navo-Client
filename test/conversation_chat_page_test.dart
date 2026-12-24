@@ -18,6 +18,7 @@ import 'package:navo/chat/chat_scroll_overlays.dart';
 import 'package:navo/chat/chat_state_store.dart';
 import 'package:navo/chat/chat_view.dart';
 import 'package:navo/chat/chat_view_model.dart';
+import 'package:navo/chat/conversation_history_repository.dart';
 import 'package:navo/chat/desktop_chat_paste.dart';
 import 'package:navo/chat/message_bubble.dart';
 import 'package:navo/chat/service_message_row.dart';
@@ -117,6 +118,21 @@ class PageModel extends ChatViewModel {
     });
     initialLoaded = true;
     notifyTranscript();
+  }
+}
+
+class RetryingHistoryPageModel extends PageModel {
+  final retry = Completer<void>();
+  bool failFirstOpen = true;
+
+  @override
+  void onAppear() {
+    if (failFirstOpen) return;
+    unawaited(
+      retry.future.then((_) {
+        if (!wasDisposed) deliver();
+      }),
+    );
   }
 }
 
@@ -939,6 +955,44 @@ void main() {
     );
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'history retry clears the old failure and reveals recovered messages',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final vm = RetryingHistoryPageModel();
+      await tester.pumpWidget(
+        conversationTestHost(
+          prefs,
+          ChatView(chatId: 1, title: 'conversation', modelFactory: () => vm),
+        ),
+      );
+      vm.initialLoaded = true;
+      vm.historyFailure = ConversationHistoryStatus.transientFailure;
+      vm.notifyTranscript();
+      await tester.pumpAndSettle();
+      final retry = find.text(
+        AppStrings.t(AppStringKeys.chatInitialRequestRetry),
+      );
+      expect(retry, findsOneWidget);
+      vm.failFirstOpen = false;
+      await tester.tap(retry);
+      await tester.pump();
+      expect(retry, findsNothing);
+      expect(vm.initialHistoryError, isFalse);
+      vm.retry.complete();
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ChatInitialSurface>(find.byType(ChatInitialSurface))
+            .revealed,
+        isTrue,
+      );
+      expect(find.text('message 40'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('stale unread boundary falls back to an empty latest view', (
     tester,
