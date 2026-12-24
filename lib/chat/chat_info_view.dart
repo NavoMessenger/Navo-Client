@@ -741,8 +741,6 @@ class _ChatInfoViewState extends State<ChatInfoView>
       return EmbeddedMembersTab(
         chatId: widget.chatId,
         title: _vm.title,
-        canRestrictMembers: _vm.canRemove,
-        currentUserId: _vm.meId,
         isChannel: _vm.isChannel,
       );
     }
@@ -1227,7 +1225,6 @@ class ChatInfoViewModel extends ChangeNotifier {
   int autoDeleteTime = 0;
   List<ChatMember> members = [];
   bool canInvite = false;
-  bool canRemove = false;
   bool canManageGroup = false;
   bool canStartVideoChat = false;
   bool isCreator = false;
@@ -1661,8 +1658,7 @@ class ChatInfoViewModel extends ChangeNotifier {
     }
   }
 
-  /// Whether the current user can invite / remove members — gates the 邀请/移除
-  /// action tiles. Creator = both; admin = per rights; member = default invite.
+  /// Resolves the current user's membership and profile capabilities.
   Future<void> _loadSelfPermissions(
     Map<String, dynamic> chat, {
     Map<String, dynamic>? status,
@@ -1724,7 +1720,6 @@ class ChatInfoViewModel extends ChangeNotifier {
     } catch (_) {
       if (!_isCurrentAccount || status != null) return;
       canInvite = defaultInvite;
-      canRemove = false;
       canManageGroup = false;
       isCreator = false;
       canChangeInfo = defaultCanChangeInfo;
@@ -1755,7 +1750,6 @@ class ChatInfoViewModel extends ChangeNotifier {
     }
     isCreator = membership.state == MembershipState.creator;
     canInvite = capabilities.canInviteUsers;
-    canRemove = capabilities.canRestrictMembers;
     canManageGroup = capabilities.canManageGroup;
     canStartVideoChat = canStartVideoChatForStatus(status);
     canChangeInfo = capabilities.canChangeInfo;

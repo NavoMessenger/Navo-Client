@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/chat/chat_members_view.dart';
 import 'package:navo/components/app_icons.dart';
+import 'package:navo/components/desktop.dart';
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:navo/tdlib/td_client.dart';
 import 'package:navo/tdlib/telegram_entity_store.dart';
@@ -13,9 +14,15 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  for (final channel in [false, true]) {
+  for (final (channel, embedded, managementEnabled) in [
+    (false, true, false),
+    (true, true, false),
+    (false, false, false),
+    (false, false, true),
+    (true, false, true),
+  ]) {
     testWidgets(
-      'batch progress keeps members in place and completion preserves scroll (channel=$channel)',
+      'member list actions follow the route (channel=$channel, embedded=$embedded, management=$managementEnabled)',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         final theme = ThemeController(await SharedPreferences.getInstance());
@@ -24,8 +31,10 @@ void main() {
           Completer<Map<String, dynamic>>(),
         ];
         var index = 0;
+        final requests = <Object?>[];
         const member = {'@type': 'chatMemberStatusMember'};
         Future<Map<String, dynamic>> query(Map<String, dynamic> q) async {
+          requests.add(q['@type']);
           switch (q['@type']) {
             case 'getChat':
               return {
@@ -100,7 +109,10 @@ void main() {
                   title: 'G',
                   client: td,
                   store: store,
-                  embedded: true,
+                  embedded: embedded,
+                  managementEnabled: managementEnabled,
+                  canRestrictMembers: true,
+                  currentUserId: 1,
                   isChannel: channel,
                 ),
               ),
@@ -108,9 +120,28 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(
-          find.text(AppStrings.t(AppStringKeys.messageActionMultiSelect)),
+        final select = find.text(
+          AppStrings.t(AppStringKeys.messageActionMultiSelect),
         );
+        final row = tester.widget<DesktopClickable>(
+          find.ancestor(
+            of: find.text('Person 02'),
+            matching: find.byType(DesktopClickable),
+          ),
+        );
+        expect(row.onTap, isNotNull);
+        if (!managementEnabled) {
+          expect(select, findsNothing);
+          expect(row.onLongPress, isNull);
+          expect(row.onSecondaryTap, isNull);
+          expect(requests, isNot(contains('getMe')));
+          expect(requests, isNot(contains('getChatMember')));
+          expect(index, 0);
+          return;
+        }
+        expect(row.onLongPress, isNotNull);
+        expect(row.onSecondaryTap, isNotNull);
+        await tester.tap(select);
         await tester.pumpAndSettle();
         final scroll = tester
             .state<ScrollableState>(find.byType(Scrollable))

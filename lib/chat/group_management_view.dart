@@ -927,6 +927,7 @@ class _GroupManagementViewState extends State<GroupManagementView> {
       ChatMembersView(
         chatId: widget.chatId,
         title: _title,
+        managementEnabled: true,
         canRestrictMembers: _canRestrictMembers,
         currentUserId: _currentUserId,
       ),

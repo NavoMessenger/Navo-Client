@@ -59,6 +59,7 @@ class ChatMembersView extends StatefulWidget {
     super.key,
     required this.chatId,
     required this.title,
+    this.managementEnabled = false,
     this.canRestrictMembers = false,
     this.currentUserId,
     this.isChannel = false,
@@ -68,6 +69,9 @@ class ChatMembersView extends StatefulWidget {
   });
   final int chatId;
   final String title;
+
+  /// Enabled only for member lists opened from chat management.
+  final bool managementEnabled;
   final bool canRestrictMembers;
   final int? currentUserId;
   final bool isChannel;
@@ -401,17 +405,21 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   MemberBatch get _batch => MemberBatch(
     widget.chatId,
     (req) => _td.queryTo(req, _ownerClient!, refresh: true),
-    () => _currentAccount && _ownerClient != null && !_stop,
+    () =>
+        _managementEnabled && _currentAccount && _ownerClient != null && !_stop,
   );
 
+  bool get _managementEnabled => widget.managementEnabled && !widget.embedded;
+
   Future<void> _checkManager() async {
+    if (!_managementEnabled || !_currentAccount) return;
     int? id;
     try {
       id = await _batch.manager();
     } catch (_) {
       return;
     }
-    if (_currentAccount) {
+    if (_managementEnabled && _currentAccount) {
       setState(() {
         _actor = id;
         if (id == null) {
@@ -439,7 +447,12 @@ class _ChatMembersViewState extends State<ChatMembersView> {
 
   Future<void> _applyBatch(bool ban) async {
     final actor = _actor;
-    if (actor == null || _running || !_currentAccount || _loadingMore) return;
+    if (!_managementEnabled ||
+        actor == null ||
+        _running ||
+        !_currentAccount ||
+        _loadingMore)
+      return;
     final targets = _members
         .where((m) => _eligible(m) && _selected.contains(m.id))
         .toList();
@@ -459,7 +472,12 @@ class _ChatMembersViewState extends State<ChatMembersView> {
       confirmText: action,
       destructive: true,
     );
-    if (!ok || !_currentAccount || _running || _loadingMore) return;
+    if (!ok ||
+        !_managementEnabled ||
+        !_currentAccount ||
+        _running ||
+        _loadingMore)
+      return;
     setState(() {
       _running = true;
       _stop = false;
@@ -601,7 +619,8 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   }
 
   bool _canRemove(GroupMember member) {
-    return widget.canRestrictMembers &&
+    return _managementEnabled &&
+        widget.canRestrictMembers &&
         widget.currentUserId != null &&
         member.id != widget.currentUserId &&
         member.role != MemberRole.owner;
@@ -618,7 +637,8 @@ class _ChatMembersViewState extends State<ChatMembersView> {
       confirmText: AppStrings.t(AppStringKeys.chatInfoRemove),
       destructive: true,
     );
-    if (!ok || !_currentAccount || _ownerClient == null) return;
+    if (!ok || !_canRemove(m) || !_currentAccount || _ownerClient == null)
+      return;
     try {
       await _td.queryTo({
         '@type': 'setChatMemberStatus',
@@ -648,12 +668,7 @@ class _ChatMembersViewState extends State<ChatMembersView> {
   @override
   Widget build(BuildContext context) {
     if (widget.embedded) {
-      return Column(
-        children: [
-          if (_actor != null) _tools(),
-          Expanded(child: _buildBody()),
-        ],
-      );
+      return _buildBody();
     }
     return Scaffold(
       backgroundColor: opaqueSurfaceColor(context),

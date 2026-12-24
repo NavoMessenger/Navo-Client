@@ -15,15 +15,11 @@ class EmbeddedMembersTab extends StatelessWidget {
     super.key,
     required this.chatId,
     required this.title,
-    this.canRestrictMembers = false,
-    this.currentUserId,
     this.isChannel = false,
   });
 
   final int chatId;
   final String title;
-  final bool canRestrictMembers;
-  final int? currentUserId;
   final bool isChannel;
 
   @override
@@ -32,8 +28,6 @@ class EmbeddedMembersTab extends StatelessWidget {
       key: ValueKey(chatId),
       chatId: chatId,
       title: title,
-      canRestrictMembers: canRestrictMembers,
-      currentUserId: currentUserId,
       isChannel: isChannel,
       embedded: true,
     );
