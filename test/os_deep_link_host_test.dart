@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:navo/app/app_navigator.dart';
 import 'package:navo/app/os_deep_link_controller.dart';
+import 'package:navo/app/pending_link_store.dart';
 import 'package:navo/app/theme_link_controller.dart';
 import 'package:navo/auth/auth_manager.dart';
 import 'package:navo/chat/link_handler.dart';
@@ -29,7 +31,10 @@ void main() {
       final lock = AppLockController.shared
         ..initialize(await SharedPreferences.getInstance());
       final auth = _Auth();
-      final links = OsDeepLinkController.shared;
+      FlutterSecureStorage.setMockInitialValues({});
+      final store = PendingLinkStore(await SharedPreferences.getInstance());
+      final links = OsDeepLinkController(store: store);
+      addTearDown(links.dispose);
       final themes = ThemeLinkController.shared;
       final router = GoRouter(
         navigatorKey: appNavigatorKey,
@@ -46,7 +51,10 @@ void main() {
           TelegramLinkDiagnostics.debugSnapshot['public_username'] ?? 0;
       final before = opens();
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      links.handleUrl(url);
+      final previous = OsDeepLinkController(store: store)..handleUrl(url);
+      await previous.flushed;
+      previous.dispose();
+      await links.restore();
       await tester.pumpWidget(
         MultiProvider(
           providers: [
@@ -97,11 +105,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(opens(), before + 2);
 
-    links.handleUrl('navo://open?path=%2Fexample');
-    links.handleUrl('tg://resolve?domain=example');
-    await tester.pumpAndSettle();
-    expect(links.pendingUrls, isEmpty);
-    expect(opens(), before + 4);
+      links.handleUrl('navo://open?path=%2Fexample');
+      links.handleUrl('tg://resolve?domain=example');
+      await tester.pumpAndSettle();
+      expect(links.pendingUrls, isEmpty);
+      expect(opens(), before + 4);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

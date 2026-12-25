@@ -57,7 +57,6 @@ void main() {
         themes.dispose();
         messenger.setMockStreamHandler(channel, null);
       });
-      themes.start();
       links.start();
       links.start();
       await tester.pump();

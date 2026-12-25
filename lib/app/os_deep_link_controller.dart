@@ -3,8 +3,7 @@
 //
 //  Receives OS-level Telegram links (tg://..., https://t.me/...) via app_links
 //  and dispatches them through the in-app link handler once the UI is ready.
-//  Theme links (navo://theme / navo.im/theme) keep flowing through
-//  ThemeLinkController and are ignored here.
+//  Theme links share the queue and use ThemeLinkController for preview.
 //
 
 import 'dart:async';
@@ -28,42 +27,149 @@ import '../settings/proxy_config.dart';
 import '../theme/theme_pack.dart';
 import 'app_navigator.dart';
 import 'navo_router.dart';
+import 'pending_link_store.dart';
 import 'theme_link_controller.dart';
 
 class OsDeepLinkController extends ChangeNotifier {
-  OsDeepLinkController._();
+  OsDeepLinkController({this.store, DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
 
-  static final OsDeepLinkController shared = OsDeepLinkController._();
-
-  final AppLinks _appLinks = AppLinks();
-  StreamSubscription<Uri>? _sub;
-  final List<String> _pending = [];
-  var _started = false;
-
+  static final OsDeepLinkController shared = OsDeepLinkController();
+  final DateTime Function() _clock;
+  PendingLinkStore? store;
+  final _pending = <PendingLink>[];
   static const _maxQueue = 5;
+  static const _lifetime = Duration(minutes: 15);
+  StreamSubscription<Uri>? _sub;
+  Timer? _expiry;
+  int _slot = 0;
+  bool _restoring = false;
+  bool _disposed = false;
+  final _removedSlots = <int>{};
+  bool _retryRead = false;
+  Future<void> _writes = Future.value();
 
-  List<String> get pendingUrls => List.unmodifiable(_pending);
-
-  /// The stream replays launch URIs before delivering subsequent links.
-  void start() {
-    if (_started) return;
-    _started = true;
-    _sub = _appLinks.uriLinkStream.listen(_handleUri, onError: (_) {});
+  int get _now => _clock().millisecondsSinceEpoch;
+  bool _valid(PendingLink item) {
+    final age = _now - item.received;
+    return !_removedSlots.contains(item.slot) &&
+        age >= 0 &&
+        age < _lifetime.inMilliseconds;
   }
 
-  void _handleUri(Uri uri) => handleUrl(uri.toString());
+  List<String> get pendingUrls => [
+    for (final item in _pending)
+      if (item.slot == _slot && _valid(item)) item.url,
+  ];
 
-  /// Also accept a raw URL string (tests / manual injection).
-  void handleUrl(String url) {
-    if (!_isTelegramUrl(url)) return;
-    if (_pending.contains(url)) return;
-    if (_pending.length >= _maxQueue) _pending.removeAt(0);
-    _pending.add(url);
-    // The URL usually arrives while the app is in the background — raise the
-    // window immediately so the open feels instant.
-    unawaited(DesktopWindow.activateWindow());
+  void activate(int slot) {
+    if (_slot == slot) return;
+    _slot = slot;
     notifyListeners();
   }
+
+  void clearSlot(int slot) {
+    _removedSlots.add(slot);
+    _pending.removeWhere((item) => item.slot == slot);
+    _changed();
+  }
+
+  void start() {
+    if (_sub != null) return;
+    _sub = AppLinks().uriLinkStream.listen(
+      (uri) => handleUrl(uri.toString()),
+      onError: (_) {},
+    );
+    unawaited(restore());
+  }
+
+  Future<void> restore() async {
+    final storage = store;
+    if (storage == null || _restoring) return;
+    _restoring = true;
+    List<PendingLink> saved;
+    try {
+      saved = await storage.load();
+    } catch (_) {
+      // A locked vault may become available on the next foreground transition.
+      // Never overwrite unread records with a partial in-memory queue.
+      _restoring = false;
+      _retryRead = true;
+      _changed();
+      return;
+    }
+    if (_disposed) return;
+    _restoring = false;
+    _retryRead = false;
+    final live = _pending.toList();
+    _pending.clear();
+    for (final item in saved) {
+      if (_valid(item) && _accepted(item.url)) _insert(item);
+    }
+    for (final item in live) {
+      _insert(item);
+    }
+    if (saved.isNotEmpty || live.isNotEmpty) _changed();
+  }
+
+  void retryIfNeeded() {
+    if (_retryRead) unawaited(restore());
+  }
+
+  bool _accepted(String url) {
+    try {
+      return _isTelegramUrl(url) || ThemePack.tryParseLink(url) != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void handleUrl(String url) {
+    if (!_accepted(url)) return;
+    final item = (slot: _slot, received: _now, url: url);
+    _insert(item);
+    unawaited(DesktopWindow.activateWindow());
+    _changed();
+  }
+
+  void _insert(PendingLink item) {
+    _pending.removeWhere((old) => old.slot == item.slot && old.url == item.url);
+    final sameSlot = _pending.where((old) => old.slot == item.slot);
+    if (sameSlot.length >= _maxQueue) _pending.remove(sameSlot.first);
+    _pending.add(item);
+  }
+
+  void _changed() {
+    if (_restoring || _disposed) return;
+    _expiry?.cancel();
+    _pending.removeWhere((item) => !_valid(item));
+    final storage = store;
+    if (storage != null && !_retryRead) {
+      final snapshot = _pending.toList();
+      _writes = _writes
+          .then((_) async {
+            try {
+              await storage.save(snapshot);
+            } catch (_) {
+              // A stale snapshot must not replay a link after a failed removal.
+              await storage.invalidate();
+            }
+          })
+          .catchError((_) {});
+    }
+    if (storage != null && _pending.isNotEmpty) {
+      final oldest = _pending
+          .map((item) => item.received)
+          .reduce((a, b) => a < b ? a : b);
+      _expiry = Timer(
+        Duration(milliseconds: oldest + _lifetime.inMilliseconds - _now),
+        _changed,
+      );
+    }
+    notifyListeners();
+  }
+
+  Future<void> get flushed => _writes;
 
   static bool _isPassportLink(String url) {
     final uri = Uri.tryParse(url);
@@ -86,24 +192,43 @@ class OsDeepLinkController extends ChangeNotifier {
   }
 
   static bool _isTelegramUrl(String url) {
-    // Theme links are owned by ThemeLinkController; do not double-handle.
-    if (ThemePack.tryParseLink(url) != null) return false;
     if (_isPassportLink(url) || _isOpenLink(url)) return true;
     return TelegramLinkParser.isTelegramLink(url);
   }
 
-  String? consumeNext({bool prelogin = false}) {
-    if (_pending.isEmpty) return null;
-    if (!prelogin) return _pending.removeAt(0);
-    // A proxy may be needed to sign in. Leave ordinary URLs in FIFO order.
+  PendingLink? _take({required bool prelogin}) {
+    if (_restoring) return null;
     final index = _pending.indexWhere(
-      (url) => ProxyConfig.fromTelegramUrl(url)?.isWebProxy == true,
+      (item) =>
+          item.slot == _slot &&
+          _valid(item) &&
+          (!prelogin ||
+              ProxyConfig.fromTelegramUrl(item.url)?.isWebProxy == true),
     );
-    return index < 0 ? null : _pending.removeAt(index);
+    if (index < 0) return null;
+    final item = _pending.removeAt(index);
+    _changed();
+    return item;
+  }
+
+  String? consumeNext({bool prelogin = false}) =>
+      _take(prelogin: prelogin)?.url;
+
+  void _restoreFront(PendingLink item) {
+    if (!_valid(item) ||
+        _pending.any((old) => old.slot == item.slot && old.url == item.url)) {
+      return;
+    }
+    final sameSlot = _pending.where((old) => old.slot == item.slot);
+    if (sameSlot.length >= _maxQueue) return;
+    _pending.insert(0, item);
+    _changed();
   }
 
   @override
   void dispose() {
+    _disposed = true;
+    _expiry?.cancel();
     unawaited(_sub?.cancel());
     _sub = null;
     super.dispose();
@@ -153,7 +278,10 @@ class _OsDeepLinkHostState extends State<OsDeepLinkHost>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _schedule();
+    if (state == AppLifecycleState.resumed) {
+      _links.retryIfNeeded();
+      _schedule();
+    }
   }
 
   @override
@@ -169,7 +297,7 @@ class _OsDeepLinkHostState extends State<OsDeepLinkHost>
 
   void _schedule() {
     if (!mounted || _scheduled || _resolving || _themes.isPresenting) return;
-    if (_links._pending.isEmpty && _themes.pending == null) return;
+    if (_links.pendingUrls.isEmpty && _themes.pending == null) return;
     final binding = WidgetsBinding.instance;
     _scheduled = true;
     binding.addPostFrameCallback((_) {
@@ -203,15 +331,45 @@ class _OsDeepLinkHostState extends State<OsDeepLinkHost>
       unawaited(_reportErrors(ctx, _themes.presentPending(ctx)));
       return;
     }
-    final url = _links.consumeNext(prelogin: !ready);
-    if (url == null) return;
+    final session = NavoRouter.activeSession;
+    if (session != null && session.accountSlot != _links._slot) return;
     _resolving = true;
+    final item = _links._take(prelogin: !ready);
+    if (item == null) {
+      _resolving = false;
+      return;
+    }
     unawaited(
-      _reportErrors(ctx, _dispatchUrl(ctx, url)).whenComplete(() {
+      _reportErrors(ctx, _deliver(ctx, item, ready)).whenComplete(() {
         _resolving = false;
         _schedule();
       }),
     );
+  }
+
+  Future<void> _deliver(
+    BuildContext context,
+    PendingLink item,
+    bool ready,
+  ) async {
+    // Commit dequeue before handing potentially state-changing links to TDLib.
+    await _links.flushed;
+    if (!mounted ||
+        !context.mounted ||
+        !_canPresent ||
+        item.slot != _links._slot ||
+        ready != (_auth.step is AuthReady) ||
+        GoRouter.maybeOf(context) != widget.router) {
+      _links._restoreFront(item);
+      return;
+    }
+    if (!_links._valid(item)) return;
+    if (ThemePack.tryParseLink(item.url) != null) {
+      _themes.handleUrl(item.url);
+      await _themes.presentPending(context);
+      return;
+    }
+    await _dispatchUrl(context, item);
   }
 
   Future<void> _reportErrors(BuildContext context, Future<void> task) async {
@@ -228,12 +386,13 @@ class _OsDeepLinkHostState extends State<OsDeepLinkHost>
     }
   }
 
-  Future<void> _dispatchUrl(BuildContext context, String url) async {
+  Future<void> _dispatchUrl(BuildContext context, PendingLink item) async {
+    final url = item.url;
     if (OsDeepLinkController._isPassportLink(url)) {
       return _openCommunityPassport(context, url);
     }
     if (OsDeepLinkController._isOpenLink(url)) {
-      return _openResourceEntry(context, url);
+      return _openResourceEntry(context, item);
     }
     return _openTelegram(context, url);
   }
@@ -265,7 +424,11 @@ class _OsDeepLinkHostState extends State<OsDeepLinkHost>
   }
 
   /// Resolves `navo://open?entry=<slug>` to the resource chat and opens it.
-  Future<void> _openResourceEntry(BuildContext context, String url) async {
+  Future<void> _openResourceEntry(
+    BuildContext context,
+    PendingLink item,
+  ) async {
+    final url = item.url;
     final params = Uri.tryParse(url)?.queryParameters;
     final path = params?['path'];
     if (path != null) {
@@ -288,10 +451,10 @@ class _OsDeepLinkHostState extends State<OsDeepLinkHost>
     if (!context.mounted) return;
     final entry = await ResourceController.shared.resolveEntryBySlug(slug);
     if (!context.mounted) return;
-    if (!_canPresent || _auth.step is! AuthReady) {
+    if (!_canPresent || _auth.step is! AuthReady || item.slot != _links._slot) {
       // The lookup was read-only. Retry after resume or unlock, before
       // attempting any navigation or sending a bot start parameter.
-      if (!_links._pending.contains(url)) _links._pending.insert(0, url);
+      _links._restoreFront(item);
       return;
     }
     if (entry != null) {

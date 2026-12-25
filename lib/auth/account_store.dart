@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app/independent_window_coordinator.dart';
+import '../app/os_deep_link_controller.dart';
 import '../app/startup_trace.dart';
 import '../broadcast/broadcast_runtime.dart';
 import '../channels/forum_topic_controller.dart';
@@ -261,6 +262,7 @@ class AccountStore extends ChangeNotifier {
   }
 
   void _forgetSlotCaches(int slot) {
+    OsDeepLinkController.shared.clearSlot(slot);
     BroadcastRuntime.shared.clearSlot(slot);
     unawaited(LocalAccountScope.shared.clearSlot(slot));
     CommunityBadgeWearResolver.shared.clearSlot(slot);

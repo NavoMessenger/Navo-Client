@@ -42,6 +42,7 @@ import 'app/independent_window_coordinator.dart';
 import 'app/memory_budget_controller.dart';
 import 'app/navo_router.dart';
 import 'app/os_deep_link_controller.dart';
+import 'app/pending_link_store.dart';
 import 'app/performance_watchdog.dart';
 import 'app/page_transitions.dart';
 import 'app/resource_recovery_coordinator.dart';
@@ -494,9 +495,14 @@ class _NavoAppState extends State<NavoApp> {
       ),
     );
     unawaited(AppIconBadge.shared.start(unread: _unread, theme: _theme));
-    _themeLinks.start();
-    _osDeepLinks.start();
+    _osDeepLinks
+      ..store = PendingLinkStore(widget.prefs)
+      ..activate(_accounts.activeSlot)
+      ..start();
+    _accounts.addListener(_syncLinkSlot);
   }
+
+  void _syncLinkSlot() => _osDeepLinks.activate(_accounts.activeSlot);
 
   void _syncPlusAccounts() {
     if (!_accounts.startupSelectionResolved) return;
@@ -514,6 +520,7 @@ class _NavoAppState extends State<NavoApp> {
 
   @override
   void dispose() {
+    _accounts.removeListener(_syncLinkSlot);
     _accounts.removeListener(_syncPlusAccounts);
     final session = _routerSession;
     if (session != null) {
