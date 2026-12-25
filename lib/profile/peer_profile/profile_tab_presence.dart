@@ -115,8 +115,9 @@ Future<Set<PeerProfileTabKind>> probeProfileTabs({
   bool allowGifts = false,
   bool allowGroupsInCommon = false,
   bool hasLocalWallGifts = false,
+  bool? hasBotPreviews,
 }) async {
-  if (chatId == 0) return {};
+  if (chatId == 0 && (mode != PeerProfileMode.bot || userId == 0)) return {};
 
   final candidates = profileTabsFor(
     mode: mode,
@@ -126,6 +127,15 @@ Future<Set<PeerProfileTabKind>> probeProfileTabs({
   );
 
   final present = <PeerProfileTabKind>{};
+  if (chatId == 0) {
+    if (allowGroupsInCommon && groupsInCommonCount > 0) {
+      present.add(PeerProfileTabKind.groupsInCommon);
+    }
+    if (hasBotPreviews ?? await _hasBotPreviews(userId)) {
+      present.add(PeerProfileTabKind.botPreviews);
+    }
+    return present;
+  }
 
   // Non-media tabs — use ifs (not switch) so gifts never get skipped.
   for (final tab in candidates) {
@@ -200,7 +210,9 @@ Future<Set<PeerProfileTabKind>> probeProfileTabs({
     if (candidates.any((t) => t.kind == PeerProfileTabKind.stories))
       _hasStories(chatId),
     if (candidates.any((t) => t.kind == PeerProfileTabKind.botPreviews))
-      _hasBotPreviews(userId),
+      hasBotPreviews == null
+          ? _hasBotPreviews(userId)
+          : Future.value(hasBotPreviews),
     if (candidates.any((t) => t.kind == PeerProfileTabKind.savedMessages))
       _hasSavedMessagesFromChat(chatId),
     if (candidates.any((t) => t.kind == PeerProfileTabKind.similarChannels))
@@ -238,12 +250,14 @@ Future<bool> _hasStories(int chatId) => _hasAny(
   keys: const ['stories'],
 );
 
+const botPreviewKeys = ['previews', 'media', 'media_previews'];
+
 Future<bool> _hasBotPreviews(int userId) {
   if (userId == 0) return Future.value(false);
-  return _hasAny(
-    {'@type': 'getBotMediaPreviews', 'bot_user_id': userId},
-    keys: const ['media', 'media_previews'],
-  );
+  return _hasAny({
+    '@type': 'getBotMediaPreviews',
+    'bot_user_id': userId,
+  }, keys: botPreviewKeys);
 }
 
 Future<bool> _hasSimilarChats(int chatId) => _hasAny(

@@ -3126,7 +3126,7 @@ const jaMessages = <String, String>{
   'peerProfileNotifications': "Notifications",
   'peerProfileTabFiles': "Files",
   'peerProfileTabStories': "Stories",
-  'peerProfileTabBotPreviews': "Bot previews",
+  'peerProfileTabBotPreviews': "プレビュー",
   'peerProfileTabGifts': "Gifts",
   'peerProfileTabGroupsInCommon': "Groups",
   'peerProfileTabLinks': "Links",

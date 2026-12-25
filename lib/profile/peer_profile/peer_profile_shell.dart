@@ -60,6 +60,7 @@ class PeerProfileShell extends StatefulWidget {
     this.headerTrailing,
     this.initialTab = 0,
     this.preferredInitialTabKind,
+    this.compactTabs = false,
     this.maxWidth = 760,
     this.loading = false,
     this.errorKey,
@@ -118,6 +119,7 @@ class PeerProfileShell extends StatefulWidget {
 
   /// Used when asynchronously discovered, until the user chooses a tab.
   final PeerProfileTabKind? preferredInitialTabKind;
+  final bool compactTabs;
   final double maxWidth;
   final bool loading;
   final String? errorKey;
@@ -313,6 +315,7 @@ class _PeerProfileShellState extends State<PeerProfileShell>
     final titleColor = readableForeground(appBarBg, preferred: c.textPrimary);
     final lightFg = titleColor == Colors.white;
     final profileTabCanvas = opaqueSurfaceColor(context, elevated: true);
+    final compactTabs = widget.compactTabs && tabs.length <= 3;
 
     return RepaintBoundary(
       child: Center(
@@ -452,17 +455,28 @@ class _PeerProfileShellState extends State<PeerProfileShell>
                             // grid. Give the glass control an opaque canvas so
                             // cards cannot show through its labels.
                             color: profileTabCanvas,
-                            child: NavoGlassTabBar(
-                              controller: controller,
-                              onTap: (_) => _hasSelectedTab = true,
-                              isScrollable: true,
-                              height: 46,
-                              tabs: [
-                                for (final tab in tabs)
-                                  NavoGlassTab(
-                                    label: AppStrings.t(tab.labelKey),
-                                  ),
-                              ],
+                            child: Center(
+                              child: SizedBox(
+                                width: compactTabs
+                                    ? tabs.length *
+                                          MediaQuery.textScalerOf(
+                                            context,
+                                          ).scale(14) *
+                                          6
+                                    : double.infinity,
+                                child: NavoGlassTabBar(
+                                  controller: controller,
+                                  onTap: (_) => _hasSelectedTab = true,
+                                  isScrollable: !compactTabs,
+                                  height: compactTabs ? 40 : 46,
+                                  tabs: [
+                                    for (final tab in tabs)
+                                      NavoGlassTab(
+                                        label: AppStrings.t(tab.labelKey),
+                                      ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ),

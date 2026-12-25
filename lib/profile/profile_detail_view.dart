@@ -173,6 +173,8 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   String? _serverMainProfileTab;
   List<ReceivedGiftItem> _profileGiftCandidates = const [];
   int _groupsInCommonCount = 0;
+  bool? get _hasBotPreviews =>
+      _latestFullInfo?.obj('bot_info')?.boolean('has_media_previews');
   bool get _tabsReady => _profile.tabsReady;
   set _tabsReady(bool value) => _profile.update((it) => it.tabsReady = value);
   List<PeerProfileTabSpec> _visibleTabs = const [];
@@ -582,7 +584,11 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                         position.boolean('is_pinned') == true,
                   ) ||
                   result.boolean('is_pinned') == true;
+              final previousChatId = _chatId;
               _chatId = chatId == 0 ? null : chatId;
+              if (_isBot && previousChatId != _chatId && !_loading) {
+                _supplement('tabs', () => unawaited(_probeTabs()));
+              }
               _notificationSettings = Map<String, dynamic>.of(
                 result.obj('notification_settings') ?? const {},
               );
@@ -806,12 +812,12 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     final candidates = profileTabsFor(
       mode: mode,
       showGifts: allowGifts,
-      showGroupsInCommon: !_isMe && !_isBot && !_isDeleted,
+      showGroupsInCommon: !_isMe && !_isDeleted,
     );
 
     // Gifts only need userId (GiftWallSection); do not gate the whole TabBar
     // on private-chat creation succeeding.
-    if (chatId == 0) {
+    if (chatId == 0 && !_isBot) {
       if (!isCurrent()) return;
       final badgeCountFuture = !_isBot && !_isDeleted
           ? probeUserBadgeCount(widget.userId)
@@ -848,6 +854,18 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       return;
     }
 
+    // Known bot content can render while message counts are in flight.
+    if (_isBot && !_tabsReady && chatId != 0 && _hasBotPreviews == true) {
+      _presentation.add('tabs', () {
+        if (!isCurrent()) return;
+        _visibleTabs = filterProfileTabs(candidates, {
+          PeerProfileTabKind.botPreviews,
+          if (_groupsInCommonCount > 0) PeerProfileTabKind.groupsInCommon,
+        });
+        _tabsReady = true;
+      });
+    }
+
     final present = await probeProfileTabs(
       mode: mode,
       chatId: chatId,
@@ -855,7 +873,8 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       giftCount: _giftCount,
       groupsInCommonCount: _groupsInCommonCount,
       allowGifts: allowGifts,
-      allowGroupsInCommon: !_isMe && !_isBot && !_isDeleted,
+      allowGroupsInCommon: !_isMe && !_isDeleted,
+      hasBotPreviews: _hasBotPreviews,
       hasLocalWallGifts:
           _isMe && LocalGiftStyleStore.shared.wallGiftNames.isNotEmpty,
     );
@@ -863,7 +882,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
 
     final tabs = prioritizeProfileTab(
       filterProfileTabs(candidates, present),
-      _serverMainProfileTab,
+      _isBot ? null : _serverMainProfileTab,
     );
 
     _presentation.add('tabs', () {
@@ -1091,7 +1110,14 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         final full = update.obj('user_full_info');
         if (full == null) return;
         _presentation.add(ProfileLoadPart.full, () {
+          final previousGroups = _groupsInCommonCount;
+          final previousPreviews = _hasBotPreviews;
           _applyFullInfoFields(full);
+          if (_isBot &&
+              (previousGroups != _groupsInCommonCount ||
+                  previousPreviews != _hasBotPreviews)) {
+            _supplement('tabs', () => unawaited(_probeTabs()));
+          }
           final personalId = _personalChatId;
           if (personalId == 0) {
             _personalChannelTitle = '';
@@ -1321,6 +1347,10 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                 : null,
             infoRows: _telegramInfoRows(),
             tabs: _tabsReady ? _visibleTabs : const [],
+            compactTabs: _isBot,
+            preferredInitialTabKind: _isBot
+                ? PeerProfileTabKind.botPreviews
+                : null,
             tabBuilder: _buildProfileTab,
             onBack: widget.showBackButton
                 ? widget.onInspectorClose ??

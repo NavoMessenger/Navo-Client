@@ -3394,7 +3394,7 @@ const deMessages = <String, String>{
   'peerProfileNotifications': "Notifications",
   'peerProfileTabFiles': "Files",
   'peerProfileTabStories': "Stories",
-  'peerProfileTabBotPreviews': "Bot previews",
+  'peerProfileTabBotPreviews': "Vorschau",
   'peerProfileTabGifts': "Gifts",
   'peerProfileTabGroupsInCommon': "Groups",
   'peerProfileTabLinks': "Links",

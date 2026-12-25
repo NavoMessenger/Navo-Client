@@ -11,14 +11,15 @@ import 'package:navo/l10n/app_localizations.dart';
 
 import '../../app/navo_router.dart';
 import '../../components/app_icons.dart';
+import '../../components/auto_pagination_trigger.dart';
+import '../../components/desktop.dart';
 import '../../components/modern_ui.dart';
 import '../../components/navo_feedback.dart';
 import '../../components/photo_avatar.dart';
-import '../../components/auto_pagination_trigger.dart';
-import '../../components/desktop.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
+import '../../tdlib/telegram_entity_store.dart';
 import '../../theme/app_theme.dart';
 
 class GroupsInCommonTab extends StatefulWidget {
@@ -86,6 +87,7 @@ class _GroupsInCommonTabState extends State<GroupsInCommonTab> {
         _loadMoreFailed = false;
       });
     }
+    final slot = TdClient.shared.activeSlot;
     try {
       final result = await TdClient.shared.query({
         '@type': 'getGroupsInCommon',
@@ -93,34 +95,27 @@ class _GroupsInCommonTabState extends State<GroupsInCommonTab> {
         'offset_chat_id': _cursor,
         'limit': _pageSize,
       });
-      final rawIds = result['chat_ids'];
-      final ids = <int>[];
-      if (rawIds is List) {
-        for (final value in rawIds) {
-          if (value is int) {
-            ids.add(value);
-          } else if (value is num) {
-            ids.add(value.toInt());
-          }
-        }
-      }
-      final resolved = <_CommonChat>[];
-      for (final id in ids) {
-        try {
-          final chat = await TdClient.shared.query({
-            '@type': 'getChat',
-            'chat_id': id,
-          });
-          resolved.add(
-            _CommonChat(
+      if (!mounted || slot != TdClient.shared.activeSlot) return;
+      final ids = result.int64Array('chat_ids') ?? const <int>[];
+      final rows = await Future.wait(
+        ids.toSet().map((id) async {
+          try {
+            final chat = await TelegramEntityStore.shared.getChat(id);
+            return _CommonChat(
               id: id,
               title: chat.str('title') ?? '',
               photo: TDParse.smallPhoto(chat.obj('photo')),
-            ),
-          );
-        } catch (_) {}
+            );
+          } catch (_) {
+            return null;
+          }
+        }),
+      );
+      if (!mounted || slot != TdClient.shared.activeSlot) return;
+      final resolved = rows.whereType<_CommonChat>().toList();
+      if (ids.isNotEmpty && resolved.isEmpty) {
+        throw StateError('Unable to resolve common groups');
       }
-      if (!mounted) return;
       setState(() {
         final known = {for (final chat in _chats) chat.id};
         final unique = [
@@ -142,7 +137,7 @@ class _GroupsInCommonTabState extends State<GroupsInCommonTab> {
         _loadMoreFailed = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || slot != TdClient.shared.activeSlot) return;
       setState(() {
         _loading = false;
         _loadingMore = false;

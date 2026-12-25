@@ -3375,7 +3375,7 @@ const frMessages = <String, String>{
   'peerProfileNotifications': "Notifications",
   'peerProfileTabFiles': "Files",
   'peerProfileTabStories': "Stories",
-  'peerProfileTabBotPreviews': "Bot previews",
+  'peerProfileTabBotPreviews': "Aperçu",
   'peerProfileTabGifts': "Gifts",
   'peerProfileTabGroupsInCommon': "Groups",
   'peerProfileTabLinks': "Links",

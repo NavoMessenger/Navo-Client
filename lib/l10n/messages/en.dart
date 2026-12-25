@@ -3709,7 +3709,7 @@ const enMessages = <String, String>{
   'peerProfileNotifications': "Notifications",
   'peerProfileTabFiles': "Files",
   'peerProfileTabStories': "Stories",
-  'peerProfileTabBotPreviews': "Bot previews",
+  'peerProfileTabBotPreviews': "Preview",
   'peerProfileTabGifts': "Gifts",
   'peerProfileTabGroupsInCommon': "Groups",
   'peerProfileTabLinks': "Links",

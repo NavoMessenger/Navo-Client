@@ -3404,7 +3404,7 @@ const zhHantMessages = <String, String>{
   'peerProfileNotifications': "通知",
   'peerProfileTabFiles': "檔案",
   'peerProfileTabStories': "動態",
-  'peerProfileTabBotPreviews': "機器人預覽",
+  'peerProfileTabBotPreviews': "預覽",
   'peerProfileTabGifts': "禮物",
   'peerProfileTabGroupsInCommon': "群組",
   'peerProfileTabLinks': "連結",

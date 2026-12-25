@@ -3130,7 +3130,7 @@ const koMessages = <String, String>{
   'peerProfileNotifications': "Notifications",
   'peerProfileTabFiles': "Files",
   'peerProfileTabStories': "Stories",
-  'peerProfileTabBotPreviews': "Bot previews",
+  'peerProfileTabBotPreviews': "미리보기",
   'peerProfileTabGifts': "Gifts",
   'peerProfileTabGroupsInCommon': "Groups",
   'peerProfileTabLinks': "Links",

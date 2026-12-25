@@ -400,8 +400,9 @@ List<PeerProfileTabSpec> profileTabsFor({
     case PeerProfileMode.bot:
       return [
         botPreviews,
-        stories,
         media,
+        if (showGroupsInCommon) groups,
+        stories,
         savedMessages,
         files,
         links,
@@ -409,7 +410,6 @@ List<PeerProfileTabSpec> profileTabsFor({
         polls,
         voice,
         gifs,
-        if (showGroupsInCommon) groups,
         similarBots,
       ];
     case PeerProfileMode.channel:

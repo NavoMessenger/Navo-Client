@@ -4,17 +4,20 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../app/navo_router.dart';
+import '../../chat/full_image_viewer.dart';
 import '../../components/app_icons.dart';
+import '../../components/auto_pagination_trigger.dart';
+import '../../components/desktop.dart';
 import '../../components/modern_ui.dart';
 import '../../components/navo_feedback.dart';
 import '../../components/photo_avatar.dart';
-import '../../components/auto_pagination_trigger.dart';
 import '../../l10n/app_localizations.dart';
 import '../../moments/story_viewer_view.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
 import '../../theme/app_theme.dart';
+import 'profile_tab_presence.dart';
 import 'similar_channels_tab.dart';
 
 @immutable
@@ -91,6 +94,66 @@ class ProfileStoryTileModel {
   final String caption;
   final int width;
   final int height;
+}
+
+/// Bot previews contain StoryContent but have no story/message identifier.
+class BotMediaPreview {
+  const BotMediaPreview(this.tile, this.image, this.video);
+
+  final ProfileStoryTileModel tile;
+  final TdFileRef image;
+  final MediaViewerVideo? video;
+
+  static List<BotMediaPreview> fromResponse(Map<String, dynamic> response) {
+    for (final key in botPreviewKeys) {
+      final rows = response.objects(key);
+      if (rows == null || rows.isEmpty) continue;
+      return rows.map(_parse).whereType<BotMediaPreview>().toList();
+    }
+    return const [];
+  }
+
+  static BotMediaPreview? _parse(Map<String, dynamic> row) {
+    final content = row.obj('content');
+    final tile = ProfileStoryTileModel.fromTd(row);
+    if (content?.type == 'storyContentPhoto') {
+      final sizes = content
+          ?.obj('photo')
+          ?.objects('sizes')
+          ?.where((size) => (size.obj('photo')?.int64('id') ?? 0) > 0)
+          .toList();
+      if (sizes == null || sizes.isEmpty) return null;
+      final best = TDParse.bestPhotoSize(sizes);
+      final image = TDParse.fileRef(
+        best.obj('photo'),
+        miniThumb: tile.image?.miniThumb,
+        thumbnail: tile.image,
+      );
+      return image == null ? null : BotMediaPreview(tile, image, null);
+    }
+    if (!tile.isVideo) return null;
+    final file =
+        TDParse.fileRef(content?.obj('video')?.obj('video')) ??
+        TDParse.fileRef(content?.obj('alternative_video')?.obj('video'));
+    if (file == null || file.id <= 0) return null;
+    final poster = tile.image ?? TdFileRef(id: 0);
+    final video = MediaViewerVideo(
+      file: file,
+      message: ChatMessage(
+        id: 0,
+        isOutgoing: false,
+        text: '',
+        date: row.integer('date') ?? 0,
+        contentType: 'messageVideo',
+        image: poster,
+        imageWidth: tile.width,
+        imageHeight: tile.height,
+        video: file,
+        videoDuration: tile.durationSeconds,
+      ),
+    );
+    return BotMediaPreview(tile, poster, video);
+  }
 }
 
 @immutable
@@ -265,6 +328,7 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
   bool _failed = false;
   List<Map<String, dynamic>> _items = const [];
   List<ProfileStoryTileModel> _storyTiles = const [];
+  List<BotMediaPreview> _previews = const [];
   int _requestGeneration = 0;
   int? _storyTotalCount;
   bool _storyHasMore = true;
@@ -293,6 +357,7 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
     }
     _requestGeneration++;
     _items = const [];
+    _previews = const [];
     _storyTiles = const [];
     _storyTotalCount = null;
     _storyHasMore = true;
@@ -328,7 +393,11 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
         return;
       }
       setState(() {
-        _items = _itemsFrom(result);
+        if (widget.kind == ProfileApiCollectionKind.botPreviews) {
+          _previews = BotMediaPreview.fromResponse(result);
+        } else {
+          _items = _itemsFrom(result);
+        }
         _loading = false;
       });
     } catch (_) {
@@ -368,8 +437,7 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
   List<Map<String, dynamic>> _itemsFrom(Map<String, dynamic> result) {
     final items = switch (widget.kind) {
       ProfileApiCollectionKind.stories => const <Map<String, dynamic>>[],
-      ProfileApiCollectionKind.botPreviews =>
-        result.objects('media') ?? result.objects('media_previews'),
+      ProfileApiCollectionKind.botPreviews => const <Map<String, dynamic>>[],
       ProfileApiCollectionKind.savedMessages => result.objects('topics')?.where(
         (topic) {
           final type = topic.obj('type');
@@ -547,6 +615,10 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
         ),
       );
     }
+    if (widget.kind == ProfileApiCollectionKind.botPreviews &&
+        _previews.isNotEmpty) {
+      return BotPreviewGrid(previews: _previews);
+    }
     if (_items.isEmpty) {
       return const EmptyState(
         title: AppStringKeys.sharedMediaEmpty,
@@ -646,7 +718,9 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
         item.obj('type')?.str('@type') ??
         switch (widget.kind) {
           ProfileApiCollectionKind.stories => 'Story #$storyId',
-          ProfileApiCollectionKind.botPreviews => 'Preview',
+          ProfileApiCollectionKind.botPreviews => throw StateError(
+            'Bot previews use the media grid.',
+          ),
           ProfileApiCollectionKind.savedMessages => 'Saved messages',
           ProfileApiCollectionKind.similarChannels => throw StateError(
             'Similar channels use resolved entity rows.',
@@ -699,6 +773,44 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
       // The profile remains usable if the bot was removed or is unavailable.
     }
   }
+}
+
+class BotPreviewGrid extends StatelessWidget {
+  const BotPreviewGrid({super.key, required this.previews});
+  final List<BotMediaPreview> previews;
+
+  FullImageViewer viewerAt(int index) => FullImageViewer(
+    items: [for (final preview in previews) preview.image],
+    videos: [for (final preview in previews) preview.video],
+    startIndex: index,
+  );
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final columns = profileStoryGridColumnCount(constraints.maxWidth);
+      final width = (constraints.maxWidth - (columns - 1)) / columns;
+      return GridView.builder(
+        primary: true,
+        padding: const EdgeInsets.only(bottom: 32),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          crossAxisSpacing: 1,
+          mainAxisSpacing: 1,
+          childAspectRatio: 0.73,
+        ),
+        itemCount: previews.length,
+        itemBuilder: (context, index) => _ProfileStoryTile(
+          story: previews[index].tile,
+          logicalWidth: width,
+          onTap: () => showAdaptiveMediaRoute<void>(
+            context: context,
+            builder: (_) => viewerAt(index),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class _ProfileStoryTile extends StatelessWidget {

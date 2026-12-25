@@ -22,6 +22,7 @@ import 'dart:ui' show Offset;
 import 'live_message_motion.dart';
 import '../app/transition_idle_work.dart';
 import 'bot_description.dart';
+import 'force_reply_dismissals.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -617,6 +618,7 @@ class ChatViewModel extends ChangeNotifier {
     this.replyQuery,
     this.conversationQuery,
     this.accountId,
+    this.forceReplyDismissals,
     this.receiptSink,
     this.receiptQuery,
   }) : peerTitle = title {
@@ -672,6 +674,7 @@ class ChatViewModel extends ChangeNotifier {
 
   final ConversationHistoryQuery? conversationQuery;
   final String? accountId;
+  final ForceReplyDismissals? forceReplyDismissals;
   final void Function(Map<String, dynamic> request, int clientId)? receiptSink;
 
   final Future<bool> Function(Map<String, dynamic> request, int clientId)?
@@ -1703,6 +1706,15 @@ class ChatViewModel extends ChangeNotifier {
   int _defaultReplyMarkupId = 0;
   int _replyMarkupRevision = 0;
   int _dismissedForceReplyId = 0;
+
+  int get _forceReplyAccount => meId ?? int.tryParse(accountId ?? '') ?? 0;
+
+  bool _wasDismissed(int id, int topic) {
+    final account = _forceReplyAccount;
+    return account > 0 &&
+        forceReplyDismissals?.contains(account, chatId, topic, id) == true;
+  }
+
   int? _loadingReplyMarkupRevision;
   ({ChatMessage message, int topicId, String placeholder})? _forceReply;
 
@@ -1797,11 +1809,17 @@ class ChatViewModel extends ChangeNotifier {
       _forceReply = null;
       return false;
     }
+    final topic = _rawMessageThreadId(raw) ?? 0;
+    if (_wasDismissed(id, topic)) {
+      _dismissedForceReplyId = id;
+      _forceReply = null;
+      return false;
+    }
     final target = message ?? TDParse.message(raw);
     if (target == null || target.isOutgoing) return false;
     _forceReply = (
       message: target,
-      topicId: _rawMessageThreadId(raw) ?? 0,
+      topicId: topic,
       placeholder: placeholder,
     );
     if (_ownedLifecycle() != null) _resolveSendersIfNeeded([target]);
@@ -1809,7 +1827,14 @@ class ChatViewModel extends ChangeNotifier {
   }
 
   void _dismissForceReply(int id) {
-    if (_forceReply?.message.id != id) return;
+    final prompt = _forceReply;
+    if (prompt == null || prompt.message.id != id) return;
+    final account = _forceReplyAccount;
+    if (account > 0) {
+      unawaited(
+        forceReplyDismissals?.remember(account, chatId, prompt.topicId, id),
+      );
+    }
     _forceReply = null;
     _dismissedForceReplyId = id;
     _replyMarkupRevision++;
@@ -3281,6 +3306,12 @@ class ChatViewModel extends ChangeNotifier {
       final me = await _queryTo({'@type': 'getMe'}, lifecycle.clientId);
       if (!_isLifecycleCurrent(lifecycle)) return;
       meId = me.int64('id');
+      final prompt = _forceReply;
+      if (prompt != null && _wasDismissed(prompt.message.id, prompt.topicId)) {
+        _dismissedForceReplyId = prompt.message.id;
+        _forceReply = null;
+        _publishComposer();
+      }
       final name = TDParse.userName(me);
       if (name.isNotEmpty) meName = name;
       mePhoto = TDParse.smallPhoto(me.obj('profile_photo'));
@@ -4208,7 +4239,7 @@ class ChatViewModel extends ChangeNotifier {
     for (final m in _allMessages) {
       if (m.id == messageId) {
         if (_isDisposed) return;
-        if (replyTo?.id != messageId && _lastSavedDraftReplyId != messageId) {
+        if (replyTo?.id != messageId) {
           return;
         }
         replyTo = m;
@@ -4227,7 +4258,7 @@ class ChatViewModel extends ChangeNotifier {
       if (owner != null && !_isLifecycleCurrent(owner)) return;
       final msg = TDParse.message(raw);
       if (msg == null) return;
-      if (replyTo?.id != messageId && _lastSavedDraftReplyId != messageId) {
+      if (replyTo?.id != messageId) {
         return;
       }
       replyTo = msg;

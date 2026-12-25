@@ -3489,7 +3489,7 @@ const zhHansMessages = <String, String>{
   'peerProfileNotifications': "通知",
   'peerProfileTabFiles': "文件",
   'peerProfileTabStories': "动态",
-  'peerProfileTabBotPreviews': "机器人预览",
+  'peerProfileTabBotPreviews': "预览",
   'peerProfileTabGifts': "礼物",
   'peerProfileTabGroupsInCommon': "群组",
   'peerProfileTabLinks': "链接",

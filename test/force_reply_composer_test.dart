@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/chat/chat_input_bar.dart';
 import 'package:navo/chat/chat_view_model.dart';
+import 'package:navo/chat/draft_session_store.dart';
+import 'package:navo/chat/force_reply_dismissals.dart';
+import 'package:navo/tdlib/td_client.dart';
 import 'package:navo/tdlib/td_models.dart';
 import 'package:navo/tdlib/td_read_cache.dart';
 import 'package:navo/theme/theme_controller.dart';
@@ -45,7 +50,13 @@ Map<String, dynamic> _markupUpdate(Map<String, dynamic>? message) => {
   'reply_markup_message': message,
 };
 
-ChatViewModel _model({int? topic}) => ChatViewModel(
+ChatViewModel _model({
+  int? topic,
+  SharedPreferences? prefs,
+  String account = '101',
+}) => ChatViewModel(
+  accountId: account,
+  forceReplyDismissals: prefs == null ? null : ForceReplyDismissals(prefs),
   chatId: _chatId,
   title: 'Appeal bot',
   markReadOnOpen: false,
@@ -55,6 +66,12 @@ ChatViewModel _model({int? topic}) => ChatViewModel(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    DraftSessionStore.forScope(
+      TdClient.shared.requestClientId,
+      'chat',
+    ).clear(_chatId, 0);
+  });
 
   test(
     'active force reply supplies a real outgoing reply without changing draft',
@@ -188,12 +205,83 @@ void main() {
     },
   );
 
+  test(
+    'dismissal survives a fresh model, cached history and live replay',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final first = _model(prefs: prefs);
+      first.applyConversationUpdateForTesting(_markupUpdate(_prompt(_first)));
+      expect(first.composerReplyTo?.id, _first);
+      first.setReply(null);
+      expect(
+        ForceReplyDismissals(prefs).contains(101, _chatId, 0, _first),
+        isTrue,
+      );
+      first.mirrorDraftForLeave();
+      first.dispose();
+
+      final reopened = _model(prefs: prefs);
+      addTearDown(reopened.dispose);
+      reopened.applyChatHeaderForTesting({'reply_markup_message_id': _first});
+      reopened.mergeHistoryPageForTesting({
+        'messages': [_prompt(_first)],
+      });
+      expect(reopened.replyTo, isNull);
+      expect(reopened.composerReplyTo, isNull);
+      await prefs.reload();
+      reopened.applyConversationUpdateForTesting(
+        _markupUpdate(_prompt(_first)),
+      );
+      expect(reopened.composerReplyTo, isNull);
+      expect(
+        reopened.buildOutgoingForTesting({'@type': 'sendMessage'})['reply_to'],
+        isNull,
+      );
+      reopened.applyConversationUpdateForTesting(
+        _markupUpdate(_prompt(_second)),
+      );
+      expect(reopened.composerReplyTo?.id, _second);
+
+      final other = _model(prefs: prefs, account: '102');
+      addTearDown(other.dispose);
+      other.applyConversationUpdateForTesting(_markupUpdate(_prompt(_first)));
+      expect(other.composerReplyTo?.id, _first);
+      final store = ForceReplyDismissals(prefs);
+      expect(store.contains(101, _chatId, 0, _first), isTrue);
+      expect(store.contains(101, _chatId + 1, 0, _first), isFalse);
+      expect(store.contains(101, _chatId, _topic, _first), isFalse);
+    },
+  );
+
+  test('late draft hydration cannot reopen a cancelled reply', () async {
+    final message = Completer<Map<String, dynamic>>();
+    final vm = ChatViewModel(
+      chatId: _chatId,
+      title: 'Bot',
+      markReadOnOpen: false,
+      conversationQuery: (_, _, _) => message.future,
+    );
+    addTearDown(vm.dispose);
+    vm.applyConversationUpdateForTesting(_markupUpdate(_prompt(_first)));
+    vm.applyRemoteDraftForTesting(
+      TDParse.draftMessagePayload(text: 'keep', replyMessageId: _first),
+    );
+    expect(vm.replyTo?.id, _first);
+    vm.setReply(null);
+    message.complete(_prompt(_first));
+    await Future<void>.delayed(Duration.zero);
+    expect(vm.composerReplyTo, isNull);
+    expect(vm.draft, 'keep');
+  });
+
   testWidgets(
     'force reply opens a dismissible composer banner and placeholder',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
-      final theme = ThemeController(await SharedPreferences.getInstance());
-      final vm = _model();
+      final prefs = await SharedPreferences.getInstance();
+      final theme = ThemeController(prefs);
+      final vm = _model(prefs: prefs);
       addTearDown(theme.dispose);
       addTearDown(vm.dispose);
       await tester.pumpWidget(
@@ -225,6 +313,10 @@ void main() {
       expect(find.textContaining('Reply to this prompt'), findsNothing);
       expect(vm.composerReplyTo, isNull);
       expect(controller.text, 'unsent appeal');
+      final next = _model(prefs: prefs);
+      addTearDown(next.dispose);
+      next.applyConversationUpdateForTesting(_markupUpdate(_prompt(_first)));
+      expect(next.composerReplyTo, isNull);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
     },

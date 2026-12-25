@@ -132,6 +132,7 @@ import 'chat_search_view.dart';
 import 'chat_selection_controller.dart';
 import 'chat_view_ui_controller.dart';
 import 'chat_view_model.dart';
+import 'force_reply_dismissals.dart';
 import 'chat_workspace.dart';
 import 'channel_direct_messages.dart';
 import 'composer_local_media.dart';
@@ -655,6 +656,9 @@ class _ChatViewState extends State<ChatView>
     _vm =
         widget.modelFactory?.call() ??
         ChatViewModel(
+          forceReplyDismissals: ForceReplyDismissals(
+            context.read<AccountStore>().prefs,
+          ),
           accountId: context
               .read<AccountStore>()
               .activeSummary
