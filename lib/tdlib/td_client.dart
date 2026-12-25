@@ -44,6 +44,7 @@ import 'slot_quarantine.dart';
 import 'snapshot_retention.dart';
 import 'td_bindings.dart';
 import 'td_pending_requests.dart';
+import 'saved_topic_index.dart';
 import 'td_read_cache.dart';
 import 'td_receive_isolate.dart';
 import 'td_startup_operation.dart';
@@ -218,6 +219,24 @@ class TdClient {
 
   /// Main-list unmuted unread totals for every client (active + background).
   final _readCache = TdReadCache();
+
+  SavedTopicIndex savedTopics(int client) => _readCache.savedTopics(client);
+
+  Future<void> loadSavedTopics(int client) {
+    final index = savedTopics(client);
+    return index.loadMore(() async {
+      try {
+        await queryTo({
+          '@type': 'loadSavedMessagesTopics',
+          'limit': 100,
+        }, client);
+      } on TdError catch (error) {
+        if (error.code != 404) rethrow;
+        index.exhausted = true;
+      }
+    });
+  }
+
   Map<String, int> get readCacheSnapshot => _readCache.debugSnapshot;
 
   void setReadCacheRetentionMode(SnapshotRetentionMode mode) =>
@@ -2409,19 +2428,15 @@ class TdClient {
         requestTimeout: timeout,
       );
     }
-    return _readCache.runCommand(
-      clientId,
-      request,
-      () {
-        if (stop != null &&
-            (request.type == 'logOut' || request.type == 'deleteAccount')) {
-          return stop(clientId).then(
-            (_) => _queryUncached(request, clientId, timeout: timeout),
-          );
-        }
-        return _queryUncached(request, clientId, timeout: timeout);
-      },
-    );
+    return _readCache.runCommand(clientId, request, () {
+      if (stop != null &&
+          (request.type == 'logOut' || request.type == 'deleteAccount')) {
+        return stop(
+          clientId,
+        ).then((_) => _queryUncached(request, clientId, timeout: timeout));
+      }
+      return _queryUncached(request, clientId, timeout: timeout);
+    });
   }
 
   Future<Map<String, dynamic>> _queryUncached(

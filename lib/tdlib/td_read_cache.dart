@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'json_helpers.dart';
+import 'saved_topic_index.dart';
 import 'snapshot_retention.dart';
 
 typedef TdReadKey = (int, String, String);
@@ -359,7 +360,12 @@ class TdReadCache {
     _failures.remove(key);
   }
 
+  final _savedTopics = <int, SavedTopicIndex>{};
+  SavedTopicIndex savedTopics(int client) =>
+      _savedTopics.putIfAbsent(client, SavedTopicIndex.new);
+
   void clearClient(int client) {
+    _savedTopics.remove(client);
     _generations[client] = (_generations[client] ?? 0) + 1;
     for (final key in _values.keys.where((k) => k.$1 == client).toList()) {
       _remove(key);
@@ -404,6 +410,11 @@ class TdReadCache {
 
   void ingest(int client, Map<String, dynamic> update) {
     final type = update.type;
+    if (type == 'updateSavedMessagesTopic') {
+      final topic = update.obj('topic');
+      if (topic != null) savedTopics(client).ingest(topic);
+      return;
+    }
     if (type == 'updateNewChat') {
       final chat = update.obj('chat');
       final id = chat?.int64('id');

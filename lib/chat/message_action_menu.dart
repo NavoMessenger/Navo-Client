@@ -93,6 +93,20 @@ class MessageActionPermissions {
   final bool canDelete;
   final bool canReport;
 
+  MessageActionPermissions forChat({
+    required bool protected,
+    required bool secret,
+    required bool saved,
+    required bool canReplyHere,
+  }) => copyWith(
+    canCopy: canCopy && !protected,
+    canForward: canForward && !protected && !secret,
+    canReply: canReply && canReplyHere,
+    canSave: canSave && !protected,
+    canGetLink: canGetLink && !secret && !saved,
+    canReport: canReport && !secret && !saved,
+  );
+
   MessageActionPermissions copyWith({
     bool? canCopy,
     bool? canReadTime,
@@ -138,7 +152,9 @@ class MessageActionMenu extends StatelessWidget {
     this.selectedText,
     this.hasSelectableText = false,
     this.aiDraftEnabled = false,
+    this.allowReadLater = true,
     this.canRepeat = false,
+    this.inSavedMessages = false,
   });
   final ChatMessage message;
   final bool isPinned;
@@ -175,7 +191,9 @@ class MessageActionMenu extends StatelessWidget {
   final bool aiDraftEnabled;
 
   /// Only eligible messages in supported chats expose the action.
+  final bool allowReadLater;
   final bool canRepeat;
+  final bool inSavedMessages;
 
   static const double _minimumItemWidth = 64;
   static const double _preferredItemWidth = 80;
@@ -202,7 +220,7 @@ class MessageActionMenu extends StatelessWidget {
         if (permissions.canDelete) MessageAction.delete,
         if (!permissions.canDelete) ...[
           MessageAction.multiSelect,
-          MessageAction.readLater,
+          if (allowReadLater && !message.isOneTimeNote) MessageAction.readLater,
         ],
       ];
     }
@@ -222,7 +240,8 @@ class MessageActionMenu extends StatelessWidget {
     }
     // Mobile: partial copy is a separate sheet, including captions hosted by
     // another member of a media/document group.
-    if (!isDesktopPlatform &&
+    if (permissions.canCopy &&
+        !isDesktopPlatform &&
         !_hasSelection &&
         (hasSelectableText || _hasCopyableText)) {
       result.add(MessageAction.selectText);
@@ -256,16 +275,19 @@ class MessageActionMenu extends StatelessWidget {
         source == MessageActionSource.video) {
       result.add(MessageAction.playMuted);
     }
-    if (message.music?.file != null) {
+    if (permissions.canSave && message.music?.file != null) {
       result.add(MessageAction.addToPlaylist);
     }
     result.add(MessageAction.multiSelect);
     if (canPinMessages && permissions.canPin) {
       result.add(isPinned ? MessageAction.unpinTodo : MessageAction.pinTodo);
     }
-    result.add(MessageAction.readLater);
-    if (permissions.canSave) result.add(MessageAction.save);
-    if ((message.image != null ||
+    if (allowReadLater) result.add(MessageAction.readLater);
+    if (!inSavedMessages && permissions.canForward) {
+      result.add(MessageAction.save);
+    }
+    if (permissions.canSave &&
+        (message.image != null ||
             message.video != null ||
             message.document?.file != null ||
             message.music?.file != null ||

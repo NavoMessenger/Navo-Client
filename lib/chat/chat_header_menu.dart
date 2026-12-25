@@ -10,6 +10,7 @@ enum _ChatHeaderAction {
   createBadge,
   folders,
   mute,
+  voice,
   video,
   createGroup,
   wallpaper,
@@ -178,10 +179,11 @@ extension _ChatHeaderMenu on _ChatViewState {
               'user_id': peerId,
             }, clientId: client)
           : null;
-      final privateVideo =
+      final privateCall =
           _vm.canOfferPrivateCall &&
-          callDetails?.boolean('can_be_called') != false &&
-          callDetails?.boolean('supports_video_calls') != false;
+          callDetails?.boolean('can_be_called') == true;
+      final privateVideo =
+          privateCall && callDetails?.boolean('supports_video_calls') == true;
       final action = await _showHeaderPopup<_ChatHeaderAction>(anchor, [
         if (includeHeaderExtras) ...[
           _chatMenuItem(
@@ -241,6 +243,12 @@ extension _ChatHeaderMenu on _ChatViewState {
             _ChatHeaderAction.mute,
             _vm.isMuted ? AppStringKeys.chatUnmute : AppStringKeys.chatListMute,
             _vm.isMuted ? HeroAppIcons.bell : HeroAppIcons.bellSlash,
+          ),
+        if (privateCall)
+          _chatMenuItem(
+            _ChatHeaderAction.voice,
+            AppStringKeys.composerVoiceCall,
+            HeroAppIcons.phone,
           ),
         if (privateVideo || groupVideo)
           _chatMenuItem(
@@ -372,10 +380,12 @@ extension _ChatHeaderMenu on _ChatViewState {
           );
         case _ChatHeaderAction.mute:
           await _vm.toggleMute(reportFailure: true);
+        case _ChatHeaderAction.voice:
+          if (_vm.canOfferPrivateCall) await _startCall(false);
         case _ChatHeaderAction.video:
           if (_vm.isGroup) {
             await openGroupCall(context, widget.chatId);
-          } else {
+          } else if (_vm.canOfferPrivateCall) {
             await _startCall(true);
           }
         case _ChatHeaderAction.createGroup:
@@ -595,11 +605,9 @@ extension _ChatHeaderMenu on _ChatViewState {
         context,
         title: title,
         message: leave
-            ? (_vm.isChannel
-                  ? AppStrings.t(AppStringKeys.topicChatLeaveChannelConfirm, {
-                      'value1': _vm.peerTitle,
-                    })
-                  : _vm.peerTitle)
+            ? AppStrings.t(AppStringKeys.channelManagementLeaveConfirm, {
+                'value1': _vm.peerTitle,
+              })
             : (!canClearForSelf
                   ? AppStringKeys.chatInfoClearForEveryone
                   : AppStringKeys.chatInfoClearHistoryIrreversibleWarning),

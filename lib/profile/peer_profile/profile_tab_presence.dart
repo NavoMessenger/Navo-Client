@@ -20,14 +20,18 @@ const _mediaFilters = <PeerProfileTabKind, String>{
   PeerProfileTabKind.gifs: 'searchMessagesFilterAnimation',
 };
 
-Future<int> _messageCount(int chatId, String filterType) async {
+Future<int> _messageCount(
+  int chatId,
+  String filterType, {
+  required bool local,
+}) async {
   try {
     final res = await TdClient.shared.query({
       '@type': 'getChatMessageCount',
       'chat_id': chatId,
       'topic_id': null,
       'filter': {'@type': filterType},
-      'return_local': false,
+      'return_local': local,
     });
     return res.integer('count') ?? 0;
   } catch (_) {
@@ -180,7 +184,12 @@ Future<Set<PeerProfileTabKind>> probeProfileTabs({
       userId != 0;
 
   final counts = await Future.wait([
-    for (final kind in mediaKinds) _messageCount(chatId, _mediaFilters[kind]!),
+    for (final kind in mediaKinds)
+      _messageCount(
+        chatId,
+        _mediaFilters[kind]!,
+        local: mode == PeerProfileMode.secret,
+      ),
     if (needChatGiftProbe) _channelGiftCount(chatId),
     if (needUserGiftProbe) _userGiftCount(userId),
   ]);
@@ -214,7 +223,10 @@ Future<Set<PeerProfileTabKind>> probeProfileTabs({
           ? _hasBotPreviews(userId)
           : Future.value(hasBotPreviews),
     if (candidates.any((t) => t.kind == PeerProfileTabKind.savedMessages))
-      _hasSavedMessagesFromChat(chatId),
+      _hasSavedMessagesFromChat(
+        chatId,
+        all: mode == PeerProfileMode.saved || mode == PeerProfileMode.myProfile,
+      ),
     if (candidates.any((t) => t.kind == PeerProfileTabKind.similarChannels))
       _hasSimilarChats(chatId),
     if (candidates.any((t) => t.kind == PeerProfileTabKind.similarBots))
@@ -273,25 +285,20 @@ Future<bool> _hasSimilarBots(int userId) {
   );
 }
 
-Future<bool> _hasSavedMessagesFromChat(int chatId) async {
+Future<bool> _hasSavedMessagesFromChat(int chatId, {required bool all}) async {
+  final td = TdClient.shared;
+  final client = td.requestClientId;
+  final index = td.savedTopics(client);
+  if (index.fromChat(chatId) != null) return true;
   try {
-    final result = await TdClient.shared.query({
-      '@type': 'loadSavedMessagesTopics',
-      'limit': 100,
-    });
-    for (final topic
-        in result.objects('topics') ?? const <Map<String, dynamic>>[]) {
-      final type = topic.obj('type');
-      if (type?.type == 'savedMessagesTopicTypeSavedFromChat' &&
-          type?.int64('chat_id') == chatId) {
-        return true;
-      }
+    if (!index.exhausted && (!all || index.isEmpty)) {
+      await td.loadSavedTopics(client);
     }
   } catch (_) {
-    // Do not turn an unavailable saved-messages service into a visible empty
-    // tab. A later profile refresh retries this lightweight probe.
+    // Keep already delivered topics usable offline.
   }
-  return false;
+  return td.requestClientId == client &&
+      (all ? !index.isEmpty : index.fromChat(chatId) != null);
 }
 
 Future<bool> _hasAny(

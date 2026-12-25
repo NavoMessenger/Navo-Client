@@ -79,6 +79,7 @@ import 'peer_profile/profile_pinned_gifts.dart';
 import 'peer_profile/peer_profile_shell.dart';
 import 'peer_profile/profile_info_rows.dart';
 import 'peer_profile/profile_tab_presence.dart';
+import 'peer_profile/saved_messages_tab.dart';
 import 'peer_profile/profile_api_collection_tab.dart';
 import 'peer_status_detail.dart';
 import 'profile_detail_controller.dart';
@@ -186,6 +187,9 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   set _isBlocked(bool value) => _profile.update((it) => it.isBlocked = value);
   bool _isDeleted = false;
   bool _isRestricted = false;
+  bool _canReportChat = false;
+  bool get _unavailable =>
+      _isDeleted || _isRestricted || widget.userId == 777000;
   bool _isMuted = false;
   bool get _isPinned => _profile.isPinned;
   set _isPinned(bool value) => _profile.update((it) => it.isPinned = value);
@@ -375,7 +379,17 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     _isContact = _isMe || (user.boolean('is_contact') ?? false);
     _isBot = isBot;
     _isDeleted = deleted;
-    _isRestricted = !deleted && reason.isNotEmpty;
+    _isRestricted =
+        !deleted &&
+        (reason.isNotEmpty ||
+            user.boolean('have_access') == false ||
+            (user.objects('restriction_reasons') ??
+                    const <Map<String, dynamic>>[])
+                .any(
+                  (entry) => (entry.str('reason') ?? entry.str('text') ?? '')
+                      .trim()
+                      .isNotEmpty,
+                ));
     _hasMainWebApp = isBot && (userType?.boolean('has_main_web_app') ?? false);
     _canJoinGroups = isBot && (userType?.boolean('can_join_groups') ?? false);
     _botActiveUserCount = isBot ? TDParse.botActiveUserCount(user) : 0;
@@ -585,6 +599,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                         position.boolean('is_pinned') == true,
                   ) ||
                   result.boolean('is_pinned') == true;
+              _canReportChat = result.boolean('can_be_reported') == true;
               final previousChatId = _chatId;
               _chatId = chatId == 0 ? null : chatId;
               if (_isBot && previousChatId != _chatId && !_loading) {
@@ -997,7 +1012,8 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
 
   Future<void> _startSecretChat() async {
     try {
-      final chat = await TdClient.shared.query({
+      if (_unavailable || _isBlocked || _isMe || _isBot) return;
+      final chat = await _queryOwned({
         '@type': 'createNewSecretChat',
         'user_id': widget.userId,
       });
@@ -1065,12 +1081,18 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
 
   Future<void> _setBlocked(bool blocked) async {
     final current = _work.capture();
-    if (blocked && _isBot) {
+    if (blocked) {
       final confirmed = await confirmDialog(
         context,
-        title: AppStrings.t(AppStringKeys.peerProfileBlockBot),
+        title: AppStrings.t(
+          _isBot
+              ? AppStringKeys.peerProfileBlockBot
+              : AppStringKeys.chatActionBarBlockConfirmTitle,
+        ),
         message: AppStrings.t(AppStringKeys.chatActionBarBlockConfirmMessage),
-        confirmText: AppStringKeys.peerProfileBlockBot,
+        confirmText: _isBot
+            ? AppStringKeys.peerProfileBlockBot
+            : AppStringKeys.chatBlockUserConfirm,
         destructive: true,
       );
       if (!confirmed || !mounted || !current() || _isBlocked) return;
@@ -1277,7 +1299,9 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       isMember: true,
       isMuted: _isMuted,
       isBlocked: _isBlocked,
-      canCall: !_isMe && !_isBot && _isContact && _canBeCalled,
+      unavailable: _unavailable,
+      canReport: _canReportChat,
+      canCall: !_isMe && !_isBot && _canBeCalled,
       canVideoCall: !_isMe && !_isBot && _supportsVideoCalls,
       canGift: !_isMe && !_isBot && !_isDeleted,
       canJoinGroups: _isBot && _canJoinGroups,
@@ -1612,7 +1636,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         onTap: _openChatFolders,
       ),
     );
-    if (!_isMe && !_isBot && !_isDeleted && _chatId != null) {
+    if (!_isMe && !_isBot && !_unavailable && !_isBlocked && _chatId != null) {
       rows.add(
         ProfileInfoRowData(
           title: AppStrings.t(AppStringKeys.composerScheduledMessages),
@@ -1622,7 +1646,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         ),
       );
     }
-    if (!_isMe && !_isBot && !_isDeleted && _chatId != null) {
+    if (!_isMe && !_isBot && !_unavailable && !_isBlocked && _chatId != null) {
       final smart = context.watch<SmartReplyController>();
       final masterOn = smart.enabled;
       final enabled = masterOn && smart.isChatEnabled(_chatId!);
@@ -1638,7 +1662,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         ),
       );
     }
-    if (!_isMe && !_isContact && !_isBot && !_isDeleted) {
+    if (!_isMe && !_isContact && !_isBot && !_unavailable && !_isBlocked) {
       rows.add(
         ProfileInfoRowData(
           title: AppStrings.t(AppStringKeys.profileDetailAddFriend),
@@ -1765,7 +1789,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       return ProfileApiCollectionTab.botPreviews(userId: widget.userId);
     }
     if (kind == PeerProfileTabKind.savedMessages && cid != null) {
-      return ProfileApiCollectionTab.savedMessages(chatId: cid);
+      return SavedMessagesTab(sourceChatId: _isMe ? null : cid);
     }
     if (kind == PeerProfileTabKind.similarBots) {
       return ProfileApiCollectionTab.similarBots(userId: widget.userId);

@@ -65,11 +65,15 @@ class ChatSearchView extends StatefulWidget {
     required this.chatId,
     required this.title,
     this.initialQuery,
+    this.secret = false,
+    this.topic,
     this.onInspectorClose,
   });
   final int chatId;
   final String title;
   final String? initialQuery;
+  final bool secret;
+  final Map<String, dynamic>? topic;
   final void Function([int?])? onInspectorClose;
 
   @override
@@ -87,6 +91,13 @@ class _ChatSearchViewState extends State<ChatSearchView> {
   bool _loading = false;
   bool _loadingMore = false;
   int _cursor = 0;
+  String _secretOffset = '';
+  late final int _slot;
+  late final int _clientId;
+  bool get _current =>
+      mounted && _client.isClientActiveForSlot(_slot, _clientId);
+  bool _searchable(String q) =>
+      q.trim().isNotEmpty || _filter != _ChatSearchFilter.all;
   bool _hasMore = false;
   bool _loadFailed = false;
   int _generation = 0;
@@ -95,6 +106,8 @@ class _ChatSearchViewState extends State<ChatSearchView> {
   @override
   void initState() {
     super.initState();
+    _slot = _client.activeSlot;
+    _clientId = _client.requestClientId;
     _scrollController.addListener(_onScroll);
     final initial = widget.initialQuery?.trim() ?? '';
     if (initial.isNotEmpty) {
@@ -126,13 +139,13 @@ class _ChatSearchViewState extends State<ChatSearchView> {
     setState(() {
       _query = q;
       _results = [];
-      _loading = q.trim().isNotEmpty;
+      _loading = _searchable(q);
       _loadingMore = false;
       _hasMore = false;
       _loadFailed = false;
     });
     _debounce?.cancel();
-    if (q.trim().isEmpty) {
+    if (!_searchable(q)) {
       return;
     }
     _debounce = Timer(
@@ -151,9 +164,9 @@ class _ChatSearchViewState extends State<ChatSearchView> {
       _loadingMore = false;
       _hasMore = false;
       _loadFailed = false;
-      _loading = _query.trim().isNotEmpty;
+      _loading = _searchable(_query);
     });
-    if (_query.trim().isEmpty) return;
+    if (!_searchable(_query)) return;
     _run(_query, generation: generation);
   }
 
@@ -175,7 +188,7 @@ class _ChatSearchViewState extends State<ChatSearchView> {
     bool loadMore = false,
   }) async {
     if (generation != _generation ||
-        q.trim().isEmpty ||
+        !_searchable(q) ||
         (loadMore && _loadingMore))
       return;
     setState(() {
@@ -188,16 +201,18 @@ class _ChatSearchViewState extends State<ChatSearchView> {
     });
     final fromMessageId = loadMore ? _cursor : 0;
     try {
-      final res = await _client.query({
-        '@type': 'searchChatMessages',
-        'chat_id': widget.chatId,
-        'query': q,
-        'sender_id': null,
-        'from_message_id': fromMessageId,
-        'offset': 0,
-        'limit': 50,
-        'filter': {'@type': _filter.filterType},
-      });
+      if (!_current) throw StateError('Inactive chat search');
+      final request = chatSearchRequest(
+        chatId: widget.chatId,
+        secret: widget.secret,
+        query: q,
+        filter: _filter.filterType,
+        topic: widget.topic,
+        fromMessageId: fromMessageId,
+        secretOffset: loadMore ? _secretOffset : '',
+      );
+      final res = await _client.queryTo(request, _clientId);
+      if (!_current || generation != _generation) return;
       final list = res.objects('messages') ?? const <Map<String, dynamic>>[];
       final parsed = list
           .map(TDParse.message)
@@ -213,8 +228,16 @@ class _ChatSearchViewState extends State<ChatSearchView> {
         _results = byId.values.toList();
         _loading = false;
         _loadingMore = false;
-        _cursor = chatSearchCursor(res, fromMessageId, 50);
-        _hasMore = _cursor != 0;
+        if (request.type == 'searchSecretMessages') {
+          _secretOffset = res.str('next_offset') ?? '';
+          _hasMore =
+              _secretOffset.isNotEmpty && _secretOffset != request['offset'];
+          _cursor = 0;
+        } else {
+          _secretOffset = '';
+          _cursor = chatSearchCursor(res, fromMessageId, 50);
+          _hasMore = _cursor != 0;
+        }
       });
     } catch (_) {
       if (!mounted || generation != _generation || q != _query) return;
@@ -339,7 +362,7 @@ class _ChatSearchViewState extends State<ChatSearchView> {
     if (_loading && _results.isEmpty) {
       return const Center(child: NavoBusyIndicator());
     }
-    if (_query.trim().isEmpty) {
+    if (!_searchable(_query)) {
       return const EmptyState(
         title: AppStringKeys.chatSearchMessagePlaceholder,
         icon: HeroAppIcons.magnifyingGlass,
@@ -373,7 +396,7 @@ class _ChatSearchViewState extends State<ChatSearchView> {
             hasMore: _hasMore,
             loading: _loadingMore,
             failed: _loadFailed,
-            pageKey: _cursor,
+            pageKey: _secretOffset.isNotEmpty ? _secretOffset : _cursor,
             scopeKey: _generation,
             onLoadMore: () =>
                 _run(_query, generation: _generation, loadMore: true),
@@ -390,6 +413,7 @@ class _ChatSearchViewState extends State<ChatSearchView> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
+        if (!_current) return;
         final close = widget.onInspectorClose;
         if (close != null) {
           close(m.id);

@@ -517,7 +517,8 @@ class _ChatViewState extends State<ChatView>
   Rect? _actionRect; // global bounds of the long-pressed bubble
   MessageActionSource _actionSource = MessageActionSource.normal;
   String? _actionSelectedText;
-  final Map<int, MessageActionPermissions> _messageActionPermissions = {};
+  MessageActionPermissions? _actionPermissions;
+  int _actionRequest = 0;
   MessageReportDraft? _reportSelectionDraft;
   bool _reportSubmitting = false;
 
@@ -1508,6 +1509,7 @@ class _ChatViewState extends State<ChatView>
   }
 
   Future<bool> _forwardToChats(List<int> ids) async {
+    if (!_vm.canForwardFromChat) return false;
     final selected = ids.toSet();
     final hasCaption = _vm.allMessagesForJump.any(
       (m) => selected.contains(m.id) && (m.mediaCaption?.isNotEmpty ?? false),
@@ -1530,6 +1532,7 @@ class _ChatViewState extends State<ChatView>
   }
 
   Future<void> _saveSelected() async {
+    if (!_vm.canForwardFromChat || _vm.isSavedMessages) return;
     final ids = _orderedSelectedIds();
     if (ids.isEmpty) return;
     try {
@@ -1548,6 +1551,51 @@ class _ChatViewState extends State<ChatView>
         context,
         AppStrings.t(AppStringKeys.chatSaveFailed, {'value1': e}),
       );
+    }
+  }
+
+  Future<void> _copySelection() async {
+    final td = TdClient.shared;
+    final client = td.clientId(_accountSlot);
+    final ids = _orderedSelectedIds();
+    if (client == null || ids.isEmpty || _vm.hasProtectedContent) return;
+    bool current() =>
+        mounted &&
+        td.isClientActiveForSlot(_accountSlot, client) &&
+        !_vm.hasProtectedContent &&
+        listEquals(ids, _orderedSelectedIds());
+    try {
+      final text = <String>[];
+      for (var start = 0; start < ids.length; start += 8) {
+        if (!current()) return;
+        final chunk = ids.skip(start).take(8);
+        final allowed = await Future.wait(
+          chunk.map((id) async {
+            final result = await td.queryTo({
+              '@type': 'getMessageProperties',
+              'chat_id': _vm.chatId,
+              'message_id': id,
+            }, client);
+            return result.boolean('can_be_copied') == true;
+          }),
+        );
+        if (!current()) return;
+        if (allowed.contains(false)) throw StateError('Copy unavailable');
+        for (final id in chunk) {
+          final item = _vm.messageById(id);
+          if (item == null) return;
+          final value = item.supportsCaptionEdit ? item.captionText : item.text;
+          if (value.trim().isNotEmpty) text.add(value);
+        }
+      }
+      if (text.isEmpty || !current()) throw StateError('No text');
+      await Clipboard.setData(ClipboardData(text: text.join('\n\n')));
+      if (!current()) return;
+      _exitSelection();
+      showToast(context, AppStringKeys.topicPostContentCopied);
+    } catch (_) {
+      if (current())
+        showToast(context, AppStringKeys.topicPostContentActionFailed);
     }
   }
 
@@ -1665,9 +1713,8 @@ class _ChatViewState extends State<ChatView>
   /// Repeat is available from message actions in eligible private/group chats.
   bool _canRepeatMessage(ChatMessage message, bool repeatEnabled) {
     if (!repeatEnabled || !_vm.canSendMessageContent(message)) return false;
-    // Channels and bot conversations do not expose the repeat action.
-    if (_vm.peerIsBot) return false;
-    if (!_vm.isGroup && (_vm.isChannel || _vm.peerUserId == null)) return false;
+    if (_vm.peerIsBot || _vm.hasProtectedContent) return false;
+    if (!_vm.isGroup && _vm.peerUserId == null) return false;
     return true;
   }
 
@@ -5118,7 +5165,11 @@ class _ChatViewState extends State<ChatView>
 
   void _openHeaderDetails() {
     final userId = _vm.peerUserId;
-    if (!_vm.isGroup && userId != null && userId > 0) {
+    if (!_vm.isGroup &&
+        !_vm.isSecretChat &&
+        !_vm.isSavedMessages &&
+        userId != null &&
+        userId > 0) {
       final panel = ChatWorkspace.show(
         context,
         ChatPanel.profile,
@@ -5171,12 +5222,19 @@ class _ChatViewState extends State<ChatView>
               (close) => ChatSearchView(
                 chatId: widget.chatId,
                 title: _vm.peerTitle,
+                secret: _vm.isSecretChat,
+                topic: _vm.messageTopic,
                 onInspectorClose: close,
               ),
             ) ??
             NavoRouter.pushPage<int>(
               context,
-              ChatSearchView(chatId: widget.chatId, title: _vm.peerTitle),
+              ChatSearchView(
+                chatId: widget.chatId,
+                title: _vm.peerTitle,
+                secret: _vm.isSecretChat,
+                topic: _vm.messageTopic,
+              ),
             ));
     if (!mounted || messageId == null || messageId == 0) return;
     await _scrollToMessage(messageId);
@@ -6170,14 +6228,13 @@ class _ChatViewState extends State<ChatView>
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
-            button(HeroAppIcons.share.data, _forwardSelected),
-            button(HeroAppIcons.star.data, _saveSelected),
+            if (_vm.canForwardFromChat)
+              button(HeroAppIcons.share.data, _forwardSelected),
+            if (_vm.canForwardFromChat && !_vm.isSavedMessages)
+              button(HeroAppIcons.star.data, _saveSelected),
             button(HeroAppIcons.trash.data, _deleteSelected),
-            button(
-              HeroAppIcons.ellipsis.data,
-              () =>
-                  showToast(context, AppStringKeys.chatMoreActionsUnsupported),
-            ),
+            if (!_vm.hasProtectedContent)
+              button(Icons.copy_rounded, _copySelection),
           ],
         ),
       ),
@@ -6260,6 +6317,7 @@ class _ChatViewState extends State<ChatView>
   }
 
   void _copySelectedText() {
+    if (_vm.hasProtectedContent) return;
     final text = _selection.textSelection;
     if (text.trim().isEmpty) return;
     unawaited(Clipboard.setData(ClipboardData(text: text)));
@@ -6268,6 +6326,7 @@ class _ChatViewState extends State<ChatView>
   }
 
   void _copySelectedLinks() {
+    if (_vm.hasProtectedContent) return;
     if (_selection.textLinkTargets.isEmpty) return;
     unawaited(
       Clipboard.setData(
@@ -6746,7 +6805,9 @@ class _ChatViewState extends State<ChatView>
                         },
                         onRequestTextSelection: () =>
                             _beginTextSelection(message),
-                        onReply: _isSelecting ? null : (m) => _vm.setReply(m),
+                        onReply: _isSelecting || !_vm.canReplyHere
+                            ? null
+                            : (m) => _vm.setReply(m),
                         replyQuoteUpdates: _vm.replyQuoteUpdates,
                         replyQuoteRoots: _replyQuoteRoots,
                         onAvatarTap: _openSenderProfile,
@@ -7027,6 +7088,8 @@ class _ChatViewState extends State<ChatView>
     String? selectedText,
   ]) {
     setState(() {
+      _actionRequest++;
+      _actionPermissions = null;
       _actionTarget = message;
       _actionRect = rect;
       _actionSource = source;
@@ -7052,7 +7115,7 @@ class _ChatViewState extends State<ChatView>
   /// per-message capabilities. The result below replaces it without reopening
   /// the overlay, so a rights change cannot leave a stale operation visible.
   MessageActionPermissions _fallbackActionPermissions(ChatMessage message) {
-    final canReply = _vm.canSendMessages && !_vm.isPeerDeleted;
+    final canReply = _vm.canReplyHere;
     final canDelete =
         _vm.isSavedMessages ||
         !_vm.isGroup ||
@@ -7062,20 +7125,32 @@ class _ChatViewState extends State<ChatView>
       canEdit: _canEditActionTarget(message),
       canReply: canReply,
       canOpenReplies: _vm.isChannel,
+      canForward: false,
+      canSave: false,
+      canCopy: !_vm.hasProtectedContent,
       canPin: _vm.canPinMessages,
       canDelete: canDelete,
     );
   }
 
   Future<void> _loadMessageActionPermissions(ChatMessage message) async {
-    if (_messageActionPermissions.containsKey(message.id)) return;
-    final fallback = _fallbackActionPermissions(message);
+    final generation = _actionRequest;
+    final td = TdClient.shared;
+    final client = td.clientId(_accountSlot);
+    if (client == null || !td.isClientActiveForSlot(_accountSlot, client))
+      return;
     try {
-      final properties = await TdClient.shared.query({
+      final properties = await td.queryTo({
         '@type': 'getMessageProperties',
         'chat_id': _vm.chatId,
         'message_id': message.id,
-      });
+      }, client);
+      if (!mounted ||
+          generation != _actionRequest ||
+          _actionTarget?.id != message.id ||
+          !td.isClientActiveForSlot(_accountSlot, client))
+        return;
+      final fallback = _fallbackActionPermissions(message);
       final next = fallback.copyWith(
         canCopy: properties.boolean('can_be_copied'),
         canReadTime: properties.boolean('can_get_read_date'),
@@ -7091,12 +7166,9 @@ class _ChatViewState extends State<ChatView>
             properties.boolean('can_be_deleted_only_for_self') == true ||
             properties.boolean('can_be_deleted_for_all_users') == true,
       );
-      _messageActionPermissions[message.id] = next;
-      if (mounted && _actionTarget?.id == message.id) setState(() {});
+      setState(() => _actionPermissions = next);
     } catch (_) {
-      // Keep the conservative chat-level capabilities when older TDLib local
-      // state can't resolve messageProperties yet.
-      _messageActionPermissions.putIfAbsent(message.id, () => fallback);
+      // Keep the conservative menu. A subsequent open retries the lookup.
     }
   }
 
@@ -7315,7 +7387,9 @@ class _ChatViewState extends State<ChatView>
           outgoing: outgoing,
           maxWidth: galleryMax,
         );
-        if (!_isSelecting && _selection.textSelectingMessageId == null) {
+        if (_vm.canReplyHere &&
+            !_isSelecting &&
+            _selection.textSelectingMessageId == null) {
           content = SwipeReply(
             key: ValueKey(menuMessage.id),
             onReply: () => _vm.setReply(menuMessage),
@@ -8697,8 +8771,13 @@ class _ChatViewState extends State<ChatView>
             isPinned: _vm.isMessageOrAlbumPinned(target),
             canPinMessages: _vm.canPinMessages,
             permissions:
-                _messageActionPermissions[target.id] ??
-                _fallbackActionPermissions(target),
+                (_actionPermissions ?? _fallbackActionPermissions(target))
+                    .forChat(
+                      protected: _vm.hasProtectedContent,
+                      secret: _vm.isSecretChat,
+                      saved: _vm.isSavedMessages,
+                      canReplyHere: _vm.canReplyHere,
+                    ),
             showCommentActions: _vm.isChannel,
             showCopyLink: _vm.isGroup,
             source: _actionSource,
@@ -8707,7 +8786,12 @@ class _ChatViewState extends State<ChatView>
             selectedText: _actionSelectedText,
             hasSelectableText:
                 _textSelectionTargetFor(target)?.text.trim().isNotEmpty == true,
-            aiDraftEnabled: aiAssistantEnabled,
+            aiDraftEnabled:
+                aiAssistantEnabled &&
+                !_vm.isSecretChat &&
+                !_vm.hasProtectedContent,
+            inSavedMessages: _vm.isSavedMessages,
+            allowReadLater: !_vm.isSecretChat && !_vm.hasProtectedContent,
             canRepeat: _canRepeatMessage(target, repeatEnabled),
             onSelect: (action) => _perform(action, target),
           );

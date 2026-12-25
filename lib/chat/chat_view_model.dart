@@ -1009,7 +1009,10 @@ class ChatViewModel extends ChangeNotifier {
   MessageSenderOption? selectedMessageSender;
 
   bool get isSavedMessages =>
-      !isGroup && peerUserId != null && meId != null && peerUserId == meId;
+      !isGroup &&
+      !isSecretChat &&
+      peerUserId != null &&
+      peerUserId == (meId ?? int.tryParse(accountId ?? ''));
 
   bool isMessagePinned(int messageId) =>
       pinnedMessages.any((m) => m.id == messageId);
@@ -1704,6 +1707,22 @@ class ChatViewModel extends ChangeNotifier {
   /// `userTypeBot.active_user_count` for private bot peers; 0 if unknown/N/A.
   int peerBotActiveUserCount = 0;
   bool isSecretChat = false;
+  bool hasProtectedContent = false;
+  bool get canForwardFromChat => !hasProtectedContent && !isSecretChat;
+  bool get canReplyHere =>
+      canSendAnyMessages &&
+      !isPeerDeleted &&
+      !isPeerBlockedByMe &&
+      !isPeerRestricted &&
+      !isTelegramTosRestricted &&
+      (!isSecretChat || secretChatState == 'secretChatStateReady');
+  bool get _privateSendAllowed =>
+      !isPeerDeleted &&
+      !isPeerRestricted &&
+      !isPeerBlockedByMe &&
+      !isTelegramTosRestricted &&
+      (!isSecretChat || secretChatState == 'secretChatStateReady');
+
   int? secretChatId;
 
   /// TDLib: secretChatStatePending / Ready / Closed.
@@ -1930,6 +1949,7 @@ class ChatViewModel extends ChangeNotifier {
       !isGroup &&
       !isSecretChat &&
       !isSavedMessages &&
+      !isPeerBlockedByMe &&
       !peerIsBot &&
       !isPeerDeleted &&
       !isPeerRestricted &&
@@ -1940,7 +1960,10 @@ class ChatViewModel extends ChangeNotifier {
   bool get canOfferPrivateCall => canCreateGroupWithPeer && !isPeerBlockedByMe;
 
   bool get canLeaveCurrentGroup =>
-      isGroup && isMember && _memberStatusType != null;
+      isGroup &&
+      !isDirectMessagesGroup &&
+      isMember &&
+      _memberStatusType != null;
 
   Future<void> changeChatHistory({
     required bool removeChat,
@@ -6695,6 +6718,8 @@ class ChatViewModel extends ChangeNotifier {
     bool applyReplyMarkup = true,
   }) {
     _applyConversationAppearance(chat);
+    hasProtectedContent =
+        chat.boolean('has_protected_content') ?? hasProtectedContent;
     final markupId = chat.int64('reply_markup_message_id');
     if (applyReplyMarkup && markupId != null) {
       _updateDefaultReplyMarkup(markupId);
@@ -6774,7 +6799,8 @@ class ChatViewModel extends ChangeNotifier {
         }
       case 'chatTypeSecret':
         isSecretChat = true;
-        canPinMessages = true;
+        canPinMessages = false;
+        canSendMessages = sendPermissions.any && _privateSendAllowed;
         peerUserId = type?.int64('user_id');
         secretChatId =
             type?.integer('secret_chat_id') ?? type?.int64('secret_chat_id');
@@ -6841,7 +6867,8 @@ class ChatViewModel extends ChangeNotifier {
         }
       case 'chatTypeSecret':
         isSecretChat = true;
-        canPinMessages = true;
+        canPinMessages = false;
+        canSendMessages = sendPermissions.any && _privateSendAllowed;
         peerUserId = type?.int64('user_id') ?? peerUserId;
         secretChatId =
             type?.integer('secret_chat_id') ??
@@ -6991,7 +7018,7 @@ class ChatViewModel extends ChangeNotifier {
         sendDisabledReason = AppStrings.t(AppStringKeys.secretChatClosed);
         peerStatusText = AppStrings.t(AppStringKeys.secretChatClosed);
       case 'secretChatStateReady':
-        canSendMessages = sendPermissions.any;
+        canSendMessages = sendPermissions.any && _privateSendAllowed;
         if (sendDisabledReason ==
                 AppStrings.t(AppStringKeys.secretChatPending) ||
             sendDisabledReason ==
@@ -7610,9 +7637,7 @@ class ChatViewModel extends ChangeNotifier {
       botStartSent = true;
       chatActionBar = null;
       peerAccountInfo = null;
-    } else if (!isPeerDeleted &&
-        !isPeerRestricted &&
-        !isTelegramTosRestricted) {
+    } else if (_privateSendAllowed) {
       canSendMessages = sendPermissions.any;
       sendDisabledReason = '';
       if (peerIsBot) botStartSent = false;
@@ -7674,7 +7699,7 @@ class ChatViewModel extends ChangeNotifier {
     }
 
     // Restriction cleared — restore send unless blocked by us.
-    if (!isPeerBlockedByMe && !isGroup) {
+    if (_privateSendAllowed && !isGroup) {
       canSendMessages = sendPermissions.any;
       if (sendDisabledReason ==
               AppStrings.t(AppStringKeys.chatPeerUnavailableMessage) ||
@@ -7711,19 +7736,17 @@ class ChatViewModel extends ChangeNotifier {
     _chatCanPin = permissions.boolean('can_pin_messages') ?? _chatCanPin;
     if (!isGroup) {
       sendPermissions = _chatSendPermissions;
-      canSendMessages =
-          sendPermissions.any &&
-          !isPeerDeleted &&
-          !isPeerRestricted &&
-          !isPeerBlockedByMe;
-      canPinMessages = true;
+      canSendMessages = sendPermissions.any && _privateSendAllowed;
+      canPinMessages = !isSecretChat;
       return;
     }
     switch (_memberStatusType) {
       case 'chatMemberStatusCreator':
-        sendPermissions = const ChatSendPermissions.all();
-        canSendMessages = true;
-        canPinMessages = true;
+        sendPermissions = isMember
+            ? const ChatSendPermissions.all()
+            : const ChatSendPermissions.none();
+        canSendMessages = isMember;
+        canPinMessages = isMember;
       case 'chatMemberStatusAdministrator':
         sendPermissions = isChannel && !_adminCanPost
             ? const ChatSendPermissions.none()
@@ -7752,7 +7775,8 @@ class ChatViewModel extends ChangeNotifier {
   void _applyGroupStatus(Map<String, dynamic>? status) {
     if (status == null) return;
     canManageGroupCall =
-        status.type == 'chatMemberStatusCreator' ||
+        (status.type == 'chatMemberStatusCreator' &&
+            status.boolean('is_member') != false) ||
         (status.type == 'chatMemberStatusAdministrator' &&
             status.obj('rights')?.boolean('can_manage_video_chats') == true);
     _groupCanChangeAutoDelete =
@@ -7771,16 +7795,19 @@ class ChatViewModel extends ChangeNotifier {
     _adminCanPost = false;
     switch (status.type) {
       case 'chatMemberStatusCreator':
-        canDeleteMessagesBySender = true;
-        canRestrictMembers = true;
         isMember = status.boolean('is_member') != false;
-        sendPermissions = const ChatSendPermissions.all();
-        canSendMessages = true;
-        canPinMessages = true;
-        _adminCanPin = true;
-        _adminCanInvite = true;
-        _adminCanPost = true;
-        canManageJoinRequests = true;
+        canDeleteMessagesBySender = isMember;
+        canRestrictMembers = isMember;
+        canJoin = !isMember && !isDirectMessagesGroup;
+        sendPermissions = isMember
+            ? const ChatSendPermissions.all()
+            : const ChatSendPermissions.none();
+        canSendMessages = isMember;
+        canPinMessages = isMember;
+        _adminCanPin = isMember;
+        _adminCanInvite = isMember;
+        _adminCanPost = isMember;
+        canManageJoinRequests = isMember;
       case 'chatMemberStatusAdministrator':
         final rights = status.obj('rights');
         canDeleteMessagesBySender =
@@ -7804,7 +7831,7 @@ class ChatViewModel extends ChangeNotifier {
         canManageJoinRequests = false;
 
       case 'chatMemberStatusRestricted':
-        isMember = status.boolean('is_member') ?? true;
+        isMember = status.boolean('is_member') ?? false;
         sendPermissions = ChatSendPermissions.fromTd(
           status.obj('permissions'),
           fallback: const ChatSendPermissions.none(),
@@ -7814,12 +7841,14 @@ class ChatViewModel extends ChangeNotifier {
             status.obj('permissions')?.boolean('can_pin_messages') ?? false;
         _adminCanPin = false;
         canManageJoinRequests = false;
-        if (!isMember) canJoin = true;
-        // Discussion thread / channel DM: allow send without full membership.
-        if (_allowSendWithoutJoin && !isMember) {
-          if (!sendPermissions.any) sendPermissions = _chatSendPermissions;
-          canSendMessages = sendPermissions.any;
-          canJoin = isDirectMessagesGroup ? false : canJoin;
+        if (!isMember) {
+          canJoin = !isDirectMessagesGroup;
+          canPinMessages = false;
+          // A discussion exception never grants rights denied to this user.
+          if (!_allowSendWithoutJoin) {
+            sendPermissions = const ChatSendPermissions.none();
+            canSendMessages = false;
+          }
         }
         if (!canSendMessages) {
           sendDisabledReason = AppStrings.t(AppStringKeys.chatYouAreMuted);
@@ -7829,7 +7858,7 @@ class ChatViewModel extends ChangeNotifier {
         canPinMessages = false;
         _adminCanPin = false;
         canManageJoinRequests = false;
-        canJoin = true;
+        canJoin = peerBasicGroupId == null && !isDirectMessagesGroup;
         // Channel discussion threads + monoforum DMs: allow messaging without
         // joining (matches official Telegram).
         if (_allowSendWithoutJoin) {
@@ -9630,6 +9659,12 @@ class ChatViewModel extends ChangeNotifier {
         _setChatActionBar(ChatActionBarInfo.fromJson(update.obj('action_bar')));
         notifyListeners();
 
+      case 'updateChatHasProtectedContent':
+        if (update.int64('chat_id') != chatId) return;
+        hasProtectedContent =
+            update.boolean('has_protected_content') ?? hasProtectedContent;
+        notifyListeners();
+
       case 'updateChatPermissions':
         if (update.int64('chat_id') != chatId) return;
         final permissions = update.obj('permissions');
@@ -9684,9 +9719,7 @@ class ChatViewModel extends ChangeNotifier {
 
       case 'navoChatLeft':
         if (update.int64('chat_id') != chatId) return;
-        isMember = false;
-        canSendMessages = false;
-        canJoin = true;
+        _applyGroupStatus({'@type': 'chatMemberStatusLeft'});
         sendDisabledReason = isChannel
             ? AppStrings.t(AppStringKeys.topicChatLeaveChannel)
             : AppStrings.t(AppStringKeys.chatYouWereRemovedFromGroup);

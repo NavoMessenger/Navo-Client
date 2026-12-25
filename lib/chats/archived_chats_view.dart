@@ -403,11 +403,7 @@ class _ArchivedChatsViewState extends State<ArchivedChatsView> {
           : isGroup
           ? AppStringKeys.chatInfoLeaveGroup
           : AppStringKeys.chatListDeleteChatQuestion,
-      message: isChannel
-          ? AppStrings.t(AppStringKeys.topicChatLeaveChannelConfirm, {
-              'value1': chat.title,
-            })
-          : isGroup
+      message: isChannel || isGroup
           ? AppStrings.t(
               AppStringKeys.chatListLeaveAndDeleteGroupConfirmation,
               {'value1': chat.title},

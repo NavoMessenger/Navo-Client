@@ -63,9 +63,8 @@ class MembershipDetails {
   final ChatCapabilities capabilities;
 
   bool get isMember => switch (state) {
-    MembershipState.creator ||
-    MembershipState.administrator ||
-    MembershipState.member => true,
+    MembershipState.creator => capabilities.canLeave,
+    MembershipState.administrator || MembershipState.member => true,
     MembershipState.restricted => capabilities.canLeave,
     _ => false,
   };
@@ -144,7 +143,9 @@ abstract final class PeerDetailsParser {
           ? true
           : isAdmin
           ? rights?.boolean('can_invite_users') ?? false
-          : (isMember || isRestricted) && defaultCanInvite,
+          : isRestricted
+          ? status?.obj('permissions')?.boolean('can_invite_users') == true
+          : isMember && defaultCanInvite,
       canRestrictMembers: isCreator
           ? true
           : rights?.boolean('can_restrict_members') ?? false,
@@ -155,7 +156,9 @@ abstract final class PeerDetailsParser {
           ? true
           : isAdmin
           ? rights?.boolean('can_change_info') ?? false
-          : (isMember || isRestricted) && defaultCanChangeInfo,
+          : isRestricted
+          ? status?.obj('permissions')?.boolean('can_change_info') == true
+          : isMember && defaultCanChangeInfo,
       canManageChat: isCreator
           ? true
           : rights?.boolean('can_manage_chat') ?? false,
@@ -168,7 +171,11 @@ abstract final class PeerDetailsParser {
                 (rights?.boolean('can_manage_chat') ?? false),
       canViewMembers:
           canGetMembers && (isCreator || isAdmin || isMember || isRestricted),
-      canLeave: isCreator || isAdmin || isMember || isRestricted,
+      canLeave:
+          (isCreator && status?.boolean('is_member') != false) ||
+          isAdmin ||
+          isMember ||
+          isRestricted,
     );
 
     final state = switch (type) {

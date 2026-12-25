@@ -48,6 +48,8 @@ import '../profile/peer_profile/peer_profile_shell.dart';
 import '../profile/peer_profile/profile_api_collection_tab.dart';
 import '../profile/peer_profile/profile_info_rows.dart';
 import '../profile/peer_profile/profile_tab_presence.dart';
+import '../profile/peer_profile/saved_messages_tab.dart';
+import '../profile/profile_detail_view.dart';
 import '../profile/qr_code_view.dart';
 import '../resource/resource_api.dart';
 import '../resource/resource_controller.dart';
@@ -72,6 +74,7 @@ import 'chat_data_provider.dart';
 import 'chat_folder_membership_view.dart';
 import 'chat_invite.dart';
 import 'chat_state_store.dart';
+import 'chat_search_view.dart';
 import 'group_management_view.dart';
 import 'link_handler.dart';
 import 'message_delete_options_sheet.dart';
@@ -180,7 +183,26 @@ class _ChatInfoViewState extends State<ChatInfoView>
   bool _hasSimilarChannels = false;
   int _probeGen = 0;
   bool _probeInFlight = false;
-  ({bool canViewMembers, int memberCount, bool allowGifts})? _lastProbeInputs;
+  PeerProfileMode get _mode {
+    if (_vm.isSecret) return PeerProfileMode.secret;
+    if (_vm.isChannel) return PeerProfileMode.channel;
+    if (_vm.isGroup) return PeerProfileMode.group;
+    if (_vm.userKind == PeerUserKind.selfUser ||
+        (_vm.peerUserId != null &&
+            _vm.peerUserId ==
+                context.read<AccountStore?>()?.activeSummary?.userId)) {
+      return PeerProfileMode.saved;
+    }
+    return _vm.isBot ? PeerProfileMode.bot : PeerProfileMode.user;
+  }
+
+  ({
+    PeerProfileMode mode,
+    bool canViewMembers,
+    int memberCount,
+    bool allowGifts,
+  })?
+  _lastProbeInputs;
 
   @override
   void initState() {
@@ -215,7 +237,14 @@ class _ChatInfoViewState extends State<ChatInfoView>
     if (mounted) setState(() {});
   }
 
-  ({bool canViewMembers, int memberCount, bool allowGifts}) _probeInputs() => (
+  ({
+    PeerProfileMode mode,
+    bool canViewMembers,
+    int memberCount,
+    bool allowGifts,
+  })
+  _probeInputs() => (
+    mode: _mode,
     canViewMembers: _vm.canViewMembers,
     memberCount: _vm.memberCount,
     allowGifts: _vm.isChannel || _vm.isGroup,
@@ -237,11 +266,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
   Future<void> _probeTabsAndSimilar() async {
     final gen = ++_probeGen;
     try {
-      final mode = _vm.isChannel
-          ? PeerProfileMode.channel
-          : (_vm.isGroup
-                ? PeerProfileMode.group
-                : (_vm.isBot ? PeerProfileMode.bot : PeerProfileMode.user));
+      final mode = _mode;
       final present = await probeProfileTabs(
         mode: mode,
         chatId: widget.chatId,
@@ -250,19 +275,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
         memberCount: _vm.memberCount,
         allowGifts: _vm.isChannel || _vm.isGroup,
       );
-      var similar = false;
-      if (_vm.isChannel) {
-        try {
-          final countRes = await TdClient.shared.query({
-            '@type': 'getChatSimilarChatCount',
-            'chat_id': widget.chatId,
-            'return_local': false,
-          });
-          similar = (countRes.integer('count') ?? 0) > 0;
-        } catch (_) {
-          similar = false;
-        }
-      }
+      final similar = present.contains(PeerProfileTabKind.similarChannels);
       if (!mounted || gen != _probeGen) return;
       final candidates = profileTabsFor(
         mode: mode,
@@ -320,11 +333,23 @@ class _ChatInfoViewState extends State<ChatInfoView>
   @override
   Widget build(BuildContext context) {
     final circleGroups = context.watch<ThemeController>().circularGroupAvatars;
-    final mode = _vm.isChannel
-        ? PeerProfileMode.channel
-        : (_vm.isGroup
-              ? PeerProfileMode.group
-              : (_vm.isBot ? PeerProfileMode.bot : PeerProfileMode.user));
+    final mode = _mode;
+    // A direct info route may resolve after navigation. Reuse the private
+    // profile so its contact and bot actions have the same handlers.
+    final userId = _vm.peerUserId;
+    if (!_vm.isLoading &&
+        _vm.kind == ChatPeerKind.privateChat &&
+        mode != PeerProfileMode.saved &&
+        userId != null) {
+      return ProfileDetailView(
+        userId: userId,
+        name: _vm.title,
+        folderChatId: widget.chatId,
+        onInspectorClose: widget.onInspectorClose == null
+            ? null
+            : () => _closeInfo(),
+      );
+    }
     final alreadySubmitted = ResourceController.shared.hasActiveSubmission(
       widget.chatId,
     );
@@ -337,8 +362,18 @@ class _ChatInfoViewState extends State<ChatInfoView>
       mode: mode,
       isMember: _vm.isMember || (!_vm.isGroup && !_vm.isChannel),
       isMuted: _vm.isMuted,
+      canJoin: _vm.canJoin,
+      canLeave: _vm.canLeave,
+      canReport: _vm.canReport,
+      canShare: _vm.invite != null,
+      unavailable:
+          _vm.userKind == PeerUserKind.deleted ||
+          _vm.userKind == PeerUserKind.system,
       hasDiscuss: _vm.linkedChatId != 0,
-      canBoost: _vm.supergroupId != null && _vm.isMember,
+      canBoost:
+          _vm.supergroupId != null &&
+          _vm.isMember &&
+          !_vm.isDirectMessagesGroup,
       canGift: _vm.isGroup || _vm.isChannel,
       hasSimilarChannels: _vm.isChannel && _hasSimilarChannels,
       // 群主/频道主始终显示入口：未收录为「推广」，已收录为「刷新资料」。
@@ -349,7 +384,11 @@ class _ChatInfoViewState extends State<ChatInfoView>
               _vm.isCreator &&
               alreadySubmitted) ||
           (_vm.isBot && alreadySubmitted),
-      canDm: _vm.isChannel && _vm.hasDirectMessages && !_vm.isCreator,
+      canDm:
+          _vm.isChannel &&
+          _vm.hasDirectMessages &&
+          !_vm.isCreator &&
+          _vm.membershipState != MembershipState.administrator,
     );
     return NavoGlassScaffold(
       // The profile header already uses the brighter navigation surface.
@@ -360,10 +399,12 @@ class _ChatInfoViewState extends State<ChatInfoView>
         child: PeerProfileShell(
           flightId: widget.onInspectorClose == null ? widget.chatId : null,
           preferredInitialTabKind: PeerProfileTabKind.badges,
-          title: _vm.title,
-          subtitle: _profileSubtitle(),
+          title: mode == PeerProfileMode.saved
+              ? AppStrings.t(AppStringKeys.savedMessagesTitle)
+              : _vm.title,
+          subtitle: mode == PeerProfileMode.saved ? '' : _profileSubtitle(),
           photo: _vm.photo,
-          actions: layout.primary,
+          actions: _vm.isLoading ? const [] : layout.primary,
           onAction: (kind) => _onProfileAction(kind, layout.overflow),
           infoRows: [
             ..._profileInfoRows(),
@@ -419,6 +460,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
   }
 
   String _profileSubtitle() {
+    if (_vm.isSecret) return AppStrings.t(AppStringKeys.secretChatTitle);
     if (_vm.isChannel) {
       return _vm.memberCount > 0
           ? AppStrings.t(AppStringKeys.chatInfoSubscriberCount, {
@@ -446,6 +488,25 @@ class _ChatInfoViewState extends State<ChatInfoView>
 
   List<ProfileInfoRowData> _profileInfoRows() {
     final rows = <ProfileInfoRowData>[];
+    final peerId = _vm.peerUserId;
+    final saved = _mode == PeerProfileMode.saved;
+    if ((saved || _vm.isSecret) && peerId != null) {
+      rows.add(
+        ProfileInfoRowData(
+          title: AppStrings.t(
+            saved
+                ? AppStringKeys.topicChatMyProfile
+                : AppStringKeys.peerColorTabProfile,
+          ),
+          showChevron: true,
+          onTap: () => NavoRouter.openUserProfile(
+            context,
+            userId: peerId,
+            folderChatId: saved ? widget.chatId : null,
+          ),
+        ),
+      );
+    }
     if ((_vm.isGroup || _vm.isChannel) && _vm.canStartVideoChat) {
       rows.add(
         ProfileInfoRowData(
@@ -455,44 +516,47 @@ class _ChatInfoViewState extends State<ChatInfoView>
         ),
       );
     }
-    final autoTranslateStore = context.watch<AutoTranslateChatStore>();
-    final translation = context.watch<TranslationController>();
-    final translationAvailable = translation.enabled && !_vm.isSecret;
-    final accountId = context.read<AccountStore?>()?.activeSummary?.userId;
-    rows.add(
-      ProfileInfoRowData(
-        title: AppStrings.t(AppStringKeys.translationChatAutoTranslate),
-        subtitle: translationAvailable
-            ? null
-            : AppStrings.t(AppStringKeys.translationAutoTranslateGlobalOff),
-        trailingSwitch: (
-          value:
-              translationAvailable &&
-              autoTranslateStore.isChatEnabled(
-                widget.chatId,
-                defaultEnabled: translation.autoTranslateEnabled,
-                accountId: accountId,
-              ),
-          onChanged: translationAvailable
-              ? (value) {
-                  autoTranslateStore.setChatEnabled(
-                    widget.chatId,
-                    value,
-                    accountId: accountId,
-                  );
-                  if (value) {
-                    showToast(
-                      context,
-                      AppStringKeys.translationAutoTranslateHint,
-                      visibleFor: const Duration(milliseconds: 2200),
+    if (!_vm.isSecret) {
+      final autoTranslateStore = context.watch<AutoTranslateChatStore>();
+      final translation = context.watch<TranslationController>();
+      final translationAvailable = translation.enabled;
+      final accountId = context.read<AccountStore?>()?.activeSummary?.userId;
+      rows.add(
+        ProfileInfoRowData(
+          title: AppStrings.t(AppStringKeys.translationChatAutoTranslate),
+          subtitle: translationAvailable
+              ? null
+              : AppStrings.t(AppStringKeys.translationAutoTranslateGlobalOff),
+          trailingSwitch: (
+            value:
+                translationAvailable &&
+                autoTranslateStore.isChatEnabled(
+                  widget.chatId,
+                  defaultEnabled: translation.autoTranslateEnabled,
+                  accountId: accountId,
+                ),
+            onChanged: translationAvailable
+                ? (value) {
+                    autoTranslateStore.setChatEnabled(
+                      widget.chatId,
+                      value,
+                      accountId: accountId,
                     );
+                    if (value) {
+                      showToast(
+                        context,
+                        AppStringKeys.translationAutoTranslateHint,
+                        visibleFor: const Duration(milliseconds: 2200),
+                      );
+                    }
                   }
-                }
-              : null,
+                : null,
+          ),
         ),
-      ),
-    );
-    if (_vm.description.isNotEmpty || _vm.canChangeInfo) {
+      );
+    }
+    if (_mode != PeerProfileMode.saved &&
+        (_vm.description.isNotEmpty || _vm.canChangeInfo)) {
       final desc = _vm.description;
       rows.add(
         ProfileInfoRowData(
@@ -510,7 +574,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
         ),
       );
     }
-    if (_vm.usernames.isNotEmpty) {
+    if (_mode != PeerProfileMode.saved && _vm.usernames.isNotEmpty) {
       rows.add(
         ProfileInfoRowData.publicUsernames(
           usernames: _vm.usernames,
@@ -576,7 +640,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
         !_vm.isChannel &&
         !_vm.isBot &&
         !_vm.isSecret &&
-        _vm.userKind != PeerUserKind.selfUser) {
+        _mode != PeerProfileMode.saved) {
       final smart = context.watch<SmartReplyController>();
       final masterOn = smart.enabled;
       final enabled = masterOn && smart.isChatEnabled(widget.chatId);
@@ -619,8 +683,8 @@ class _ChatInfoViewState extends State<ChatInfoView>
         ),
       ),
     );
-    if (_shouldShowDestructiveCard) {
-      if (!_vm.isChannel && !_vm.isGroup) {
+    if (!_vm.isGroup) {
+      if (_vm.canClearHistory) {
         rows.add(
           ProfileInfoRowData(
             title: AppStrings.t(AppStringKeys.chatInfoClearHistory),
@@ -629,10 +693,10 @@ class _ChatInfoViewState extends State<ChatInfoView>
           ),
         );
       }
-      if (_vm.isSecret) {
+      if (_vm.isSecret && _vm.canClearHistory) {
         rows.add(
           ProfileInfoRowData(
-            title: AppStrings.t(AppStringKeys.chatInfoClearHistory),
+            title: AppStrings.t(AppStringKeys.secretChatDelete),
             destructive: true,
             onTap: _deleteSecret,
           ),
@@ -752,7 +816,10 @@ class _ChatInfoViewState extends State<ChatInfoView>
       return ProfileApiCollectionTab.stories(chatId: widget.chatId);
     }
     if (kind == PeerProfileTabKind.savedMessages) {
-      return ProfileApiCollectionTab.savedMessages(chatId: widget.chatId);
+      return SavedMessagesTab(
+        sourceChatId: _mode == PeerProfileMode.saved ? null : widget.chatId,
+        onJump: _mode == PeerProfileMode.saved ? _closeInfo : null,
+      );
     }
     if (kind == PeerProfileTabKind.similarChannels) {
       return ProfileApiCollectionTab.similarChannels(chatId: widget.chatId);
@@ -835,14 +902,24 @@ class _ChatInfoViewState extends State<ChatInfoView>
     List<ProfileActionSpec> overflow,
   ) {
     switch (kind) {
+      case ProfileActionKind.search:
+        unawaited(
+          _openJumpTarget(
+            ChatSearchView(
+              chatId: widget.chatId,
+              title: _vm.title,
+              secret: _vm.isSecret,
+            ),
+          ),
+        );
       case ProfileActionKind.message:
         _closeInfo();
       case ProfileActionKind.dmMessage:
         unawaited(_openDirectMessages());
       case ProfileActionKind.mute:
-        _vm.setMuted(true);
+        unawaited(_vm.setMuted(true));
       case ProfileActionKind.unmute:
-        _vm.setMuted(false);
+        unawaited(_vm.setMuted(false));
       case ProfileActionKind.join:
         unawaited(_joinChat());
       case ProfileActionKind.leave:
@@ -1054,9 +1131,9 @@ class _ChatInfoViewState extends State<ChatInfoView>
   Future<void> _deleteSecret() async {
     final confirmed = await confirmDialog(
       context,
-      title: AppStringKeys.chatInfoClearHistory,
-      message: AppStringKeys.chatInfoClearHistoryIrreversibleWarning,
-      confirmText: AppStringKeys.chatInfoClear,
+      title: AppStringKeys.secretChatDelete,
+      message: AppStringKeys.secretChatDeleteConfirm,
+      confirmText: AppStringKeys.secretChatDelete,
       destructive: true,
     );
     if (!confirmed || !mounted) return;
@@ -1066,13 +1143,6 @@ class _ChatInfoViewState extends State<ChatInfoView>
     } catch (error) {
       if (mounted) showToast(context, _vm.actionErrorNotice(error));
     }
-  }
-
-  bool get _shouldShowDestructiveCard {
-    if (_vm.isSecret) return true;
-    final showClearHistory = !_vm.isChannel && !_vm.isGroup;
-    final showLeave = _vm.isGroup && _vm.isMember;
-    return showClearHistory || showLeave;
   }
 
   void _openQR() {
@@ -1141,15 +1211,13 @@ class _ChatInfoViewState extends State<ChatInfoView>
     final confirmed = await confirmDialog(
       context,
       title: title,
-      message: _vm.isChannel
-          ? AppStrings.t(AppStringKeys.topicChatLeaveChannelConfirm, {
-              'value1': _vm.title,
-            })
-          : AppStringKeys.chatInfoClearHistoryIrreversibleWarning,
+      message: AppStrings.t(AppStringKeys.channelManagementLeaveConfirm, {
+        'value1': _vm.title,
+      }),
       confirmText: title,
       destructive: true,
     );
-    if (!confirmed || !mounted) return;
+    if (!confirmed || !mounted || !_vm.canLeave) return;
     try {
       await _vm.leaveChat();
       if (mounted) _closeInfo();
@@ -1175,6 +1243,24 @@ class ChatInfoViewModel extends ChangeNotifier {
   bool isGroup = false;
   bool isChannel = false;
   bool isSecret = false;
+  bool canClearHistory = false;
+  bool canReport = false;
+  MembershipState membershipState = MembershipState.unknown;
+  bool get canJoin =>
+      isGroup &&
+      !isDirectMessagesGroup &&
+      kind != ChatPeerKind.basicGroup &&
+      !isMember &&
+      (membershipState == MembershipState.left ||
+          membershipState == MembershipState.restricted ||
+          membershipState == MembershipState.creator);
+  bool get canLeave =>
+      isGroup &&
+      !isDirectMessagesGroup &&
+      isMember &&
+      membershipState != MembershipState.unknown;
+  bool _membersVisible = false;
+  int _muteRevision = 0;
   bool isBot = false;
   int botActiveUserCount = 0;
   bool isPremium = false;
@@ -1214,6 +1300,7 @@ class ChatInfoViewModel extends ChangeNotifier {
   int linkedChatId = 0;
   int directMessagesChatId = 0;
   bool hasDirectMessages = false;
+  bool isDirectMessagesGroup = false;
   bool canEnablePaidMessages = false;
   int paidMessageStarCount = 0;
   int memberCount = 0;
@@ -1397,6 +1484,10 @@ class ChatInfoViewModel extends ChangeNotifier {
     onlineMemberCount =
         TelegramEntityStore.shared.onlineMemberCount(chatId) ??
         onlineMemberCount;
+    if (includes('can_be_reported'))
+      canReport = chat.boolean('can_be_reported') == true;
+    if (includes('can_be_deleted_only_for_self'))
+      canClearHistory = chat.boolean('can_be_deleted_only_for_self') == true;
     if (includes('type')) {
       kind = PeerDetailsParser.chatKind(chat);
       isChannel = kind == ChatPeerKind.channel;
@@ -1417,9 +1508,11 @@ class ChatInfoViewModel extends ChangeNotifier {
       } else if (type?.type == 'chatTypeBasicGroup') {
         groupNumber = type?.int64('basic_group_id')?.toString() ?? '';
       }
-      if (isGroup) isMember = true;
+      if (isGroup && membershipState == MembershipState.unknown)
+        isMember = true;
     }
     if (includes('notification_settings')) {
+      _muteRevision++;
       _notificationSettings = Map<String, dynamic>.of(
         chat.obj('notification_settings') ?? const {},
       );
@@ -1538,12 +1631,14 @@ class ChatInfoViewModel extends ChangeNotifier {
         description = full.str('description') ?? '';
         inviteLink = ChatInvite.originalUrl(full) ?? '';
         linkedChatId = full.int64('linked_chat_id') ?? 0;
+        isDirectMessagesGroup = sg.boolean('is_direct_messages_group') == true;
         hasDirectMessages = sg.boolean('has_direct_messages_group') ?? false;
         paidMessageStarCount = sg.int64('paid_message_star_count') ?? 0;
         directMessagesChatId = full.int64('direct_messages_chat_id') ?? 0;
         canEnablePaidMessages =
             full.boolean('can_enable_paid_messages') ?? false;
-        canViewMembers = full.boolean('can_get_members') ?? !isChannel;
+        _membersVisible = full.boolean('can_get_members') ?? !isChannel;
+        canViewMembers = _membersVisible;
         canGetRevenueStatistics =
             full.boolean('can_get_revenue_statistics') ?? false;
         canGetStarRevenueStatistics =
@@ -1589,6 +1684,7 @@ class ChatInfoViewModel extends ChangeNotifier {
               groupId,
             ) ??
             memberCount;
+        _membersVisible = true;
         canViewMembers = true;
       }
     } catch (_) {}
@@ -1744,17 +1840,18 @@ class ChatInfoViewModel extends ChangeNotifier {
     // 群/频道资料页被错误降级为「加入」；left/banned 等已知状态仍正确
     // 更新为未加入。
     if (membership.state != MembershipState.unknown) {
+      membershipState = membership.state;
       isMember = membership.isMember;
     }
     isCreator = membership.state == MembershipState.creator;
-    canInvite = capabilities.canInviteUsers;
-    canManageGroup = capabilities.canManageGroup;
-    canStartVideoChat = canStartVideoChatForStatus(status);
-    canChangeInfo = capabilities.canChangeInfo;
+    canInvite = isMember && capabilities.canInviteUsers;
+    canManageGroup = isMember && capabilities.canManageGroup;
+    canStartVideoChat = isMember && canStartVideoChatForStatus(status);
+    canChangeInfo = isMember && capabilities.canChangeInfo;
     canChangeAutoDelete = isGroup
-        ? capabilities.canManageAutoDelete
+        ? isMember && capabilities.canManageAutoDelete
         : !isSecret;
-    canViewMembers = capabilities.canViewMembers;
+    canViewMembers = isMember && capabilities.canViewMembers;
   }
 
   Future<void> _loadMembers(Map<String, dynamic> chat) async {
@@ -1911,26 +2008,33 @@ class ChatInfoViewModel extends ChangeNotifier {
     }
   }
 
-  void setMuted(bool value) {
-    isMuted = value;
-    _safeNotify();
-    unawaited(_setMuted(value));
+  Future<Map<String, dynamic>> _ownedQuery(Map<String, dynamic> request) async {
+    final client = _ownerClient;
+    if (!_isCurrentAccount || client == null) throw StateError('Inactive chat');
+    final response = await TdClient.shared.queryTo(request, client);
+    if (!_isCurrentAccount) throw StateError('Inactive chat');
+    return response;
   }
 
-  Future<void> _setMuted(bool value) async {
-    final previous = Map<String, dynamic>.of(_notificationSettings);
+  Future<void> setMuted(bool value) async {
+    if (!_isCurrentAccount || isMuted == value) return;
+    final revision = ++_muteRevision;
+    final previous = _notificationSettings;
     final next = TdRequestBuilders.notificationSettingsWithMute(
-      _notificationSettings,
+      previous,
       muted: value,
     );
+    isMuted = value;
+    _notificationSettings = next;
+    _safeNotify();
     try {
-      await TdClient.shared.query({
+      await _ownedQuery({
         '@type': 'setChatNotificationSettings',
         'chat_id': chatId,
         'notification_settings': next,
       });
-      _notificationSettings = next;
     } catch (_) {
+      if (!_isCurrentAccount || revision != _muteRevision) return;
       _notificationSettings = previous;
       isMuted = !value;
       _notice = AppStringKeys.topicPostContentActionFailed;
@@ -1975,7 +2079,7 @@ class ChatInfoViewModel extends ChangeNotifier {
   }
 
   Future<void> clearHistory({bool revoke = false}) async {
-    await TdClient.shared.query({
+    await _ownedQuery({
       '@type': 'deleteChatHistory',
       'chat_id': chatId,
       'remove_from_chat_list': false,
@@ -1988,48 +2092,27 @@ class ChatInfoViewModel extends ChangeNotifier {
   }
 
   Future<void> deleteSecretChat() async {
-    int? secretChatId;
-    try {
-      final chat = await TdClient.shared.query({
-        '@type': 'getChat',
-        'chat_id': chatId,
-      });
-      final type = chat.obj('type');
-      if (type?.type == 'chatTypeSecret') {
-        secretChatId =
-            type?.integer('secret_chat_id') ?? type?.int64('secret_chat_id');
-      }
-    } catch (_) {}
-
-    try {
-      await TdClient.shared.query({'@type': 'deleteChat', 'chat_id': chatId});
-    } catch (_) {
-      try {
-        await TdClient.shared.query({
-          '@type': 'deleteChatHistory',
-          'chat_id': chatId,
-          'remove_from_chat_list': true,
-          'revoke': true,
-        });
-      } catch (_) {
-        await TdClient.shared.query({
-          '@type': 'deleteChatHistory',
-          'chat_id': chatId,
-          'remove_from_chat_list': true,
-          'revoke': false,
-        });
-      }
+    if (!isSecret) throw StateError('Not a secret chat');
+    final chat = await _ownedQuery({'@type': 'getChat', 'chat_id': chatId});
+    final type = chat.obj('type');
+    final id = type?.integer('secret_chat_id');
+    if (chat.boolean('can_be_deleted_only_for_self') != true ||
+        type?.type != 'chatTypeSecret' ||
+        id == null)
+      throw StateError('Missing secret chat');
+    final secret = await _ownedQuery({
+      '@type': 'getSecretChat',
+      'secret_chat_id': id,
+    });
+    if (secret.obj('state')?.type != 'secretChatStateClosed') {
+      await _ownedQuery({'@type': 'closeSecretChat', 'secret_chat_id': id});
     }
-
-    if (secretChatId != null) {
-      try {
-        await TdClient.shared.query({
-          '@type': 'closeSecretChat',
-          'secret_chat_id': secretChatId,
-        });
-      } catch (_) {}
-    }
-
+    await _ownedQuery({
+      '@type': 'deleteChatHistory',
+      'chat_id': chatId,
+      'remove_from_chat_list': true,
+      'revoke': false,
+    });
     TdClient.shared.emitLocalUpdate({
       '@type': 'updateChatRemovedFromList',
       'chat_id': chatId,
@@ -2038,8 +2121,8 @@ class ChatInfoViewModel extends ChangeNotifier {
   }
 
   Future<void> leaveChat() async {
-    await TdClient.shared.query({'@type': 'leaveChat', 'chat_id': chatId});
-    isMember = false;
+    await _ownedQuery({'@type': 'leaveChat', 'chat_id': chatId});
+    _applyLiveGroupStatus({'@type': 'chatMemberStatusLeft'});
     _safeNotify();
     TdClient.shared.emitLocalUpdate({
       '@type': 'navoChatLeft',
@@ -2048,6 +2131,7 @@ class ChatInfoViewModel extends ChangeNotifier {
   }
 
   Future<void> joinChat() async {
+    if (!canJoin) return;
     final client = TdClient.shared;
     if (!_isCurrentAccount || _ownerClient == null) return;
     final scope = inviteScope(_ownerSlot!, _ownerClient!, chatId);
@@ -2059,6 +2143,7 @@ class ChatInfoViewModel extends ChangeNotifier {
       return;
     }
     if (!joined) throw TdError({'code': 400, 'message': 'INVITE_REQUEST_SENT'});
+    membershipState = MembershipState.member;
     isMember = true;
     _safeNotify();
   }
@@ -2107,7 +2192,7 @@ class ChatInfoViewModel extends ChangeNotifier {
       defaultInvite: permissions?.boolean('can_invite_users') ?? canInvite,
       defaultCanChangeInfo:
           permissions?.boolean('can_change_info') ?? canChangeInfo,
-      canGetMembers: canViewMembers,
+      canGetMembers: _membersVisible || kind == ChatPeerKind.basicGroup,
     );
   }
 
@@ -2200,6 +2285,10 @@ class ChatInfoViewModel extends ChangeNotifier {
       case 'updateSupergroup':
         final group = update.obj('supergroup');
         if (group?.int64('id') != supergroupId) return;
+        isDirectMessagesGroup =
+            group?.boolean('is_direct_messages_group') ?? isDirectMessagesGroup;
+        hasDirectMessages =
+            group?.boolean('has_direct_messages_group') ?? hasDirectMessages;
         usernames = TDParse.allActiveUsernames(group);
         memberCount = group?.integer('member_count') ?? memberCount;
         final badges = TDParse.verificationBadges(group);
@@ -2237,6 +2326,10 @@ class ChatInfoViewModel extends ChangeNotifier {
         memberCount = full?.integer('member_count') ?? memberCount;
         inviteLink = ChatInvite.originalUrl(full) ?? inviteLink;
         linkedChatId = full?.int64('linked_chat_id') ?? linkedChatId;
+        if (full?.containsKey('can_get_members') == true) {
+          _membersVisible = full!.boolean('can_get_members') == true;
+          canViewMembers = _membersVisible && isMember;
+        }
         final fullPhoto = TDParse.chatPhotoAvatarRef(full?.obj('photo'));
         if (fullPhoto != null) photo = fullPhoto;
         final botVerif = TDParse.botVerificationInfo(full);

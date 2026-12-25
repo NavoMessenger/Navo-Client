@@ -8,7 +8,7 @@ import 'package:navo/l10n/app_localizations.dart';
 
 import '../../components/app_icons.dart';
 
-enum PeerProfileMode { user, bot, group, channel, myProfile }
+enum PeerProfileMode { user, bot, group, channel, myProfile, secret, saved }
 
 enum ProfileActionKind {
   message,
@@ -98,6 +98,12 @@ ProfileActionLayout profileActionLayoutFor({
   required bool isMember,
   required bool isMuted,
   bool isBlocked = false,
+  bool unavailable = false,
+  bool canReport = true,
+  bool canShare = true,
+  bool canJoin = true,
+  bool canLeave = true,
+  bool canStartSecret = true,
   bool canCall = false,
   bool canVideoCall = false,
   bool canGift = false,
@@ -120,62 +126,42 @@ ProfileActionLayout profileActionLayoutFor({
       : _action(ProfileActionKind.promote);
 
   switch (mode) {
-    case PeerProfileMode.user:
-      {
-        final overflow = <ProfileActionSpec>[
+    case PeerProfileMode.saved:
+      return ProfileActionLayout(primary: [_action(ProfileActionKind.search)]);
+    case PeerProfileMode.secret:
+      return ProfileActionLayout(
+        primary: [
+          _action(ProfileActionKind.message),
           mute,
-          if (canGift) _action(ProfileActionKind.gift),
+          _action(ProfileActionKind.search),
+        ],
+      );
+    case PeerProfileMode.user:
+      final calls = canCall && !isBlocked && !unavailable;
+      final video = calls && canVideoCall;
+      final extras = [
+        if (video) _action(ProfileActionKind.video),
+        if (calls) mute,
+        if (!unavailable && !isBlocked && canGift)
+          _action(ProfileActionKind.gift),
+        if (!unavailable && !isBlocked && canStartSecret)
           _action(ProfileActionKind.secretChat),
-          _action(ProfileActionKind.share),
-          _action(ProfileActionKind.report, destructive: true),
+        if (!unavailable && canShare) _action(ProfileActionKind.share),
+        if (canReport) _action(ProfileActionKind.report, destructive: true),
+        if (isBlocked)
+          _action(ProfileActionKind.unblock)
+        else if (!unavailable)
           _action(ProfileActionKind.block, destructive: true),
-        ];
-        if (canCall && canVideoCall) {
-          return ProfileActionLayout(
-            primary: [
-              _action(ProfileActionKind.message),
-              _action(ProfileActionKind.call),
-              _action(ProfileActionKind.video),
-              more,
-            ],
-            overflow: overflow,
-          );
-        }
-        if (canCall) {
-          return ProfileActionLayout(
-            primary: [
-              _action(ProfileActionKind.message),
-              _action(ProfileActionKind.call),
-              mute,
-              more,
-            ],
-            overflow: [
-              if (canGift) _action(ProfileActionKind.gift),
-              _action(ProfileActionKind.secretChat),
-              _action(ProfileActionKind.share),
-              _action(ProfileActionKind.report, destructive: true),
-              _action(ProfileActionKind.block, destructive: true),
-            ],
-          );
-        }
-        return ProfileActionLayout(
-          primary: [
-            _action(ProfileActionKind.message),
-            mute,
-            if (canGift)
-              _action(ProfileActionKind.gift)
-            else
-              _action(ProfileActionKind.share),
-            more,
-          ],
-          overflow: [
-            _action(ProfileActionKind.secretChat),
-            if (canGift) _action(ProfileActionKind.share),
-            _action(ProfileActionKind.report, destructive: true),
-            _action(ProfileActionKind.block, destructive: true),
-          ],
-        );
-      }
+      ];
+      return ProfileActionLayout(
+        primary: [
+          if (!unavailable) _action(ProfileActionKind.message),
+          if (calls) _action(ProfileActionKind.call) else mute,
+          _action(ProfileActionKind.search),
+          if (extras.isNotEmpty) more,
+        ],
+        overflow: extras,
+      );
     case PeerProfileMode.bot:
       return ProfileActionLayout(
         primary: [
@@ -197,84 +183,39 @@ ProfileActionLayout profileActionLayoutFor({
         ],
       );
     case PeerProfileMode.group:
-      if (!isMember) {
-        return ProfileActionLayout(
-          primary: [
-            _action(ProfileActionKind.join),
-            mute,
-            _action(ProfileActionKind.report, destructive: true),
-            more,
-          ],
-          overflow: [
-            if (canGift) _action(ProfileActionKind.gift),
-            _action(ProfileActionKind.share),
-            _action(ProfileActionKind.qrCode),
-          ],
-        );
-      }
-      return ProfileActionLayout(
-        primary: [
-          _action(ProfileActionKind.message),
-          mute,
-          if (canPromote)
-            promoteAction
-          else if (hasDiscuss)
-            _action(ProfileActionKind.discuss)
-          else
-            _action(ProfileActionKind.share),
-          more,
-        ],
-        overflow: [
-          if (canBoost) _action(ProfileActionKind.boost),
-          if (canGift) _action(ProfileActionKind.gift),
-          if (hasDiscuss) _action(ProfileActionKind.share),
-          if (canPromote && hasDiscuss) _action(ProfileActionKind.discuss),
-          _action(ProfileActionKind.qrCode),
-          _action(ProfileActionKind.leave, destructive: true),
-          _action(ProfileActionKind.report, destructive: true),
-        ],
-      );
     case PeerProfileMode.channel:
-      if (!isMember) {
-        return ProfileActionLayout(
-          primary: [
-            if (canDm) _action(ProfileActionKind.dmMessage),
-            _action(ProfileActionKind.join),
-            mute,
-            if (!canDm) _action(ProfileActionKind.report, destructive: true),
-            more,
-          ],
-          overflow: [
-            if (canDm) _action(ProfileActionKind.report, destructive: true),
-            if (canGift) _action(ProfileActionKind.gift),
-            _action(ProfileActionKind.share),
-            _action(ProfileActionKind.qrCode),
-          ],
-        );
-      }
-      final channelOverflow = <ProfileActionSpec>[
-        if (canPromote) _action(ProfileActionKind.share),
+      final channel = mode == PeerProfileMode.channel;
+      final dm = channel && canDm;
+      final promoted = canPromote && isMember;
+      final extras = [
+        if (dm && !isMember && canJoin) _action(ProfileActionKind.join),
         if (hasDiscuss) _action(ProfileActionKind.discuss),
-        if (canBoost) _action(ProfileActionKind.boost),
+        if (canShare) _action(ProfileActionKind.share),
+        if (promoted && (!channel || dm)) promoteAction,
+        if (canBoost && isMember) _action(ProfileActionKind.boost),
         if (canGift) _action(ProfileActionKind.gift),
-        if (hasSimilarChannels) _action(ProfileActionKind.similarChannels),
-        _action(ProfileActionKind.qrCode),
-        _action(ProfileActionKind.leave, destructive: true),
-        _action(ProfileActionKind.report, destructive: true),
+        if (channel && hasSimilarChannels)
+          _action(ProfileActionKind.similarChannels),
+        if (canShare) _action(ProfileActionKind.qrCode),
+        if (isMember && canLeave)
+          _action(ProfileActionKind.leave, destructive: true),
+        if (canReport) _action(ProfileActionKind.report, destructive: true),
       ];
       return ProfileActionLayout(
         primary: [
-          if (canDm) _action(ProfileActionKind.dmMessage),
+          if (dm)
+            _action(ProfileActionKind.dmMessage)
+          else if (!isMember && canJoin)
+            _action(ProfileActionKind.join)
+          else if (isMember && !channel)
+            _action(ProfileActionKind.message)
+          else if (promoted)
+            promoteAction,
           mute,
-          if (canDm)
-            (canPromote ? promoteAction : _action(ProfileActionKind.share))
-          else if (canPromote)
-            promoteAction
-          else
-            _action(ProfileActionKind.share),
-          more,
+          _action(ProfileActionKind.search),
+          if (extras.isNotEmpty) more,
         ],
-        overflow: channelOverflow,
+        overflow: extras,
       );
     case PeerProfileMode.myProfile:
       return const ProfileActionLayout(primary: []);
@@ -373,6 +314,22 @@ List<PeerProfileTabSpec> profileTabsFor({
   );
 
   switch (mode) {
+    case PeerProfileMode.secret:
+      return [media, files, links, music, voice, gifs];
+    case PeerProfileMode.saved:
+      return [
+        const PeerProfileTabSpec(
+          kind: PeerProfileTabKind.savedMessages,
+          labelKey: AppStringKeys.chatsSearchSectionChats,
+        ),
+        media,
+        files,
+        links,
+        music,
+        polls,
+        voice,
+        gifs,
+      ];
     // Official shared superset. Presence probing removes empty entries.
     case PeerProfileMode.user:
     case PeerProfileMode.myProfile:

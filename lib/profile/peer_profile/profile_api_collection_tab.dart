@@ -319,10 +319,6 @@ class ProfileApiCollectionTab extends StatefulWidget {
     : kind = ProfileApiCollectionKind.botPreviews,
       chatId = 0;
 
-  const ProfileApiCollectionTab.savedMessages({super.key, required this.chatId})
-    : kind = ProfileApiCollectionKind.savedMessages,
-      userId = 0;
-
   const ProfileApiCollectionTab.similarChannels({
     super.key,
     required this.chatId,
@@ -345,7 +341,6 @@ class ProfileApiCollectionTab extends StatefulWidget {
 enum ProfileApiCollectionKind {
   stories,
   botPreviews,
-  savedMessages,
   similarChannels,
   similarBots,
 }
@@ -430,7 +425,7 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
         if (widget.kind == ProfileApiCollectionKind.botPreviews) {
           _previews = BotMediaPreview.fromResponse(result);
         } else {
-          _items = bots ?? _itemsFrom(result);
+          _items = bots ?? const [];
         }
         _loading = false;
       });
@@ -455,10 +450,6 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
       '@type': 'getBotMediaPreviews',
       'bot_user_id': widget.userId,
     },
-    ProfileApiCollectionKind.savedMessages => {
-      '@type': 'loadSavedMessagesTopics',
-      'limit': 100,
-    },
     ProfileApiCollectionKind.similarChannels => throw StateError(
       'Similar channels use the entity loader.',
     ),
@@ -467,26 +458,6 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
       'bot_user_id': widget.userId,
     },
   };
-
-  List<Map<String, dynamic>> _itemsFrom(Map<String, dynamic> result) {
-    final items = switch (widget.kind) {
-      ProfileApiCollectionKind.stories => const <Map<String, dynamic>>[],
-      ProfileApiCollectionKind.botPreviews => const <Map<String, dynamic>>[],
-      ProfileApiCollectionKind.savedMessages => result.objects('topics')?.where(
-        (topic) {
-          final type = topic.obj('type');
-          return type?.type == 'savedMessagesTopicTypeSavedFromChat' &&
-              type?.int64('chat_id') == widget.chatId;
-        },
-      ).toList(),
-      ProfileApiCollectionKind.similarChannels =>
-        const <Map<String, dynamic>>[],
-      ProfileApiCollectionKind.similarBots => throw StateError(
-        'Resolve bot users first',
-      ),
-    };
-    return items ?? const [];
-  }
 
   void _reloadStories() {
     final generation = ++_requestGeneration;
@@ -772,7 +743,6 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
           ProfileApiCollectionKind.botPreviews => throw StateError(
             'Bot previews use the media grid.',
           ),
-          ProfileApiCollectionKind.savedMessages => 'Saved messages',
           ProfileApiCollectionKind.similarChannels => throw StateError(
             'Similar channels use resolved entity rows.',
           ),

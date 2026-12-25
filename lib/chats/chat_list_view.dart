@@ -1594,11 +1594,7 @@ class _ChatListViewState extends State<ChatListView> {
           : AppStringKeys.chatListDeleteChatQuestion,
       message: isSecret
           ? AppStrings.t(AppStringKeys.secretChatDeleteConfirm)
-          : isChannel
-          ? AppStrings.t(AppStringKeys.topicChatLeaveChannelConfirm, {
-              'value1': title,
-            })
-          : isGroup
+          : isChannel || isGroup
           ? AppStrings.t(
               AppStringKeys.chatListLeaveAndDeleteGroupConfirmation,
               {'value1': title},
