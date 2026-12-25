@@ -158,6 +158,7 @@ class DocumentFileRow extends StatefulWidget {
     this.uploadGlyph,
     this.compact = false,
     this.onOpenBuiltin,
+    this.revealOnContextGesture = true,
     this.trailing,
   });
 
@@ -175,6 +176,7 @@ class DocumentFileRow extends StatefulWidget {
 
   /// Slightly smaller glyph for album / topic rows.
   final bool compact;
+  final bool revealOnContextGesture;
 
   /// When set, a completed download opens with this in-app action instead of
   /// the system file opener (used for image / video documents in chats). The
@@ -724,10 +726,16 @@ class _DocumentFileRowState extends State<DocumentFileRow> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => unawaited(_onRowTap()),
-      onSecondaryTap: isDesktopPlatform && _phase == _DocPhase.done
+      onSecondaryTap:
+          widget.revealOnContextGesture &&
+              isDesktopPlatform &&
+              _phase == _DocPhase.done
           ? () => unawaited(_revealDone())
           : null,
-      onLongPress: isDesktopPlatform && _phase == _DocPhase.done
+      onLongPress:
+          widget.revealOnContextGesture &&
+              isDesktopPlatform &&
+              _phase == _DocPhase.done
           ? () => unawaited(_revealDone())
           : null,
       child: Row(

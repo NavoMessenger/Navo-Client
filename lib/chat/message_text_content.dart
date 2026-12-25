@@ -23,6 +23,7 @@ class MessageTextContent extends StatelessWidget {
     this.footer,
     this.selectionMode = false,
     this.onTap,
+    this.onMessageMenu,
     this.onSelectionChanged,
     this.onRequestTextSelection,
     this.onBotCommandTap,
@@ -41,6 +42,7 @@ class MessageTextContent extends StatelessWidget {
   final double fontSize;
   final Widget? footer;
   final VoidCallback? onTap;
+  final ValueChanged<Offset?>? onMessageMenu;
   final ValueChanged<MessageTextSelection>? onSelectionChanged;
   final VoidCallback? onRequestTextSelection;
   final ValueChanged<String>? onBotCommandTap;
@@ -55,7 +57,9 @@ class MessageTextContent extends StatelessWidget {
           fontFamily: typeface?.fontFamily,
           fontFamilyFallback: typeface?.fontFamilyFallback,
         );
-    final body = DefaultTextStyle(
+    final allowSelection =
+        selectable && (selectionMode || !entities.any((e) => e.isCustomEmoji));
+    Widget body = DefaultTextStyle(
       style: style,
       child: TelegramRichText(
         text: text,
@@ -67,9 +71,7 @@ class MessageTextContent extends StatelessWidget {
         overflow: overflow,
         chatId: chatId,
         chatTitle: chatTitle,
-        selectable:
-            selectable &&
-            (selectionMode || !entities.any((e) => e.isCustomEmoji)),
+        selectable: allowSelection,
         enableLinkActionsInSelection: isDesktopPlatform,
         suppressContextMenu: !isDesktopPlatform,
         animationsActive: animationsActive,
@@ -80,6 +82,24 @@ class MessageTextContent extends StatelessWidget {
         onOpenCustomEmoji: onOpenCustomEmoji,
       ),
     );
+    final showMenu = onMessageMenu;
+    if (allowSelection && !selectionMode && showMenu != null) {
+      // Join the gesture arena before SelectableText. A childless translucent
+      // detector lets taps, drags and link hit tests reach the text underneath.
+      body = Stack(
+        children: [
+          body,
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              excludeFromSemantics: true,
+              onLongPress: () => showMenu(null),
+              onSecondaryTapUp: (details) => showMenu(details.globalPosition),
+            ),
+          ),
+        ],
+      );
+    }
     if (footer == null) return body;
     return MessageBodyLayout(
       body: body,

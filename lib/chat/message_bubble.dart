@@ -312,6 +312,9 @@ class _MessageBubbleState extends State<MessageBubble> {
     }
   }
 
+  void _showTextMenu(Offset? anchor) =>
+      _handleLongPress(MessageActionSource.normal, anchor);
+
   void _handleLongPress([
     MessageActionSource source = MessageActionSource.normal,
     Offset? desktopAnchor,
@@ -459,9 +462,12 @@ class _MessageBubbleState extends State<MessageBubble> {
       child: GestureDetector(
         key: _bubbleKey,
         behavior: HitTestBehavior.deferToChild,
-        onSecondaryTapDown: (event) =>
-            _handleLongPress(MessageActionSource.normal, event.globalPosition),
-        onLongPress: widget.textSelectMode && _selectedText.trim().isEmpty
+        onSecondaryTapUp: widget.onLongPress == null
+            ? null
+            : (event) => _showTextMenu(event.globalPosition),
+        onLongPress:
+            widget.onLongPress == null ||
+                widget.textSelectMode && _selectedText.trim().isEmpty
             ? null
             : _handleLongPress,
         child: _contentBody(outgoing),
@@ -1836,6 +1842,7 @@ class _MessageBubbleState extends State<MessageBubble> {
           chatTitle: widget.peerTitle,
           selectable: isDesktopPlatform || widget.textSelectMode,
           selectionMode: widget.textSelectMode,
+          onMessageMenu: widget.onLongPress == null ? null : _showTextMenu,
           animationsActive: widget.animationsActive,
           onOpenCustomEmoji: widget.onOpenCustomEmoji,
           onBotCommandTap: widget.onBotCommandTap,
@@ -2478,7 +2485,6 @@ class _MessageBubbleState extends State<MessageBubble> {
         peerTitle: widget.peerTitle,
         animationsActive: widget.animationsActive,
         onOpenReply: widget.onOpenReply,
-        onCopy: _copyMonospaceText,
       );
 
   Color _inlineMetaColor(bool outgoing) => outgoing
@@ -2509,6 +2515,7 @@ class _MessageBubbleState extends State<MessageBubble> {
       chatTitle: widget.peerTitle,
       selectable: isDesktopPlatform || widget.textSelectMode,
       selectionMode: widget.textSelectMode,
+      onMessageMenu: widget.onLongPress == null ? null : _showTextMenu,
       onTap: onTap,
       animationsActive: widget.animationsActive,
       onOpenCustomEmoji: widget.onOpenCustomEmoji,
@@ -2527,10 +2534,6 @@ class _MessageBubbleState extends State<MessageBubble> {
           : null,
     ),
   ];
-
-  void _copyMonospaceText(String text) {
-    unawaited(Clipboard.setData(ClipboardData(text: text)));
-  }
 
   int _cachePx(double logical) =>
       (logical * MediaQuery.devicePixelRatioOf(context)).ceil();
@@ -2581,6 +2584,7 @@ class _MessageBubbleState extends State<MessageBubble> {
       chatTitle: widget.peerTitle,
       selectable: isDesktopPlatform || widget.textSelectMode,
       selectionMode: widget.textSelectMode,
+      onMessageMenu: widget.onLongPress == null ? null : _showTextMenu,
       animationsActive: widget.animationsActive,
       onOpenCustomEmoji: widget.onOpenCustomEmoji,
       onToggleTranslation: _toggleTranslationView,
@@ -2811,7 +2815,7 @@ class _MessageBubbleState extends State<MessageBubble> {
     final media = GestureDetector(
       onTap: () => widget.onPlayVideo?.call(message),
       onLongPress: () => _handleLongPress(MessageActionSource.video),
-      onSecondaryTapDown: (details) =>
+      onSecondaryTapUp: (details) =>
           _handleLongPress(MessageActionSource.video, details.globalPosition),
       child: SizedBox(
         width: size.width,
@@ -2884,7 +2888,7 @@ class _MessageBubbleState extends State<MessageBubble> {
     final media = GestureDetector(
       onTap: () => widget.onPlayVideo?.call(message),
       onLongPress: () => _handleLongPress(MessageActionSource.video),
-      onSecondaryTapDown: (details) =>
+      onSecondaryTapUp: (details) =>
           _handleLongPress(MessageActionSource.video, details.globalPosition),
       child: SizedBox(
         width: size.width,
@@ -4126,11 +4130,15 @@ class _MessageBubbleState extends State<MessageBubble> {
                   widget.onOpenImage?.call(message);
                 }
               },
-              onLongPress: () => _handleLongPress(
-                videoDoc
-                    ? MessageActionSource.video
-                    : MessageActionSource.normal,
-              ),
+              onLongPress: videoDoc
+                  ? () => _handleLongPress(MessageActionSource.video)
+                  : null,
+              onSecondaryTapUp: videoDoc
+                  ? (details) => _handleLongPress(
+                      MessageActionSource.video,
+                      details.globalPosition,
+                    )
+                  : null,
               child: SizedBox(
                 width: previewSize.width,
                 height: previewSize.height,
@@ -4190,6 +4198,7 @@ class _MessageBubbleState extends State<MessageBubble> {
             const SizedBox(height: 10),
           ],
           DocumentFileRow(
+            revealOnContextGesture: widget.onLongPress == null,
             doc: doc,
             chatId: message.chatId,
             messageId: message.id,

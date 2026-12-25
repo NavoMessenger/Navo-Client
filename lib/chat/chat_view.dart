@@ -7377,7 +7377,6 @@ class _ChatViewState extends State<ChatView>
         outgoing: outgoing,
         peerTitle: _vm.peerTitle,
         onOpenReply: _openReplyQuote,
-        onCopy: (text) => Clipboard.setData(ClipboardData(text: text)),
       );
 
   Widget _fileGroupGallery(
@@ -7401,8 +7400,6 @@ class _ChatViewState extends State<ChatView>
         captionMessage != null &&
         _selection.textSelectingMessageId != null &&
         group.any((message) => message.id == _selection.textSelectingMessageId);
-    final captionSelectionSurface =
-        textSelectingCaption || (isDesktopPlatform && captionMessage != null);
     final commentHost =
         commentMessage ?? _albumCommentMessage(group, captionMessage);
     final showComments = _albumShowsComments(group);
@@ -7423,10 +7420,8 @@ class _ChatViewState extends State<ChatView>
 
         return GestureDetector(
           behavior: HitTestBehavior.translucent,
-          onLongPress: _isSelecting || captionSelectionSurface
-              ? null
-              : showMenu,
-          onSecondaryTapDown: !_isSelecting
+          onLongPress: _isSelecting || textSelectingCaption ? null : showMenu,
+          onSecondaryTapUp: !_isSelecting
               ? (details) => showMenu(details.globalPosition)
               : null,
           child: Container(
@@ -7497,6 +7492,7 @@ class _ChatViewState extends State<ChatView>
                         ),
                         const SizedBox(height: 8),
                         _albumCaptionFooter(
+                          onMessageMenu: _isSelecting ? null : showMenu,
                           captionMessage: captionMessage,
                           metaMessage: group.last,
                           group: group,
@@ -7666,13 +7662,14 @@ class _ChatViewState extends State<ChatView>
         key: rowKey,
         behavior: HitTestBehavior.opaque,
         onLongPress: _isSelecting ? null : showMenu,
-        onSecondaryTapDown: !_isSelecting
+        onSecondaryTapUp: !_isSelecting
             ? (details) => showMenu(details.globalPosition)
             : null,
         child: Row(
           children: [
             Expanded(
               child: DocumentFileRow(
+                revealOnContextGesture: false,
                 doc: doc,
                 chatId: message.chatId,
                 messageId: message.id,
@@ -7717,7 +7714,7 @@ class _ChatViewState extends State<ChatView>
         if (music != null) MusicPlayerController.shared.play(message);
       },
       onLongPress: _isSelecting ? null : showMenu,
-      onSecondaryTapDown: !_isSelecting
+      onSecondaryTapUp: !_isSelecting
           ? (details) => showMenu(details.globalPosition)
           : null,
       child: Row(
@@ -7904,8 +7901,6 @@ class _ChatViewState extends State<ChatView>
         captionMessage != null &&
         _selection.textSelectingMessageId != null &&
         group.any((message) => message.id == _selection.textSelectingMessageId);
-    final captionSelectionSurface =
-        textSelectingCaption || (isDesktopPlatform && captionMessage != null);
     final hasCaption = captionMessage != null;
     final above = captionMessage?.captionAboveMedia == true;
     final hasReactions = _albumMergedReactions(group).isNotEmpty;
@@ -7932,10 +7927,8 @@ class _ChatViewState extends State<ChatView>
         return GestureDetector(
           // Cover caption / padding; image tiles keep their own long-press handlers.
           behavior: HitTestBehavior.translucent,
-          onLongPress: _isSelecting || captionSelectionSurface
-              ? null
-              : showMenu,
-          onSecondaryTapDown: !_isSelecting
+          onLongPress: _isSelecting || textSelectingCaption ? null : showMenu,
+          onSecondaryTapUp: !_isSelecting
               ? (details) => showMenu(details.globalPosition)
               : null,
           child: Container(
@@ -7978,6 +7971,7 @@ class _ChatViewState extends State<ChatView>
                       ],
                       if (hasCaption && above)
                         _albumCaptionFooter(
+                          onMessageMenu: _isSelecting ? null : showMenu,
                           captionMessage: captionMessage,
                           metaMessage: group.last,
                           group: group,
@@ -8028,6 +8022,7 @@ class _ChatViewState extends State<ChatView>
                       ),
                       if (hasCaption && !above)
                         _albumCaptionFooter(
+                          onMessageMenu: _isSelecting ? null : showMenu,
                           captionMessage: captionMessage,
                           metaMessage: group.last,
                           group: group,
@@ -8064,6 +8059,7 @@ class _ChatViewState extends State<ChatView>
   }
 
   Widget _albumCaptionFooter({
+    required ValueChanged<Offset?>? onMessageMenu,
     required ChatMessage captionMessage,
     required ChatMessage metaMessage,
     required List<ChatMessage> group,
@@ -8080,6 +8076,7 @@ class _ChatViewState extends State<ChatView>
       padding: padding,
       child: StatefulBuilder(
         builder: (context, updateCaption) => MessageCaptionContent(
+          onMessageMenu: onMessageMenu,
           message: captionMessage,
           outgoing: outgoing,
           chatTitle: _vm.peerTitle,
@@ -8402,7 +8399,7 @@ class _ChatViewState extends State<ChatView>
             }
           },
           onLongPress: _isSelecting ? null : showMenu,
-          onSecondaryTapDown: !_isSelecting
+          onSecondaryTapUp: !_isSelecting
               ? (details) => showMenu(details.globalPosition)
               : null,
           child: SizedBox(

@@ -21,6 +21,7 @@ class MessageCaptionContent extends StatelessWidget {
     this.metadata,
     this.reactions,
     this.onToggleTranslation,
+    this.onMessageMenu,
     this.onSelectionChanged,
     this.onOpenCustomEmoji,
     this.onBotCommandTap,
@@ -34,6 +35,7 @@ class MessageCaptionContent extends StatelessWidget {
   final String chatTitle;
   final Widget? metadata, reactions;
   final VoidCallback? onToggleTranslation;
+  final ValueChanged<Offset?>? onMessageMenu;
   final ValueChanged<MessageTextSelection>? onSelectionChanged;
   final ValueChanged<int>? onOpenCustomEmoji;
   final ValueChanged<String>? onBotCommandTap;
@@ -57,6 +59,7 @@ class MessageCaptionContent extends StatelessWidget {
       chatTitle: chatTitle,
       selectable: selectable,
       selectionMode: selectionMode,
+      onMessageMenu: onMessageMenu,
       animationsActive: animationsActive,
       onSelectionChanged: onSelectionChanged,
       onBotCommandTap: onBotCommandTap,
@@ -107,13 +110,11 @@ class MessageReplyContent extends StatefulWidget {
     this.peerTitle = '',
     this.animationsActive = true,
     this.onOpenReply,
-    this.onCopy,
   });
   final ChatMessage message;
   final bool outgoing, animationsActive;
   final String peerTitle;
   final ValueChanged<ChatMessage>? onOpenReply;
-  final ValueChanged<String>? onCopy;
   @override
   State<MessageReplyContent> createState() => _MessageReplyContentState();
 }
@@ -205,10 +206,6 @@ class _MessageReplyContentState extends State<MessageReplyContent> {
       onTap: targetId == null || message.replyToMissing
           ? null
           : () => widget.onOpenReply?.call(message),
-      onLongPress: () {
-        final text = (message.replyToPreview ?? '').trim();
-        if (text.isNotEmpty) widget.onCopy?.call(text);
-      },
       child: Container(
         key: ValueKey('reply-quote-${message.id}'),
         width: double.infinity,
