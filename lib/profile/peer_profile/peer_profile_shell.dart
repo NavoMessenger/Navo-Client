@@ -60,7 +60,7 @@ class PeerProfileShell extends StatefulWidget {
     this.headerTrailing,
     this.initialTab = 0,
     this.preferredInitialTabKind,
-    this.compactTabs = false,
+    this.botProfile = false,
     this.maxWidth = 760,
     this.loading = false,
     this.errorKey,
@@ -119,7 +119,7 @@ class PeerProfileShell extends StatefulWidget {
 
   /// Used when asynchronously discovered, until the user chooses a tab.
   final PeerProfileTabKind? preferredInitialTabKind;
-  final bool compactTabs;
+  final bool botProfile;
   final double maxWidth;
   final bool loading;
   final String? errorKey;
@@ -315,7 +315,7 @@ class _PeerProfileShellState extends State<PeerProfileShell>
     final titleColor = readableForeground(appBarBg, preferred: c.textPrimary);
     final lightFg = titleColor == Colors.white;
     final profileTabCanvas = opaqueSurfaceColor(context, elevated: true);
-    final compactTabs = widget.compactTabs && tabs.length <= 3;
+    final compactTabs = widget.botProfile && tabs.length <= 3;
 
     return RepaintBoundary(
       child: Center(
@@ -435,17 +435,18 @@ class _PeerProfileShellState extends State<PeerProfileShell>
                         color: appBarBg.withValues(alpha: lightFg ? 1 : 0),
                         child: ProfileActionsBar(
                           actions: widget.actions,
+                          circular: widget.botProfile,
                           onAction: widget.onAction,
                           onColoredHeader: lightFg,
                         ),
                       ),
                     ),
-                    if (widget.prominentAction != null)
-                      SliverToBoxAdapter(child: widget.prominentAction!),
                     if (widget.infoRows.isNotEmpty)
                       SliverToBoxAdapter(
                         child: ProfileInfoSection(rows: widget.infoRows),
                       ),
+                    if (widget.prominentAction != null)
+                      SliverToBoxAdapter(child: widget.prominentAction!),
                     if (tabs.isNotEmpty && controller != null)
                       SliverPersistentHeader(
                         pinned: true,

@@ -11,14 +11,41 @@ import '../../components/desktop.dart';
 import '../../components/modern_ui.dart';
 import '../../components/navo_feedback.dart';
 import '../../components/photo_avatar.dart';
+import '../../components/toast.dart';
 import '../../l10n/app_localizations.dart';
 import '../../moments/story_viewer_view.dart';
 import '../../tdlib/json_helpers.dart';
 import '../../tdlib/td_client.dart';
 import '../../tdlib/td_models.dart';
+import '../../tdlib/telegram_entity_store.dart';
 import '../../theme/app_theme.dart';
 import 'profile_tab_presence.dart';
 import 'similar_channels_tab.dart';
+
+/// getBotSimilarBots returns users.user_ids, ordered by relevance.
+Future<List<Map<String, dynamic>>> resolveSimilarBots(
+  Map<String, dynamic> response,
+  Future<Map<String, dynamic>> Function(int) getUser,
+) async {
+  final ids =
+      response.int64Array('user_ids') ?? response.int64Array('bot_user_ids');
+  if (ids == null) return response.objects('users') ?? const [];
+  final users = await Future.wait(
+    ids.where((id) => id > 0).toSet().map((id) async {
+      try {
+        final user = await getUser(id);
+        if (user.int64('id') == id && user.obj('type')?.type == 'userTypeBot')
+          return user;
+      } catch (_) {
+        // One unavailable bot must not hide the rest of the recommendations.
+      }
+      return null;
+    }),
+  );
+  final resolved = users.whereType<Map<String, dynamic>>().toList();
+  if (ids.isNotEmpty && resolved.isEmpty) throw StateError('No bots resolved');
+  return resolved;
+}
 
 @immutable
 class ProfileStoryTileModel {
@@ -392,11 +419,18 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
           accountSlot != TdClient.shared.activeSlot) {
         return;
       }
+      final bots = widget.kind == ProfileApiCollectionKind.similarBots
+          ? await resolveSimilarBots(result, TelegramEntityStore.shared.getUser)
+          : null;
+      if (!mounted ||
+          generation != _requestGeneration ||
+          accountSlot != TdClient.shared.activeSlot)
+        return;
       setState(() {
         if (widget.kind == ProfileApiCollectionKind.botPreviews) {
           _previews = BotMediaPreview.fromResponse(result);
         } else {
-          _items = _itemsFrom(result);
+          _items = bots ?? _itemsFrom(result);
         }
         _loading = false;
       });
@@ -447,12 +481,9 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
       ).toList(),
       ProfileApiCollectionKind.similarChannels =>
         const <Map<String, dynamic>>[],
-      ProfileApiCollectionKind.similarBots =>
-        result
-                .int64Array('bot_user_ids')
-                ?.map((id) => <String, dynamic>{'user_id': id, 'name': 'Bot'})
-                .toList() ??
-            result.objects('users'),
+      ProfileApiCollectionKind.similarBots => throw StateError(
+        'Resolve bot users first',
+      ),
     };
     return items ?? const [];
   }
@@ -711,6 +742,26 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
     final storyId = item.int64('id') ?? item.int64('story_id') ?? 0;
     final chatId = item.int64('chat_id') ?? 0;
     final userId = item.int64('user_id') ?? item.int64('id') ?? 0;
+    if (widget.kind == ProfileApiCollectionKind.similarBots) {
+      final name = TDParse.userName(item);
+      final username = TDParse.primaryUsername(item);
+      final details = [
+        if (username.isNotEmpty) '@$username',
+        TDParse.botMonthlyActiveUsersLabel(item),
+      ].where((part) => part.isNotEmpty).join(' · ');
+      return ListTile(
+        leading: PhotoAvatar(
+          title: name,
+          photo: TDParse.smallPhoto(item.obj('profile_photo')),
+        ),
+        title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: details.isEmpty
+            ? null
+            : Text(details, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: Icon(NavoGlyph.next(context)),
+        onTap: userId > 0 ? () => _openBot(context, userId, name) : null,
+      );
+    }
     final title =
         item.str('title') ??
         item.str('name') ??
@@ -725,7 +776,9 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
           ProfileApiCollectionKind.similarChannels => throw StateError(
             'Similar channels use resolved entity rows.',
           ),
-          ProfileApiCollectionKind.similarBots => 'Bot',
+          ProfileApiCollectionKind.similarBots => throw StateError(
+            'Use bot rows',
+          ),
         };
     return ListTile(
       shape: RoundedRectangleBorder(
@@ -733,11 +786,7 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
       ),
       tileColor: context.colors.card,
       title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      trailing:
-          (widget.kind == ProfileApiCollectionKind.stories ||
-              chatId != 0 ||
-              (widget.kind == ProfileApiCollectionKind.similarBots &&
-                  userId != 0))
+      trailing: (widget.kind == ProfileApiCollectionKind.stories || chatId != 0)
           ? Icon(NavoGlyph.next(context))
           : null,
       onTap: widget.kind == ProfileApiCollectionKind.stories && storyId != 0
@@ -747,20 +796,23 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
             )
           : chatId != 0
           ? () => NavoRouter.openChatById(context, chatId: chatId, title: title)
-          : widget.kind == ProfileApiCollectionKind.similarBots && userId != 0
-          ? () => _openBot(context, userId, title)
           : null,
     );
   }
 
   Future<void> _openBot(BuildContext context, int userId, String title) async {
+    final slot = TdClient.shared.activeSlot;
+    final generation = _requestGeneration;
     try {
       final chat = await TdClient.shared.query({
         '@type': 'createPrivateChat',
         'user_id': userId,
         'force': false,
       });
-      if (!context.mounted) return;
+      if (!context.mounted ||
+          slot != TdClient.shared.activeSlot ||
+          generation != _requestGeneration)
+        return;
       final chatId = chat.int64('id') ?? 0;
       if (chatId != 0) {
         NavoRouter.openChatById(
@@ -770,7 +822,11 @@ class _ProfileApiCollectionTabState extends State<ProfileApiCollectionTab> {
         );
       }
     } catch (_) {
-      // The profile remains usable if the bot was removed or is unavailable.
+      if (context.mounted &&
+          slot == TdClient.shared.activeSlot &&
+          generation == _requestGeneration) {
+        showToast(context, AppStringKeys.groupManagementLoadFailed);
+      }
     }
   }
 }

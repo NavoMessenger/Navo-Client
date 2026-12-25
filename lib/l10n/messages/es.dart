@@ -3363,6 +3363,7 @@ const esMessages = <String, String>{
   'peerProfileActionSetPhoto': "Set Photo",
   'peerProfileActionSettings': "Settings",
   'peerProfileActionShare': "Share",
+  'peerProfileBlockBot': "Bloquear bot",
   'peerProfileActionStop': "Stop",
   'peerProfileActionUnmute': "Unmute",
   'peerProfileActionVideo': "Video",

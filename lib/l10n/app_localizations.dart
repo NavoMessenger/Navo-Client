@@ -3020,6 +3020,7 @@ abstract final class AppStringKeys {
   static const peerProfileActionSetPhoto = 'peerProfileActionSetPhoto';
   static const peerProfileActionSettings = 'peerProfileActionSettings';
   static const peerProfileActionShare = 'peerProfileActionShare';
+  static const peerProfileBlockBot = 'peerProfileBlockBot';
   static const peerProfileActionStop = 'peerProfileActionStop';
   static const peerProfileActionBlock = 'peerProfileActionBlock';
   static const peerProfileActionAddToGroup = 'peerProfileActionAddToGroup';

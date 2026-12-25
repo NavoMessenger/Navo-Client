@@ -3390,6 +3390,7 @@ const zhHantMessages = <String, String>{
   'peerProfileActionSetPhoto': "設定頭像",
   'peerProfileActionSettings': "設定",
   'peerProfileActionShare': "分享",
+  'peerProfileBlockBot': "封鎖機器人",
   'peerProfileActionStop': "停止",
   'peerProfileActionBlock': "封鎖",
   'peerProfileActionAddToGroup': "加入群組",

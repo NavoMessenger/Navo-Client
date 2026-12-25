@@ -3366,6 +3366,7 @@ const frMessages = <String, String>{
   'peerProfileActionSetPhoto': "Set Photo",
   'peerProfileActionSettings': "Settings",
   'peerProfileActionShare': "Share",
+  'peerProfileBlockBot': "Bloquer le bot",
   'peerProfileActionStop': "Stop",
   'peerProfileActionUnmute': "Unmute",
   'peerProfileActionVideo': "Video",

@@ -3695,6 +3695,7 @@ const enMessages = <String, String>{
   'peerProfileActionSetPhoto': "Set Photo",
   'peerProfileActionSettings': "Settings",
   'peerProfileActionShare': "Share",
+  'peerProfileBlockBot': "Block Bot",
   'peerProfileActionStop': "Stop",
   'peerProfileActionBlock': "Block",
   'peerProfileActionAddToGroup': "Add to Group",

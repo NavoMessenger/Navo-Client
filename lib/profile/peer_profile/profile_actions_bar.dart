@@ -19,11 +19,13 @@ class ProfileActionsBar extends StatelessWidget {
     required this.actions,
     required this.onAction,
     this.onColoredHeader = false,
+    this.circular = false,
   });
 
   final List<ProfileActionSpec> actions;
   final ValueChanged<ProfileActionKind> onAction;
   final bool onColoredHeader;
+  final bool circular;
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +34,60 @@ class ProfileActionsBar extends StatelessWidget {
     final surface = onColoredHeader
         ? Colors.white.withValues(alpha: 0.18)
         : null;
+    if (circular) {
+      final labelColor = onColoredHeader ? Colors.white : c.textPrimary;
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 8, 14),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final action in actions)
+                  Expanded(
+                    child: DesktopClickable(
+                      onTap: () => onAction(action.kind),
+                      borderRadius: BorderRadius.circular(AppRadius.control),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox.square(
+                            dimension: 54,
+                            child: glassSurface(
+                              semantic: GlassSemantic.control,
+                              blur: GlassBlur.thin,
+                              borderRadius: BorderRadius.circular(27),
+                              child: Center(
+                                child: AppIcon(
+                                  action.icon,
+                                  size: 23,
+                                  color: c.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            AppStrings.t(action.labelKey),
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyle.caption(
+                              labelColor,
+                              weight: AppTextWeight.medium,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
       child: Row(

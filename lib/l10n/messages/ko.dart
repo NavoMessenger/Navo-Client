@@ -3121,6 +3121,7 @@ const koMessages = <String, String>{
   'peerProfileActionSetPhoto': "Set Photo",
   'peerProfileActionSettings': "Settings",
   'peerProfileActionShare': "Share",
+  'peerProfileBlockBot': "봇 차단",
   'peerProfileActionStop': "Stop",
   'peerProfileActionUnmute': "Unmute",
   'peerProfileActionVideo': "Video",

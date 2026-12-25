@@ -242,6 +242,41 @@ void main() {
       vm.dispose();
     },
   );
+  test(
+    'Start waits for empty history, preserves drafts and retries rejection',
+    () async {
+      var sends = 0;
+      final vm =
+          ChatViewModel(
+              chatId: 888,
+              title: 'bot',
+              markReadOnOpen: false,
+              conversationQuery: (req, _, _) async {
+                if (req['@type'] == 'sendMessage') {
+                  sends++;
+                  return {'@type': sends == 1 ? 'error' : 'message'};
+                }
+                return {'@type': 'messages', 'messages': []};
+              },
+            )
+            ..peerIsBot = true
+            ..initialLoaded = true;
+      addTearDown(vm.dispose);
+      expect(vm.showBotStart, isFalse);
+      await vm.loadLatestHistory();
+      expect(vm.showBotStart, isTrue);
+      vm.draft = 'unsent';
+      expect(await vm.sendBotStart(), isFalse);
+      expect(vm.draft, 'unsent');
+      vm.draft = '';
+      expect(await vm.sendBotStart(), isFalse);
+      expect(vm.showBotStart, isTrue);
+      final first = vm.sendBotStart();
+      expect(await vm.sendBotStart(), isFalse);
+      expect(await first, isTrue);
+      expect(sends, 2);
+    },
+  );
   test('description only follows confirmed empty network history', () async {
     var fail = true;
     var response = <String, dynamic>{'@type': 'messages', 'messages': []};

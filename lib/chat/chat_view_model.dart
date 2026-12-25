@@ -753,8 +753,7 @@ class ChatViewModel extends ChangeNotifier {
     _replyMessageLoads.clear();
     _lifecycleSlot = slot;
     _lifecycleClientId = clientId;
-    _replyMarkupRevision++;
-    _updateDefaultReplyMarkup(_defaultReplyMarkupId);
+    _updateDefaultReplyMarkup(_defaultReplyMarkupId, live: true);
     _postOpenWorkStarted = false;
     _headerEnrichmentStarted = false;
     // Pinned messages belong to the previous transcript scope. Clear them
@@ -1332,7 +1331,7 @@ class ChatViewModel extends ChangeNotifier {
   bool initialLoaded = false; // first history page (+ unread boundary) is in
   BotDescription? botDescription;
   bool _confirmedEmptyBotHistory = false;
-  bool get showBotDescription =>
+  bool get _emptyBotConversation =>
       peerIsBot &&
       !isGroup &&
       !isThreadMode &&
@@ -1341,7 +1340,20 @@ class ChatViewModel extends ChangeNotifier {
       historyFailure == null &&
       _confirmedEmptyBotHistory &&
       _allMessages.isEmpty &&
-      messages.isEmpty &&
+      messages.isEmpty;
+  bool get showBotStart =>
+      _emptyBotConversation &&
+      !botStartSent &&
+      canSendBasicMessages &&
+      !isTelegramTosRestricted &&
+      !isPeerRestricted &&
+      !isPeerBlockedByMe &&
+      !isPeerDeleted &&
+      draft.isEmpty &&
+      composerReplyTo == null &&
+      activeReplyKeyboard == null;
+  bool get showBotDescription =>
+      _emptyBotConversation &&
       botDescription != null &&
       !botDescription!.isEmpty;
   bool anchoredHistory = false; // transcript is centered on an arbitrary target
@@ -1704,8 +1716,17 @@ class ChatViewModel extends ChangeNotifier {
   ReplyKeyboardMarkup? activeReplyKeyboard;
   int? keyboardMessageId;
   int _defaultReplyMarkupId = 0;
+  // A chat has one current markup, independent of the loaded history window.
+  Map<String, dynamic>? _currentMarkupSource;
+  void _clearMarkupSource() {
+    _currentMarkupSource = null;
+    _forceReply = null;
+    activeReplyKeyboard = null;
+    keyboardMessageId = null;
+  }
+
   int _replyMarkupRevision = 0;
-  int _dismissedForceReplyId = 0;
+  int _dismissedMarkupId = 0;
 
   int get _forceReplyAccount => meId ?? int.tryParse(accountId ?? '') ?? 0;
 
@@ -1746,18 +1767,18 @@ class ChatViewModel extends ChangeNotifier {
     if (id != _defaultReplyMarkupId || live) {
       _replyMarkupRevision++;
       _defaultReplyMarkupId = id;
-      _forceReply = null;
+      _clearMarkupSource();
     }
-    if (id <= 0 || id == _dismissedForceReplyId) return;
+    if (id <= 0 || id == _dismissedMarkupId) return;
     if (raw != null) {
-      _applyForceReplySource(raw);
+      _applyDefaultMarkupSource(raw);
       return;
     }
-    if (_forceReply != null) return;
+    if (_currentMarkupSource != null) return;
     final loaded = _messageById(id);
     final payload = loaded == null ? null : _historyChanges.payload(loaded);
     if (payload != null) {
-      _applyForceReplySource(payload, message: loaded);
+      _applyDefaultMarkupSource(payload, message: loaded);
       return;
     }
     final owner = _ownedLifecycle();
@@ -1777,10 +1798,10 @@ class ChatViewModel extends ChangeNotifier {
         }, owner.clientId);
         if (!_isLifecycleCurrent(owner) ||
             revision != _replyMarkupRevision ||
-            _forceReply != null) {
+            _currentMarkupSource != null) {
           return;
         }
-        if (_applyForceReplySource(message)) _publishComposer();
+        if (_applyDefaultMarkupSource(message)) _publishComposer();
       } catch (_) {
         // The message can have been removed or be unavailable in this chat.
       } finally {
@@ -1791,7 +1812,7 @@ class ChatViewModel extends ChangeNotifier {
     }());
   }
 
-  bool _applyForceReplySource(
+  bool _applyDefaultMarkupSource(
     Map<String, dynamic> raw, {
     ChatMessage? message,
   }) {
@@ -1799,44 +1820,44 @@ class ChatViewModel extends ChangeNotifier {
     if (id == null ||
         id <= 0 ||
         id != _defaultReplyMarkupId ||
-        id == _dismissedForceReplyId ||
+        id == _dismissedMarkupId ||
         _deletedMessageIds.contains(id) ||
         raw.int64('chat_id') != chatId) {
       return false;
     }
-    final placeholder = TDParse.forceReplyPlaceholder(raw.obj('reply_markup'));
-    if (placeholder == null) {
-      _forceReply = null;
-      return false;
-    }
     final topic = _rawMessageThreadId(raw) ?? 0;
-    if (_wasDismissed(id, topic)) {
-      _dismissedForceReplyId = id;
-      _forceReply = null;
+    if (topic != (messageThreadId ?? 0) || _wasDismissed(id, topic)) {
       return false;
     }
     final target = message ?? TDParse.message(raw);
-    if (target == null || target.isOutgoing) return false;
-    _forceReply = (
-      message: target,
-      topicId: topic,
-      placeholder: placeholder,
-    );
+    if (target == null || target.isOutgoing || _isBlockedMessage(target)) {
+      return false;
+    }
+    _currentMarkupSource = raw;
+    final markup = raw.obj('reply_markup');
+    final keyboard = TDParse.replyKeyboardMarkup(markup);
+    activeReplyKeyboard = keyboard?.isPersonal == true ? keyboard : null;
+    keyboardMessageId = activeReplyKeyboard == null ? null : id;
+    final placeholder = TDParse.forceReplyPlaceholder(markup);
+    if (placeholder == null) {
+      _forceReply = null;
+      return true;
+    }
+    _forceReply = (message: target, topicId: topic, placeholder: placeholder);
     if (_ownedLifecycle() != null) _resolveSendersIfNeeded([target]);
     return true;
   }
 
-  void _dismissForceReply(int id) {
+  void _dismissDefaultMarkup(int id) {
     final prompt = _forceReply;
-    if (prompt == null || prompt.message.id != id) return;
+    if (prompt?.message.id != id && keyboardMessageId != id) return;
+    final topic = prompt?.topicId ?? messageThreadId ?? 0;
     final account = _forceReplyAccount;
     if (account > 0) {
-      unawaited(
-        forceReplyDismissals?.remember(account, chatId, prompt.topicId, id),
-      );
+      unawaited(forceReplyDismissals?.remember(account, chatId, topic, id));
     }
-    _forceReply = null;
-    _dismissedForceReplyId = id;
+    _clearMarkupSource();
+    _dismissedMarkupId = id;
     _replyMarkupRevision++;
     final owner = _ownedLifecycle();
     if (owner == null || !_isLifecycleCurrent(owner)) return;
@@ -2207,6 +2228,13 @@ class ChatViewModel extends ChangeNotifier {
   String get inputPlaceholder {
     final placeholder = isForceReplyActive ? _forceReply?.placeholder : null;
     if (placeholder != null && placeholder.isNotEmpty) return placeholder;
+    final hint = activeReplyKeyboard?.inputFieldPlaceholder;
+    if (editingMessage == null &&
+        replyTo == null &&
+        hint != null &&
+        hint.isNotEmpty) {
+      return hint;
+    }
     return isSecretChat && messageAutoDeleteTime > 0
         ? AppStrings.t(AppStringKeys.chatAutoDeleteCountdown, {
             'value1': TDParse.formatDuration(messageAutoDeleteTime),
@@ -2335,7 +2363,7 @@ class ChatViewModel extends ChangeNotifier {
       isPeerRestricted,
       isPeerBlockedByMe,
       sendDisabledReason,
-      initialLoaded && messages.isEmpty && peerIsBot && !botStartSent,
+      showBotStart,
     ];
   }
 
@@ -2719,7 +2747,7 @@ class ChatViewModel extends ChangeNotifier {
     if (reply != null) {
       if (replyTo?.id == reply.messageId) replyTo = null;
       if (_activeForceReply?.id == reply.messageId) {
-        _dismissForceReply(reply.messageId);
+        _dismissDefaultMarkup(reply.messageId);
       }
     }
     pendingScheduleDate = null;
@@ -2845,7 +2873,7 @@ class ChatViewModel extends ChangeNotifier {
     if (clientId == null || clientId == 0) return;
     if (_lifecycleClientId != null && _lifecycleClientId != clientId) {
       _updateDefaultReplyMarkup(0, live: true);
-      _dismissedForceReplyId = 0;
+      _dismissedMarkupId = 0;
     }
     final lifecycle = (
       slot: slot,
@@ -3306,10 +3334,10 @@ class ChatViewModel extends ChangeNotifier {
       final me = await _queryTo({'@type': 'getMe'}, lifecycle.clientId);
       if (!_isLifecycleCurrent(lifecycle)) return;
       meId = me.int64('id');
-      final prompt = _forceReply;
-      if (prompt != null && _wasDismissed(prompt.message.id, prompt.topicId)) {
-        _dismissedForceReplyId = prompt.message.id;
-        _forceReply = null;
+      final id = _forceReply?.message.id ?? keyboardMessageId;
+      if (id != null && _wasDismissed(id, messageThreadId ?? 0)) {
+        _dismissedMarkupId = id;
+        _clearMarkupSource();
         _publishComposer();
       }
       final name = TDParse.userName(me);
@@ -4345,16 +4373,22 @@ class ChatViewModel extends ChangeNotifier {
     notifyChrome();
   }
 
-  void sendBotStart() {
-    if (!peerIsBot) return;
-    if (isTelegramTosRestricted || isPeerRestricted || isPeerBlockedByMe) {
-      return;
-    }
-    if (!canSendBasicMessages) return;
-    _clearDraft();
+  Future<bool> sendBotStart() async {
+    if (!showBotStart || _isDisposed) return false;
+    final owner = _ownedLifecycle();
+    if (owner != null && !_isLifecycleCurrent(owner)) return false;
     botStartSent = true;
-    _sendText('/start');
     notifyListeners();
+    try {
+      await submitBotCommand('/start');
+      return true;
+    } catch (_) {
+      if (!_isDisposed && (owner == null || _isLifecycleCurrent(owner))) {
+        botStartSent = false;
+        notifyListeners();
+      }
+      return false;
+    }
   }
 
   void _sendText(String text) {
@@ -4476,7 +4510,7 @@ class ChatViewModel extends ChangeNotifier {
     if (message == null &&
         prompt != null &&
         (replyTo == null || replyTo?.id == prompt.id)) {
-      _dismissForceReply(prompt.id);
+      _dismissDefaultMarkup(prompt.id);
       if (replyTo == null) {
         _publishComposer();
         return;
@@ -5433,9 +5467,10 @@ class ChatViewModel extends ChangeNotifier {
         },
       }),
     );
-    if (activeReplyKeyboard?.oneTime == true) {
-      activeReplyKeyboard = null;
-      notifyListeners();
+    final source = keyboardMessageId;
+    if (source != null && activeReplyKeyboard?.oneTime == true) {
+      _dismissDefaultMarkup(source);
+      _publishComposer();
     }
   }
 
@@ -5767,11 +5802,7 @@ class ChatViewModel extends ChangeNotifier {
       'sender_id': {'@type': 'messageSenderUser', 'user_id': uid},
       'block_list': null,
     });
-    isPeerBlockedByMe = false;
-    if (!isPeerDeleted && !isPeerRestricted) {
-      canSendMessages = sendPermissions.any;
-      sendDisabledReason = '';
-    }
+    _applyBlockListFromFullInfo(const {});
     notifyListeners();
     unawaited(_loadChatHeader());
   }
@@ -6807,7 +6838,6 @@ class ChatViewModel extends ChangeNotifier {
           if (!_isLifecycleCurrent(owner)) return;
           unawaited(_loadPrivatePaidMessageInfo(uid));
           unawaited(_loadPrivatePeerFullInfo(uid));
-          if (peerIsBot) unawaited(_loadBotInfo(uid));
         }
       case 'chatTypeSecret':
         isSecretChat = true;
@@ -7474,28 +7504,10 @@ class ChatViewModel extends ChangeNotifier {
       user.obj('type')?.type == 'userTypeRegularBot' ||
       user.boolean('is_bot') == true;
 
-  Future<void> _loadBotInfo(int userId) async {
-    final lifecycle = _ownedLifecycle();
-    if (_isDisposed || (lifecycle != null && !_isLifecycleCurrent(lifecycle)))
-      return;
-    final clientId = lifecycle?.clientId ?? _client.requestClientId;
-    try {
-      final full = await TelegramEntityStore.shared.getUserFullInfo(userId);
-      if (_isDisposed ||
-          _client.requestClientId != clientId ||
-          peerUserId != userId ||
-          (lifecycle != null && !_isLifecycleCurrent(lifecycle)))
-        return;
-      _applyBlockListFromFullInfo(full);
-      final info = full.obj('bot_info');
-      if (info == null) return;
-      botDescription = BotDescription.fromJson(info);
-      final menu = _parseBotMenu(info.obj('menu_button'));
-      final commands = _parseBotCommands(info.objects('commands'));
-      botMenu = menu;
-      botCommands = commands;
-      notifyListeners();
-    } catch (_) {}
+  void _applyBotInfo(Map<String, dynamic>? info) {
+    botDescription = info == null ? null : BotDescription.fromJson(info);
+    botMenu = _parseBotMenu(info?.obj('menu_button'));
+    botCommands = _parseBotCommands(info?.objects('commands'));
   }
 
   List<BotCommandOption> _parseBotCommands(List<Map<String, dynamic>>? raw) =>
@@ -7583,12 +7595,13 @@ class ChatViewModel extends ChangeNotifier {
           (lifecycle != null && !_isLifecycleCurrent(lifecycle)))
         return;
       _applyBlockListFromFullInfo(full);
+      if (peerIsBot) _applyBotInfo(full.obj('bot_info'));
       notifyListeners();
     } catch (_) {}
   }
 
   void _applyBlockListFromFullInfo(Map<String, dynamic> full) {
-    final blocked = full.obj('block_list') != null;
+    final blocked = full.obj('block_list')?.type == 'blockListMain';
     if (blocked == isPeerBlockedByMe) return;
     isPeerBlockedByMe = blocked;
     if (blocked) {
@@ -7597,6 +7610,12 @@ class ChatViewModel extends ChangeNotifier {
       botStartSent = true;
       chatActionBar = null;
       peerAccountInfo = null;
+    } else if (!isPeerDeleted &&
+        !isPeerRestricted &&
+        !isTelegramTosRestricted) {
+      canSendMessages = sendPermissions.any;
+      sendDisabledReason = '';
+      if (peerIsBot) botStartSent = false;
     }
   }
 
@@ -9601,6 +9620,11 @@ class ChatViewModel extends ChangeNotifier {
           _applyConversationAppearance({'background': update['background']});
         }
 
+      case 'updateChatBlockList':
+        if (isGroup || update.int64('chat_id') != chatId) return;
+        _applyBlockListFromFullInfo(update);
+        notifyListeners();
+
       case 'updateChatActionBar':
         if (update.int64('chat_id') != chatId) return;
         _setChatActionBar(ChatActionBarInfo.fromJson(update.obj('action_bar')));
@@ -9802,14 +9826,7 @@ class ChatViewModel extends ChangeNotifier {
       case 'updateUserFullInfo':
         if (isGroup || update.int64('user_id') != peerUserId) return;
         final full = update.obj('user_full_info') ?? update;
-        if (peerIsBot) {
-          final info = full.obj('bot_info');
-          botDescription = info == null ? null : BotDescription.fromJson(info);
-          if (info != null) {
-            botMenu = _parseBotMenu(info.obj('menu_button'));
-            botCommands = _parseBotCommands(info.objects('commands'));
-          }
-        }
+        if (peerIsBot) _applyBotInfo(full.obj('bot_info'));
         _applyBlockListFromFullInfo(full);
         final uid = peerUserId;
         if (uid != null) {
@@ -11134,14 +11151,12 @@ class ChatViewModel extends ChangeNotifier {
       );
     }
     if (trimLatestIfSafe) _trimLatestMessageWindowAfterLiveMerge();
-    _syncActiveReplyKeyboard();
     final defaultMarkupMessage = byId[_defaultReplyMarkupId];
     final defaultMarkupPayload = defaultMarkupMessage == null
         ? null
         : _historyChanges.payload(defaultMarkupMessage);
-    if (defaultMarkupPayload != null &&
-        !identical(_forceReply?.message, defaultMarkupMessage)) {
-      _applyForceReplySource(
+    if (defaultMarkupPayload != null && _currentMarkupSource == null) {
+      _applyDefaultMarkupSource(
         defaultMarkupPayload,
         message: defaultMarkupMessage,
       );
@@ -11347,25 +11362,6 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
-  /// Newest ShowKeyboard / RemoveKeyboard in history wins (official behavior).
-  void _syncActiveReplyKeyboard() {
-    ReplyKeyboardMarkup? next;
-    keyboardMessageId = null;
-    for (var i = _allMessages.length - 1; i >= 0; i--) {
-      final message = _allMessages[i];
-      if (message.removesReplyKeyboard) {
-        next = null;
-        break;
-      }
-      if (message.replyKeyboard != null) {
-        next = message.replyKeyboard;
-        keyboardMessageId = message.id;
-        break;
-      }
-    }
-    activeReplyKeyboard = next;
-  }
-
   void _replaceText(
     int messageId,
     String text, {
@@ -11395,16 +11391,15 @@ class ChatViewModel extends ChangeNotifier {
   }
 
   void _replaceReplyMarkup(int messageId, Map<String, dynamic>? replyMarkup) {
-    final prompt = _forceReply;
     if (messageId == _defaultReplyMarkupId) {
-      final placeholder = TDParse.forceReplyPlaceholder(replyMarkup);
-      if (placeholder == null) {
-        _updateDefaultReplyMarkup(0);
-      } else if (prompt != null) {
-        _forceReply = (
-          message: prompt.message,
-          topicId: prompt.topicId,
-          placeholder: placeholder,
+      final source = _currentMarkupSource;
+      if (replyMarkup == null || TDParse.isReplyKeyboardRemove(replyMarkup)) {
+        _updateDefaultReplyMarkup(0, live: true);
+      } else {
+        _updateDefaultReplyMarkup(
+          messageId,
+          live: true,
+          raw: source == null ? null : {...source, 'reply_markup': replyMarkup},
         );
       }
       _publishComposer();
@@ -11423,7 +11418,6 @@ class ChatViewModel extends ChangeNotifier {
 
     if (index >= 0) apply(messages[index]);
     if (allIndex >= 0) apply(_allMessages[allIndex]);
-    _syncActiveReplyKeyboard();
     // 新列表身份使 transcript 的 identical() 缓存失效，按钮/键盘立即刷新。
     messages = List<ChatMessage>.of(messages);
     notifyTranscript();

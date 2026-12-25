@@ -269,7 +269,7 @@ Future<bool> _hasSimilarBots(int userId) {
   if (userId == 0) return Future.value(false);
   return _hasAny(
     {'@type': 'getBotSimilarBots', 'bot_user_id': userId},
-    keys: const ['bot_user_ids', 'users'],
+    keys: const ['user_ids', 'bot_user_ids', 'users'],
   );
 }
 

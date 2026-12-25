@@ -234,3 +234,19 @@ Map<String, dynamic> botGetDescriptionRequest(
   'bot_user_id': botUserId,
   'language_code': languageCode,
 };
+
+/// Null means that the bot advertises a /privacy command instead of a link.
+String? botPrivacyLink(Map<String, dynamic> info) {
+  final uri = Uri.tryParse(info.str('privacy_policy_url')?.trim() ?? '');
+  if (uri != null &&
+      (uri.scheme == 'https' || uri.scheme == 'http') &&
+      uri.host.isNotEmpty &&
+      uri.userInfo.isEmpty)
+    return uri.toString();
+  if (info
+          .objects('commands')
+          ?.any((command) => command.str('command') == 'privacy') ==
+      true)
+    return null;
+  return 'https://telegram.org/privacy-tpa';
+}

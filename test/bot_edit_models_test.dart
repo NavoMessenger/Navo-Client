@@ -9,6 +9,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/bots/bot_edit_models.dart';
 
 void main() {
+  test(
+    'bot privacy prefers HTTP policy then advertised command then Telegram',
+    () {
+      final command = {
+        'commands': [
+          {'command': 'privacy'},
+        ],
+      };
+      expect(
+        botPrivacyLink({
+          ...command,
+          'privacy_policy_url': 'https://example.org/policy',
+        }),
+        'https://example.org/policy',
+      );
+      expect(botPrivacyLink(command), isNull);
+      expect(
+        botPrivacyLink({'privacy_policy_url': 'file:///invalid'}),
+        'https://telegram.org/privacy-tpa',
+      );
+    },
+  );
   group('botCanBeEdited', () {
     test('true for owned userTypeBot', () {
       expect(

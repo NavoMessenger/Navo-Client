@@ -3117,6 +3117,7 @@ const jaMessages = <String, String>{
   'peerProfileActionSetPhoto': "Set Photo",
   'peerProfileActionSettings': "Settings",
   'peerProfileActionShare': "Share",
+  'peerProfileBlockBot': "ボットをブロック",
   'peerProfileActionStop': "Stop",
   'peerProfileActionUnmute': "Unmute",
   'peerProfileActionVideo': "Video",

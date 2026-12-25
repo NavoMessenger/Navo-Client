@@ -32,6 +32,7 @@ import '../call/call_manager.dart';
 import '../call/call_entry_actions.dart';
 import '../chat/chat_folder_membership_view.dart';
 import '../chat/chat_picker_view.dart';
+import '../chat/chat_search_view.dart';
 import '../chat/custom_emoji.dart';
 import '../chat/full_image_viewer.dart';
 import 'bot_permission_sheet.dart';
@@ -442,7 +443,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     _supportsVideoCalls = (_isDeleted || _isRestricted)
         ? false
         : (full.boolean('supports_video_calls') ?? false);
-    _isBlocked = full.obj('block_list') != null;
+    _isBlocked = full.obj('block_list')?.type == 'blockListMain';
     _giftCount = full.int64('gift_count') ?? full.integer('gift_count') ?? 0;
     _groupsInCommonCount = full.integer('group_in_common_count') ?? 0;
     _serverMainProfileTab = full.obj('main_profile_tab')?.type;
@@ -959,6 +960,28 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     );
   }
 
+  Future<void> _searchChat() async {
+    final current = _work.capture();
+    final cid = await _ensureChatId();
+    if (!mounted || !current()) return;
+    if (cid == null) {
+      showToast(context, AppStringKeys.groupManagementLoadFailed);
+      return;
+    }
+    final id = await NavoRouter.pushPage<int>(
+      context,
+      ChatSearchView(chatId: cid, title: _name),
+    );
+    if (!mounted || !current() || id == null || id == 0) return;
+    NavoRouter.openChatById(
+      context,
+      chatId: cid,
+      title: _name,
+      messageId: id,
+      replace: true,
+    );
+  }
+
   Future<void> _openChat() async {
     final cid = await _ensureChatId();
     if (!mounted) return;
@@ -1041,22 +1064,78 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   }
 
   Future<void> _setBlocked(bool blocked) async {
+    final current = _work.capture();
+    if (blocked && _isBot) {
+      final confirmed = await confirmDialog(
+        context,
+        title: AppStrings.t(AppStringKeys.peerProfileBlockBot),
+        message: AppStrings.t(AppStringKeys.chatActionBarBlockConfirmMessage),
+        confirmText: AppStringKeys.peerProfileBlockBot,
+        destructive: true,
+      );
+      if (!confirmed || !mounted || !current() || _isBlocked) return;
+    }
     try {
-      await TdClient.shared.query({
+      await _queryOwned({
         '@type': 'setMessageSenderBlockList',
         'sender_id': {'@type': 'messageSenderUser', 'user_id': widget.userId},
         'block_list': blocked ? {'@type': 'blockListMain'} : null,
       });
-      if (!mounted) return;
+      if (!mounted || !current()) return;
       setState(() => _isBlocked = blocked);
-      showToast(
-        context,
-        blocked
-            ? AppStringKeys.chatBlockUserDone
-            : AppStringKeys.privacyUnblock,
-      );
     } catch (_) {
-      if (mounted) showToast(context, AppStringKeys.chatBlockUserFailed);
+      if (mounted && current())
+        showToast(context, AppStringKeys.topicPostContentActionFailed);
+    }
+  }
+
+  Future<void> _openBotPrivacy() async {
+    final current = _work.capture();
+    final full =
+        _latestFullInfo ??
+        await _safeQuery({
+          '@type': 'getUserFullInfo',
+          'user_id': widget.userId,
+        });
+    if (!mounted || !current()) return;
+    final info = full?.obj('bot_info');
+    if (info == null) {
+      showToast(context, AppStringKeys.groupManagementLoadFailed);
+      return;
+    }
+    final policy = botPrivacyLink(info);
+    if (policy != null) {
+      await openLink(context, policy);
+      return;
+    }
+    // A bot command sends a real message. Require an explicit Send action.
+    if (_isBlocked) {
+      showToast(context, AppStringKeys.chatPeerBlockedMessage);
+      return;
+    }
+    final confirmed = await confirmDialog(
+      context,
+      title: AppStrings.t(AppStringKeys.aboutPrivacyPolicy),
+      message: '$_name · /privacy',
+      confirmText: AppStringKeys.composerSend,
+    );
+    if (!confirmed || !mounted || !current() || _isBlocked) return;
+    final cid = await _ensureChatId();
+    if (!mounted || !current() || _isBlocked) return;
+    try {
+      if (cid == null) throw StateError('Missing bot chat');
+      await _queryOwned({
+        '@type': 'sendMessage',
+        'chat_id': cid,
+        'input_message_content': {
+          '@type': 'inputMessageText',
+          'text': {'@type': 'formattedText', 'text': '/privacy'},
+        },
+      });
+      if (mounted && current()) await _openChat();
+    } catch (_) {
+      if (mounted && current())
+        showToast(context, AppStringKeys.topicPostContentActionFailed);
     }
   }
 
@@ -1097,6 +1176,19 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
           () => _applyUserFields(user),
           supplementary: false,
         );
+      case 'updateChatNotificationSettings':
+        if (update.int64('chat_id') != _chatId || _chatId == null) return;
+        final settings = update.obj('notification_settings');
+        if (settings == null) return;
+        _presentation.add('mute', () {
+          _notificationSettings = Map.of(settings);
+          _isMuted = (settings.integer('mute_for') ?? 0) > 0;
+        }, supplementary: false);
+      case 'updateChatBlockList':
+        if (update.int64('chat_id') != _chatId || _chatId == null) return;
+        _presentation.add('block', () {
+          _isBlocked = update.obj('block_list')?.type == 'blockListMain';
+        }, supplementary: false);
       case 'updateUserStatus':
         if (update.int64('user_id') != widget.userId) return;
         final status = update.obj('status');
@@ -1184,11 +1276,11 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       mode: mode,
       isMember: true,
       isMuted: _isMuted,
+      isBlocked: _isBlocked,
       canCall: !_isMe && !_isBot && _isContact && _canBeCalled,
       canVideoCall: !_isMe && !_isBot && _supportsVideoCalls,
       canGift: !_isMe && !_isBot && !_isDeleted,
       canJoinGroups: _isBot && _canJoinGroups,
-      hasMainWebApp: _isBot && _hasMainWebApp,
       // Bot 主始终显示入口：未收录为「推广」，已收录为「刷新资料」。
       canPromote: _isBot,
       canRefreshListing:
@@ -1335,7 +1427,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                         prominent: true,
                         onPressed: () => unawaited(_openMainMiniApp()),
                         child: Text(
-                          AppStrings.t(AppStringKeys.miniAppOpen),
+                          AppStrings.t(AppStringKeys.miniAppOpenApp),
                           style: const TextStyle(
                             fontSize: AppTextSize.bodyLarge,
                             fontWeight: AppTextWeight.semibold,
@@ -1347,7 +1439,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                 : null,
             infoRows: _telegramInfoRows(),
             tabs: _tabsReady ? _visibleTabs : const [],
-            compactTabs: _isBot,
+            botProfile: _isBot,
             preferredInitialTabKind: _isBot
                 ? PeerProfileTabKind.botPreviews
                 : null,
@@ -1436,7 +1528,8 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       );
     }
     if (_usernames.isNotEmpty) {
-      rows.add(
+      rows.insert(
+        _isBot ? 0 : rows.length,
         ProfileInfoRowData.publicUsernames(
           usernames: _usernames,
           onQr: () => NavoRouter.pushPage<void>(
@@ -1801,6 +1894,12 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
         unawaited(_openSendGift());
       case ProfileActionKind.share:
         _shareCard();
+      case ProfileActionKind.botPrivacy:
+        unawaited(_openBotPrivacy());
+      case ProfileActionKind.search:
+        unawaited(_searchChat());
+      case ProfileActionKind.unblock:
+        unawaited(_setBlocked(false));
       case ProfileActionKind.stop:
       case ProfileActionKind.block:
         unawaited(_setBlocked(true));
@@ -1878,7 +1977,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
 
   Future<void> _setMuted(bool muted) async {
     final cid = await _ensureChatId();
-    if (cid == null) return;
+    if (!mounted || !_work.isCurrent || cid == null) return;
     final previous = Map<String, dynamic>.of(_notificationSettings);
     final next = TdRequestBuilders.notificationSettingsWithMute(
       _notificationSettings,
@@ -1889,13 +1988,16 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
       _notificationSettings = next;
     });
     try {
-      await TdClient.shared.query({
+      await _queryOwned({
         '@type': 'setChatNotificationSettings',
         'chat_id': cid,
         'notification_settings': next,
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted ||
+          !_work.isCurrent ||
+          !identical(_notificationSettings, next))
+        return;
       setState(() {
         _isMuted = !muted;
         _notificationSettings = previous;

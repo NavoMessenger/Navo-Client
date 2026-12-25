@@ -20,6 +20,9 @@ enum ProfileActionKind {
   gift,
   share,
   stop,
+  unblock,
+  botPrivacy,
+  search,
   block,
   join,
   leave,
@@ -94,6 +97,7 @@ ProfileActionLayout profileActionLayoutFor({
   required PeerProfileMode mode,
   required bool isMember,
   required bool isMuted,
+  bool isBlocked = false,
   bool canCall = false,
   bool canVideoCall = false,
   bool canGift = false,
@@ -101,7 +105,6 @@ ProfileActionLayout profileActionLayoutFor({
   bool canBoost = false,
   bool canVoiceChat = false,
   bool canJoinGroups = false,
-  bool hasMainWebApp = false,
   bool hasSimilarChannels = false,
   bool canPromote = false,
   bool canRefreshListing = false,
@@ -174,30 +177,25 @@ ProfileActionLayout profileActionLayoutFor({
         );
       }
     case PeerProfileMode.bot:
-      {
-        // 官方同款：主操作区提供「添加到群组或频道」；静音移入 More。
-        final thirdAction = canPromote
-            ? promoteAction
-            : hasMainWebApp
-            ? _action(ProfileActionKind.openApp)
-            : _action(ProfileActionKind.share);
-        final overflow = <ProfileActionSpec>[
-          // primary 用 openApp 时，分享放 More 避免重复。
-          if (canPromote || hasMainWebApp) _action(ProfileActionKind.share),
-          _action(ProfileActionKind.mute),
-          _action(ProfileActionKind.stop, destructive: true),
+      return ProfileActionLayout(
+        primary: [
+          mute,
+          _action(ProfileActionKind.search),
+          if (isBlocked)
+            _action(ProfileActionKind.unblock)
+          else
+            _action(ProfileActionKind.stop, destructive: true),
+          more,
+        ],
+        overflow: [
+          _action(ProfileActionKind.message),
+          if (canJoinGroups) _action(ProfileActionKind.addToGroupOrChannel),
+          _action(ProfileActionKind.share),
+          if (canPromote) promoteAction,
+          _action(ProfileActionKind.botPrivacy),
           _action(ProfileActionKind.report, destructive: true),
-        ];
-        return ProfileActionLayout(
-          primary: [
-            _action(ProfileActionKind.message),
-            if (canJoinGroups) _action(ProfileActionKind.addToGroupOrChannel),
-            thirdAction,
-            more,
-          ],
-          overflow: [...overflow],
-        );
-      }
+        ],
+      );
     case PeerProfileMode.group:
       if (!isMember) {
         return ProfileActionLayout(
@@ -499,7 +497,10 @@ String _label(ProfileActionKind kind) => switch (kind) {
   ProfileActionKind.video => AppStringKeys.peerProfileActionVideo,
   ProfileActionKind.gift => AppStringKeys.peerProfileActionGift,
   ProfileActionKind.share => AppStringKeys.peerProfileActionShare,
-  ProfileActionKind.stop => AppStringKeys.peerProfileActionStop,
+  ProfileActionKind.botPrivacy => AppStringKeys.aboutPrivacyPolicy,
+  ProfileActionKind.search => AppStringKeys.composerPickerSearch,
+  ProfileActionKind.unblock => AppStringKeys.chatUnblockUser,
+  ProfileActionKind.stop => AppStringKeys.peerProfileBlockBot,
   ProfileActionKind.block => AppStringKeys.peerProfileActionBlock,
   ProfileActionKind.join => AppStringKeys.peerProfileActionJoin,
   ProfileActionKind.leave => AppStringKeys.peerProfileActionLeave,
@@ -533,6 +534,9 @@ AppIconData _icon(ProfileActionKind kind) => switch (kind) {
   ProfileActionKind.video => HeroAppIcons.video,
   ProfileActionKind.gift => HeroAppIcons.heart,
   ProfileActionKind.share => HeroAppIcons.share,
+  ProfileActionKind.botPrivacy => HeroAppIcons.lock,
+  ProfileActionKind.search => HeroAppIcons.magnifyingGlass,
+  ProfileActionKind.unblock => HeroAppIcons.check,
   ProfileActionKind.stop => HeroAppIcons.ban,
   ProfileActionKind.block => HeroAppIcons.ban,
   ProfileActionKind.join => HeroAppIcons.userPlus,

@@ -64,6 +64,30 @@ ChatViewModel _model({
   conversationQuery: (_, _, _) async => {'@type': 'ok'},
 );
 
+Map<String, dynamic> _keyboard(
+  int id, {
+  bool personal = true,
+  bool force = false,
+  int? topic,
+}) => {
+  ..._prompt(id, topic: topic),
+  'reply_markup': {
+    '@type': 'replyMarkupShowKeyboard',
+    'is_personal': personal,
+    'one_time': true,
+    'force_reply': force,
+    'input_field_placeholder': 'Choose one',
+    'rows': [
+      [
+        {
+          'text': 'Yes',
+          'type': {'@type': 'keyboardButtonTypeText'},
+        },
+      ],
+    ],
+  },
+};
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {
@@ -273,6 +297,129 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(vm.composerReplyTo, isNull);
     expect(vm.draft, 'keep');
+  });
+
+  test(
+    'only current keyboard survives history merges and live removal wins',
+    () {
+      final vm = _model();
+      addTearDown(vm.dispose);
+      final history = {
+        'messages': [_keyboard(_first), _keyboard(_second)],
+      };
+      vm.mergeHistoryPageForTesting(history);
+      expect(vm.activeReplyKeyboard, isNull);
+      vm.applyChatHeaderForTesting({'reply_markup_message_id': _first});
+      expect(vm.keyboardMessageId, _first);
+      expect(vm.inputPlaceholder, 'Choose one');
+      vm.applyConversationUpdateForTesting(_markupUpdate(null));
+      vm.mergeHistoryPageForTesting(history);
+      expect(vm.activeReplyKeyboard, isNull);
+      expect(vm.inputPlaceholder, isNot('Choose one'));
+      vm.applyConversationUpdateForTesting(_markupUpdate(_keyboard(_second)));
+      expect(vm.keyboardMessageId, _second);
+      vm.sendKeyboardButtonText('Yes');
+      vm.mergeHistoryPageForTesting(history);
+      vm.applyConversationUpdateForTesting(_markupUpdate(_keyboard(_second)));
+      expect(vm.activeReplyKeyboard, isNull);
+      expect(vm.keyboardMessageId, isNull);
+    },
+  );
+
+  test('keyboard respects recipient and topic, edits and forced replies', () {
+    final vm = _model(topic: _topic);
+    addTearDown(vm.dispose);
+    for (final keyboard in [
+      _keyboard(_first, personal: false, topic: _topic),
+      _keyboard(_first, topic: _otherTopic),
+    ]) {
+      vm.applyConversationUpdateForTesting(_markupUpdate(keyboard));
+      expect(vm.activeReplyKeyboard, isNull);
+    }
+    vm.applyConversationUpdateForTesting(
+      _markupUpdate(_keyboard(_first, topic: _topic)),
+    );
+    expect(vm.keyboardMessageId, _first);
+    vm.applyConversationUpdateForTesting({
+      '@type': 'updateMessageReplyMarkup',
+      'chat_id': _chatId,
+      'message_id': _first,
+      'reply_markup': _keyboard(_first, force: true)['reply_markup'],
+    });
+    expect(vm.isForceReplyActive, isTrue);
+    expect(vm.activeReplyKeyboard?.rows.single.single.text, 'Yes');
+    expect(
+      vm.buildOutgoingForTesting({'@type': 'sendMessage'})['reply_to'],
+      containsPair('message_id', _first),
+    );
+    expect(vm.activeReplyKeyboard, isNull);
+    vm.applyConversationUpdateForTesting(
+      _markupUpdate({
+        ..._prompt(_second, topic: _topic),
+        'reply_markup': {
+          '@type': 'replyMarkupInlineKeyboard',
+          'force_reply': true,
+          'rows': [],
+        },
+      }),
+    );
+    expect(vm.composerReplyTo?.id, _second);
+    vm.setReply(null);
+    expect(vm.composerReplyTo, isNull);
+  });
+
+  test(
+    'bot block changes restore allowed input without overriding restrictions',
+    () {
+      final vm = _model()..peerIsBot = true;
+      addTearDown(vm.dispose);
+      void block(bool value) => vm.applyConversationUpdateForTesting({
+        '@type': 'updateChatBlockList',
+        'chat_id': _chatId,
+        'block_list': value ? {'@type': 'blockListMain'} : null,
+      });
+      block(true);
+      expect(vm.canSendBasicMessages, isFalse);
+      block(false);
+      expect(vm.canSendBasicMessages, isTrue);
+      block(true);
+      vm.isPeerRestricted = true;
+      block(false);
+      expect(vm.canSendBasicMessages, isFalse);
+    },
+  );
+
+  test('removing bot info clears stale menu, commands and introduction', () {
+    final vm = _model()
+      ..peerUserId = 42
+      ..peerIsBot = true;
+    addTearDown(vm.dispose);
+    void update(Map<String, dynamic> full) =>
+        vm.applyConversationUpdateForTesting({
+          '@type': 'updateUserFullInfo',
+          'user_id': 42,
+          'user_full_info': full,
+        });
+    update({
+      'bot_info': {
+        'description': 'Example',
+        'menu_button': {
+          '@type': 'botMenuButton',
+          'text': 'Open',
+          'url': 'https://example.org',
+        },
+        'commands': [
+          {'command': 'help', 'description': 'Help'},
+        ],
+      },
+    });
+    expect(vm.botMenu?.isWebApp, isTrue);
+    expect(vm.botCommands, hasLength(1));
+    expect(vm.botDescription, isNotNull);
+    update({});
+    expect(vm.botMenu, isNull);
+    expect(vm.botCommands, isEmpty);
+    expect(vm.botDescription, isNull);
   });
 
   testWidgets(

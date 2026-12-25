@@ -4413,16 +4413,7 @@ class _ChatViewState extends State<ChatView>
         systemKeyboardVisible: MediaQuery.viewInsetsOf(context).bottom > 0,
       );
     }
-    if (_vm.peerIsBot &&
-        _vm.initialLoaded &&
-        _vm.messages.isEmpty &&
-        !_vm.botStartSent &&
-        _vm.canSendBasicMessages &&
-        !_vm.isTelegramTosRestricted &&
-        !_vm.isPeerRestricted &&
-        !_vm.isPeerBlockedByMe) {
-      return _botStartBar();
-    }
+    if (_vm.showBotStart) return _botStartBar();
     if (_vm.canSendAnyMessages) {
       return ChatInputBar(
         key: ValueKey((_vm, _vm.messageThreadId)),
@@ -4601,7 +4592,16 @@ class _ChatViewState extends State<ChatView>
           width: double.infinity,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: _vm.sendBotStart,
+            onTap: () async {
+              final owner = _vm;
+              final sent = await owner.sendBotStart();
+              if (!sent &&
+                  mounted &&
+                  identical(owner, _vm) &&
+                  owner.showBotStart) {
+                showToast(context, AppStringKeys.topicPostContentActionFailed);
+              }
+            },
             child: Container(
               height: 46,
               alignment: Alignment.center,

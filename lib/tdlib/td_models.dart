@@ -2747,11 +2747,17 @@ abstract final class TDParse {
   /// TDLib has already decided whether this incoming prompt applies to
   /// the current account. An empty string still represents an active prompt.
   static String? forceReplyPlaceholder(Map<String, dynamic>? replyMarkup) {
-    if (replyMarkup?.type != 'replyMarkupForceReply' ||
-        replyMarkup?.boolean('is_personal') != true) {
-      return null;
-    }
-    return (replyMarkup?.str('input_field_placeholder') ?? '').trim();
+    if (replyMarkup == null) return null;
+    final applies = switch (replyMarkup.type) {
+      'replyMarkupForceReply' => replyMarkup.boolean('is_personal') == true,
+      'replyMarkupShowKeyboard' =>
+        replyMarkup.boolean('is_personal') == true &&
+            replyMarkup.boolean('force_reply') == true,
+      'replyMarkupInlineKeyboard' => replyMarkup.boolean('force_reply') == true,
+      _ => false,
+    };
+    if (!applies) return null;
+    return (replyMarkup.str('input_field_placeholder') ?? '').trim();
   }
 
   static bool isReplyKeyboardRemove(Map<String, dynamic>? replyMarkup) {

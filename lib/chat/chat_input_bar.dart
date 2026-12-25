@@ -2422,7 +2422,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
   Widget _build(BuildContext context) {
     _syncNativeImagePaste();
     ChatListPerf.recordInputEvent('build');
-    final replyKeyboard = vm.isForceReplyActive ? null : vm.activeReplyKeyboard;
+    final replyKeyboard = vm.activeReplyKeyboard;
     final keyboardHeight = replyKeyboard == null
         ? 0.0
         : _replyKeyboardHeight(context);
@@ -2835,7 +2835,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
     // The split shell publishes the conversation pane size via MediaQuery.
     final roomy =
         size.width >= AppMetric.composerCompactWidth && size.height >= 600;
-    if (!roomy && (_focus.hasFocus || _hasText || vm.composerReplyTo != null)) {
+    if (!roomy && (_focus.hasFocus || _hasText || vm.replyTo != null)) {
       return 0;
     }
     return math.min(size.height * (roomy ? .36 : .25), 300);
@@ -4191,7 +4191,11 @@ class _ChatInputBarState extends State<ChatInputBar> {
                   icon: HeroAppIcons.tableCells,
                   active: false,
                   onTap: _showBotMenu,
-                  tooltip: AppStrings.t(AppStringKeys.composerOpenMenu),
+                  tooltip:
+                      vm.botMenu?.isWebApp == true &&
+                          vm.botMenu!.text.isNotEmpty
+                      ? vm.botMenu!.text
+                      : AppStrings.t(AppStringKeys.composerOpenMenu),
                 ),
                 SizedBox(width: gap),
               ],

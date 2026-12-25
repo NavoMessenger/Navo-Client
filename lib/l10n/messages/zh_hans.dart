@@ -3475,6 +3475,7 @@ const zhHansMessages = <String, String>{
   'peerProfileActionSetPhoto': "设置头像",
   'peerProfileActionSettings': "设置",
   'peerProfileActionShare': "分享",
+  'peerProfileBlockBot': "屏蔽机器人",
   'peerProfileActionStop': "停止",
   'peerProfileActionBlock': "拉黑",
   'peerProfileActionAddToGroup': "添加到群组",

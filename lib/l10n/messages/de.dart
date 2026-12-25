@@ -3385,6 +3385,7 @@ const deMessages = <String, String>{
   'peerProfileActionSetPhoto': "Set Photo",
   'peerProfileActionSettings': "Settings",
   'peerProfileActionShare': "Share",
+  'peerProfileBlockBot': "Bot blockieren",
   'peerProfileActionStop': "Stop",
   'peerProfileActionUnmute': "Unmute",
   'peerProfileActionVideo': "Video",
