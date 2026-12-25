@@ -26,12 +26,14 @@ import 'package:navo/chats/chat_list_view_model.dart';
 import 'package:navo/components/navo_control_style.dart';
 import 'package:navo/components/navo_glass_components.dart';
 import 'package:navo/components/scroll_edge_frost.dart';
+import 'package:navo/components/ui_components.dart' show DateSeparator;
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:navo/settings/app_lock_controller.dart';
 import 'package:navo/settings/repeat_controller.dart';
 import 'package:navo/summary/summary_controller.dart';
 import 'package:navo/tdlib/td_models.dart';
 import 'package:navo/theme/chat_wallpaper.dart';
+import 'package:navo/theme/date_text.dart';
 import 'package:navo/theme/theme_controller.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -186,6 +188,118 @@ Widget conversationTestHost(SharedPreferences prefs, Widget child) =>
     );
 
 void main() {
+  testWidgets(
+    'chat shows one date at local midnight and one unread line after outgoing messages',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final vm = PageModel();
+      await tester.pumpWidget(
+        conversationTestHost(
+          prefs,
+          ChatView(chatId: 1, title: 'conversation', modelFactory: () => vm),
+        ),
+      );
+      final dates = [
+        DateTime(2025, 12, 31, 4, 27),
+        DateTime(2025, 12, 31, 23, 59, 59),
+        DateTime(2026, 1, 1, 0, 0, 1),
+        DateTime(2026, 1, 1, 9, 51),
+      ];
+      vm.messages = [
+        for (var i = 0; i < dates.length; i++)
+          ChatMessage(
+            id: (i + 1) << 20,
+            isOutgoing: i == 1,
+            text: 'row $i',
+            date: dates[i].millisecondsSinceEpoch ~/ 1000,
+          ),
+      ];
+      vm.unreadDividerAfterMessageId = 1 << 20;
+      vm.unreadDividerCount = 2;
+      vm.initialLoaded = true;
+      vm.notifyTranscript();
+      await tester.pumpAndSettle();
+      final separator = find.byType(DateSeparator);
+      expect(separator, findsOneWidget);
+      expect(tester.widget<DateSeparator>(separator).unix, vm.messages[2].date);
+      expect(
+        find.descendant(
+          of: separator,
+          matching: find.text(DateText.separatorLabel(vm.messages[2].date)),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('04:27'), findsOneWidget);
+      expect(find.text('09:51'), findsOneWidget);
+      final unread = find.text(
+        AppStringKeys.chatNewMessagesDivider.l10n(tester.element(separator)),
+      );
+      expect(unread, findsOneWidget);
+      expect(
+        tester.getTopLeft(unread).dy,
+        lessThan(tester.getTopLeft(find.text('row 2')).dy),
+      );
+      vm.clearUnreadDivider();
+      await tester.pump();
+      expect(unread, findsNothing);
+      expect(separator, findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }),
+  );
+
+  testWidgets('an unread boundary inside an album uses its single row', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final vm = PageModel();
+    await tester.pumpWidget(
+      conversationTestHost(
+        prefs,
+        ChatView(chatId: 1, title: 'conversation', modelFactory: () => vm),
+      ),
+    );
+    vm.messages = [
+      for (var i = 1; i <= 2; i++)
+        ChatMessage(
+          id: i << 20,
+          isOutgoing: false,
+          text: '',
+          date: 1760000000 + i,
+          contentType: 'messagePhoto',
+          mediaAlbumId: 99,
+          image: TdFileRef(id: 0),
+          imageWidth: 120,
+          imageHeight: 120,
+        ),
+    ];
+    vm.unreadDividerAfterMessageId = 1 << 20;
+    vm.unreadDividerCount = 1;
+    vm.initialLoaded = true;
+    vm.notifyTranscript();
+    await tester.pumpAndSettle();
+    final album = find.byKey(const ValueKey('album-99'));
+    expect(album, findsOneWidget);
+    final unread = AppStringKeys.chatNewMessagesDivider.l10n(
+      tester.element(album),
+    );
+    expect(
+      find.descendant(of: album, matching: find.text(unread)),
+      findsOneWidget,
+    );
+    expect(find.byType(DateSeparator), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets(
     'desktop paste reaches the current chat from outside its composer',
     (tester) async {

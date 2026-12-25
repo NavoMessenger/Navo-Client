@@ -37,9 +37,7 @@ class DateText {
   static String separatorLabel(int unix) {
     if (unix <= 0) return '';
     final date = DateTime.fromMillisecondsSinceEpoch(unix * 1000);
-    final now = DateTime.now();
-    if (_sameDay(date, now)) return _timeLabel(date);
-    return '${_dateLabel(date, now)} ${_timeLabel(date)}';
+    return _dateLabel(date, DateTime.now());
   }
 
   /// In-bubble 24-hour time, e.g. "22:47".

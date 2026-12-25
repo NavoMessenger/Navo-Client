@@ -594,9 +594,9 @@ class SettingsSwitchRow extends StatelessWidget {
   }
 }
 
-/// Centered gray timestamp separator in a conversation.
-class TimeSeparator extends StatelessWidget {
-  const TimeSeparator({super.key, required this.unix});
+/// Local calendar date between consecutive days in a conversation.
+class DateSeparator extends StatelessWidget {
+  const DateSeparator({super.key, required this.unix});
   final int unix;
   @override
   Widget build(BuildContext context) => Padding(

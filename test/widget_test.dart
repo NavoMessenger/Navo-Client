@@ -68,7 +68,7 @@ void main() {
       );
       expect(
         DateText.separatorLabel(yesterday.millisecondsSinceEpoch ~/ 1000),
-        '${expectedDate(yesterday)} 00:38',
+        expectedDate(yesterday),
       );
       expect(
         DateText.quoteLabel(yesterday.millisecondsSinceEpoch ~/ 1000),

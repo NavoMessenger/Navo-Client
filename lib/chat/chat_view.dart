@@ -386,8 +386,9 @@ class _TranscriptCoalescedBuilderState
 
 class _TranscriptEntry {
   _TranscriptEntry(
-    this.messages,
-    this.startIndex, {
+    this.messages, {
+    required this.showDate,
+    required this.showUnread,
     required int Function(int messageId) rowIdentity,
     bool albumRow = false,
   }) : isNativeAd = false,
@@ -401,21 +402,24 @@ class _TranscriptEntry {
 
   _TranscriptEntry.nativeAd(this.adSlot)
     : messages = const [],
-      startIndex = -1,
+      showDate = false,
+      showUnread = false,
       isNativeAd = true,
       isAccountInfo = false,
       key = ValueKey('native-ad-$adSlot');
 
   _TranscriptEntry.accountInfo()
     : messages = const [],
-      startIndex = -1,
+      showDate = false,
+      showUnread = false,
       isNativeAd = false,
       isAccountInfo = true,
       adSlot = -1,
       key = const ValueKey('account-info');
 
   final List<ChatMessage> messages;
-  final int startIndex;
+  final bool showDate;
+  final bool showUnread;
   final bool isNativeAd;
   final bool isAccountInfo;
   final int adSlot;
@@ -459,7 +463,6 @@ class _ChatViewState extends State<ChatView>
   bool? _forumTopicsModeOverride;
   bool _autoOpenedForumTopic = false;
   late final AnchoredTranscriptScrollController _scroll;
-  final _unreadKey = GlobalKey(); // the "以下为新消息" divider, for entry scroll
   final _actionMenuHostKey = GlobalKey();
 
   /// Measured row heights → prefix-sum jumps (official index + offset).
@@ -612,9 +615,6 @@ class _ChatViewState extends State<ChatView>
   bool get _userDetachedFromBottom => !_session.followingLatest;
   VelocityTracker? _backSwipeVelocity;
   dc.TabBarVisibility? _tabBarVisibility;
-
-  /// Gap (seconds) between messages that triggers a fresh time separator.
-  static const _separatorGap = 300;
 
   double _messageMediaMaxWidth([double? chatWidth]) {
     final width = chatWidth ?? MediaQuery.sizeOf(context).width;
@@ -1638,27 +1638,6 @@ class _ChatViewState extends State<ChatView>
     }
   }
 
-  bool _needsUnreadDivider(int index, {List<ChatMessage>? messages}) {
-    messages ??= _vm.messages;
-    // Frozen open-time anchor — do not chase live lastReadInboxId while scrolling.
-    final afterId = _vm.unreadDividerAfterMessageId;
-    if (afterId == null) return false;
-    if (index < 0 || index >= messages.length) return false;
-    final entry = _transcriptEntries(
-      context.read<ThemeController>().groupImageMessages,
-    ).where((entry) => entry.startIndex == index).firstOrNull;
-    final candidates = entry?.messages ?? [messages[index]];
-    final m = candidates
-        .where((m) => !m.isOutgoing && m.id > afterId)
-        .firstOrNull;
-    if (m == null) return false;
-    if (m.isOutgoing || m.id <= afterId) {
-      return false;
-    }
-    if (index == 0) return true;
-    return messages[index - 1].id <= afterId;
-  }
-
   Widget _unreadDivider() {
     final c = context.colors;
     return Padding(
@@ -1677,13 +1656,6 @@ class _ChatViewState extends State<ChatView>
         ],
       ),
     );
-  }
-
-  bool _needsSeparator(int index, {List<ChatMessage>? messages}) {
-    messages ??= _vm.messages;
-    if (index < 0 || index >= messages.length) return false;
-    if (index == 0) return true;
-    return messages[index].date - messages[index - 1].date > _separatorGap;
   }
 
   /// Repeat is available from message actions in eligible private/group chats.
@@ -6591,7 +6563,6 @@ class _ChatViewState extends State<ChatView>
     }
     final groupImages = context.watch<ThemeController>().groupImageMessages;
     final entries = _transcriptEntries(groupImages);
-    final messages = _transcriptCacheMessages ?? _vm.messages;
     _extentCache.setOrder([for (final e in entries) e.key]);
     final list = Scrollbar(
       controller: _scroll,
@@ -6689,7 +6660,6 @@ class _ChatViewState extends State<ChatView>
             );
           }
           final message = entry.first;
-          final messageIndex = entry.startIndex;
           final cue = _vm.liveMotion.take(_vm.rowIdentityFor(message.id));
           final animate =
               cue != null &&
@@ -6701,10 +6671,8 @@ class _ChatViewState extends State<ChatView>
           Widget content = Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (_needsUnreadDivider(messageIndex, messages: messages))
-                KeyedSubtree(key: _unreadKey, child: _unreadDivider()),
-              if (_needsSeparator(messageIndex, messages: messages))
-                TimeSeparator(unix: message.date),
+              if (entry.showDate) DateSeparator(unix: message.date),
+              if (entry.showUnread) _unreadDivider(),
               if (message.isService || message.serviceEvent != null)
                 ServiceMessageRow(
                   message: message,
@@ -6901,9 +6869,8 @@ class _ChatViewState extends State<ChatView>
     return result;
   }
 
-  // The transcript is rebuilt on every view-model notification (send/read/
-  // typing/file progress); grouping a few hundred messages each time is
-  // avoidable garbage, so entries are memoized on their actual inputs.
+  // Compute grouping and separators once per transcript revision, outside
+  // the lazy row builder. Both use the same visible message order.
   List<_TranscriptEntry>? _transcriptCache;
   List<ChatMessage>? _transcriptCacheMessages;
   bool _transcriptCacheGrouped = false;
@@ -7165,28 +7132,40 @@ class _ChatViewState extends State<ChatView>
     final messages = _vm.messages;
     final identity = _vm.rowIdentityFor;
     final entries = <_TranscriptEntry>[];
+    final unreadIndex = _vm.unreadDividerAfterMessageId == null
+        ? -1
+        : _firstUnreadIndex();
+    DateTime? previousDay;
     var i = 0;
     while (i < messages.length) {
       final first = messages[i];
-      if (!_canGroupImage(first)) {
-        entries.add(_TranscriptEntry([first], i, rowIdentity: identity));
-        i++;
-        continue;
-      }
+      final day = first.date > 0
+          ? DateTime.fromMillisecondsSinceEpoch(first.date * 1000)
+          : null;
+      final showDate =
+          day != null &&
+          previousDay != null &&
+          !DateUtils.isSameDay(previousDay, day);
+      if (day != null) previousDay = day;
 
-      final group = <ChatMessage>[first];
-      var j = i + 1;
-      while (j < messages.length) {
-        final next = messages[j];
-        if (!_sameImageGroup(group.last, next)) break;
-        group.add(next);
-        j++;
+      final album = _canGroupImage(first);
+      var end = i + 1;
+      if (album) {
+        while (end < messages.length &&
+            _sameImageGroup(messages[end - 1], messages[end])) {
+          end++;
+        }
       }
-
       entries.add(
-        _TranscriptEntry(group, i, rowIdentity: identity, albumRow: true),
+        _TranscriptEntry(
+          album ? messages.sublist(i, end) : [first],
+          rowIdentity: identity,
+          albumRow: album,
+          showDate: showDate,
+          showUnread: unreadIndex >= i && unreadIndex < end,
+        ),
       );
-      i = j;
+      i = end;
     }
     return entries;
   }
