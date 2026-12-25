@@ -328,3 +328,22 @@ List<PeerProfileTabSpec> filterProfileTabs(
   for (final t in tabs)
     if (present.contains(t.kind)) t,
 ];
+
+/// Membership updates can precede or follow shared-content results.
+List<PeerProfileTabSpec> liveChatProfileTabs({
+  required PeerProfileMode mode,
+  required Set<PeerProfileTabKind> content,
+  required bool canViewMembers,
+  required int memberCount,
+}) {
+  final members = canViewMembers && memberCount > 0;
+  return filterProfileTabs(
+    profileTabsFor(
+      mode: mode,
+      canViewMembers: members,
+      showGifts:
+          mode == PeerProfileMode.group || mode == PeerProfileMode.channel,
+    ),
+    {...content, if (members) PeerProfileTabKind.members},
+  );
+}

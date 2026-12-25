@@ -82,13 +82,6 @@ import 'pinned_messages_view.dart';
 import 'scheduled_messages_sheet.dart';
 import 'shared_media_view.dart';
 
-class ChatMember {
-  ChatMember(this.id, this.name, this.photo);
-  final int id;
-  final String name;
-  final TdFileRef? photo;
-}
-
 bool canStartVideoChatForStatus(Map<String, dynamic>? status) =>
     status?.type == 'chatMemberStatusCreator' ||
     (status?.type == 'chatMemberStatusAdministrator' &&
@@ -100,8 +93,10 @@ class ChatInfoView extends StatefulWidget {
     required this.chatId,
     required this.title,
     this.onInspectorClose,
+    this.searchTopic,
   });
   final void Function([int?])? onInspectorClose;
+  final Map<String, dynamic>? searchTopic;
   final int chatId;
   final String title;
 
@@ -178,10 +173,8 @@ class _ChatInfoViewState extends State<ChatInfoView>
     if (state == AppLifecycleState.resumed) _refreshBadges();
   }
 
-  bool _tabsReady = false;
-  List<PeerProfileTabSpec> _visibleTabs = const [];
+  Set<PeerProfileTabKind> _contentTabs = const {};
   bool _hasSimilarChannels = false;
-  int _probeGen = 0;
   bool _probeInFlight = false;
   PeerProfileMode get _mode {
     if (_vm.isSecret) return PeerProfileMode.secret;
@@ -196,13 +189,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
     return _vm.isBot ? PeerProfileMode.bot : PeerProfileMode.user;
   }
 
-  ({
-    PeerProfileMode mode,
-    bool canViewMembers,
-    int memberCount,
-    bool allowGifts,
-  })?
-  _lastProbeInputs;
+  PeerProfileMode? _lastProbeMode;
 
   @override
   void initState() {
@@ -237,59 +224,38 @@ class _ChatInfoViewState extends State<ChatInfoView>
     if (mounted) setState(() {});
   }
 
-  ({
-    PeerProfileMode mode,
-    bool canViewMembers,
-    int memberCount,
-    bool allowGifts,
-  })
-  _probeInputs() => (
-    mode: _mode,
-    canViewMembers: _vm.canViewMembers,
-    memberCount: _vm.memberCount,
-    allowGifts: _vm.isChannel || _vm.isGroup,
-  );
-
-  /// 输入指纹驱动探测：群/频道的成员数与查看权限是后台渐进填充的，首次
-  /// notify 时可能还是默认值；只有输入变化才重新探测（_probeGen 保证最后
-  /// 一次生效，_probeInFlight 防重入），避免一次性探测把成员 tab 永远隐藏。
+  // Member access is live state. Changes to the count or permissions
+  // must not restart every media, gift and recommendation query.
   void _maybeProbeTabs() {
-    if (!mounted || _vm.isLoading || _vm.loadError != null) return;
-    if (_probeInFlight) return;
-    final inputs = _probeInputs();
-    if (_lastProbeInputs == inputs) return;
-    _lastProbeInputs = inputs;
+    if (!mounted || _vm.isLoading || _vm.loadError != null || _probeInFlight)
+      return;
+    final mode = _mode;
+    if (_lastProbeMode == mode ||
+        mode == PeerProfileMode.user ||
+        mode == PeerProfileMode.bot)
+      return;
+    _lastProbeMode = mode;
     _probeInFlight = true;
-    unawaited(_probeTabsAndSimilar());
+    unawaited(_probeTabsAndSimilar(mode));
   }
 
-  Future<void> _probeTabsAndSimilar() async {
-    final gen = ++_probeGen;
+  Future<void> _probeTabsAndSimilar(PeerProfileMode mode) async {
     try {
-      final mode = _mode;
       final present = await probeProfileTabs(
         mode: mode,
         chatId: widget.chatId,
         userId: _vm.peerUserId ?? 0,
-        canViewMembers: _vm.canViewMembers,
-        memberCount: _vm.memberCount,
         allowGifts: _vm.isChannel || _vm.isGroup,
       );
-      final similar = present.contains(PeerProfileTabKind.similarChannels);
-      if (!mounted || gen != _probeGen) return;
-      final candidates = profileTabsFor(
-        mode: mode,
-        canViewMembers: _vm.canViewMembers,
-        showGifts: _vm.isChannel || _vm.isGroup,
-      );
+      if (!mounted || !_vm._isCurrentAccount || mode != _mode) return;
       setState(() {
-        _tabsReady = true;
-        _visibleTabs = filterProfileTabs(candidates, present);
-        _hasSimilarChannels = similar;
+        _contentTabs = present;
+        _hasSimilarChannels = present.contains(
+          PeerProfileTabKind.similarChannels,
+        );
       });
     } finally {
       _probeInFlight = false;
-      // 探测期间输入又变化时（成员数/权限后台填充晚到），立即再探测一次。
       _maybeProbeTabs();
     }
   }
@@ -432,7 +398,12 @@ class _ChatInfoViewState extends State<ChatInfoView>
                 kind: PeerProfileTabKind.badges,
                 labelKey: AppStringKeys.peerProfileTabBadges,
               ),
-            if (_tabsReady) ..._visibleTabs,
+            ...liveChatProfileTabs(
+              mode: mode,
+              content: _contentTabs,
+              canViewMembers: _vm.canViewMembers && !_vm.isDirectMessagesGroup,
+              memberCount: _vm.memberCount,
+            ),
           ],
           tabBuilder: _buildProfileTab,
           onBack: _closeInfo,
@@ -909,6 +880,7 @@ class _ChatInfoViewState extends State<ChatInfoView>
               chatId: widget.chatId,
               title: _vm.title,
               secret: _vm.isSecret,
+              topic: widget.searchTopic,
             ),
           ),
         );
@@ -1314,7 +1286,7 @@ class ChatInfoViewModel extends ChangeNotifier {
   bool isMuted = false;
   bool isArchived = false;
   int autoDeleteTime = 0;
-  List<ChatMember> members = [];
+
   bool canInvite = false;
   bool canManageGroup = false;
   bool canStartVideoChat = false;
@@ -1442,9 +1414,7 @@ class ChatInfoViewModel extends ChangeNotifier {
       if (!_isCurrentAccount) return;
     }
     _safeNotify();
-    await _loadMembers(chat);
-    if (!_isCurrentAccount) return;
-    _safeNotify();
+    // EmbeddedMembersTab owns paging and user resolution when opened.
   }
 
   /// 应用 getChat 返回的“外壳”字段（标题/头像/类型/通知等），缓存命中和
@@ -1638,7 +1608,10 @@ class ChatInfoViewModel extends ChangeNotifier {
         canEnablePaidMessages =
             full.boolean('can_enable_paid_messages') ?? false;
         _membersVisible = full.boolean('can_get_members') ?? !isChannel;
-        canViewMembers = _membersVisible;
+        canViewMembers =
+            _membersVisible &&
+            isMember &&
+            membershipState != MembershipState.unknown;
         canGetRevenueStatistics =
             full.boolean('can_get_revenue_statistics') ?? false;
         canGetStarRevenueStatistics =
@@ -1685,7 +1658,7 @@ class ChatInfoViewModel extends ChangeNotifier {
             ) ??
             memberCount;
         _membersVisible = true;
-        canViewMembers = true;
+        canViewMembers = isMember && membershipState != MembershipState.unknown;
       }
     } catch (_) {}
     _safeNotify();
@@ -1766,7 +1739,7 @@ class ChatInfoViewModel extends ChangeNotifier {
         status,
         defaultInvite: defaultInvite,
         defaultCanChangeInfo: defaultCanChangeInfo,
-        canGetMembers: canViewMembers,
+        canGetMembers: _membersVisible,
       );
       _safeNotify();
     }
@@ -1809,7 +1782,7 @@ class ChatInfoViewModel extends ChangeNotifier {
         memberStatus,
         defaultInvite: defaultInvite,
         defaultCanChangeInfo: defaultCanChangeInfo,
-        canGetMembers: canViewMembers,
+        canGetMembers: _membersVisible,
       );
     } catch (_) {
       if (!_isCurrentAccount || status != null) return;
@@ -1852,86 +1825,6 @@ class ChatInfoViewModel extends ChangeNotifier {
         ? isMember && capabilities.canManageAutoDelete
         : !isSecret;
     canViewMembers = isMember && capabilities.canViewMembers;
-  }
-
-  Future<void> _loadMembers(Map<String, dynamic> chat) async {
-    final type = chat.obj('type');
-    if (isChannel && !canViewMembers) return;
-    try {
-      if (type?.type == 'chatTypeBasicGroup') {
-        final gid = type?.int64('basic_group_id');
-        if (gid == null) return;
-        final full = await TelegramEntityStore.shared.getBasicGroupFullInfo(
-          gid,
-        );
-        if (!_isCurrentAccount) return;
-        final raw = full.objects('members') ?? const <Map<String, dynamic>>[];
-        memberCount =
-            TelegramEntityStore.shared.memberCount(
-              TelegramEntityType.basicGroup,
-              gid,
-            ) ??
-            memberCount;
-        await _resolveMembers(raw);
-      } else if (type?.type == 'chatTypeSupergroup') {
-        final sgid = type?.int64('supergroup_id');
-        if (sgid == null) return;
-        final result = await TdClient.shared.query({
-          '@type': 'getSupergroupMembers',
-          'supergroup_id': sgid,
-          'filter': {'@type': 'supergroupMembersFilterRecent'},
-          'offset': 0,
-          'limit': 30,
-        });
-        if (!_isCurrentAccount) return;
-        // Do not overwrite memberCount: getSupergroupMembers.total_count is
-        // the enumerable Recent cap (~200 for channels), not real subscriber count.
-        // Count comes from getSupergroupFullInfo / updateSupergroupFullInfo.
-        final raw = result.objects('members') ?? const <Map<String, dynamic>>[];
-        await _resolveMembers(raw);
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _resolveMembers(List<Map<String, dynamic>> raw) async {
-    if (!_isCurrentAccount) return;
-    final result = <ChatMember>[];
-    // 上限 30，防止超大基础群逐人请求拖垮整页；并发 5 路缩短耗时。
-    final entries = raw.take(30).toList();
-    const batch = 5;
-    for (var i = 0; i < entries.length; i += batch) {
-      final end = i + batch > entries.length ? entries.length : i + batch;
-      final resolved = await Future.wait([
-        for (final entry in entries.sublist(i, end)) _resolveMember(entry),
-      ]);
-      if (!_isCurrentAccount) return;
-      for (final m in resolved) {
-        if (m != null) result.add(m);
-      }
-      if (result.isNotEmpty) {
-        members = List.of(result);
-        _safeNotify();
-      }
-    }
-  }
-
-  Future<ChatMember?> _resolveMember(Map<String, dynamic> entry) async {
-    if (!_isCurrentAccount) return null;
-    final memberId = entry.obj('member_id');
-    if (memberId?.type != 'messageSenderUser') return null;
-    final uid = memberId?.int64('user_id');
-    if (uid == null) return null;
-    try {
-      final user = await TelegramEntityStore.shared.getUser(uid);
-      if (!_isCurrentAccount) return null;
-      return ChatMember(
-        uid,
-        TDParse.userName(user),
-        TDParse.smallPhoto(user.obj('profile_photo')),
-      );
-    } catch (_) {
-      return null;
-    }
   }
 
   void setPinned(bool value) {
@@ -2231,22 +2124,7 @@ class ChatInfoViewModel extends ChangeNotifier {
         final user = update.obj('user');
         if (user == null) return;
         final updatedId = user.int64('id');
-        if (updatedId != peerUserId) {
-          if (!members.any((member) => member.id == updatedId)) return;
-          members = [
-            for (final member in members)
-              if (member.id != updatedId)
-                member
-              else
-                ChatMember(
-                  member.id,
-                  TDParse.userName(user),
-                  TDParse.smallPhoto(user.obj('profile_photo')),
-                ),
-          ];
-          _safeNotify();
-          return;
-        }
+        if (updatedId == null || updatedId != peerUserId) return;
         title = TDParse.userName(user);
         usernames = TDParse.allActiveUsernames(user);
         userKind = PeerDetailsParser.userKind(user);

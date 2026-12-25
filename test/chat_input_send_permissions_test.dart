@@ -10,6 +10,53 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('private attachment panel allows voice without enabling video', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final theme = ThemeController(await SharedPreferences.getInstance());
+    final vm = ChatViewModel(chatId: 1, title: 'Private', markReadOnOpen: false)
+      ..meId = 2
+      ..peerUserId = 1;
+    vm.applyConversationUpdateForTesting({
+      '@type': 'updateUserFullInfo',
+      'user_id': 1,
+      'user_full_info': {'can_be_called': true, 'supports_video_calls': false},
+    });
+    final calls = <bool>[];
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: theme,
+        child: MaterialApp(
+          home: Scaffold(
+            body: ChatInputBar(vm: vm, onStartCall: calls.add),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) => widget is AppIcon && widget.icon == HeroAppIcons.circlePlus,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text(AppStrings.t(AppStringKeys.composerVideoCall)),
+      findsNothing,
+    );
+    await tester.tap(find.text(AppStrings.t(AppStringKeys.composerVoiceCall)));
+    await tester.pumpAndSettle();
+    expect(calls, [false]);
+    expect(
+      find.text(AppStrings.t(AppStringKeys.composerVoiceCall)),
+      findsNothing,
+    );
+    await tester.pumpWidget(const SizedBox());
+    vm.dispose();
+    theme.dispose();
+  });
+
   testWidgets('composer exposes only independently allowed message types', (
     tester,
   ) async {
@@ -62,6 +109,14 @@ void main() {
     );
     await tester.pump();
 
+    expect(
+      find.text(AppStrings.t(AppStringKeys.composerVoiceCall)),
+      findsNothing,
+    );
+    expect(
+      find.text(AppStrings.t(AppStringKeys.composerVideoCall)),
+      findsNothing,
+    );
     expect(
       find.text(AppStrings.t(AppStringKeys.composerPickerStickers)),
       findsOneWidget,

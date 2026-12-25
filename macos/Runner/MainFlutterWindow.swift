@@ -231,6 +231,36 @@ class MainFlutterWindow: NSWindow {
     }
   }
 
+  private var chatFindChannel: FlutterMethodChannel?
+  private var chatFindEnabled = false
+
+  private func registerChatFind(_ controller: FlutterViewController) {
+    let channel = FlutterMethodChannel(name: "navo/chat_find",
+      binaryMessenger: controller.engine.binaryMessenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "enable" else { result(FlutterMethodNotImplemented); return }
+      self?.chatFindEnabled = call.arguments as? Bool == true
+      result(nil)
+    }
+    chatFindChannel = channel
+  }
+
+  // Flutter's text input plugin can forward F without the Command modifier.
+  // Limit this to the Flutter responder, leaving native editors and WebKit alone.
+  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    guard chatFindEnabled, event.type == .keyDown,
+          event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command,
+          event.charactersIgnoringModifiers == "f",
+          let controller = contentViewController as? FlutterViewController,
+          let responder = firstResponder,
+          responder === controller.view || responder === controller ||
+            NSStringFromClass(type(of: responder)) == "FlutterTextInputPlugin" else {
+      return super.performKeyEquivalent(with: event)
+    }
+    if !event.isARepeat { chatFindChannel?.invokeMethod("find", arguments: nil) }
+    return true
+  }
+
   override func awakeFromNib() {
     NavoFileDescriptorBudget.prepare()
     guard NavoPrimaryInstance.acquireOrActivateExisting() else {
@@ -257,6 +287,7 @@ class MainFlutterWindow: NSWindow {
       )
     )
 
+    registerChatFind(flutterViewController)
     RegisterGeneratedPlugins(registry: flutterViewController)
     TelegramWidgetPlugin.register(with: flutterViewController.registrar(forPlugin: "NavoTelegramWidget"))
     NavoWebProxyPlugin.install(messenger: flutterViewController.engine.binaryMessenger)

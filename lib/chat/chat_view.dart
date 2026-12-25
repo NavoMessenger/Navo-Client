@@ -3136,7 +3136,8 @@ class _ChatViewState extends State<ChatView>
 
   Future<void> _startCall(bool isVideo) async {
     final uid = _vm.peerUserId;
-    if (uid == null) {
+    if (uid == null ||
+        !(isVideo ? _vm.canOfferPrivateVideoCall : _vm.canOfferPrivateCall)) {
       showToast(context, AppStringKeys.chatContactCallsOnly);
       return;
     }
@@ -3286,6 +3287,7 @@ class _ChatViewState extends State<ChatView>
         canPaste: () =>
             _canUseDesktopChatInput &&
             WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+        onFind: _findInChat,
         child: page,
       );
     }
@@ -5200,18 +5202,49 @@ class _ChatViewState extends State<ChatView>
               context,
               ChatPanel.info,
               (close) => ChatInfoView(
+                searchTopic: _vm.messageTopic,
                 chatId: widget.chatId,
                 title: _vm.peerTitle,
                 onInspectorClose: close,
               ),
             ) ??
-            NavoRouter.openChatInfo<int>(
-              context,
-              chatId: widget.chatId,
-              title: _vm.peerTitle,
-            ));
+            (_vm.isThreadMode
+                ? NavoRouter.pushPage<int>(
+                    context,
+                    ChatInfoView(
+                      chatId: widget.chatId,
+                      title: _vm.peerTitle,
+                      searchTopic: _vm.messageTopic,
+                    ),
+                  )
+                : NavoRouter.openChatInfo<int>(
+                    context,
+                    chatId: widget.chatId,
+                    title: _vm.peerTitle,
+                  )));
     if (!mounted || messageId == null || messageId == 0) return;
     await _scrollToMessage(messageId);
+  }
+
+  final _searchKey = GlobalKey<ChatSearchViewState>();
+
+  bool _findInChat() {
+    if (!mounted ||
+        !TickerMode.of(context) ||
+        ModalRoute.of(context)?.isCurrent == false ||
+        AppLockController.shared.locked ||
+        AppLockController.shared.decoyMode ||
+        _actionTarget != null ||
+        _vm.isTelegramTosRestricted) {
+      return false;
+    }
+    final open = _searchKey.currentState;
+    if (open != null) {
+      open.focusQuery();
+    } else {
+      unawaited(_openChatSearch());
+    }
+    return true;
   }
 
   Future<void> _openChatSearch() async {
@@ -5220,6 +5253,7 @@ class _ChatViewState extends State<ChatView>
               context,
               ChatPanel.search,
               (close) => ChatSearchView(
+                key: _searchKey,
                 chatId: widget.chatId,
                 title: _vm.peerTitle,
                 secret: _vm.isSecretChat,

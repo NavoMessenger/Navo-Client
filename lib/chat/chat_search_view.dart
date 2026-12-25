@@ -12,6 +12,7 @@ import '../tdlib/chat_search_cursor.dart';
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 import 'package:navo/components/fixed_page_chrome.dart';
 import 'package:flutter/material.dart';
 import 'package:navo/l10n/app_localizations.dart';
@@ -55,7 +56,7 @@ enum _ChatSearchFilter {
     _ChatSearchFilter.links => 'searchMessagesFilterUrl',
     _ChatSearchFilter.files => 'searchMessagesFilterDocument',
     _ChatSearchFilter.music => 'searchMessagesFilterAudio',
-    _ChatSearchFilter.voice => 'searchMessagesFilterVoiceNote',
+    _ChatSearchFilter.voice => 'searchMessagesFilterVoiceAndVideoNote',
   };
 }
 
@@ -77,10 +78,10 @@ class ChatSearchView extends StatefulWidget {
   final void Function([int?])? onInspectorClose;
 
   @override
-  State<ChatSearchView> createState() => _ChatSearchViewState();
+  State<ChatSearchView> createState() => ChatSearchViewState();
 }
 
-class _ChatSearchViewState extends State<ChatSearchView> {
+class ChatSearchViewState extends State<ChatSearchView> {
   final _controller = TextEditingController();
   final _focus = FocusNode();
   final _scrollController = ScrollController();
@@ -253,20 +254,47 @@ class _ChatSearchViewState extends State<ChatSearchView> {
     _run(_query, generation: _generation, loadMore: _results.isNotEmpty);
   }
 
+  void focusQuery() {
+    _focus.requestFocus();
+    _controller.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _controller.text.length,
+    );
+  }
+
+  void _close() {
+    final close = widget.onInspectorClose;
+    if (close != null) {
+      close();
+    } else {
+      Navigator.of(context).maybePop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: opaqueSurfaceColor(context),
       body: ChatWallpaperLayer(
         child: NavoFixedChrome(header: _header(), body: _body()),
       ),
+    );
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape, includeRepeats: false):
+            _close,
+        const SingleActivator(LogicalKeyboardKey.keyF, meta: true): focusQuery,
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+            focusQuery,
+      },
+      child: page,
     );
   }
 
   Widget _header() {
     final c = context.colors;
     return SearchToolbar(
-      onBack: widget.onInspectorClose ?? () => Navigator.of(context).pop(),
+      onBack: _close,
       bottom: _tabBar(),
       field: NavoSearchSurface(
         onClear: _query.isEmpty

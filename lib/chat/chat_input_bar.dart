@@ -5144,18 +5144,20 @@ class _ChatInputBarState extends State<ChatInputBar> {
           () => _toggleMediaPicker(tab: ComposerMediaPickerTab.stickers),
           false,
         ),
-      (
-        HeroAppIcons.phone.data,
-        AppStrings.t(AppStringKeys.composerVoiceCall),
-        () => widget.onStartCall(false),
-        false,
-      ),
-      (
-        HeroAppIcons.video.data,
-        AppStrings.t(AppStringKeys.composerVideoCall),
-        () => widget.onStartCall(true),
-        false,
-      ),
+      if (vm.canOfferPrivateCall)
+        (
+          HeroAppIcons.phone.data,
+          AppStrings.t(AppStringKeys.composerVoiceCall),
+          () => widget.onStartCall(false),
+          false,
+        ),
+      if (vm.canOfferPrivateVideoCall)
+        (
+          HeroAppIcons.video.data,
+          AppStrings.t(AppStringKeys.composerVideoCall),
+          () => widget.onStartCall(true),
+          false,
+        ),
       if (vm.canSendBasicMessages)
         (
           HeroAppIcons.locationDot.data,

@@ -64,6 +64,7 @@ import '../resource/resource_api.dart';
 import '../resource/resource_controller.dart';
 import '../settings/edit_profile_view.dart';
 import '../tdlib/json_helpers.dart';
+import '../tdlib/peer_details.dart';
 import '../tdlib/td_client.dart';
 import '../chat/message_report_sheet.dart';
 import '../tdlib/td_models.dart';
@@ -451,12 +452,9 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     _location =
         full.obj('business_info')?.obj('location')?.str('address') ?? '';
     _personalChatId = full.int64('personal_chat_id') ?? 0;
-    _canBeCalled = (_isDeleted || _isRestricted)
-        ? false
-        : (full.boolean('can_be_called') ?? false);
-    _supportsVideoCalls = (_isDeleted || _isRestricted)
-        ? false
-        : (full.boolean('supports_video_calls') ?? false);
+    final calls = PeerDetailsParser.privateCalls(full);
+    _canBeCalled = calls.voice;
+    _supportsVideoCalls = calls.video;
     _isBlocked = full.obj('block_list')?.type == 'blockListMain';
     _giftCount = full.int64('gift_count') ?? full.integer('gift_count') ?? 0;
     _groupsInCommonCount = full.integer('group_in_common_count') ?? 0;
@@ -911,6 +909,13 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
   // MARK: - Actions
 
   Future<void> _call(bool isVideo) async {
+    if (_unavailable ||
+        _isBlocked ||
+        _isBot ||
+        _isMe ||
+        !_canBeCalled ||
+        (isVideo && !_supportsVideoCalls))
+      return;
     await startDirectCallFromUi(
       context,
       context.read<CallManager>(),

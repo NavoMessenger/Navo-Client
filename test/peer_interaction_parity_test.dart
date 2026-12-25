@@ -8,11 +8,77 @@ import 'package:navo/chat/message_action_menu.dart';
 import 'package:navo/components/app_icons.dart';
 import 'package:navo/profile/peer_profile/peer_profile_mode.dart';
 import 'package:navo/profile/peer_profile/profile_actions_bar.dart';
+import 'package:navo/profile/peer_profile/profile_tab_presence.dart';
 import 'package:navo/tdlib/chat_search_cursor.dart';
 import 'package:navo/tdlib/peer_details.dart';
 import 'package:navo/tdlib/td_read_cache.dart';
 
 void main() {
+  test(
+    'membership changes apply immediately even with stale media results',
+    () {
+      for (final mode in [PeerProfileMode.group, PeerProfileMode.channel]) {
+        final cached = {PeerProfileTabKind.media, PeerProfileTabKind.members};
+        Iterable<PeerProfileTabKind> visible(bool allowed, int count) =>
+            liveChatProfileTabs(
+              mode: mode,
+              content: cached,
+              canViewMembers: allowed,
+              memberCount: count,
+            ).map((t) => t.kind);
+        expect(visible(false, 12), [PeerProfileTabKind.media]);
+        expect(visible(true, 0), [PeerProfileTabKind.media]);
+        expect(visible(true, 12), [
+          PeerProfileTabKind.members,
+          PeerProfileTabKind.media,
+        ]);
+        expect(visible(false, 12), [PeerProfileTabKind.media]);
+      }
+    },
+  );
+
+  test(
+    'private call rights update the composer, including privacy-only changes',
+    () {
+      final vm = ChatViewModel(chatId: 21, title: 'Peer', markReadOnOpen: false)
+        ..meId = 1
+        ..peerUserId = 21;
+      addTearDown(vm.dispose);
+      void update({bool video = false, bool privacy = false, int user = 21}) =>
+          vm.applyConversationUpdateForTesting({
+            '@type': 'updateUserFullInfo',
+            'user_id': user,
+            'user_full_info': {
+              'can_be_called': true,
+              'supports_video_calls': video,
+              'has_private_calls': privacy,
+            },
+          });
+      expect(vm.canOfferPrivateCall, isFalse);
+      update();
+      expect(vm.canOfferPrivateCall, isTrue);
+      expect(vm.canOfferPrivateVideoCall, isFalse);
+      final before = vm.composerListenable.value;
+      update(video: true);
+      expect(vm.canOfferPrivateVideoCall, isTrue);
+      expect(vm.composerListenable.value, greaterThan(before));
+      update(privacy: true, user: 33);
+      expect(vm.canOfferPrivateVideoCall, isTrue);
+      update(privacy: true, video: true);
+      expect(vm.canOfferPrivateCall, isFalse);
+      expect(vm.canOfferPrivateVideoCall, isFalse);
+      update(video: true);
+      vm.peerIsBot = true;
+      expect(vm.canOfferPrivateCall, isFalse);
+      vm.peerIsBot = false;
+      vm.isGroup = true;
+      expect(vm.canOfferPrivateCall, isFalse);
+      vm.isGroup = false;
+      vm.meId = 21;
+      expect(vm.canOfferPrivateCall, isFalse);
+    },
+  );
+
   test(
     'secret text searches keep opaque pagination and cannot expand to all chats',
     () {

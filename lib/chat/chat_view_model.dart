@@ -37,6 +37,7 @@ import 'reply_hydration_priority.dart';
 import '../settings/translation_api.dart';
 import '../settings/translation_controller.dart';
 import '../tdlib/json_helpers.dart';
+import '../tdlib/peer_details.dart';
 import '../tdlib/td_client.dart';
 import 'invite_preview.dart';
 import '../tdlib/td_models.dart';
@@ -1957,7 +1958,11 @@ class ChatViewModel extends ChangeNotifier {
       peerUserId != 777000 &&
       meId != null;
 
-  bool get canOfferPrivateCall => canCreateGroupWithPeer && !isPeerBlockedByMe;
+  var _privateCalls = (voice: false, video: false);
+  bool get canOfferPrivateCall =>
+      canCreateGroupWithPeer && !isTelegramTosRestricted && _privateCalls.voice;
+  bool get canOfferPrivateVideoCall =>
+      canOfferPrivateCall && _privateCalls.video;
 
   bool get canLeaveCurrentGroup =>
       isGroup &&
@@ -2364,6 +2369,8 @@ class ChatViewModel extends ChangeNotifier {
       inputPlaceholder,
       messageAutoDeleteTime,
       canChangeMessageAutoDelete,
+      canOfferPrivateCall,
+      canOfferPrivateVideoCall,
       canSendMessages,
       sendPermissions,
       groupBoost.applied,
@@ -7621,6 +7628,7 @@ class ChatViewModel extends ChangeNotifier {
           peerUserId != userId ||
           (lifecycle != null && !_isLifecycleCurrent(lifecycle)))
         return;
+      _privateCalls = PeerDetailsParser.privateCalls(full);
       _applyBlockListFromFullInfo(full);
       if (peerIsBot) _applyBotInfo(full.obj('bot_info'));
       notifyListeners();
@@ -9860,6 +9868,7 @@ class ChatViewModel extends ChangeNotifier {
         if (isGroup || update.int64('user_id') != peerUserId) return;
         final full = update.obj('user_full_info') ?? update;
         if (peerIsBot) _applyBotInfo(full.obj('bot_info'));
+        _privateCalls = PeerDetailsParser.privateCalls(full);
         _applyBlockListFromFullInfo(full);
         final uid = peerUserId;
         if (uid != null) {

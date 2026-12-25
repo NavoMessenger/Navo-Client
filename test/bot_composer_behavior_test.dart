@@ -180,15 +180,17 @@ void main() {
         tester.getTopLeft(actions.at(5)).dy,
         greaterThan(tester.getTopLeft(tile).dy),
       );
-      final voiceCall = find.byWidgetPredicate(
-        (widget) =>
-            widget is IconGridAction && widget.icon == HeroAppIcons.phone.data,
-      );
-      await tester.tap(
-        find.descendant(of: voiceCall, matching: find.byType(Text)),
-      );
+      for (final icon in [HeroAppIcons.phone.data, HeroAppIcons.video.data]) {
+        expect(
+          find.byWidgetPredicate(
+            (widget) => widget is IconGridAction && widget.icon == icon,
+          ),
+          findsNothing,
+        );
+      }
+      expect(calls, isEmpty);
+      await tester.tap(input);
       await tester.pumpAndSettle();
-      expect(calls, [false]);
       expect(actions, findsNothing);
 
       vm.activeReplyKeyboard = null;

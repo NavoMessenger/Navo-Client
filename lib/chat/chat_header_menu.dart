@@ -173,17 +173,6 @@ extension _ChatHeaderMenu on _ChatViewState {
           GroupCallManager.releaseEnabled &&
           (_vm.canManageGroupCall ||
               (snapshot.obj('video_chat')?.integer('group_call_id') ?? 0) > 0);
-      final callDetails = _vm.canOfferPrivateCall && peerId != null
-          ? td.cachedRead({
-              '@type': 'getUserFullInfo',
-              'user_id': peerId,
-            }, clientId: client)
-          : null;
-      final privateCall =
-          _vm.canOfferPrivateCall &&
-          callDetails?.boolean('can_be_called') == true;
-      final privateVideo =
-          privateCall && callDetails?.boolean('supports_video_calls') == true;
       final action = await _showHeaderPopup<_ChatHeaderAction>(anchor, [
         if (includeHeaderExtras) ...[
           _chatMenuItem(
@@ -244,13 +233,13 @@ extension _ChatHeaderMenu on _ChatViewState {
             _vm.isMuted ? AppStringKeys.chatUnmute : AppStringKeys.chatListMute,
             _vm.isMuted ? HeroAppIcons.bell : HeroAppIcons.bellSlash,
           ),
-        if (privateCall)
+        if (_vm.canOfferPrivateCall)
           _chatMenuItem(
             _ChatHeaderAction.voice,
             AppStringKeys.composerVoiceCall,
             HeroAppIcons.phone,
           ),
-        if (privateVideo || groupVideo)
+        if (_vm.canOfferPrivateVideoCall || groupVideo)
           _chatMenuItem(
             _ChatHeaderAction.video,
             groupVideo
@@ -385,7 +374,7 @@ extension _ChatHeaderMenu on _ChatViewState {
         case _ChatHeaderAction.video:
           if (_vm.isGroup) {
             await openGroupCall(context, widget.chatId);
-          } else if (_vm.canOfferPrivateCall) {
+          } else if (_vm.canOfferPrivateVideoCall) {
             await _startCall(true);
           }
         case _ChatHeaderAction.createGroup:

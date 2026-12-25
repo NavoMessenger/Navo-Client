@@ -71,6 +71,16 @@ class MembershipDetails {
 }
 
 abstract final class PeerDetailsParser {
+  static ({bool voice, bool video}) privateCalls(Map<String, dynamic> full) {
+    final voice =
+        full.boolean('can_be_called') == true &&
+        full.boolean('has_private_calls') != true;
+    return (
+      voice: voice,
+      video: voice && full.boolean('supports_video_calls') == true,
+    );
+  }
+
   static ChatPeerKind chatKind(Map<String, dynamic>? chat) {
     final type = chat?.obj('type');
     return switch (type?.type) {

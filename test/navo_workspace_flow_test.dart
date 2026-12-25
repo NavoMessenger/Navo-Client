@@ -367,18 +367,47 @@ void main() {
     await tester.enterText(editor, 'I’ll bring coffee too.');
     await tester.pumpAndSettle();
     final fieldState = tester.state(editor);
-    final result = ChatWorkspace.show(
-      tester.element(bubble),
-      ChatPanel.search,
-      (close) => ChatSearchView(
-        chatId: 1,
-        title: 'Saturday Ride',
-        onInspectorClose: close,
-      ),
-    );
-    expect(result, isNotNull);
+    Future<void> findInChat(LogicalKeyboardKey modifier) async {
+      await tester.sendKeyDownEvent(modifier);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+      await tester.sendKeyUpEvent(modifier);
+      await tester.pumpAndSettle();
+      expect(find.byType(CupertinoTextField), findsOneWidget);
+      expect(
+        tester
+            .widget<CupertinoTextField>(find.byType(CupertinoTextField))
+            .focusNode!
+            .hasFocus,
+        isTrue,
+      );
+    }
+
+    if (Platform.isMacOS) {
+      Future<void> nativeFind() async {
+        const codec = StandardMethodCodec();
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'navo/chat_find',
+          codec.encodeMethodCall(const MethodCall('find')),
+          (reply) {
+            expect(codec.decodeEnvelope(reply!), isTrue);
+          },
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(ChatSearchView), findsOneWidget);
+      }
+
+      await nativeFind();
+      await nativeFind();
+    }
+    await findInChat(LogicalKeyboardKey.metaLeft);
+    await findInChat(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.byType(CupertinoTextField), findsOneWidget);
+    expect(find.byType(ChatSearchView), findsNothing);
+    expect(vm.replyTo?.id, reply?.id);
+    await tester.tap(editor);
+    await tester.pumpAndSettle();
+    await findInChat(LogicalKeyboardKey.controlLeft);
     await tester.tap(editor);
     await tester.pumpAndSettle();
     Future<void> capture(
