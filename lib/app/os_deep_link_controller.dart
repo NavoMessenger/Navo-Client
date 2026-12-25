@@ -39,16 +39,10 @@ class OsDeepLinkController extends ChangeNotifier {
 
   List<String> get pendingUrls => List.unmodifiable(_pending);
 
-  /// Begin listening for cold-start and warm-start URIs.
-  Future<void> start() async {
+  /// The stream replays launch URIs before delivering subsequent links.
+  void start() {
     if (_started) return;
     _started = true;
-    try {
-      final initial = await _appLinks.getInitialLink();
-      if (initial != null) _handleUri(initial);
-    } catch (_) {
-      // Plugin unavailable on unsupported platforms — ignore.
-    }
     _sub = _appLinks.uriLinkStream.listen(_handleUri, onError: (_) {});
   }
 

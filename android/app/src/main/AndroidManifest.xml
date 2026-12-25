@@ -106,6 +106,10 @@
             <meta-data
                 android:name="io.flutter.embedding.android.NormalTheme"
                 android:resource="@style/NormalTheme"/>
+            <!-- app_links handles both the launch intent and onNewIntent. -->
+            <meta-data
+                android:name="flutter_deeplinking_enabled"
+                android:value="false"/>
             <!-- Flutter tooling only discovers LAUNCHER on <activity> (not aliases)
                  in this unmerged main manifest. Release strips this filter so
                  desktop icons come solely from activity-aliases below. -->

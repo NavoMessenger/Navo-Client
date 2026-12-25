@@ -6,8 +6,44 @@ import 'package:go_router/go_router.dart';
 import 'package:navo/app/bottom_tab_destinations.dart';
 import 'package:navo/app/navo_router.dart';
 import 'package:navo/auth/auth_manager.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('OS launch URLs never become internal page routes', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final auth = AuthManager();
+    addTearDown(auth.dispose);
+    addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
+    for (final url in [
+      'https://t.me/example/123',
+      'tg://resolve?domain=example',
+      'navo://open?entry=example',
+    ]) {
+      tester.platformDispatcher.defaultRouteNameTestValue = url;
+      final session = NavoRouter.create(
+        accountSlot: 0,
+        auth: auth,
+        prefs: prefs,
+      );
+      try {
+        final router = session.router;
+        final location = router.routeInformationProvider.value.uri;
+        expect(
+          router.configuration.findMatch(location).error,
+          isNull,
+          reason: url,
+        );
+        expect(location.toString(), const MessagesRouteData().location);
+      } finally {
+        NavoRouter.detach(session);
+        session.dispose();
+      }
+    }
+  });
+
   test('cross-account notification leaves navigation owned by target', () {
     expect(NavoRouter.notificationRequiresAccountSwitch(3, 7), isTrue);
     expect(NavoRouter.notificationRequiresAccountSwitch(null, 7), isTrue);

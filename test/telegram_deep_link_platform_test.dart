@@ -1,9 +1,76 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:navo/app/os_deep_link_controller.dart';
+import 'package:navo/app/theme_link_controller.dart';
+import 'package:xml/xml.dart';
 
 void main() {
   group('Telegram OS deep-link registration', () {
+    test('only app_links handles OS URLs on Android and iOS', () {
+      final manifest = XmlDocument.parse(
+        File('android/app/src/main/AndroidManifest.xml').readAsStringSync(),
+      );
+      final activity = manifest
+          .findAllElements('activity')
+          .singleWhere(
+            (node) => node.getAttribute('android:name') == '.MainActivity',
+          );
+      final setting = activity
+          .findElements('meta-data')
+          .singleWhere(
+            (node) =>
+                node.getAttribute('android:name') ==
+                'flutter_deeplinking_enabled',
+          );
+      expect(setting.getAttribute('android:value'), 'false');
+      final plist = XmlDocument.parse(
+        File('ios/Runner/Info.plist').readAsStringSync(),
+      );
+      final key = plist
+          .findAllElements('key')
+          .singleWhere((node) => node.innerText == 'FlutterDeepLinkingEnabled');
+      expect(key.nextElementSibling?.name.local, 'false');
+    });
+
+    testWidgets('launch and subsequent URLs are delivered once per event', (
+      tester,
+    ) async {
+      const channel = EventChannel('com.llfbandit.app_links/events');
+      const launch = 'https://t.me/example/123';
+      final messenger = tester.binding.defaultBinaryMessenger;
+      late MockStreamHandlerEventSink sink;
+      messenger.setMockStreamHandler(
+        channel,
+        MockStreamHandler.inline(
+          onListen: (_, events) {
+            sink = events;
+            events.success(launch);
+          },
+        ),
+      );
+      final links = OsDeepLinkController.shared;
+      final themes = ThemeLinkController.shared;
+      addTearDown(() {
+        links.dispose();
+        themes.dispose();
+        messenger.setMockStreamHandler(channel, null);
+      });
+      themes.start();
+      links.start();
+      links.start();
+      await tester.pump();
+      expect(links.consumeNext(), launch);
+      expect(links.pendingUrls, isEmpty);
+      const next = 'tg://resolve?domain=example';
+      sink.success(next);
+      sink.success(launch);
+      await tester.pump();
+      expect(links.pendingUrls, [next, launch]);
+      expect(themes.pending, isNull);
+    });
+
     test('Android accepts tg and Telegram HTTPS hosts', () {
       final manifest = File(
         'android/app/src/main/AndroidManifest.xml',

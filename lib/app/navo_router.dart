@@ -341,6 +341,8 @@ abstract final class NavoRouter {
       navigatorKey: appNavigatorKeyForAccount(accountSlot),
       routes: $appRoutes,
       initialLocation: const MessagesRouteData().location,
+      // OS URLs belong to app_links, even if an engine already has a launch URL.
+      overridePlatformDefaultLocation: true,
       refreshListenable: auth,
       observers: observers,
       errorPageBuilder: (context, state) {

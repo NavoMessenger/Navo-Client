@@ -494,8 +494,8 @@ class _NavoAppState extends State<NavoApp> {
       ),
     );
     unawaited(AppIconBadge.shared.start(unread: _unread, theme: _theme));
-    unawaited(_themeLinks.start());
-    unawaited(_osDeepLinks.start());
+    _themeLinks.start();
+    _osDeepLinks.start();
   }
 
   void _syncPlusAccounts() {

@@ -32,20 +32,11 @@ class ThemeLinkController extends ChangeNotifier {
   ThemePack? get pending => _pending;
   bool get isPresenting => _presenting;
 
-  /// Begin listening for cold-start and warm-start URIs.
-  Future<void> start() async {
+  /// Subscribe alongside OsDeepLinkController before launch URIs are replayed.
+  void start() {
     if (_started) return;
     _started = true;
-    try {
-      final initial = await _appLinks.getInitialLink();
-      if (initial != null) handleUri(initial);
-    } catch (_) {
-      // Plugin unavailable on unsupported platforms — ignore.
-    }
-    _sub = _appLinks.uriLinkStream.listen(
-      handleUri,
-      onError: (_) {},
-    );
+    _sub = _appLinks.uriLinkStream.listen(handleUri, onError: (_) {});
   }
 
   void handleUri(Uri uri) {
