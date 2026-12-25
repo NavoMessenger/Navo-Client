@@ -2508,7 +2508,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
             TextButton.icon(
               icon: const AppIcon(HeroAppIcons.flash, size: 18),
               label: Text(
-                '${AppStrings.t(AppStringKeys.boostFreeMedia)} · ${AppStrings.t(AppStringKeys.boostLeftToSend, {'value1': vm.groupBoost.applied, 'value2': vm.groupBoost.missing})}',
+                '${AppStrings.t(AppStringKeys.boostToSend)} · ${AppStrings.t(AppStringKeys.boostLeftToSend, {'value1': vm.groupBoost.applied, 'value2': vm.groupBoost.missing})}',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),

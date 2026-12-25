@@ -283,6 +283,27 @@ void main() {
     expect(vm.showBotDescription, isFalse);
     vm.dispose();
   });
+  test(
+    'bot profile uses About independently of chat introduction and user bio',
+    () {
+      final info = {
+        'bio': {'text': 'user bio'},
+        'bot_info': {
+          'short_description': 'About @SageGuard',
+          'description': 'Long introduction',
+        },
+      };
+      expect(TDParse.profileAboutText(info, isBot: true), 'About @SageGuard');
+      expect(TDParse.profileAboutText(info, isBot: false), 'user bio');
+      expect(
+        TDParse.profileAboutText({
+          'bot_info': {'description': 'Long introduction'},
+        }, isBot: true),
+        isEmpty,
+      );
+    },
+  );
+
   test('description picks target-sized photo and does not use profile bio', () {
     final data = BotDescription.fromJson({
       'description': 'hello',

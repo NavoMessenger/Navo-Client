@@ -20,6 +20,50 @@ void main() {
     },
   };
 
+  test(
+    'boost prompt follows basic text permission, not media or slow mode',
+    () {
+      store.put(TelegramEntityType.supergroup, 1, {
+        '@type': 'supergroup',
+        'id': 1,
+        'is_channel': false,
+        'status': {'@type': 'chatMemberStatusMember'},
+      });
+      final model = ChatViewModel(
+        chatId: -1001,
+        title: 'Group',
+        markReadOnOpen: false,
+      );
+      addTearDown(model.dispose);
+      void permissions(bool text) => model.applyChatHeaderForTesting({
+        ...header(channel: false),
+        'permissions': {
+          'can_send_basic_messages': text,
+          'can_send_photos': false,
+          'can_add_link_previews': false,
+        },
+      });
+      void boost(int applied) => model.applyConversationUpdateForTesting({
+        '@type': 'updateSupergroupFullInfo',
+        'supergroup_id': 1,
+        'supergroup_full_info': {
+          'unrestrict_boost_count': 1,
+          'my_boost_count': applied,
+          'slow_mode_delay': 30,
+        },
+      });
+      permissions(true);
+      boost(0);
+      expect(model.canSendBasicMessages, isTrue);
+      expect(model.canBoostToSend, isFalse);
+      permissions(false);
+      expect(model.canBoostToSend, isTrue);
+      boost(1);
+      expect(model.canSendBasicMessages, isTrue);
+      expect(model.canBoostToSend, isFalse);
+    },
+  );
+
   test('chat-list channel identity is available before getChat completes', () {
     final model = ChatViewModel(
       chatId: -1001,

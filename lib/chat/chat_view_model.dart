@@ -1611,10 +1611,10 @@ class ChatViewModel extends ChangeNotifier {
       !isChannel &&
       !isDirectMessagesGroup &&
       !_broadcastGroup;
-  bool _boostSlowMode = false;
   bool get canBoostToSend =>
       _boostEligible &&
-      groupBoost.offersUnlock(sendPermissions, slowMode: _boostSlowMode) &&
+      !canSendBasicMessages &&
+      groupBoost.missing > 0 &&
       !requiresPaidMessage &&
       !currentTopicClosedForMe &&
       !isPeerRestricted &&
@@ -1639,7 +1639,6 @@ class ChatViewModel extends ChangeNotifier {
 
   void _setBoostAccess(Map<String, dynamic> full) {
     if (!full.containsKey('unrestrict_boost_count')) return;
-    _boostSlowMode = (full.integer('slow_mode_delay') ?? 0) > 0;
     groupBoost = GroupBoostAccess.fromFull(full);
     if (_memberStatusType == 'chatMemberStatusMember') _applyMemberDefaults();
   }

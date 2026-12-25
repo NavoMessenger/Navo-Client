@@ -4861,6 +4861,16 @@ abstract final class TDParse {
   }
 
   /// Localized bot MAU subtitle, or empty when count is 0 / not a bot.
+  /// Bot profiles use the short About text. The long description belongs
+  /// to the bot's introductory card in the conversation.
+  static String profileAboutText(
+    Map<String, dynamic> full, {
+    required bool isBot,
+  }) {
+    if (isBot) return full.obj('bot_info')?.str('short_description') ?? '';
+    return full.obj('bio')?.str('text') ?? '';
+  }
+
   static String botMonthlyActiveUsersLabel(Map<String, dynamic> user) {
     final count = botActiveUserCount(user);
     if (count <= 0) return '';

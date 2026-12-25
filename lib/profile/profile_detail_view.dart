@@ -427,12 +427,8 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
                 full.obj('photo')?.int64('id') == _userPhotoId))) {
       _photo = _mergeCurrentAnimation(fullPhoto, _photos);
     }
-    final bioFt = full.obj('bio');
-    _bio =
-        bioFt?.str('text') ??
-        botInfo?.str('description') ??
-        botInfo?.str('short_description') ??
-        '';
+    final bioFt = _isBot ? null : full.obj('bio');
+    _bio = TDParse.profileAboutText(full, isBot: _isBot);
     _bioEntities = bioFt != null ? TDParse.textEntities(bioFt) : const [];
     _birthday = _formatBirthday(full.obj('birthdate'));
     _location =
@@ -1388,7 +1384,9 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     if (_bio.isNotEmpty) {
       rows.add(
         ProfileInfoRowData(
-          title: AppStrings.t(AppStringKeys.profileDetailBio),
+          title: AppStrings.t(
+            _isBot ? AppStringKeys.aboutTitle : AppStringKeys.profileDetailBio,
+          ),
           value: _bio,
           entities: _bioEntities.isNotEmpty
               ? _bioEntities

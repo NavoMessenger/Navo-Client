@@ -496,7 +496,11 @@ class _ChatInfoViewState extends State<ChatInfoView>
       final desc = _vm.description;
       rows.add(
         ProfileInfoRowData(
-          title: AppStrings.t(AppStringKeys.chatInfoSection),
+          title: AppStrings.t(
+            _vm.isBot
+                ? AppStringKeys.aboutTitle
+                : AppStringKeys.chatInfoSection,
+          ),
           value: desc.isNotEmpty
               ? desc
               : AppStrings.t(AppStringKeys.chatInfoCreate),
@@ -1501,13 +1505,7 @@ class ChatInfoViewModel extends ChangeNotifier {
       if (isBot && isBotOwner) {
         unawaited(MonetizationStore.shared.refreshOwner(userId, isChat: false));
       }
-      description =
-          full.obj('bio')?.str('text') ??
-          (isBot
-              ? (full.obj('bot_info')?.str('description') ??
-                    full.obj('bot_info')?.str('short_description') ??
-                    '')
-              : '');
+      description = TDParse.profileAboutText(full, isBot: isBot);
       _safeNotify();
     } catch (_) {
       // Chat settings remain usable when peer details are unavailable.
@@ -2196,13 +2194,9 @@ class ChatInfoViewModel extends ChangeNotifier {
             MonetizationStore.shared.refreshOwner(peerUserId!, isChat: false),
           );
         }
-        description =
-            full?.obj('bio')?.str('text') ??
-            (isBot
-                ? (botInfo?.str('description') ??
-                      botInfo?.str('short_description') ??
-                      description)
-                : description);
+        if (full != null) {
+          description = TDParse.profileAboutText(full, isBot: isBot);
+        }
       case 'updateSupergroup':
         final group = update.obj('supergroup');
         if (group?.int64('id') != supergroupId) return;
