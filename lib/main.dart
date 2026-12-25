@@ -701,6 +701,7 @@ class _NavoAppState extends State<NavoApp> {
                           MediaQuery.of(context),
                         );
                         final currentTheme = Theme.of(context);
+                        final session = _routerSession!;
                         final themedChild = Theme(
                           data: currentTheme.copyWith(
                             textTheme: theme.applyAppTextTheme(
@@ -713,12 +714,10 @@ class _NavoAppState extends State<NavoApp> {
                             ),
                           ),
                           child: OsDeepLinkHost(
-                            child: ThemeLinkHost(
-                              child: child ?? const SizedBox.shrink(),
-                            ),
+                            router: session.router,
+                            child: child ?? const SizedBox.shrink(),
                           ),
                         );
-                        final session = _routerSession!;
                         final appChild = Builder(
                           builder: (context) {
                             final split = isSplitChrome(context);

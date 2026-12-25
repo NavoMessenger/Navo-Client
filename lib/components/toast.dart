@@ -22,7 +22,8 @@ void showToast(
   String message, {
   Duration visibleFor = const Duration(milliseconds: 1400),
 }) => showToastOverlay(
-  Overlay.of(context),
+  // OS links can originate at the root Navigator, above its own overlay.
+  Overlay.maybeOf(context) ?? Navigator.of(context).overlay!,
   message.l10n(context),
   visibleFor: visibleFor,
 );

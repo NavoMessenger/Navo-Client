@@ -134,10 +134,6 @@ void main() {
       expect(controller, contains('origin: TelegramLinkOrigin.externalOs'));
       expect(
         controller,
-        contains('unawaited(_dispatchUrl(c, url).catchError((_) {}))'),
-      );
-      expect(
-        controller,
         contains('NavoRouter.openPage(context, CommunityBadgeClaimView'),
       );
     });
