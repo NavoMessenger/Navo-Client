@@ -121,6 +121,23 @@ void main() {
     },
   );
 
+  test(
+    'rate limits must not trigger more history probes or reconnect retries',
+    () async {
+      var calls = 0;
+      final model = _model((request, _, _) async {
+        calls++;
+        throw TdError({
+          'code': 429,
+          'message': 'Too Many Requests: retry after 30',
+        });
+      });
+      expect(await model.loadUnreadWindow(_boundary), isFalse);
+      expect(model.historyFailure, ConversationHistoryStatus.rejected);
+      expect(calls, 1);
+    },
+  );
+
   test('an unread access denial does not probe other pages', () async {
     var calls = 0;
     final model = _model((request, _, _) async {

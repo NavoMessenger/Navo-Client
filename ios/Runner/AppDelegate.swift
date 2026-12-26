@@ -877,7 +877,7 @@ class NavoFlutterViewController: FlutterViewController {
       return
     }
     Self.debugLogPushPayload(stage: "background_received", payload: payload)
-    deliverPushPayload(payload, background: application.applicationState == .background,
+    deliverPushPayload(payload, background: application.applicationState != .active,
       completionHandler: completionHandler)
   }
 

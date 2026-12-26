@@ -762,6 +762,8 @@ class ChatViewModel extends ChangeNotifier {
     // topic-pin query so it cannot repopulate this chrome out of order.
     _pinnedLoadGeneration++;
     initialMetadataError = false;
+    initialMetadataConnectionError = false;
+    threadHistoryError = false;
     historyFailure = null;
     initialTargetFellBackToLatest = false;
     _unavailableTargets.clear();
@@ -1924,6 +1926,10 @@ class ChatViewModel extends ChangeNotifier {
 
   bool isForum = false;
   bool forumTopicsLoading = false;
+  Object? _forumTopicsError;
+  Object? _dmTopicsError;
+  bool get topicListFailed =>
+      (isForum ? _forumTopicsError : _dmTopicsError) != null;
   List<ForumTopicOption> forumTopics = const [];
   bool dmTopicsLoading = false;
   List<DmTopicOption> dmTopics = const [];
@@ -2879,10 +2885,14 @@ class ChatViewModel extends ChangeNotifier {
   bool initialMetadataConnectionError = false;
 
   void retryInitialMetadata() {
-    if (!isUserReadRefresh) {
-      runUserReadRefresh(retryInitialMetadata);
-      return;
-    }
+    runUserReadRefresh(_restartInitialLoad);
+  }
+
+  void _restartInitialLoad() {
+    final owner = _ownedLifecycle();
+    if (_isDisposed || (owner != null && !_isLifecycleCurrent(owner))) return;
+    initialTargetFellBackToLatest = false;
+    _unavailableTargets.clear();
     initialMetadataError = false;
     initialMetadataConnectionError = false;
     historyFailure = null;
@@ -2973,8 +2983,6 @@ class ChatViewModel extends ChangeNotifier {
             if (!_isLifecycleCurrent(lifecycle)) return;
             if (page != null) {
               await _commitInitialLatestPrefetch(page, lifecycle);
-            } else {
-              await _loadLatestHistory(lifecycle);
             }
           }
           if (!_isLifecycleCurrent(lifecycle)) return;
@@ -3002,8 +3010,6 @@ class ChatViewModel extends ChangeNotifier {
           if (!_isLifecycleCurrent(lifecycle)) return;
           if (page != null) {
             await _commitInitialLatestPrefetch(page, lifecycle);
-          } else {
-            await _loadLatestHistory(lifecycle);
           }
         }
       }
@@ -3235,8 +3241,13 @@ class ChatViewModel extends ChangeNotifier {
           await _loadUnreadWindow(activeLastReadInboxId, lifecycle: lifecycle);
           return;
         }
-      } catch (_) {
-        if (_isLifecycleCurrent(lifecycle)) threadHistoryError = true;
+      } catch (error) {
+        if (_isLifecycleCurrent(lifecycle)) {
+          threadHistoryError = true;
+          if (isTransientChatReadError(error)) {
+            historyFailure = ConversationHistoryStatus.transientFailure;
+          }
+        }
         return;
       }
     }
@@ -6709,7 +6720,7 @@ class ChatViewModel extends ChangeNotifier {
     } catch (error) {
       if (_isDisposed) return false;
       if (lifecycle != null && !_isLifecycleCurrent(lifecycle)) return false;
-      initialMetadataConnectionError = isTransientChatMetadataError(error);
+      initialMetadataConnectionError = isTransientChatReadError(error);
       return false;
     }
     if (lifecycle != null && !_isLifecycleCurrent(lifecycle)) return false;
@@ -7325,6 +7336,7 @@ class ChatViewModel extends ChangeNotifier {
     final owner = _ownedLifecycle();
     if (owner == null || !_isLifecycleCurrent(owner)) return;
     forumTopicsLoading = true;
+    _forumTopicsError = null;
     notifyListeners();
     try {
       final raw = await readForumTopics(
@@ -7393,9 +7405,9 @@ class ChatViewModel extends ChangeNotifier {
       }
       forumTopics = topics;
       _refreshTopicReadScope();
-    } catch (_) {
+    } catch (error) {
       if (!_isLifecycleCurrent(owner)) return;
-      forumTopics = const [];
+      _forumTopicsError = error;
     } finally {
       if (_isLifecycleCurrent(owner)) {
         forumTopicsLoading = false;
@@ -7412,6 +7424,7 @@ class ChatViewModel extends ChangeNotifier {
     final owner = _ownedLifecycle();
     if (owner == null || !_isLifecycleCurrent(owner)) return;
     dmTopicsLoading = true;
+    _dmTopicsError = null;
     notifyListeners();
     try {
       final cached = _dmTopicsByChat[_dmCacheKey];
@@ -7437,8 +7450,11 @@ class ChatViewModel extends ChangeNotifier {
         'chat_id': chatId,
         'limit': 50,
       }).timeout(const Duration(seconds: 8));
-    } catch (_) {
-      // 话题仍可通过 updateDirectMessagesChatTopic 到达；失败不阻塞选择器。
+    } catch (error) {
+      if (!_isLifecycleCurrent(owner)) return;
+      // TDLib reports 404 at the end of the topic list. A successful load
+      // may also precede the first updateDirectMessagesChatTopic.
+      if (error is! TdError || error.code != 404) _dmTopicsError = error;
     } finally {
       if (_isLifecycleCurrent(owner)) {
         dmTopicsLoading = false;
@@ -7452,6 +7468,7 @@ class ChatViewModel extends ChangeNotifier {
     final sender = topic.obj('sender_id');
     final senderId = sender?.int64('user_id') ?? sender?.int64('chat_id');
     if (id == null || id == 0 || senderId == null) return;
+    _dmTopicsError = null;
     final next = DmTopicOption(
       id: id,
       senderId: senderId,
@@ -8412,25 +8429,6 @@ class ChatViewModel extends ChangeNotifier {
     return messages.any((m) => m.mediaAlbumId == albumId);
   }
 
-  bool _windowContainsResolvedOrAlbum(int resolvedId, ChatMessage? known) {
-    if (messages.any((m) => m.id == resolvedId)) return true;
-    final albumId = known?.mediaAlbumId ?? 0;
-    if (albumId != 0 && messages.any((m) => m.mediaAlbumId == albumId)) {
-      return true;
-    }
-    // Target may only be in the raw batch under a sibling album id.
-    ChatMessage? inAll;
-    for (final m in _allMessages) {
-      if (m.id == resolvedId) {
-        inAll = m;
-        break;
-      }
-    }
-    final aid = inAll?.mediaAlbumId ?? 0;
-    if (aid == 0) return inAll != null;
-    return messages.any((m) => m.mediaAlbumId == aid);
-  }
-
   Future<bool> loadAroundMessage(
     int messageId, {
     Duration? timeout,
@@ -8498,14 +8496,28 @@ class ChatViewModel extends ChangeNotifier {
     final fetchedTarget = result.target;
     if (validatedWindow.authoritativeSingle)
       TargetHistoryWindowDiagnostics.authoritativeSingleWindows++;
-    final targetAlbumId = fetchedTarget?.mediaAlbumId ?? 0;
-    final hasVisibleTargetRow = validatedWindow.messages.any(
-      (message) =>
-          !_isBlockedMessage(message) &&
-          (message.id == validatedWindow.targetId ||
-              (targetAlbumId != 0 && message.mediaAlbumId == targetAlbumId)),
-    );
-    if (!hasVisibleTargetRow) return false;
+    // A centered page can start halfway through an album. Only include
+    // verified metadata alongside a matching sibling from this history page.
+    // Returning success for a sibling alone leaves no row for the requested
+    // id, so the viewport would fetch the same window again and then fail.
+    final page = validatedWindow.messages;
+    final exact = page.where((m) => m.id == resolvedId).firstOrNull;
+    final completeAlbum =
+        exact == null &&
+        fetchedTarget != null &&
+        fetchedTarget.id == resolvedId &&
+        fetchedTarget.chatId == chatId &&
+        fetchedTarget.mediaAlbumId != 0 &&
+        page.any((m) => m.mediaAlbumId == fetchedTarget.mediaAlbumId);
+    final target = completeAlbum ? fetchedTarget : exact;
+    if (target == null ||
+        _deletedMessageIds.contains(resolvedId) ||
+        _isBlockedMessage(target)) {
+      _unavailableTargets.add(resolvedId);
+      return false;
+    }
+    _unavailableTargets.remove(resolvedId);
+    final window = completeAlbum ? [...page, target] : page;
 
     // Atomic commit: no visible state is touched until the complete target
     // window has passed validation and every generation fence is still current.
@@ -8518,15 +8530,14 @@ class ChatViewModel extends ChangeNotifier {
     _hasOlderHistory = validatedWindow.hasOlder;
     _hasNewerHistory = validatedWindow.hasNewer;
     anchoredHistory = validatedWindow.hasNewer;
-    _merge(validatedWindow.messages);
+    _merge(window);
     // A known server tip may provide a stronger answer than the staged page.
     // When it is unknown, preserve the directional edge confirmations.
     if (_serverLastMessageId != null) _refreshHasNewerHistory();
-    _scheduleHistoryHydration(validatedWindow.messages);
+    _scheduleHistoryHydration(window);
     _targetContextTask = _warmTargetContext(validatedWindow.targetId, owner);
     unawaited(_targetContextTask);
-    // Success if exact id or any media-album sibling is in the visible window.
-    return _windowContainsResolvedOrAlbum(resolvedId, fetchedTarget);
+    return messages.any((message) => message.id == resolvedId);
   }
 
   /// 未读打开专用：按边界附近加载窗口（含边界上下文），不要求边界消息
@@ -8573,7 +8584,8 @@ class ChatViewModel extends ChangeNotifier {
     if (!current()) return false;
     final error = result.error;
     if (error is TdError &&
-        (error.code == 401 ||
+        (error.code == 429 ||
+            error.code == 401 ||
             error.code == 403 ||
             const {
               'CHAT_ACCESS_DENIED',
@@ -8582,7 +8594,9 @@ class ChatViewModel extends ChangeNotifier {
             }.contains(error.message.toUpperCase()))) {
       // A chat-level access error cannot be repaired by changing its cursor.
       historyFailure = result.status;
-      openTrace.stage('unread.accessDenied');
+      openTrace.stage(
+        error.code == 429 ? 'unread.rateLimited' : 'unread.accessDenied',
+      );
       return false;
     }
     List<ChatMessage> batch = const [];
@@ -9504,6 +9518,37 @@ class ChatViewModel extends ChangeNotifier {
       }
     }
     switch (update.type) {
+      case 'updateConnectionState':
+        if (update.obj('state')?.type != 'connectionStateReady') return;
+        // Reopen only a blocked, transient first read. Never replay a send,
+        // re-anchor a readable conversation or override a permission error.
+        if (initialLoaded &&
+            !_postOpenWorkStarted &&
+            messages.isEmpty &&
+            (initialMetadataError
+                ? initialMetadataConnectionError
+                : historyFailure ==
+                      ConversationHistoryStatus.transientFailure)) {
+          _restartInitialLoad();
+          return;
+        }
+        final listError = isForum ? _forumTopicsError : _dmTopicsError;
+        if (listError != null && isTransientChatReadError(listError)) {
+          unawaited(isForum ? loadForumTopics() : loadDirectMessagesTopics());
+        }
+        final failed = <ChatMessage>[];
+        for (final message in _allMessages) {
+          if (message.replyQuoteState != ReplyQuoteState.failed ||
+              message.replyToMessageId == null) {
+            continue;
+          }
+          _replyHydrationAttempts.remove(_replyKey(message));
+          message.replyQuoteState = ReplyQuoteState.resolving;
+          replyQuoteUpdates.changed(message.id);
+          failed.add(message);
+        }
+        if (failed.isNotEmpty) _resolveRepliesIfNeeded(failed);
+        return;
       case 'updateNewMessage':
         final raw = update.obj('message');
         if (raw == null || raw.int64('chat_id') != chatId) return;

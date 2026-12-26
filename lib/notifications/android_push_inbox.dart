@@ -79,6 +79,8 @@ class AndroidPushInboxItem {
 
   AndroidPushInboxItem copyWith({
     bool? opened,
+    bool? systemPresented,
+    String? remoteMessageId,
     bool? genericShown,
     AndroidGenericPresentation? genericPresentation,
   }) => AndroidPushInboxItem(
@@ -87,10 +89,10 @@ class AndroidPushInboxItem {
     receiverId: receiverId,
     receivedAt: receivedAt,
     opened: opened ?? this.opened,
-    systemPresented: systemPresented,
+    systemPresented: systemPresented ?? this.systemPresented,
     genericShown: genericShown ?? this.genericShown,
     genericPresentation: genericPresentation ?? this.genericPresentation,
-    remoteMessageId: remoteMessageId,
+    remoteMessageId: remoteMessageId ?? this.remoteMessageId,
   );
 }
 
@@ -122,6 +124,8 @@ class AndroidPushInbox {
       final item =
           existing?.copyWith(
             opened: existing.opened || opened,
+            systemPresented: existing.systemPresented || systemPresented,
+            remoteMessageId: existing.remoteMessageId ?? remoteMessageId,
             genericShown: existing.genericShown || genericShown,
           ) ??
           AndroidPushInboxItem(

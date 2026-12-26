@@ -2,10 +2,10 @@ import 'dart:async';
 
 import '../tdlib/td_client.dart';
 
-bool isTransientChatMetadataError(Object error) {
+bool isTransientChatReadError(Object error) {
   if (error is TimeoutException) return true;
   if (error is! TdError) return false;
-  if (error.code == 401 || error.code == 403 || error.code == 404) return false;
+  if (const {401, 403, 404, 429}.contains(error.code)) return false;
   return error.code >= 500 ||
       RegExp(
         r'NETWORK|CONNECTION|TIMEOUT',
@@ -28,7 +28,7 @@ Future<T> queryInitialChatMetadata<T>({
       return value;
     } catch (error) {
       if (!isCurrent()) throw const ChatMetadataCancelled();
-      if (attempt != 0 || !isTransientChatMetadataError(error)) rethrow;
+      if (attempt != 0 || !isTransientChatReadError(error)) rethrow;
       await Future<void>.delayed(backoff);
     }
   }
@@ -37,4 +37,25 @@ Future<T> queryInitialChatMetadata<T>({
 
 class ChatMetadataCancelled implements Exception {
   const ChatMetadataCancelled();
+}
+
+/// Only retry a failed read on the next ready event of its original client.
+/// Consumers cancel this subscription on manual retry, scope change or close.
+StreamSubscription<Map<String, dynamic>>? retryChatReadOnReconnect(
+  Object error,
+  int clientId,
+  void Function() retry, {
+  TdClient? client,
+}) {
+  if (!isTransientChatReadError(error)) return null;
+  final td = client ?? TdClient.shared;
+  return td
+      .subscribe(types: const {'updateConnectionState'})
+      .where(
+        (event) =>
+            event['state']?['@type'] == 'connectionStateReady' &&
+            td.requestClientId == clientId,
+      )
+      .take(1)
+      .listen((_) => retry());
 }

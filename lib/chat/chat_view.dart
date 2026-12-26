@@ -1165,22 +1165,31 @@ class _ChatViewState extends State<ChatView>
         return;
       }
     }
+    // A reconnect starts a new read, and live updates can supply the first
+    // messages after a failed read. Neither should leave a stale error over
+    // usable content. A different message cannot satisfy an explicit jump.
+    final target = _initialMessageId;
+    if (_session.phase == ConversationPhase.failed &&
+        _session.failure == ConversationFailure.network &&
+        _session.failedCommand == null &&
+        (!_vm.initialLoaded ||
+            (_vm.messages.isNotEmpty &&
+                (target == null ||
+                    _vm.initialTargetFellBackToLatest ||
+                    _rowIdForMessage(_resolveLoadedMessageId(target)) !=
+                        null)))) {
+      _session.retry();
+    }
     if (_vm.initialLoaded &&
         _session.phase == ConversationPhase.waitingData &&
         _session.command == null &&
         !_openingQueued) {
       _openingQueued = true;
-      final scope = _session.scope;
-      scheduleMicrotask(() async {
-        if (!mounted || scope != _session.scope) {
-          _openingQueued = false;
-          return;
-        }
-        try {
-          await _openConversation();
-        } finally {
-          _openingQueued = false;
-        }
+      final version = _session.version;
+      scheduleMicrotask(() {
+        _openingQueued = false;
+        if (!mounted || !_session.owns(version) || !_vm.initialLoaded) return;
+        unawaited(_openConversation());
       });
     }
     if (_vm.expectOutgoingFollow && _initialRevealed) _followOutgoingSend();
@@ -1225,13 +1234,19 @@ class _ChatViewState extends State<ChatView>
     }
     final restored = _pendingTopicViewport;
     if (restored != null && _initialMessageId == null) {
-      if (await _session.requestMessage(
+      _pendingTopicViewport = null;
+      final request = _session.requestMessage(
         restored.$2,
         restoreOffset: restored.$1.offset,
-      )) {
-        _pendingTopicViewport = null;
+      );
+      final version = _session.version;
+      if (await request || !mounted || !_session.owns(version)) return;
+      // The stored row may have been deleted while another topic was open.
+      // A restoration miss must not block the freshly loaded topic window.
+      if (_vm.messages.isEmpty &&
+          _session.failure != ConversationFailure.unavailable) {
+        return;
       }
-      return;
     }
     if (_initialMessageId != null && !_vm.initialTargetFellBackToLatest) {
       await _locateMessage(_initialMessageId!);
@@ -1243,6 +1258,7 @@ class _ChatViewState extends State<ChatView>
         await _session.dispatch(
           ConversationIntent.unread,
           rowId: _rowIdForMessage(_vm.messages[index].id),
+          messageId: _vm.messages[index].id,
         );
         return;
       }
@@ -3701,24 +3717,17 @@ class _ChatViewState extends State<ChatView>
     // A failed background jump/prefetch must not cover an already readable
     // transcript. Only a failure that prevents the first readable viewport is
     // blocking enough to own the centered status surface.
-    final failed =
-        !_session.hasReadableContent &&
-        (_vm.initialMetadataError ||
-            _vm.initialHistoryError ||
-            _session.failure != null ||
-            (_vm.threadHistoryError && _vm.messages.isEmpty));
+    // Only the completed opening transaction owns this surface. A failed
+    // unread probe may still be recovering through a local/latest page.
+    final failed = _session.phase == ConversationPhase.failed;
     final failureStatus = failed
         ? TextButton.icon(
             onPressed: () async {
               final failedCommand = _session.failedCommand;
               _session.retry();
-              if (failedCommand?.messageId != null) {
+              if (failedCommand?.intent == ConversationIntent.message &&
+                  failedCommand?.messageId != null) {
                 unawaited(_locateMessage(failedCommand!.messageId!));
-                return;
-              }
-              if (failedCommand?.followsLatest == true &&
-                  _session.hasReadableContent) {
-                unawaited(_returnToLatest());
                 return;
               }
               final version = _session.version;
@@ -4265,6 +4274,7 @@ class _ChatViewState extends State<ChatView>
         (controller.canCreateTopics(id) || controller.canManageTopics(id));
     final retry =
         count == 0 &&
+        _vm.topicListFailed &&
         (isForum
             ? !requesting &&
                   !useCache &&

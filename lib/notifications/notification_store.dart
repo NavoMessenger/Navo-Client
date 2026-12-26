@@ -34,6 +34,14 @@ class NotificationStore {
           'namespace TEXT NOT NULL, id TEXT NOT NULL, body TEXT NOT NULL, '
           'PRIMARY KEY(namespace,id))',
         );
+        // The Apple pre/post presentation checks and read receipts need one
+        // exact target, even when years of unrelated delivery rows exist.
+        db.execute(
+          'CREATE INDEX IF NOT EXISTS notification_target ON notification_records ('
+          r"CAST(json_extract(body,'$.chat_id') AS INTEGER),"
+          r"CAST(json_extract(body,'$.message_id') AS INTEGER)) "
+          "WHERE namespace='deliveries'",
+        );
         db.execute('BEGIN IMMEDIATE');
         began = true;
         try {
@@ -112,6 +120,18 @@ class NotificationTransaction {
             jsonDecode(rows.first['body'] as String) as Map,
           );
   }
+
+  Iterable<Map<String, dynamic>> deliveriesFor(int chatId, int messageId) => _db
+      .select(
+        "SELECT body FROM notification_records WHERE namespace='deliveries' "
+        r"AND CAST(json_extract(body,'$.chat_id') AS INTEGER)=? "
+        r"AND CAST(json_extract(body,'$.message_id') AS INTEGER)=?",
+        [chatId, messageId],
+      )
+      .map(
+        (row) =>
+            Map<String, dynamic>.from(jsonDecode(row['body'] as String) as Map),
+      );
 
   List<Map<String, dynamic>> all(String namespace) => _db
       .select('SELECT body FROM notification_records WHERE namespace=?', [

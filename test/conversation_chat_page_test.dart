@@ -12,6 +12,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:navo/ai/memory/memory_store.dart';
 import 'package:navo/ai/semantic/semantic_search.dart';
 import 'package:navo/auth/account_store.dart';
+import 'package:navo/channels/topic_comments_sheet.dart';
 import 'package:navo/chat/anchored_transcript_viewport.dart';
 import 'package:navo/chat/chat_initial_surface.dart';
 import 'package:navo/chat/chat_scroll_overlays.dart';
@@ -32,6 +33,7 @@ import 'package:navo/l10n/app_localizations.dart';
 import 'package:navo/settings/app_lock_controller.dart';
 import 'package:navo/settings/repeat_controller.dart';
 import 'package:navo/summary/summary_controller.dart';
+import 'package:navo/tdlib/td_client.dart';
 import 'package:navo/tdlib/td_models.dart';
 import 'package:navo/theme/chat_wallpaper.dart';
 import 'package:navo/theme/date_text.dart';
@@ -189,6 +191,119 @@ Widget conversationTestHost(SharedPreferences prefs, Widget child) =>
     );
 
 void main() {
+  testWidgets(
+    'comments recover on reconnect and stop at an overlapping last page',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      var offline = true;
+      final cursors = <int>[];
+      final td = TdClient.forTesting(
+        clients: {0: 77},
+        query: (request, _) async {
+          if (request['@type'] == 'getMessageProperties') {
+            return {'can_get_message_thread': true};
+          }
+          if (request['@type'] == 'getMessageThread') {
+            return {'chat_id': 1, 'message_thread_id': 9};
+          }
+          if (request['@type'] != 'getMessageThreadHistory') {
+            throw StateError('Unexpected query');
+          }
+          cursors.add(request['from_message_id'] as int);
+          if (offline) throw TimeoutException('offline');
+          return {
+            'messages': [
+              {
+                '@type': 'message',
+                'id': 10,
+                'chat_id': 1,
+                'date': 10,
+                'sender_id': {'@type': 'messageSenderUser', 'user_id': 2},
+                'content': {
+                  '@type': 'messageText',
+                  'text': {
+                    '@type': 'formattedText',
+                    'text': 'first comment',
+                    'entities': [],
+                  },
+                },
+              },
+            ],
+          };
+        },
+      );
+      await tester.pumpWidget(
+        conversationTestHost(
+          prefs,
+          Scaffold(
+            body: TopicCommentsSheet(
+              client: td,
+              chatId: 1,
+              message: ChatMessage(
+                id: 8,
+                chatId: 1,
+                text: 'post',
+                isOutgoing: false,
+                date: 8,
+              ),
+              loadSender: (_) async => throw TimeoutException('no avatar'),
+              onSent: () => fail('must not send'),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      final retry = find.text(
+        AppStrings.t(AppStringKeys.chatInitialRequestRetry),
+      );
+      expect(retry, findsOneWidget);
+      offline = false;
+      td.applyUpdateForTesting({
+        '@type': 'updateConnectionState',
+        '@client_id': 77,
+        'state': {'@type': 'connectionStateReady'},
+      });
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(cursors, [0, 0, 0, 10]);
+      expect(retry, findsNothing);
+      final pane = tester.widget<AnchoredTranscriptViewport>(
+        find.byType(AnchoredTranscriptViewport),
+      );
+      expect(pane.session.exposure?.messageIds, [10]);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('empty direct message topics do not imply a failed load', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final vm = PageModel(messageCount: 1)
+      ..isDirectMessagesGroup = true
+      ..isAdministeredDirectMessagesGroup = true;
+    await tester.pumpWidget(
+      conversationTestHost(
+        prefs,
+        ChatView(
+          chatId: 1,
+          title: 'conversation',
+          topicRailVertical: false,
+          modelFactory: () => vm,
+        ),
+      ),
+    );
+    vm.deliver();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TopicRail>(find.byType(TopicRail)).itemCount, 1);
+    expect(find.text(AppStrings.t(AppStringKeys.startupRetry)), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'topic rail restores the user choice on reopening the same chat',
     (tester) async {
@@ -1118,6 +1233,96 @@ void main() {
       find.widgetWithText(TextButton, AppStrings.t(AppStringKeys.summaryRetry)),
       findsNothing,
       reason: 'background pagination failures recover without blocking chat',
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final metadata in [false, true]) {
+    testWidgets(
+      'reconnect automatically opens a blocked chat (metadata=$metadata)',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final vm = RetryingHistoryPageModel();
+        await tester.pumpWidget(
+          conversationTestHost(
+            prefs,
+            ChatView(chatId: 1, title: 'conversation', modelFactory: () => vm),
+          ),
+        );
+        if (metadata) {
+          vm.initialMetadataError = true;
+          vm.initialMetadataConnectionError = true;
+        } else {
+          vm.historyFailure = ConversationHistoryStatus.transientFailure;
+        }
+        vm.notifyTranscript();
+        await tester.pump();
+        final retry = find.text(
+          AppStrings.t(
+            metadata
+                ? AppStringKeys.chatInitialConnectionRetry
+                : AppStringKeys.chatInitialRequestRetry,
+          ),
+        );
+        expect(
+          retry,
+          findsNothing,
+          reason: 'initial transaction has not finished',
+        );
+        vm.initialLoaded = true;
+        vm.notifyTranscript();
+        await tester.pumpAndSettle();
+        expect(retry, findsOneWidget);
+        vm.failFirstOpen = false;
+        vm.applyConversationUpdateForTesting({
+          '@type': 'updateConnectionState',
+          'state': {'@type': 'connectionStateReady'},
+        });
+        await tester.pump();
+        expect(retry, findsNothing);
+        vm.retry.complete();
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<ChatInitialSurface>(find.byType(ChatInitialSurface))
+              .revealed,
+          isTrue,
+        );
+        expect(find.text('message 40'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  testWidgets('live messages recover a failed initial read without a tap', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final vm = PageModel();
+    await tester.pumpWidget(
+      conversationTestHost(
+        prefs,
+        ChatView(chatId: 1, title: 'conversation', modelFactory: () => vm),
+      ),
+    );
+    vm.initialLoaded = true;
+    vm.historyFailure = ConversationHistoryStatus.transientFailure;
+    vm.notifyTranscript();
+    await tester.pumpAndSettle();
+    final retry = find.text(
+      AppStrings.t(AppStringKeys.chatInitialRequestRetry),
+    );
+    expect(retry, findsOneWidget);
+    vm.deliver();
+    await tester.pumpAndSettle();
+    expect(retry, findsNothing);
+    expect(
+      tester
+          .widget<ChatInitialSurface>(find.byType(ChatInitialSurface))
+          .revealed,
+      isTrue,
     );
     await tester.pumpWidget(const SizedBox());
   });

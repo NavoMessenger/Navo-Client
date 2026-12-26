@@ -115,22 +115,19 @@ void main() {
     var width = 0.0;
     late StateSetter resize;
     final opening = session.dispatch(ConversationIntent.latest);
+    final pane = AnchoredTranscriptViewport(
+      session: session,
+      rowIds: const [1, 2, 3],
+      messageIds: (i) => [i + 1],
+      itemBuilder: (_, i) => const SizedBox(height: 80),
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: Align(
           child: StatefulBuilder(
             builder: (_, setState) {
               resize = setState;
-              return SizedBox(
-                width: width,
-                height: 400,
-                child: AnchoredTranscriptViewport(
-                  session: session,
-                  rowIds: const [1, 2, 3],
-                  messageIds: (i) => [i + 1],
-                  itemBuilder: (_, i) => const SizedBox(height: 80),
-                ),
-              );
+              return SizedBox(width: width, height: 400, child: pane);
             },
           ),
         ),
@@ -139,13 +136,128 @@ void main() {
     await tester.pump();
     expect(session.hasReadableContent, isFalse);
     expect(session.exposure, isNull);
+    await tester.pump(const Duration(seconds: 5));
+    expect(session.phase, ConversationPhase.positioning);
+    expect(session.failure, isNull);
     resize(() => width = 320);
     await tester.pumpAndSettle();
+    expect(session.hasReadableContent, isTrue);
     expect(await opening, isTrue);
     expect(session.exposure!.messageIds, contains(3));
     await tester.pumpWidget(const SizedBox());
     session.dispose();
   });
+  testWidgets(
+    'covered pane waits for usable height, then restores a shortened row',
+    (tester) async {
+      final session = ConversationSessionController();
+      final opening = session.dispatch(
+        ConversationIntent.restore,
+        rowId: 15,
+        offset: -120,
+      );
+      var height = 140.0;
+      late StateSetter resize;
+      final pane = AnchoredTranscriptViewport(
+        session: session,
+        rowIds: List.generate(30, (i) => i),
+        messageIds: (i) => [i],
+        contentInsets: const EdgeInsets.only(top: 84, bottom: 72),
+        itemBuilder: (_, i) => const SizedBox(height: 48),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Align(
+            child: StatefulBuilder(
+              builder: (_, setState) {
+                resize = setState;
+                return SizedBox(height: height, child: pane);
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 5));
+      expect(session.failure, isNull);
+      expect(session.exposure, isNull);
+      resize(() => height = 440);
+      await tester.pumpAndSettle();
+      expect(session.exposure?.messageIds, contains(15));
+      expect(await opening, isTrue);
+      await tester.pumpWidget(const SizedBox());
+      session.dispose();
+    },
+  );
+
+  for (final intent in [
+    ConversationIntent.unread,
+    ConversationIntent.message,
+  ]) {
+    testWidgets(
+      'disappearing row cannot leave a stuck or false $intent landing',
+      (tester) async {
+        final session = ConversationSessionController();
+        final result = session.dispatch(intent, rowId: 999);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: AnchoredTranscriptViewport(
+              session: session,
+              rowIds: const [1, 2, 3],
+              messageIds: (i) => [i + 1],
+              itemBuilder: (_, i) => const SizedBox(height: 60),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(session.phase, isNot(ConversationPhase.positioning));
+        if (intent == ConversationIntent.unread) {
+          expect(await result, isTrue);
+          expect(session.hasReadableContent, isTrue);
+          expect(session.exposure?.messageIds, contains(3));
+        } else {
+          expect(await result, isFalse);
+          expect(session.hasReadableContent, isFalse);
+        }
+        await tester.pumpWidget(const SizedBox());
+        session.dispose();
+      },
+    );
+  }
+
+  testWidgets(
+    'album regrouping re-resolves the exact message before revealing',
+    (tester) async {
+      final session = ConversationSessionController();
+      session.dataSource = ConversationSessionDataSource(
+        rowForMessage: (id) => id == 8 ? 'album' : null,
+        loadMessage: (_, _) async => fail('must not refetch'),
+        loadLatest: (_) async => fail('must not fall back'),
+        needsLatestWindow: () => false,
+        latestCommitted: () {},
+      );
+      final result = session.dispatch(
+        ConversationIntent.message,
+        rowId: 'old',
+        messageId: 8,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AnchoredTranscriptViewport(
+            session: session,
+            rowIds: const ['album', 'other'],
+            messageIds: (i) => i == 0 ? [7, 8] : [9],
+            itemBuilder: (_, i) => const SizedBox(height: 100),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(session.exposure?.messageIds, contains(8));
+      expect(await result, isTrue);
+      await tester.pumpWidget(const SizedBox());
+      session.dispose();
+    },
+  );
+
   testWidgets('tail rows actually paint after hidden initial layout', (
     tester,
   ) async {

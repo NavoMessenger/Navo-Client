@@ -15,6 +15,7 @@ import '../tdlib/connection_status.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import 'android_push_inbox.dart';
+import 'apple_alert_verifier.dart';
 import 'firebase_push_background.dart';
 import 'notification_accounts.dart';
 import 'notification_controller.dart';
@@ -716,6 +717,31 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
     }
   }
 
+  final _appleAlerts = AppleAlertVerifier(
+    () async =>
+        await _channel.invokeListMethod<Object?>('deliveredNotifications') ??
+        const [],
+  );
+
+  bool get hasPendingAppleAlerts => _appleAlerts.hasPending;
+
+  Future<void> waitForAppleAlert(int slot, int chatId, int? messageId) async {
+    if (messageId == null || messageId <= 0) return;
+    final user = await NotificationAccounts.shared.telegramUserIdForSlot(slot);
+    if (user == null) return;
+    final lateAlert = await _appleAlerts.waitFor(user, chatId, messageId);
+    if (lateAlert == null ||
+        !NotificationDeliveryPreferences.shared.remotePushEnabled) {
+      return;
+    }
+    await _recordAppleIngress(
+      payload: lateAlert.payload,
+      deliveryId: NotificationDeliveryLedger.idForPayload(lateAlert.payload),
+      requestId: lateAlert.id,
+      presented: true,
+    );
+  }
+
   Future<void> _restoreAppleDeliveredNotifications() async {
     try {
       final raw = await _channel.invokeListMethod<Object?>(
@@ -1238,20 +1264,40 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
         final id =
             event.deliveryId ??
             NotificationDeliveryLedger.idForPayload(payload);
-        await _recordAppleIngress(
+        await _appleAlerts.record(
           payload: payload,
-          deliveryId: id,
+          presented:
+              event.systemPresented ??
+              (pushPayloadContainsSystemAlert(payload) ? null : false),
           requestId: event.requestId,
-          presented: event.systemPresented == true,
+          persist: (presented, requestId) async {
+            if (!NotificationDeliveryPreferences.shared.remotePushEnabled) {
+              return;
+            }
+            // macOS can run TDLib even when hidden. Keep its local fallback
+            // when the OS did not display a banner. iOS retains unknown.
+            final shown = presented ?? (Platform.isMacOS ? false : null);
+            await _recordAppleIngress(
+              payload: payload,
+              deliveryId: id,
+              requestId: requestId,
+              presented: shown == true,
+            );
+            await _deliveryLedger.store.transaction((tx) {
+              final previous = tx.read('ingress', id);
+              if (previous?['dismissed'] == true ||
+                  (previous?['presented'] == true && shown != true)) {
+                return;
+              }
+              tx.write('ingress', id, {
+                'id': id,
+                'payload': payload,
+                'presented': shown,
+                'request_id': requestId,
+              });
+            });
+          },
         );
-        await _deliveryLedger.store.transaction((tx) {
-          tx.write('ingress', id, {
-            'id': id,
-            'payload': payload,
-            'presented': event.systemPresented,
-            'request_id': event.requestId,
-          });
-        });
         _scheduleRun();
         return true;
       case 'pushOpened':
@@ -2120,7 +2166,11 @@ class PushDeviceRegistrar with WidgetsBindingObserver {
           PushPresentationOwner.noVisual =>
             NotificationPresentationOwner.noVisual,
         },
-        status: NotificationDeliveryStatus.processing,
+        status:
+            Platform.isAndroid &&
+                resolvedOwner == PushPresentationOwner.remoteSystem
+            ? NotificationDeliveryStatus.presented
+            : NotificationDeliveryStatus.processing,
         receivedAt: DateTime.now().toUtc(),
         remoteMessageId: remoteMessageId,
         remoteRequestId: remoteRequestId,

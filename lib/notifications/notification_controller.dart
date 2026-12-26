@@ -1262,12 +1262,42 @@ class NotificationController with WidgetsBindingObserver {
         processingDecision = claim;
       }
     }
+    if (Platform.isAndroid &&
+        !refresh &&
+        !_deliveryIdBySystemId.containsKey(systemId)) {
+      final prior = await _deliveryLedger.androidPresentationFor(
+        accountSlot: event.slot,
+        accountKey: accountKey,
+        groupId: group.id,
+        notificationId: id,
+        chatId: group.chatId,
+        messageId: presentation.messageId,
+      );
+      if (!current()) return;
+      if (prior != null &&
+          (prior.isDeliveredRemoteAlert ||
+              processingDecision?.owner !=
+                  PushPresentationOwner.remoteSystem)) {
+        processingDecision = PushPresentationClaim(
+          owner: prior.isDeliveredRemoteAlert
+              ? PushPresentationOwner.remoteSystem
+              : PushPresentationOwner.genericLocal,
+          deliveryId: prior.id,
+        );
+      }
+    }
     if (processingDecision != null) {
       _presentationOwnerBySystemId[systemId] = processingDecision.owner;
       final deliveryId = processingDecision.deliveryId;
       if (deliveryId != null) _deliveryIdBySystemId[systemId] = deliveryId;
     }
     if (Platform.isIOS || Platform.isMacOS) {
+      await PushDeviceRegistrar.shared.waitForAppleAlert(
+        event.slot,
+        group.chatId,
+        presentation.messageId,
+      );
+      if (!current()) return;
       final remote = await _deliveryLedger.deliveredAppleMessages(
         accountSlot: event.slot,
         accountKey: accountKey,
@@ -1602,6 +1632,17 @@ class NotificationController with WidgetsBindingObserver {
         preview: visibleDetails && preferences.allows(NotificationOption.media),
       );
       if (!current()) return;
+      // A new APNs callback may have started while we prepared artwork.
+      // Let it publish the remote claim before the local transaction runs.
+      if ((Platform.isIOS || Platform.isMacOS) &&
+          PushDeviceRegistrar.shared.hasPendingAppleAlerts) {
+        await PushDeviceRegistrar.shared.waitForAppleAlert(
+          event.slot,
+          group.chatId,
+          presentation.messageId,
+        );
+        if (!current()) return;
+      }
       final claimed = await _deliveryLedger.claimWithAlert(
         processingContext.deliveryId,
         audible: shouldPlaySound,

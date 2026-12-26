@@ -5,6 +5,49 @@ import 'package:navo/tdlib/td_client.dart';
 
 void main() {
   test(
+    'a failed read only resumes once for the original connected account',
+    () async {
+      final td = TdClient.forTesting(
+        clients: {0: 11, 1: 12},
+        query: (_, _) async => {},
+      );
+      void ready(int id) => td.applyUpdateForTesting({
+        '@type': 'updateConnectionState',
+        '@client_id': id,
+        'state': {'@type': 'connectionStateReady'},
+      });
+      var calls = 0;
+      final subscription = retryChatReadOnReconnect(
+        TimeoutException('offline'),
+        11,
+        () => calls++,
+        client: td,
+      );
+      td.activateForTesting(1);
+      ready(12);
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, 0);
+      td.activateForTesting(0);
+      ready(11);
+      ready(11);
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, 1);
+      await subscription?.cancel();
+      for (final code in [401, 403, 404, 429]) {
+        expect(
+          retryChatReadOnReconnect(
+            TdError({'code': code, 'message': 'rejected'}),
+            11,
+            () => calls++,
+            client: td,
+          ),
+          isNull,
+        );
+      }
+    },
+  );
+
+  test(
     'metadata timeout retries once and returns only the fresh response',
     () async {
       final late = Completer<int>();

@@ -13,6 +13,7 @@ import 'package:provider/provider.dart';
 
 import '../chat/comment_message_body.dart';
 import '../chat/chat_initial_surface.dart';
+import '../chat/chat_metadata_retry.dart';
 import '../auth/account_store.dart';
 import '../chat/anchored_transcript_viewport.dart';
 import '../chat/conversation_session_controller.dart';
@@ -58,6 +59,7 @@ class TopicCommentsSheet extends StatefulWidget {
     required this.onSent,
     this.forumTopicId = 0,
     this.peerTitle,
+    this.client,
   });
 
   final int chatId;
@@ -66,6 +68,7 @@ class TopicCommentsSheet extends StatefulWidget {
   final Future<TopicPostSenderInfo?> Function(int? id) loadSender;
   final VoidCallback onSent;
   final String? peerTitle;
+  final TdClient? client;
 
   @override
   State<TopicCommentsSheet> createState() => _TopicCommentsSheetState();
@@ -75,14 +78,16 @@ class _TopicCommentsSheetState extends State<TopicCommentsSheet> {
   final _replyController = TextEditingController();
   final _replyFocus = FocusNode();
   final _session = ConversationSessionController();
-  late final int _clientId = TdClient.shared.requestClientId;
+  StreamSubscription<Map<String, dynamic>>? _reconnect;
+  late final _client = widget.client ?? TdClient.shared;
+  late final int _clientId = _client.requestClientId;
   late final String _accountId =
       context.read<AccountStore>().activeSummary?.userId.toString() ??
       _clientId.toString();
   Future<Map<String, dynamic>> _query(Map<String, dynamic> request) async {
-    if (!mounted || _clientId != TdClient.shared.requestClientId)
+    if (!mounted || _clientId != _client.requestClientId)
       throw StateError('Conversation cancelled');
-    final result = await TdClient.shared.queryTo(
+    final result = await _client.queryTo(
       request,
       _clientId,
       timeout:
@@ -94,12 +99,17 @@ class _TopicCommentsSheetState extends State<TopicCommentsSheet> {
           ? const Duration(seconds: 2)
           : const Duration(seconds: 45),
     );
-    if (!mounted || _clientId != TdClient.shared.requestClientId)
+    if (!mounted || _clientId != _client.requestClientId)
       throw StateError('Conversation cancelled');
     return result;
   }
 
-  final _history = ConversationHistoryRepository.shared;
+  late final _history = widget.client == null
+      ? ConversationHistoryRepository.shared
+      : ConversationHistoryRepository(
+          query: (request, id, timeout) =>
+              _client.queryTo(request, id, timeout: timeout),
+        );
   ConversationScope get _scope => ConversationScope(
     accountId: _accountId,
     clientId: _clientId,
@@ -150,6 +160,7 @@ class _TopicCommentsSheetState extends State<TopicCommentsSheet> {
     _quoteUpdates.dispose();
     _replyController.dispose();
     _replyFocus.dispose();
+    unawaited(_reconnect?.cancel());
     _session.dispose();
     super.dispose();
   }
@@ -185,13 +196,14 @@ class _TopicCommentsSheetState extends State<TopicCommentsSheet> {
 
   Future<void> _load({bool older = false}) async {
     if (_loading || (older && !_hasOlder)) return;
+    unawaited(_reconnect?.cancel());
     final fromId = older && _comments.isNotEmpty ? _comments.first.id : 0;
     final generation = older ? _loadGeneration : ++_loadGeneration;
     final clientId = _clientId;
     bool current() =>
         mounted &&
         generation == _loadGeneration &&
-        clientId == TdClient.shared.requestClientId;
+        clientId == _client.requestClientId;
     setState(() {
       _loading = true;
       _loadError = false;
@@ -199,6 +211,7 @@ class _TopicCommentsSheetState extends State<TopicCommentsSheet> {
     });
     try {
       final target = await _resolveThread();
+      if (!current()) return;
       final response = await _history.raw(_scope, {
         '@type': 'getMessageThreadHistory',
         'chat_id': widget.chatId,
@@ -233,8 +246,8 @@ class _TopicCommentsSheetState extends State<TopicCommentsSheet> {
             ..clear()
             ..addAll(known.values);
           _comments.sort((a, b) => a.id.compareTo(b.id));
-          _hasOlder = messages.isNotEmpty;
-          _pagingError = messages.isNotEmpty && _comments.first.id >= fromId;
+          // TDLib includes the cursor on the terminal page.
+          _hasOlder = messages.any((message) => message.id < fromId);
         } else {
           _comments
             ..clear()
@@ -265,7 +278,14 @@ class _TopicCommentsSheetState extends State<TopicCommentsSheet> {
         ),
       );
       for (final message in messages) {
-        final sender = await widget.loadSender(message.senderId);
+        // Sender decoration is independent of the committed history page.
+        TopicPostSenderInfo? sender;
+        try {
+          sender = await widget.loadSender(message.senderId);
+        } catch (_) {
+          if (!current()) return;
+          continue;
+        }
         if (!current()) return;
         if (sender != null && message.senderId != null) {
           _senders[message.senderId!] = sender;
@@ -276,15 +296,20 @@ class _TopicCommentsSheetState extends State<TopicCommentsSheet> {
 
       if (!current()) return;
       setState(() {});
-    } catch (_) {
-      if (current()) {
-        setState(() {
-          _loading = false;
-          _loadError = !older;
-          _pagingError = older;
-        });
-        if (!older)
-          _session.fail(_session.version, ConversationFailure.network);
+    } catch (error) {
+      if (!current()) return;
+      setState(() {
+        _loading = false;
+        _loadError = !older && _comments.isEmpty;
+        _pagingError = older;
+      });
+      if (_loadError) {
+        _session.fail(_session.version, ConversationFailure.network);
+      }
+      if (_loadError || older) {
+        _reconnect = retryChatReadOnReconnect(error, clientId, () {
+          if (current()) unawaited(_load(older: older));
+        }, client: _client);
       }
     }
   }

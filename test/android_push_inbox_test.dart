@@ -18,6 +18,28 @@ void main() {
     if (await directory.exists()) await directory.delete(recursive: true);
   });
 
+  test(
+    'FCM confirmation upgrades an earlier data-only wake and survives replay',
+    () async {
+      const payload = '{"p":"wake"}';
+      await inbox.enqueue(payload, receiverId: 7);
+      await inbox.enqueue(
+        payload,
+        receiverId: 7,
+        systemPresented: true,
+        remoteMessageId: 'fcm-7',
+      );
+      final item = await inbox.enqueue(payload, receiverId: 7);
+      expect(item.systemPresented, isTrue);
+      expect(item.remoteMessageId, 'fcm-7');
+      expect(
+        mayPresentGenericNotificationForTesting(item: item, delivery: null),
+        isFalse,
+      );
+      expect((await inbox.pending()).single.systemPresented, isTrue);
+    },
+  );
+
   test('one file per payload deduplicates and retains opened state', () async {
     final first = await inbox.enqueue(
       '{"p":"encrypted"}',

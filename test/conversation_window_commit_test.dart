@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/chat/chat_view_model.dart';
+import 'package:navo/settings/keyword_blocker.dart';
 import 'package:navo/tdlib/td_models.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String, dynamic> message(int id) => {
   '@type': 'message',
@@ -139,6 +141,61 @@ void main() {
       expect(vm.messages.map((m) => m.id), [20]);
       expect(vm.messages.single.text, 'edited');
       vm.dispose();
+    },
+  );
+
+  test('a partial history album retains the verified jump target', () async {
+    final vm = ChatViewModel(
+      chatId: 1,
+      title: 'chat',
+      markReadOnOpen: false,
+      conversationQuery: (request, _, _) async {
+        if (request['@type'] != 'getChatHistory') {
+          return {...message(50), 'media_album_id': 700};
+        }
+        return {
+          'messages': [
+            message(48),
+            {...message(49), 'media_album_id': 700},
+            message(51),
+          ],
+        };
+      },
+    );
+    addTearDown(vm.dispose);
+    expect(await vm.loadAroundMessage(50), isTrue);
+    expect(vm.messages.map((m) => m.id), [48, 49, 50, 51]);
+    await vm.waitForTargetContextForTesting();
+  });
+
+  test(
+    'filtered jump targets do not trigger a perpetual network retry',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'spamBlockKeywordsEnabled': true,
+        'spamBlockKeywords': ['row'],
+      });
+      KeywordBlocker.shared.initialize(await SharedPreferences.getInstance());
+      addTearDown(() async {
+        SharedPreferences.setMockInitialValues({});
+        KeywordBlocker.shared.initialize(await SharedPreferences.getInstance());
+      });
+      final vm = ChatViewModel(
+        chatId: 1,
+        title: 'chat',
+        markReadOnOpen: false,
+        conversationQuery: (request, _, _) async {
+          if (request['@type'] != 'getChatHistory') return message(50);
+          return {
+            'messages': [message(49), message(50), message(51)],
+          };
+        },
+      );
+      addTearDown(vm.dispose);
+      expect(await vm.loadAroundMessage(50), isFalse);
+      expect(vm.isTargetUnavailable(50), isTrue);
+      expect(vm.initialHistoryError, isFalse);
+      expect(vm.messages, isEmpty);
     },
   );
 

@@ -46,6 +46,66 @@ class CommandModel extends ChatViewModel {
 }
 
 void main() {
+  testWidgets('mixed bot keyboard keeps its rounded shell while scrolling', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final theme = ThemeController(await SharedPreferences.getInstance());
+    final vm = CommandModel()
+      ..activeReplyKeyboard = ReplyKeyboardMarkup(
+        oneTime: true,
+        rows: [
+          for (var i = 0; i < 10; i++)
+            [
+              MessageButton(
+                text: 'Action $i',
+                type: 'keyboardButtonTypeText',
+                isReplyKeyboard: true,
+              ),
+              MessageButton(
+                text: 'Location $i',
+                type: 'keyboardButtonTypeRequestLocation',
+                isReplyKeyboard: true,
+              ),
+            ],
+        ],
+      );
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: theme,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: ChatInputBar(vm: vm, onStartCall: (_) {}),
+            ),
+          ),
+        ),
+      ),
+    );
+    final shell = find.ancestor(
+      of: find.text('Action 0'),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is Container && widget.child is Scrollbar,
+      ),
+    );
+    final container = tester.widget<Container>(shell);
+    final shape = container.decoration! as BoxDecoration;
+    expect(shape.borderRadius, BorderRadius.circular(AppRadius.sheet));
+    expect(shape.border!.isUniform, isTrue);
+    expect(container.clipBehavior, Clip.antiAlias);
+    final before = tester.getRect(shell);
+    await tester.drag(find.text('Action 0'), const Offset(0, -450));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(shell), before);
+    await tester.tap(find.text('Action 9'));
+    await tester.pumpAndSettle();
+    expect(vm.keyboardSent, ['Action 9']);
+    await tester.pumpWidget(const SizedBox.shrink());
+    vm.dispose();
+    theme.dispose();
+  });
+
   testWidgets(
     'bot buttons follow available space and input state without a toggle',
     (tester) async {
@@ -160,6 +220,9 @@ void main() {
         ),
       );
       expect(panel, findsOneWidget);
+      final attachment = tester.widget<Material>(panel);
+      expect(attachment.borderRadius, BorderRadius.circular(AppRadius.sheet));
+      expect(attachment.clipBehavior, Clip.antiAlias);
       expect(find.descendant(of: panel, matching: input), findsOneWidget);
       expect(
         find.descendant(of: tile, matching: find.byType(Material)),

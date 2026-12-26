@@ -1,0 +1,87 @@
+--- a/td/telegram/MessagesManager.cpp
++++ b/td/telegram/MessagesManager.cpp
+@@ -5,6 +5,8 @@
+ // file LICENSE_1_0.txt or copy at http://www.boost.org/LICENSE_1_0.txt)
+ //
+ #include "td/telegram/MessagesManager.h"
++#include <cstdio>
++#include <cstdlib>
+ 
+ #include "td/telegram/AccountManager.h"
+ #include "td/telegram/AuthManager.h"
+@@ -1562,6 +1564,32 @@
+       return;
+     }
+     CHECK(input_media.media_ != nullptr);
++    // Experimental binary only. Reject unrelated destinations and any sender charge.
++    const char *target = std::getenv("NAVO_PROBE_CHAT");
++    if (!target || td::to_string(dialog_id.get()) != target || paid_message_star_count != 0) {
++      return on_error(Status::Error(400, "PROBE_TARGET_OR_COST"));
++    }
++    namespace api = telegram_api;
++    auto &media = input_media.media_;
++    // Test caption-only posts with either an empty vector or inputMediaEmpty.
++    if (text && (text->text == "empty-vector" || text->text == "empty-item")) {
++      vector<api::object_ptr<api::InputMedia>> items;
++      if (text->text == "empty-item") items.push_back(api::make_object<api::inputMediaEmpty>());
++      media = api::make_object<api::inputMediaPaidMedia>(0, 1, std::move(items), string());
++    }
++    std::fprintf(stderr, "PROBE input=%x\n", unsigned(media->get_id()));
++    if (media->get_id() == api::inputMediaUploadedDocument::ID) {
++      const auto *doc = static_cast<const api::inputMediaUploadedDocument *>(media.get());
++      std::fprintf(stderr, "PROBE mime=%s file=%d\n", doc->mime_type_.c_str(), int(doc->force_file_));
++      for (const auto &attr : doc->attributes_) {
++        std::fprintf(stderr, "PROBE sent_attr=%x\n", unsigned(attr->get_id()));
++      }
++    }
++    if (media->get_id() != api::inputMediaPaidMedia::ID) {
++      vector<api::object_ptr<api::InputMedia>> items;
++      items.push_back(std::move(media));
++      media = api::make_object<api::inputMediaPaidMedia>(0, 1, std::move(items), string());
++    }
+ 
+     auto entities = get_input_message_entities(td_->user_manager_.get(), text, "SendMediaQuery");
+     telegram_api::object_ptr<telegram_api::suggestedPost> post;
+@@ -1599,6 +1627,34 @@
+     }
+ 
+     auto ptr = result_ptr.move_as_ok();
++    namespace api = telegram_api;
++    for (const auto &entry : UpdatesManager::get_new_messages(ptr.get())) {
++      if (entry.first->get_id() != api::message::ID) continue;
++      const auto &m = static_cast<const api::message *>(entry.first)->media_;
++      if (!m || m->get_id() != api::messageMediaPaidMedia::ID) {
++        std::fprintf(stderr, "PROBE nonpaid\n");
++        continue;
++      }
++      const auto *paid = static_cast<const api::messageMediaPaidMedia *>(m.get());
++      std::fprintf(stderr, "PROBE paid stars=%lld count=%zu\n",
++                   (long long)paid->stars_amount_, paid->extended_media_.size());
++      for (const auto &item : paid->extended_media_) {
++        if (item->get_id() != api::messageExtendedMedia::ID) continue;
++        const auto &inner = static_cast<const api::messageExtendedMedia *>(item.get())->media_;
++        std::fprintf(stderr, "PROBE inner=%x\n", unsigned(inner->get_id()));
++        if (inner->get_id() == api::messageMediaDocument::ID) {
++          const auto &d = static_cast<const api::messageMediaDocument *>(inner.get())->document_;
++          if (d && d->get_id() == api::document::ID) {
++            for (const auto &attr : static_cast<const api::document *>(d.get())->attributes_) {
++              if (attr->get_id() == api::documentAttributeVideo::ID) {
++                std::fprintf(stderr, "PROBE round=%d\n", int(static_cast<const api::documentAttributeVideo *>(attr.get())->round_message_));
++              }
++              std::fprintf(stderr, "PROBE attr=%x\n", unsigned(attr->get_id()));
++            }
++          }
++        }
++      }
++    }
+     LOG(INFO) << "Receive result for SendMediaQuery for " << random_id_ << ": " << to_string(ptr);
+     if (!is_ephemeral_) {
+       td_->messages_manager_->check_send_message_result(random_id_, dialog_id_, ptr.get(), "SendMedia");
+@@ -1617,6 +1673,7 @@
+   }
+ 
+   void on_error(Status status) final {
++    std::fprintf(stderr, "PROBE error=%d %s\n", status.code(), status.message().str().c_str());
+     LOG(INFO) << "Receive error for SendMedia: " << status;
+     if (G()->close_flag() && G()->use_message_database()) {
+       // do not send error, message will be re-sent after restart

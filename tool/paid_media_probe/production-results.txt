@@ -1,0 +1,112 @@
+Telegram production DC / TDLib 1.8.70 / 03220f6b
+Single-member temporary private channel, sender view only. No payment or unlock.
+Server replies and sender TDLib getMessage results (may be cached).
+
+members 1 paid allowed True
+CASE photo
+PROBE input=7d8375da
+PROBE paid stars=1 count=1
+PROBE inner=e216eb63
+read messagePaidMedia 1 ['paidMediaPhoto']
+CASE video
+PROBE input=37c9330
+PROBE mime=video/mp4 file=0
+PROBE sent_attr=43c57c48
+PROBE sent_attr=15590068
+PROBE paid stars=1 count=1
+PROBE inner=52d8ccd9
+PROBE round=0
+PROBE attr=43c57c48
+PROBE attr=15590068
+read messagePaidMedia 1 ['paidMediaVideo']
+CASE zip
+PROBE input=37c9330
+PROBE mime=application/zip file=1
+PROBE sent_attr=15590068
+PROBE error=400 EXTENDED_MEDIA_TYPE_INVALID
+CASE txt
+PROBE input=37c9330
+PROBE mime=text/plain file=1
+PROBE sent_attr=15590068
+PROBE error=400 EXTENDED_MEDIA_TYPE_INVALID
+CASE pdf
+PROBE input=37c9330
+PROBE mime=application/pdf file=1
+PROBE sent_attr=15590068
+PROBE error=400 EXTENDED_MEDIA_TYPE_INVALID
+CASE audio
+PROBE input=37c9330
+PROBE mime=audio/mpeg file=0
+PROBE sent_attr=9852f9c6
+PROBE sent_attr=15590068
+PROBE error=400 EXTENDED_MEDIA_TYPE_INVALID
+CASE voice
+PROBE input=37c9330
+PROBE mime=audio/ogg file=0
+PROBE sent_attr=9852f9c6
+PROBE error=400 EXTENDED_MEDIA_TYPE_INVALID
+CASE video_note
+PROBE input=37c9330
+PROBE mime=video/mp4 file=0
+PROBE sent_attr=43c57c48
+PROBE error=400 EXTENDED_MEDIA_TYPE_INVALID
+CASE gif
+PROBE input=37c9330
+PROBE mime=image/gif file=0
+PROBE sent_attr=15590068
+PROBE sent_attr=6c37c15c
+PROBE error=400 EXTENDED_MEDIA_TYPE_INVALID
+CASE mp4_animation
+PROBE input=37c9330
+PROBE mime=video/mp4 file=0
+PROBE sent_attr=15590068
+PROBE sent_attr=43c57c48
+PROBE error=400 EXTENDED_MEDIA_TYPE_INVALID
+CASE sticker
+PROBE input=37c9330
+PROBE mime=image/webp file=0
+PROBE sent_attr=6c37c15c
+PROBE sent_attr=6319d612
+PROBE error=400 EXTENDED_MEDIA_TYPE_INVALID
+CASE jpg_document
+PROBE input=37c9330
+PROBE mime=image/jpeg file=1
+PROBE sent_attr=15590068
+PROBE error=400 EXTENDED_MEDIA_TYPE_INVALID
+CASE mp4_document
+PROBE input=37c9330
+PROBE mime=video/mp4 file=1
+PROBE sent_attr=15590068
+PROBE error=400 EXTENDED_MEDIA_TYPE_INVALID
+CASE location
+PROBE input=f9c44144
+PROBE error=400 EXTENDED_MEDIA_INVALID
+CASE venue
+PROBE input=c13d1c11
+PROBE error=400 EXTENDED_MEDIA_INVALID
+CASE contact
+PROBE input=f8ab7dfb
+PROBE error=400 EXTENDED_MEDIA_INVALID
+CASE dice
+PROBE input=e66fbf7b
+PROBE error=400 EXTENDED_MEDIA_INVALID
+CASE poll
+PROBE input=883a4108
+PROBE error=400 EXTENDED_MEDIA_INVALID
+CASE empty-vector
+PROBE input=c4103386
+PROBE error=400 EXTENDED_MEDIA_EMPTY
+CASE empty-item
+PROBE input=c4103386
+PROBE error=400 EXTENDED_MEDIA_INVALID
+CASE native_album
+PROBE input=c4103386
+PROBE paid stars=1 count=2
+PROBE inner=e216eb63
+PROBE inner=52d8ccd9
+PROBE round=0
+PROBE attr=43c57c48
+PROBE attr=15590068
+read messagePaidMedia 1 ['paidMediaPhoto', 'paidMediaVideo']
+delete ok status chatMemberStatusBanned
+stars unchanged True

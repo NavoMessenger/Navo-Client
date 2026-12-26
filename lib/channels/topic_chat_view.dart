@@ -24,6 +24,7 @@ import '../chat/chat_members_view.dart';
 import '../auth/account_store.dart';
 import '../chat/anchored_transcript_viewport.dart';
 import '../chat/chat_initial_surface.dart';
+import '../chat/chat_metadata_retry.dart';
 import '../chat/conversation_session_controller.dart';
 import '../chat/conversation_history_repository.dart';
 import '../chat/custom_emoji.dart';
@@ -105,6 +106,7 @@ class _TopicPost {
 
 class _TopicChatViewState extends State<TopicChatView> {
   final _session = ConversationSessionController();
+  StreamSubscription<Map<String, dynamic>>? _reconnect;
   late final int _clientId = TdClient.shared.requestClientId;
   late final String _accountId =
       context.read<AccountStore>().activeSummary?.userId.toString() ??
@@ -180,11 +182,21 @@ class _TopicChatViewState extends State<TopicChatView> {
   @override
   void dispose() {
     _tabBarVisibility?.releaseChatSuppression();
+    unawaited(_reconnect?.cancel());
     _session.dispose();
     super.dispose();
   }
 
+  void _failRead(Object error) {
+    if (!mounted || _clientId != TdClient.shared.requestClientId) return;
+    _loadError = error;
+    _session.fail(_session.version, ConversationFailure.network);
+    unawaited(_reconnect?.cancel());
+    _reconnect = retryChatReadOnReconnect(error, _clientId, _loadTopics);
+  }
+
   Future<void> _loadTopics() async {
+    unawaited(_reconnect?.cancel());
     final requestVersion = ++_requestVersion;
     _session.retry();
     setState(() {
@@ -192,12 +204,19 @@ class _TopicChatViewState extends State<TopicChatView> {
       _loadError = null;
     });
     try {
+      bool current() =>
+          mounted &&
+          requestVersion == _requestVersion &&
+          _clientId == TdClient.shared.requestClientId;
       final rawTopics = await readForumTopics(
         widget.chat.id,
-        _query,
-        () => mounted && requestVersion == _requestVersion,
+        (request) => queryInitialChatMetadata(
+          query: () => _query(request),
+          isCurrent: current,
+        ),
+        current,
       );
-      if (!mounted || requestVersion != _requestVersion) return;
+      if (!current()) return;
       final next = <_ForumTopic>[];
       for (final topic in rawTopics) {
         final info = topic.obj('info') ?? topic;
@@ -235,8 +254,7 @@ class _TopicChatViewState extends State<TopicChatView> {
       await _loadVisibleThreads();
     } catch (error) {
       if (!mounted || requestVersion != _requestVersion) return;
-      _loadError = error;
-      _session.fail(_session.version, ConversationFailure.network);
+      _failRead(error);
       return;
     } finally {
       if (mounted && requestVersion == _requestVersion)
@@ -275,12 +293,14 @@ class _TopicChatViewState extends State<TopicChatView> {
         if (!metadata.succeeded) {
           if (metadata.status == ConversationHistoryStatus.unavailable) {
             _didScrollToInitial = true;
-            showToast(context, AppStringKeys.chatJumpToMessageFailed);
+            if (mounted) {
+              showToast(context, AppStringKeys.chatJumpToMessageFailed);
+            }
             return;
           }
-          _loadError =
-              metadata.error ?? StateError('Target metadata unavailable');
-          _session.fail(_session.version, ConversationFailure.network);
+          _failRead(
+            metadata.error ?? StateError('Target metadata unavailable'),
+          );
           return;
         }
         final raw = metadata.response!;
@@ -338,13 +358,14 @@ class _TopicChatViewState extends State<TopicChatView> {
         );
         if (!current()) return;
         if (result.window == null) {
-          _loadError = result.error ?? StateError('Target window unavailable');
-          _session.fail(
-            _session.version,
-            result.status == ConversationHistoryStatus.unavailable
-                ? ConversationFailure.unavailable
-                : ConversationFailure.network,
-          );
+          if (result.status == ConversationHistoryStatus.unavailable) {
+            _didScrollToInitial = true;
+            if (mounted) {
+              showToast(context, AppStringKeys.chatJumpToMessageFailed);
+            }
+            return;
+          }
+          _failRead(result.error ?? StateError('Target window unavailable'));
           return;
         }
         _selectedThreadId = threadId;
@@ -355,8 +376,7 @@ class _TopicChatViewState extends State<TopicChatView> {
         index = _posts.indexWhere((post) => post.message.id == target);
       } catch (error) {
         if (!current()) return;
-        _loadError = error;
-        _session.fail(_session.version, ConversationFailure.network);
+        _failRead(error);
         return;
       }
     }
@@ -435,6 +455,7 @@ class _TopicChatViewState extends State<TopicChatView> {
     final rows = _session.exposure?.rows;
     if (rows != null && rows.isNotEmpty)
       _readingPositions[_selectedThreadId] = rows.first;
+    unawaited(_reconnect?.cancel());
     final requestVersion = ++_requestVersion;
     _session.changeScope(_scope(threadId));
     setState(() {
@@ -927,7 +948,10 @@ class _TopicChatViewState extends State<TopicChatView> {
       listenable: _session,
       builder: (context, _) => ChatInitialSurface(
         revealed: _session.hasReadableContent,
-        status: _loadError != null || _session.phase == ConversationPhase.failed
+        status:
+            !_session.hasReadableContent &&
+                (_loadError != null ||
+                    _session.phase == ConversationPhase.failed)
             ? TextButton(
                 onPressed: _loadTopics,
                 child: Text(

@@ -462,10 +462,11 @@ class _ComposerMediaPickerState extends State<ComposerMediaPicker>
     final c = context.colors;
     final compact = widget.height < 230;
     final ultraCompact = widget.height < 150;
-    // Give the picker the same opaque reading surface in the composer and
-    // in the anchored desktop popup.
+    // Clip the scrolling content here for both inline and floating pickers.
     return Material(
       color: opaqueSurfaceColor(context, elevated: true),
+      borderRadius: BorderRadius.circular(AppRadius.sheet),
+      clipBehavior: Clip.antiAlias,
       child: SizedBox(
         height: widget.height,
         child: Column(

@@ -171,7 +171,10 @@ void main() {
         final readingSurface = find
             .descendant(of: picker, matching: find.byType(Material))
             .first;
-        final readingColor = tester.widget<Material>(readingSurface).color!;
+        final panel = tester.widget<Material>(readingSurface);
+        expect(panel.borderRadius, BorderRadius.circular(AppRadius.sheet));
+        expect(panel.clipBehavior, Clip.antiAlias);
+        final readingColor = panel.color!;
         expect(readingColor.a, 1);
         final glassShell = find.ancestor(
           of: picker,

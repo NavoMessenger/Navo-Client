@@ -125,7 +125,6 @@ class ConversationSessionController extends ChangeNotifier {
   bool followingLatest = true;
   bool get disposed => phase == ConversationPhase.disposed;
   Completer<bool>? _completion;
-  Timer? _layoutDeadline;
   final ValueNotifier<ViewportExposure?> visible = ValueNotifier(null);
 
   void changeScope(ConversationScope scope) {
@@ -147,6 +146,7 @@ class ConversationSessionController extends ChangeNotifier {
     if (disposed) return;
     _cancel();
     command = null;
+    failedCommand = null;
     failure = null;
     phase = ConversationPhase.waitingData;
     notifyListeners();
@@ -299,22 +299,8 @@ class ConversationSessionController extends ChangeNotifier {
 
   bool owns(int token) => !disposed && token == version;
 
-  /// Started by the viewport only once data for this command is available.
-  void layoutStarted(int token) {
-    if (!owns(token) ||
-        phase != ConversationPhase.positioning ||
-        _layoutDeadline != null)
-      return;
-    _layoutDeadline = Timer(
-      const Duration(seconds: 2),
-      () => fail(token, ConversationFailure.layout),
-    );
-  }
-
   void fail(int token, ConversationFailure reason) {
     if (!owns(token)) return;
-    _layoutDeadline?.cancel();
-    _layoutDeadline = null;
     failure = reason;
     followingLatest = _previousFollowingLatest;
     failedCommand = command;
@@ -332,8 +318,6 @@ class ConversationSessionController extends ChangeNotifier {
     exposure = value;
     visible.value = value;
     if (!landed || phase != ConversationPhase.positioning) return;
-    _layoutDeadline?.cancel();
-    _layoutDeadline = null;
     hasReadableContent = true;
     phase = ConversationPhase.readable;
     failure = null;
@@ -363,8 +347,6 @@ class ConversationSessionController extends ChangeNotifier {
 
   void _cancel() {
     version++;
-    _layoutDeadline?.cancel();
-    _layoutDeadline = null;
     if (_completion?.isCompleted == false) _completion!.complete(false);
     _completion = null;
   }

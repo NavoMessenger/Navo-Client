@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
+import 'chat_metadata_retry.dart';
 import 'chat_target_history_window.dart';
 import 'conversation_session_controller.dart';
 import 'conversation_history_journal.dart';
@@ -11,6 +12,7 @@ enum ConversationHistoryStatus {
   page,
   empty,
   transientFailure,
+  rejected,
   unavailable,
   cancelled,
 }
@@ -246,20 +248,14 @@ class ConversationHistoryRepository {
                 RegExp(
                   'MESSAGE_NOT_FOUND|CHAT_NOT_FOUND|CHAT_ACCESS_DENIED|CHANNEL_PRIVATE',
                 ).hasMatch(error.message.toUpperCase()));
-        final transient =
-            error is TimeoutException ||
-            error is TdError &&
-                (error.code >= 500 ||
-                    error.code == 429 ||
-                    RegExp(
-                      'NETWORK|CONNECTION|TIMEOUT',
-                      caseSensitive: false,
-                    ).hasMatch(error.message));
+        final transient = isTransientChatReadError(error);
         if (unavailable || !transient || local || attempt == 1) {
           return ConversationHistoryResult(
             status: unavailable
                 ? ConversationHistoryStatus.unavailable
-                : ConversationHistoryStatus.transientFailure,
+                : transient
+                ? ConversationHistoryStatus.transientFailure
+                : ConversationHistoryStatus.rejected,
             request: request,
             error: error,
           );

@@ -403,7 +403,8 @@ bool mayPresentGenericNotificationForTesting({
   required AndroidPushInboxItem item,
   required NotificationDeliveryRecord? delivery,
 }) {
-  if (item.genericPresentation != AndroidGenericPresentation.none ||
+  if (item.systemPresented ||
+      item.genericPresentation != AndroidGenericPresentation.none ||
       delivery?.alertAlreadyEmitted == true) {
     return false;
   }
@@ -452,15 +453,28 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
       receivedAt: sentAt,
     );
     const deliveryLedger = NotificationDeliveryLedger();
-    await deliveryLedger.upsert(
+    final envelope = TelegramPushEnvelope.parse(payload);
+    final target = envelope?.kind == NotificationOpenKind.message
+        ? envelope?.target
+        : null;
+    await deliveryLedger.upsertAndroidWake(
       NotificationDeliveryRecord(
         id: item.id,
         receiverId: receiverId,
         accountSlot: null,
-        owner: systemPresented
+        telegramUserId: envelope?.userId,
+        chatId: target?.chatId,
+        messageId: target?.messageId,
+        owner: item.systemPresented
             ? NotificationPresentationOwner.remoteSystem
             : NotificationPresentationOwner.noVisual,
-        status: NotificationDeliveryStatus.received,
+        status: item.systemPresented
+            ? NotificationDeliveryStatus.presented
+            : NotificationDeliveryStatus.received,
+        channel: item.systemPresented
+            ? NotificationDeliveryChannel.remoteSystem
+            : NotificationDeliveryChannel.none,
+        alertAlreadyEmitted: item.systemPresented,
         receivedAt: item.receivedAt,
         remoteMessageId: message.messageId,
         remoteTag: message.notification?.android?.tag,
@@ -469,7 +483,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     );
     // Android presents notification messages itself. Data-only Telegram pushes
     // need TDLib or a generic local alert before the headless work ends.
-    if (systemPresented) return;
+    if (item.systemPresented) return;
     await _processAndroidPushImmediately(
       payload: payload,
       deliveryId: item.id,

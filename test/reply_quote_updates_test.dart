@@ -347,6 +347,36 @@ void main() {
     expect(window.last.id, 75 << 20);
   });
 
+  testWidgets(
+    'reconnection resolves failed reply quotes without touching missing ones',
+    (tester) async {
+      var queries = 0;
+      final vm = ChatViewModel(
+        chatId: 1,
+        title: 'Chat',
+        markReadOnOpen: false,
+        replyQuery: (request, timeout) async {
+          queries++;
+          return original(9);
+        },
+      );
+      final failed = reply(10, 9)..replyQuoteState = ReplyQuoteState.failed;
+      final missing = reply(11, 8)..replyQuoteState = ReplyQuoteState.missing;
+      vm.hydrateReplyMessagesForTesting([failed, missing]);
+      await tester.idle();
+      expect(queries, 0);
+      vm.applyConversationUpdateForTesting({
+        '@type': 'updateConnectionState',
+        'state': {'@type': 'connectionStateReady'},
+      });
+      await tester.idle();
+      expect(failed.replyQuoteState, ReplyQuoteState.resolved);
+      expect(missing.replyQuoteState, ReplyQuoteState.missing);
+      expect(queries, 1);
+      vm.dispose();
+    },
+  );
+
   testWidgets('transient failure stays retryable and never becomes missing', (
     tester,
   ) async {

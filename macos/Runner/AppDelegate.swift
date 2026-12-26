@@ -133,7 +133,9 @@ class AppDelegate: FlutterAppDelegate {
       DispatchQueue.main.async {
         self?.deliverPushPayload(
           payload,
-          systemPresented: identifier != nil,
+          // A missing request can still be in flight. Only willPresent
+          // can say with certainty that we suppressed an APNs banner.
+          systemPresented: identifier == nil ? nil : true,
           requestIdentifier: identifier
         )
       }

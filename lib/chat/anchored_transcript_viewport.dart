@@ -82,7 +82,15 @@ class AnchoredTranscriptViewportState
     );
     if (command.intent == ConversationIntent.message)
       return top + ((available - rowHeight) / 2).clamp(0.0, available);
-    if (command.intent == ConversationIntent.restore) return command.offset;
+    if (command.intent == ConversationIntent.restore) {
+      // The saved offset belongs to the previous row height and chrome.
+      // Keep it only while the row still intersects the reading area.
+      if (command.offset + rowHeight <= top ||
+          command.offset >= top + available) {
+        return top;
+      }
+      return command.offset;
+    }
     return widget.padding.top > top ? widget.padding.top : top;
   }
 
@@ -120,6 +128,7 @@ class AnchoredTranscriptViewportState
   bool _pendingScrollAnchor = false;
   bool _manualScrolling = false;
   int _layoutCorrections = 0;
+  int _landingAttempts = 0;
   int? _animationToken;
   int? _rebaseAnimationToken;
   double _rebaseAnimationOffset = 0;
@@ -214,6 +223,7 @@ class AnchoredTranscriptViewportState
   void _selectCommand() {
     if (_motionVersion != widget.session.version) {
       _motionVersion = widget.session.version;
+      _landingAttempts = 0;
       _originReset = false;
       _manualScrolling = false;
       _rebaseAnimationToken = null;
@@ -246,7 +256,6 @@ class AnchoredTranscriptViewportState
         _rowOffset(command.rowId!) != null) {
       _animationToken = command.version;
       _notifyScrollActivity();
-      widget.session.layoutStarted(command.version);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_disposed || !widget.session.owns(command.version)) return;
         final position = controller.position;
@@ -298,7 +307,6 @@ class AnchoredTranscriptViewportState
         : ConversationAnchor(command.rowId!, command.offset);
     _originReset = true;
     _layoutCorrections = 0;
-    widget.session.layoutStarted(command.version);
     _publishAfterLayout();
   }
 
@@ -341,6 +349,11 @@ class AnchoredTranscriptViewportState
   }
 
   double? _layoutTarget(double min, double max, double pixels, double height) {
+    // A collapsed desktop pane may regain width without a widget rebuild or
+    // any change to vertical scroll metrics. Observe the actual layout pass.
+    if (!_disposed && widget.session.phase == ConversationPhase.positioning) {
+      _publishAfterLayout();
+    }
     if (_disposed ||
         _userScrolling ||
         _pendingScrollAnchor ||
@@ -411,6 +424,11 @@ class AnchoredTranscriptViewportState
           viewportBox.size.isEmpty) {
         return;
       }
+      // Background tabs, suspended frames and collapsed split panes have no
+      // layout budget. Only count attempts with a drawable reading area.
+      if (position.viewportDimension <= widget.contentInsets.vertical) {
+        return;
+      }
       final command = widget.session.command;
       final targetId = command?.rowId;
       if (_pivot != null &&
@@ -471,6 +489,12 @@ class AnchoredTranscriptViewportState
         atOldest: position.extentBefore <= 1,
       );
       if (_rebaseAnimationToken != null &&
+          (targetId == null || _rowOffset(targetId) == null)) {
+        _rebaseAnimationToken = null;
+        _rebaseAnimationOffset = 0;
+        _notifyScrollActivity();
+      }
+      if (_rebaseAnimationToken != null &&
           command?.version == _rebaseAnimationToken &&
           command?.rowId != null &&
           _rowOffset(command!.rowId!) != null) {
@@ -503,30 +527,90 @@ class AnchoredTranscriptViewportState
           _notifyScrollActivity();
         }
       }
-      final landed =
-          widget.rowIds.isEmpty ||
-          (command?.followsLatest == true
-              ? exposure.atLatest
-              : command != null &&
-                    rows.any((row) {
-                      if (row.rowId != command.rowId || _animationToken != null)
-                        return false;
-                      final target =
-                          _landingPixels(
-                            command,
-                            position.viewportDimension,
-                            _rowOffset(row.rowId)!,
-                            _rowHeight(row.rowId),
-                          ).clamp(
-                            position.minScrollExtent,
-                            position.maxScrollExtent,
-                          );
-                      return (target - position.pixels).abs() <= 1;
-                    }));
+      final landed = command?.followsLatest == true
+          ? exposure.atLatest
+          : command != null &&
+                rows.any((row) {
+                  if (row.rowId != command.rowId || _animationToken != null) {
+                    return false;
+                  }
+                  final target = _landingPixels(
+                    command,
+                    position.viewportDimension,
+                    _rowOffset(row.rowId)!,
+                    _rowHeight(row.rowId),
+                  ).clamp(position.minScrollExtent, position.maxScrollExtent);
+                  return (target - position.pixels).abs() <= 1;
+                });
+      if (!landed &&
+          command != null &&
+          command.dataReady &&
+          widget.session.phase == ConversationPhase.positioning &&
+          _animationToken == null &&
+          _rebaseAnimationToken == null) {
+        _recoverLanding(command, exposure);
+        return;
+      }
       widget.session.commitLayout(exposure, landed: landed);
       widget.onExposure?.call(exposure);
     });
     WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  // Sliver dimensions can settle after applyContentDimensions, and a row
+  // can be regrouped into an album between the request and the first frame.
+  // Retry from measured geometry, never from a wall-clock timeout.
+  void _recoverLanding(ConversationCommand command, ViewportExposure exposure) {
+    final session = widget.session;
+    final id = command.rowId;
+    final messageId = command.messageId;
+    if (_landingAttempts++ < 3) {
+      if (messageId != null && !_indices.containsKey(id)) {
+        final replacement = session.dataSource?.rowForMessage(messageId);
+        if (replacement != null && replacement != id) {
+          _commandVersion = -1;
+          session.resolveTarget(command.version, replacement);
+          return;
+        }
+      }
+      final position = controller.position;
+      final offset = id == null ? null : _rowOffset(id);
+      if (command.followsLatest || offset != null) {
+        final target = command.followsLatest
+            ? position.maxScrollExtent
+            : _landingPixels(
+                command,
+                position.viewportDimension,
+                offset!,
+                _rowHeight(id!),
+              ).clamp(position.minScrollExtent, position.maxScrollExtent);
+        if ((target - position.pixels).abs() > 1) {
+          controller.jumpTo(target);
+        }
+      } else if (id != null && _indices.containsKey(id)) {
+        setState(() {
+          _pivot = id;
+          _commandVersion = command.version;
+          _originReset = true;
+        });
+      }
+      _publishAfterLayout();
+      return;
+    }
+    // Restoring a topic or placing an unread marker is optional. Keep the
+    // current readable rows if that marker disappeared. Exact jumps must
+    // never be acknowledged for a different message.
+    if (command.intent == ConversationIntent.restore ||
+        command.intent == ConversationIntent.unread) {
+      if (exposure.rows.isNotEmpty) {
+        session.commitLayout(exposure, landed: true);
+        widget.onExposure?.call(exposure);
+      } else {
+        unawaited(session.dispatch(ConversationIntent.latest));
+      }
+      return;
+    }
+    session.fail(command.version, ConversationFailure.layout);
   }
 
   /// Keyboard and drag-selection scrolling share this viewport executor.

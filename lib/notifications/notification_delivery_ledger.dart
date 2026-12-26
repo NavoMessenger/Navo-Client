@@ -218,11 +218,13 @@ class NotificationDeliveryRecord {
       !hasAmbiguousChat &&
       !hasAmbiguousTarget;
 
-  bool get isDeliveredAppleAlert =>
+  bool get isDeliveredRemoteAlert =>
       owner == NotificationPresentationOwner.remoteSystem &&
       status == NotificationDeliveryStatus.presented &&
-      remoteRequestId?.isNotEmpty == true &&
       alertAlreadyEmitted;
+
+  bool get isDeliveredAppleAlert =>
+      isDeliveredRemoteAlert && remoteRequestId?.isNotEmpty == true;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -384,15 +386,53 @@ class NotificationDeliveryLedger {
     });
   }
 
-  Future<void> upsert(NotificationDeliveryRecord record) async {
+  // A headless Android callback may precede TDLib startup. Only correlate
+  // with a persisted, non-revoked session. Never guess from the active slot.
+  Future<void> upsertAndroidWake(NotificationDeliveryRecord wake) async {
+    final user = wake.telegramUserId;
+    if (wake.chatId == null || wake.messageId == null) return upsert(wake);
     await store.migrate('deliveries', 'notification-deliveries');
     await store.transaction((tx) {
-      final raw = tx.read('deliveries', record.id);
-      final existing = raw == null
+      final receiver = wake.receiverId == 0
           ? null
-          : NotificationDeliveryRecord.fromJson(raw);
-      _write(tx, _merge(record, existing));
+          : tx.read('receivers', '${wake.receiverId}');
+      final matches = tx
+          .all('accounts')
+          .where(
+            (account) =>
+                account['revoked'] != true &&
+                account['key'] is String &&
+                account['slot'] is int &&
+                (user == null || account['user_id'] == user) &&
+                (receiver == null
+                    ? user != null
+                    : receiver['slot'] == account['slot'] &&
+                          receiver['key'] == account['key']),
+          );
+      final session = matches.length == 1 ? matches.single : null;
+      _upsert(
+        tx,
+        session == null
+            ? wake
+            : wake.copyWith(
+                accountSlot: session['slot'] as int,
+                accountKey: session['key'] as String,
+              ),
+      );
     });
+  }
+
+  Future<void> upsert(NotificationDeliveryRecord record) async {
+    await store.migrate('deliveries', 'notification-deliveries');
+    await store.transaction((tx) => _upsert(tx, record));
+  }
+
+  void _upsert(NotificationTransaction tx, NotificationDeliveryRecord record) {
+    final raw = tx.read('deliveries', record.id);
+    final existing = raw == null
+        ? null
+        : NotificationDeliveryRecord.fromJson(raw);
+    _write(tx, _merge(record, existing));
   }
 
   NotificationDeliveryRecord _merge(
@@ -483,6 +523,43 @@ class NotificationDeliveryLedger {
       final raw = tx.read('deliveries', id);
       return raw == null ? null : NotificationDeliveryRecord.fromJson(raw);
     });
+  }
+
+  /// Reuse the exact headless delivery even if TDLib reports the message
+  /// outside of processPushNotification. Remote presentation takes priority.
+  Future<NotificationDeliveryRecord?> androidPresentationFor({
+    required int accountSlot,
+    required String accountKey,
+    required int groupId,
+    required int notificationId,
+    required int chatId,
+    required int? messageId,
+  }) async {
+    final prior = await forTarget(
+      accountSlot: accountSlot,
+      accountKey: accountKey,
+      chatId: chatId,
+      messageId: messageId,
+    );
+    NotificationDeliveryRecord? fallback;
+    for (final record in prior.reversed) {
+      if (record.status != NotificationDeliveryStatus.presented ||
+          !record.matchesNotification(
+            accountSlot: accountSlot,
+            accountKey: accountKey,
+            groupId: groupId,
+            notificationId: notificationId,
+            chatId: chatId,
+            messageId: messageId,
+          )) {
+        continue;
+      }
+      if (record.isDeliveredRemoteAlert) return record;
+      if (record.owner == NotificationPresentationOwner.genericLocal) {
+        fallback ??= record;
+      }
+    }
+    return fallback;
   }
 
   Future<List<NotificationDeliveryRecord>> deliveredAppleMessages({
@@ -703,7 +780,7 @@ class NotificationDeliveryLedger {
   }) => update(id, (record) {
     if (record.isTerminal) return record;
     final keepRemote =
-        record.isDeliveredAppleAlert &&
+        record.isDeliveredRemoteAlert &&
         owner != NotificationPresentationOwner.remoteSystem;
     final conflictingTarget =
         record.notificationId != null &&
@@ -828,18 +905,25 @@ class NotificationDeliveryLedger {
   }) async {
     // A call, secret-chat event or incomplete push is not a chat-wide clear.
     if (chatId == 0 || messageId == null || messageId <= 0) return [];
-    return (await records())
-        .where(
-          (record) =>
-              record.accountSlot == accountSlot &&
-              (accountKey == null || record.accountKey == accountKey) &&
-              record.chatId == chatId &&
-              record.messageId == messageId &&
-              !record.hasAmbiguousAccount &&
-              !record.hasAmbiguousChat &&
-              !record.hasAmbiguousTarget,
-        )
-        .toList();
+    await store.migrate('deliveries', 'notification-deliveries');
+    return store.transaction(
+      (tx) =>
+          tx
+              .deliveriesFor(chatId, messageId)
+              .map(NotificationDeliveryRecord.fromJson)
+              .where(
+                (record) =>
+                    record.accountSlot == accountSlot &&
+                    (accountKey == null || record.accountKey == accountKey) &&
+                    record.chatId == chatId &&
+                    record.messageId == messageId &&
+                    !record.hasAmbiguousAccount &&
+                    !record.hasAmbiguousChat &&
+                    !record.hasAmbiguousTarget,
+              )
+              .toList()
+            ..sort((a, b) => a.receivedAt.compareTo(b.receivedAt)),
+    );
   }
 
   Future<List<NotificationDeliveryRecord>> records() async {
