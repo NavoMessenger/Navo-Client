@@ -4,6 +4,101 @@ bool isTransferId(String? id) =>
     id != null &&
     RegExp(r'^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$').hasMatch(id);
 
+/// Private chat delivery never grants receipt rights. No badge metadata,
+/// account IDs or wallet details are placed in the public link preview.
+Uri badgeInviteLink(String id) {
+  final origin = badgeTestnetOrigin;
+  if (origin == null || !isTransferId(id)) {
+    throw const CommunityPassportException('invalid_input');
+  }
+  return origin.replace(path: '/invite', fragment: id);
+}
+
+String badgeInviteMessage(String id) => badgeTonText(
+  '🎁 我送你一枚 Navo NFT 徽章\n仅限你的 Telegram 账号接收。无需安装 Navo，接收免费。\nTON 测试网 · 请在邀请到期前打开\n${badgeInviteLink(id)}',
+  '🎁 A Navo NFT badge for you\nOnly your Telegram account can accept. Free to receive, no Navo install needed.\nTON Testnet · Open before the invitation expires\n${badgeInviteLink(id)}',
+);
+
+Future<void> sendBadgeInviteMessage(
+  BadgeAccount account,
+  int peer,
+  String id, {
+  required Future<bool> Function() stillPending,
+  required bool Function() isCurrent,
+}) async {
+  final message = badgeInviteMessage(id);
+  void check() {
+    if (!account.valid || !isCurrent()) {
+      throw const CommunityPassportException('account_changed');
+    }
+  }
+
+  check();
+  if (peer <= 0 || peer == account.userId) {
+    throw const CommunityPassportException('invalid_peer');
+  }
+  await account.verify();
+  check();
+  final user = await account.query({'@type': 'getUser', 'user_id': peer});
+  check();
+  if (user.int64('id') != peer ||
+      user.obj('type')?.type != 'userTypeRegular' ||
+      user['is_contact'] != true) {
+    throw const CommunityPassportException('invalid_peer');
+  }
+  final allowed = await account.query({
+    '@type': 'canSendMessageToUser',
+    'user_id': peer,
+    'only_local': false,
+  });
+  check();
+  if (allowed.type != 'canSendMessageToUserResultOk') {
+    throw CommunityPassportException(
+      allowed.type == 'canSendMessageToUserResultUserHasPaidMessages'
+          ? 'invite_paid'
+          : 'invite_failed',
+    );
+  }
+  final chat = await account.query({
+    '@type': 'createPrivateChat',
+    'user_id': peer,
+    'force': false,
+  });
+  check();
+  final chatId = chat.int64('id');
+  if (chatId == null ||
+      chatId == 0 ||
+      chat.obj('type')?.type != 'chatTypePrivate' ||
+      chat.obj('type')?.int64('user_id') != peer) {
+    throw const CommunityPassportException('invalid_peer');
+  }
+  if (!await stillPending()) throw const CommunityPassportException('changed');
+  check();
+  final result = await account.query({
+    '@type': 'sendMessage',
+    'chat_id': chatId,
+    'input_message_content': {
+      '@type': 'inputMessageText',
+      'clear_draft': false,
+      'text': {
+        '@type': 'formattedText',
+        'text': message,
+        'entities': <Object>[],
+      },
+      'link_preview_options': {
+        '@type': 'linkPreviewOptions',
+        'is_disabled': false,
+      },
+    },
+  });
+  check();
+  if (result.type != 'message' ||
+      result.int64('chat_id') != chatId ||
+      result.obj('sending_state')?.type == 'messageSendingStateFailed') {
+    throw const CommunityPassportException('invite_failed');
+  }
+}
+
 Future<void> openBadgeTransfers(
   BuildContext context, {
   BadgeAccount? account,
@@ -88,7 +183,7 @@ class _TransfersState extends State<_Transfers> {
       choose = false;
   String? issue, focus, checking;
   int tab = 0;
-  Timer? followUp;
+  Timer? followUp, progress;
   BadgeWallet unlinkedWallet = const BadgeWallet();
   late final AppLifecycleListener lifecycle;
 
@@ -98,8 +193,13 @@ class _TransfersState extends State<_Transfers> {
     focus = widget.focus;
     choose = widget.claim != null;
     lifecycle = AppLifecycleListener(
+      onInactive: () => progress?.cancel(),
       onResume: () {
-        if (checking != null && !busy && current) unawaited(_reload());
+        if (checking != null && !busy && current) {
+          unawaited(_reload());
+        } else {
+          _watchOutgoing();
+        }
       },
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -110,6 +210,7 @@ class _TransfersState extends State<_Transfers> {
   @override
   void dispose() {
     followUp?.cancel();
+    progress?.cancel();
     lifecycle.dispose();
     super.dispose();
   }
@@ -147,6 +248,14 @@ class _TransfersState extends State<_Transfers> {
         });
       } else {
         final msg = switch (code) {
+          'invite_paid' => badgeTonText(
+            '对方要求付费私聊，未发送或扣费。可复制邀请链接。',
+            'Paid chat. No message sent or Stars spent. Copy the link instead.',
+          ),
+          'invite_failed' => badgeTonText(
+            '未确认发送成功，请检查私聊或复制邀请链接。',
+            'Delivery not confirmed. Check the chat or copy the invitation link.',
+          ),
           'bind_first' => badgeTonText(
             '请先绑定接收钱包',
             'Link your receiving wallet first.',
@@ -311,6 +420,7 @@ class _TransfersState extends State<_Transfers> {
       loaded = true;
     });
     _ack();
+    _watchOutgoing();
   }
 
   Future<void> _pick({bool trust = false}) async {
@@ -355,12 +465,12 @@ class _TransfersState extends State<_Transfers> {
           context,
           title: badgeTonText('发起转赠？', 'Start transfer?'),
           message:
-              '$title\n${account.name} → $name\n\n${badgeTonText("对方未授权时会收到有效期 72 小时的站内邀请。签名前 NFT 仍属于你，不扣费。", "Without prior consent, they receive a 72-hour invitation. The NFT stays yours with no charge until you sign.")}',
+              '$title\n${account.name} → $name\n\n${badgeTonText("未获授权时会创建 72 小时有效的站内邀请，下一步可选择私聊发送。签名前不扣费。", "Without prior consent a 72-hour invitation is created. Choose whether to send it in chat next. No charge until you sign.")}',
           confirmText: badgeTonText('继续', 'Continue'),
         )) {
       return;
     }
-    _RowData? ready;
+    _RowData? ready, invited;
     await _run(() async {
       final user = await account.query({'@type': 'getUser', 'user_id': peer});
       if (user.int64('id') != peer ||
@@ -381,11 +491,19 @@ class _TransfersState extends State<_Transfers> {
       tab = 1;
       choose = false;
       await _read();
+      invited = records
+          .where(
+            (r) =>
+                r['id'] == focus &&
+                (r['state'] == 'invited' || r['state'] == 'binding'),
+          )
+          .firstOrNull;
       ready = records
           .where((e) => e['id'] == focus && e['state'] == 'ready')
           .firstOrNull;
     });
     if (ready != null && current) await _act('launch', ready!);
+    if (invited != null && current) await _shareInvite(invited!);
   }
 
   Future<void> _rule(String action, [int? peer]) async {
@@ -428,6 +546,148 @@ class _TransfersState extends State<_Transfers> {
     });
   }
 
+  Future<void> _shareInvite(_RowData row) async {
+    if (busy || !current || row['outgoing'] != true || row['manual'] == true) {
+      return;
+    }
+    final id = row['id'] as String;
+    final peer = row['peer'] as int;
+    final name = await _name(peer);
+    if (!mounted || !current || busy) return;
+    final message = badgeInviteMessage(id);
+    final action = await showNavoGlassActionSheet<String>(
+      context: context,
+      title: badgeTonText('发送转赠邀请', 'Send gift invitation'),
+      message: '${account.name} → $name\n\n$message',
+      actions: [
+        NavoGlassAction(
+          label: badgeTonText('通过 Telegram 私聊发送', 'Send in Telegram chat'),
+          value: 'send',
+          icon: const Icon(Icons.send_rounded),
+        ),
+        NavoGlassAction(
+          label: badgeTonText('复制邀请链接', 'Copy invitation link'),
+          value: 'copy',
+          icon: const Icon(Icons.link_rounded),
+        ),
+        NavoGlassAction(
+          label: badgeTonText('系统分享', 'Share via…'),
+          value: 'share',
+          icon: const Icon(Icons.ios_share_rounded),
+        ),
+      ],
+    );
+    if (!mounted || !current || busy || action == null) return;
+    if (action == 'copy') {
+      await Clipboard.setData(
+        ClipboardData(text: badgeInviteLink(id).toString()),
+      );
+      if (mounted && current) {
+        showToast(context, badgeTonText('已复制邀请链接', 'Link copied'));
+      }
+      return;
+    }
+    if (action == 'share') {
+      await shareTextLink(context, message);
+      return;
+    }
+    if (action != 'send') return;
+    await _run(() async {
+      try {
+        await sendBadgeInviteMessage(
+          account,
+          peer,
+          id,
+          isCurrent: () => current,
+          stillPending: () async {
+            final latest = await CommunityPassportApi.transfer(
+              account.userId,
+              'list',
+              id: id,
+            );
+            final now = (latest['records'] as List)
+                .cast<_RowData>()
+                .firstOrNull;
+            return now != null &&
+                now['id'] == id &&
+                now['peer'] == peer &&
+                now['outgoing'] == true &&
+                (now['state'] == 'invited' || now['state'] == 'binding');
+          },
+        );
+      } on CommunityPassportException {
+        rethrow;
+      } catch (_) {
+        throw const CommunityPassportException('invite_failed');
+      }
+      if (mounted && current) {
+        showToast(
+          context,
+          badgeTonText(
+            '已提交到 Telegram，送达状态请查看私聊',
+            'Queued in Telegram. Check the chat for delivery.',
+          ),
+        );
+      }
+    });
+  }
+
+  // While waiting in the outbox, refresh just this invitation on a bounded
+  // schedule. Never poll the wallet or holdings collection for this.
+  void _watchOutgoing() {
+    progress?.cancel();
+    if (!current ||
+        tab != 1 ||
+        !loaded ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    final row = records
+        .where(
+          (r) =>
+              r['outgoing'] == true &&
+              [
+                'invited',
+                'binding',
+                'signing',
+                'submitted',
+              ].contains(r['state']),
+        )
+        .firstOrNull;
+    if (row == null) return;
+    final id = row['id'] as String;
+    var checkingStatus = false;
+    progress = Timer.periodic(const Duration(seconds: 15), (timer) async {
+      if (!current || tab != 1 || timer.tick > 20) {
+        timer.cancel();
+        return;
+      }
+      if (checkingStatus || busy || ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      checkingStatus = true;
+      try {
+        final data = await CommunityPassportApi.transfer(
+          account.userId,
+          'list',
+          id: id,
+        );
+        if (!current || !timer.isActive || busy || tab != 1) return;
+        final updated = (data['records'] as List).cast<_RowData>().firstOrNull;
+        if (updated == null || updated['state'] != row['state']) {
+          timer.cancel();
+          if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+            await _reload();
+          }
+        }
+      } catch (_) {
+        /* Leave manual refresh and the account inbox available. */
+      } finally {
+        checkingStatus = false;
+      }
+    });
+  }
+
   Future<void> _act(String action, _RowData row) async {
     final id = row['id'] as String, peer = row['peer'] as int;
     final title = '${row["title"]} #${row["serial"]}';
@@ -440,11 +700,7 @@ class _TransfersState extends State<_Transfers> {
       return;
     }
     if (action == 'share') {
-      final link = badgeTestnetOrigin!.replace(path: '/invite', fragment: id);
-      await shareTextLink(
-        context,
-        '${badgeTonText("你有一份 Navo NFT 转赠邀请，仅限指定账号接收。", "Navo NFT invitation for the intended account only.")}\n$link',
-      );
+      await _shareInvite(row);
       return;
     }
     final name = await _name(peer);
@@ -680,6 +936,7 @@ class _TransfersState extends State<_Transfers> {
                                 if (i == null || busy) return;
                                 setState(() => tab = i);
                                 _ack();
+                                _watchOutgoing();
                               },
                             ),
                           ),
