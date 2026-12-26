@@ -458,6 +458,7 @@ class _BadgeHomeState extends State<_BadgeHome> {
           if (!mounted || !account.valid) return;
         }
         final issued = campaign;
+        var enableNft = false;
         await showCommunityBadgeDistribution(
           context,
           account: account,
@@ -465,7 +466,49 @@ class _BadgeHomeState extends State<_BadgeHome> {
           campaign: campaign,
           onNextEdition: () => next = true,
           onMetrics: () => unawaited(_showMetrics(context, account, issued)),
+          onEnableNft: badgeTestnetOrigin != null && !issued.tonTestnet
+              ? () => enableNft = true
+              : null,
         );
+        if (enableNft && mounted && account.valid) {
+          final updated = await completeTestnetIssue(
+            context,
+            account,
+            issued,
+            existing: true,
+          );
+          if (!mounted || !account.valid || updated == null) return;
+          await _pending;
+          if (!mounted || !account.valid) return;
+          final index = _items.indexWhere((c) => c.id == issued.id);
+          if (index >= 0) {
+            setState(() {
+              _items[index] = updated;
+              _scheduleExpiry();
+            });
+          }
+          if (updated.tonTestnet) {
+            CommunityBadgeCatalog.changed(chatId);
+            final passport = _passportKey.currentState;
+            if (passport != null &&
+                passport._claims.any((c) => c.campaign.id == issued.id)) {
+              unawaited(passport._load());
+            }
+          }
+          showToast(
+            context,
+            updated.tonTestnet
+                ? badgeTonText(
+                    '已开启 NFT 升级，原领取记录和编号已保留。',
+                    'NFT upgrades enabled. Original claims and numbers are preserved.',
+                  )
+                : badgeTonText(
+                    '等待链上确认，可从原徽章继续。',
+                    'Awaiting confirmation. Resume from this badge.',
+                  ),
+          );
+          return;
+        }
       }
       if (!mounted || !account.valid) return;
       if (campaign == null || next) {
@@ -611,6 +654,8 @@ class _BadgeHomeState extends State<_BadgeHome> {
                 Text(
                   [
                     if (c.tonTestnet) badgeTonText('TON 测试网', 'TON testnet'),
+                    if (c.pendingNftActivation && badgeTestnetOrigin != null)
+                      badgeTonText('继续开启 NFT', 'Resume NFT setup'),
                     if (c.awaitingTestnetIssue)
                       badgeTonText('继续发行', 'Resume issuance')
                     else

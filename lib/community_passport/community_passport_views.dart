@@ -2867,6 +2867,7 @@ class CommunityBadgeClaimView extends StatefulWidget {
 class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
   CommunityBadgeCampaign? _campaign;
   CommunityBadgeClaim? _claim;
+  CommunityBadgeClaim? _originalClaim;
   late ({int slot, int clientId, int userId}) _claimAccount;
   bool _loading = true;
   bool _claiming = false;
@@ -2897,6 +2898,12 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
     try {
       final campaign = await CommunityPassportApi.preview(widget.token);
       if (!mounted) return;
+      if (campaign.tonExisting &&
+          campaign.tonTestnet &&
+          badgeTestnetOrigin != null) {
+        await _restoreOriginalClaim(campaign);
+        if (!mounted || _originalClaim != null) return;
+      }
       setState(() => _campaign = campaign);
       if (campaign.isAvailable &&
           !campaign.isTargeted &&
@@ -2907,6 +2914,34 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
       _error = _friendlyError(error);
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  // An old invite can be the only link a holder kept. A closed edition can
+  // still be opened without going through the join or claim endpoints again.
+  Future<void> _restoreOriginalClaim(CommunityBadgeCampaign campaign) async {
+    final account = widget.account;
+    final slot = account?.slot ?? TdClient.shared.activeSlot;
+    final client = account?.client ?? TdClient.shared.requestClientId;
+    bool current() => mounted && badgeAccountCurrent(account, slot, client);
+    try {
+      final me = await badgeAccountMe(account, client);
+      final id = me.int64('id');
+      if (!current() || id == null || id <= 0) return;
+      final claims =
+          await (account?.claims() ?? CommunityPassportApi.passport(id));
+      if (!current()) return;
+      for (final claim in claims) {
+        if (claim.campaign.id == campaign.id &&
+            claim.campaign.tonTestnet &&
+            claim.publicToken.isNotEmpty &&
+            claim.campaign.publicToken == campaign.publicToken) {
+          _originalClaim = claim;
+          return;
+        }
+      }
+    } catch (_) {
+      // Keep the public preview available if the personal collection is offline.
     }
   }
 
@@ -3113,6 +3148,15 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
 
   @override
   Widget build(BuildContext context) {
+    if (_originalClaim case final original?) {
+      return CommunityBadgeShareView(
+        account: widget.account,
+        campaign: original.campaign,
+        claim: original,
+        isOwnClaim: true,
+        detailMode: true,
+      );
+    }
     final campaign = _claim?.campaign ?? _campaign;
     final joinConfirmed =
         _joinSlot == (widget.account?.slot ?? TdClient.shared.activeSlot) &&
@@ -3217,10 +3261,15 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: Text(
-                        badgeTonText(
-                          'TON 测试网 · 免费领取，之后可自愿升级为 NFT。',
-                          'TON testnet · Claim free. Upgrade to NFT later if you wish.',
-                        ),
+                        !campaign.isAvailable
+                            ? badgeTonText(
+                                '领取已停止。已领取者仍可从「我领取的」升级 NFT。',
+                                'Claims are closed. Existing holders can still upgrade from their collection.',
+                              )
+                            : badgeTonText(
+                                'TON 测试网 · 免费领取，之后可自愿升级为 NFT。',
+                                'TON testnet · Claim free. Upgrade to NFT later if you wish.',
+                              ),
                         textAlign: TextAlign.center,
                       ),
                     ),

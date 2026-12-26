@@ -14,6 +14,7 @@ import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import 'badge_account.dart';
+import 'badge_ton.dart';
 import 'community_badge_actions.dart';
 import 'community_badge_card.dart';
 import 'community_badge_engagement.dart';
@@ -27,6 +28,7 @@ Future<void> showCommunityBadgeDistribution(
   required int ownerId,
   required VoidCallback onNextEdition,
   required VoidCallback onMetrics,
+  VoidCallback? onEnableNft,
   bool justPublished = false,
 }) => showGlassSheet<void>(
   context: context,
@@ -37,6 +39,7 @@ Future<void> showCommunityBadgeDistribution(
     ownerId: ownerId,
     onNextEdition: onNextEdition,
     onMetrics: onMetrics,
+    onEnableNft: onEnableNft,
     justPublished: justPublished,
   ),
 );
@@ -49,12 +52,14 @@ class _DistributionSheet extends StatefulWidget {
     required this.ownerId,
     required this.onNextEdition,
     required this.onMetrics,
+    required this.onEnableNft,
     required this.justPublished,
   });
   final CommunityBadgeCampaign campaign;
   final int ownerId;
   final VoidCallback onNextEdition;
   final VoidCallback onMetrics;
+  final VoidCallback? onEnableNft;
   final bool justPublished;
   @override
   State<_DistributionSheet> createState() => _DistributionSheetState();
@@ -388,6 +393,20 @@ class _DistributionSheetState extends State<_DistributionSheet> {
             const SizedBox(height: 12),
             if (widget.account != null)
               Text('${widget.account!.name} · ${widget.campaign.chatTitle}'),
+            if (widget.onEnableNft != null) ...[
+              const SizedBox(height: 12),
+              BadgeNftActivationButton(
+                campaign: widget.campaign,
+                onPressed: _busy
+                    ? null
+                    : () {
+                        if (!_current) return;
+                        Navigator.pop(context);
+                        widget.onEnableNft!();
+                      },
+              ),
+              const SizedBox(height: 8),
+            ],
             if (!widget.campaign.isTargeted && widget.campaign.isAvailable) ...[
               Text(
                 AppStrings.t('badgeDistributionShareHelp', {

@@ -79,6 +79,50 @@ void main() {
     },
   );
 
+  testWidgets(
+    'original editions keep their public URL and independent lifecycle',
+    (tester) async {
+      for (final status in ['active', 'closed', 'paused']) {
+        for (final phase in ['ordinary', 'pending', 'enabled']) {
+          final enabled = phase == 'enabled';
+          final b = CommunityBadgeCampaign.fromJson({
+            'id': 'legacy',
+            'public_token': 'original',
+            'status': status,
+            'supply': 10,
+            'claimed_count': 10,
+            'expires_at': '2020-01-01',
+            if (phase != 'ordinary') 'ton_existing': true,
+            if (enabled) 'ton_testnet': true,
+            if (enabled) 'ton_collection': 'series',
+          });
+          expect(b.claimUrl, 'https://www.navo.im/pass.html?token=original');
+          expect(b.isAvailable, isFalse);
+          expect(b.awaitingTestnetIssue, isFalse);
+          expect(b.pendingNftActivation, phase == 'pending');
+          var activated = false;
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: BadgeNftActivationButton(
+                  campaign: b,
+                  onPressed: () => activated = true,
+                ),
+              ),
+            ),
+          );
+          final icon = find.byIcon(Icons.account_balance_wallet_outlined);
+          if (badgeTestnetOrigin != null && !enabled) {
+            await tester.tap(icon);
+            expect(activated, isTrue);
+          } else {
+            expect(icon, findsNothing);
+          }
+        }
+      }
+    },
+  );
+
   // Started by backend/ton-badge-testnet/flow.mjs. Feed the exact client
   // request to the real Edge handler against the temporary Postgres cluster.
   const port = int.fromEnvironment('NAVO_TEST_FLOW_PORT');
@@ -102,7 +146,14 @@ void main() {
             DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600,
           );
           late final String token;
-          if (issuer) {
+          final existing = setup['existing'] as String?;
+          if (existing != null) {
+            final b = await CommunityPassportApi.preview(existing);
+            expect(b.isAvailable, isFalse);
+            expect(b.tonTestnet, isFalse);
+            expect(b.claimedCount, 10);
+            token = b.publicToken;
+          } else if (issuer) {
             final b = await CommunityPassportApi.issueStudioDraft(
               chatId: -100,
               requestId: setup['request'] as String,
@@ -155,6 +206,7 @@ void main() {
             token: token,
             userId: id,
             issue: issuer,
+            existingChatId: existing != null ? -100 : null,
           );
           expect(url.queryParameters, {issuer ? 'token' : 'claim': token});
           expect(url.fragment.startsWith('ton='), isTrue);

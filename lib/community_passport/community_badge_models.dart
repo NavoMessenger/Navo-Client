@@ -177,6 +177,7 @@ class CommunityBadgeCampaign {
     this.purpose = CommunityBadgePurpose.custom,
     this.isTargeted = false,
     this.tonTestnet = false,
+    this.tonExisting = false,
     this.tonCollection = '',
     this.claimedByMe = false,
     this.seriesId = '',
@@ -217,6 +218,7 @@ class CommunityBadgeCampaign {
       ),
       isTargeted: json['distribution'] == 'targeted',
       tonTestnet: json['ton_testnet'] == true,
+      tonExisting: json['ton_existing'] == true,
       tonCollection: '${json['ton_collection'] ?? ''}',
       claimedByMe: json['claimed_by_me'] == true,
       seriesId: '${json['series_id'] ?? json['id'] ?? ''}',
@@ -248,6 +250,8 @@ class CommunityBadgeCampaign {
   final CommunityBadgePurpose purpose;
   final bool isTargeted;
   final bool tonTestnet;
+  final bool tonExisting;
+  bool get pendingNftActivation => tonExisting && !tonTestnet;
   final String tonCollection;
   bool get awaitingTestnetIssue => tonTestnet && tonCollection.isEmpty;
   String get _webOrigin => tonTestnet && badgeTestnetOrigin != null
@@ -268,7 +272,7 @@ class CommunityBadgeCampaign {
       (expiresAt == null || expiresAt!.isAfter(DateTime.now()));
 
   String get claimUrl =>
-      '$_webOrigin/pass.html?token=${Uri.encodeQueryComponent(publicToken)}';
+      '${tonExisting ? 'https://www.navo.im' : _webOrigin}/pass.html?token=${Uri.encodeQueryComponent(publicToken)}';
 
   String get appLink =>
       'navo://passport?token=${Uri.encodeQueryComponent(publicToken)}';

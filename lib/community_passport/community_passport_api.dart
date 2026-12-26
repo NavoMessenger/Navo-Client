@@ -439,17 +439,24 @@ class CommunityPassportApi {
     required String token,
     required int userId,
     required bool issue,
+    int? existingChatId,
   }) async {
     final origin = badgeTestnetOrigin;
     if (origin == null || token.isEmpty) {
       throw const CommunityPassportException('testnet_disabled');
     }
     final result = _resultMap(
-      await _studioCall('ton-launch', userId, {
-        'token': token,
-        'tg_user_id': userId,
-        'issue': issue,
-      }),
+      issue && existingChatId != null
+          ? await _studioCall('ton-enable', userId, {
+              'token': token,
+              'owner_tg_user_id': userId,
+              'chat_id': existingChatId,
+            })
+          : await _studioCall('ton-launch', userId, {
+              'token': token,
+              'tg_user_id': userId,
+              'issue': issue,
+            }),
     );
     final ticket = result['ticket'];
     if (ticket is! String || !RegExp(r'^[0-9a-f-]{72}$').hasMatch(ticket)) {

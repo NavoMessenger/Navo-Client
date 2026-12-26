@@ -30,19 +30,39 @@ Future<CommunityBadgeCampaign?> completeTestnetIssue(
   BadgeAccount account,
   CommunityBadgeCampaign campaign, {
   bool resumed = false,
+  bool existing = false,
 }) async {
-  if (!campaign.awaitingTestnetIssue) return campaign;
+  if (!existing && !campaign.awaitingTestnetIssue) return campaign;
+  if (existing && campaign.tonTestnet) return campaign;
   await account.requireOwner(campaign.chatId);
   Future<CommunityBadgeCampaign> refresh() async {
     final latest = await CommunityPassportApi.preview(campaign.publicToken);
     account.check();
-    if (latest.id != campaign.id || !latest.tonTestnet) {
+    if (latest.id != campaign.id ||
+        latest.chatId != campaign.chatId ||
+        (!existing && !latest.tonTestnet)) {
       throw const CommunityPassportException('invalid_response');
     }
     return latest;
   }
 
-  if (resumed) {
+  if (existing) {
+    final latest = await refresh();
+    if (latest.tonTestnet) return latest;
+    if (!context.mounted) return null;
+    final proceed = await confirmDialog(
+      context,
+      title: latest.pendingNftActivation
+          ? badgeTonText('继续开启 NFT 升级', 'Resume NFT setup')
+          : badgeTonText('开启 NFT 升级', 'Enable NFT upgrades'),
+      message: badgeTonText(
+        '「${latest.badgeTitle}」已领取 ${latest.claimedCount} 枚。保留原编号和领取记录，已领取者可自愿升级。不会重开领取或延长有效期。\n\n仅限 TON 测试网。创建合集需发送 0.15 枚测试币，另付网络费。名称、图案和钱包地址会公开上链。已提交过交易请用原钱包继续查询。',
+        '${latest.badgeTitle} has ${latest.claimedCount} claims. Holders keep their numbers and may upgrade without claiming again. Claim status and deadlines stay unchanged.\n\nTON testnet only. Creating the collection costs 0.15 test coins plus network fees. Name, artwork and wallet address will be public. Resume with the same wallet if already submitted.',
+      ),
+      confirmText: badgeTonText('继续到测试网钱包', 'Continue to testnet wallet'),
+    );
+    if (!proceed || !context.mounted || !account.valid) return null;
+  } else if (resumed) {
     final latest = await refresh();
     if (!latest.awaitingTestnetIssue) return latest;
   }
@@ -55,6 +75,7 @@ Future<CommunityBadgeCampaign?> completeTestnetIssue(
     token: campaign.publicToken,
     userId: account.userId,
     issue: true,
+    existingChatId: existing ? campaign.chatId : null,
   );
   account.check();
   if (!context.mounted) return null;
@@ -63,15 +84,23 @@ Future<CommunityBadgeCampaign?> completeTestnetIssue(
   final check = await confirmDialog(
     context,
     title: badgeTonText('等待测试网确认', 'Awaiting testnet confirmation'),
-    message: badgeTonText(
-      '请在网页连接测试网钱包并确认发行。可稍后从「我发行的」继续。',
-      'Connect your testnet wallet on the web and confirm issuance. You can resume from Issued later.',
-    ),
-    confirmText: badgeTonText('检查发行结果', 'Check issuance'),
+    message: existing
+        ? badgeTonText(
+            '请在网页确认开启 NFT 升级。若已付款，请在网页查询链上结果，避免重复发送。可随时从原徽章继续。',
+            'Confirm NFT setup on the web. If you already paid, check the transaction there before sending again. Resume from this badge anytime.',
+          )
+        : badgeTonText(
+            '请在网页连接测试网钱包并确认发行。可稍后从「我发行的」继续。',
+            'Connect your testnet wallet on the web and confirm issuance. You can resume from Issued later.',
+          ),
+    confirmText: existing
+        ? badgeTonText('检查开启结果', 'Check status')
+        : badgeTonText('检查发行结果', 'Check issuance'),
     cancelText: badgeTonText('稍后继续', 'Resume later'),
   );
-  if (!check || !context.mounted || !account.valid) return null;
+  if ((!check && !existing) || !context.mounted || !account.valid) return null;
   final latest = await refresh();
+  if (existing) return latest;
   if (!latest.awaitingTestnetIssue) return latest;
   if (context.mounted) {
     showToast(
@@ -80,6 +109,37 @@ Future<CommunityBadgeCampaign?> completeTestnetIssue(
     );
   }
   return null;
+}
+
+class BadgeNftActivationButton extends StatelessWidget {
+  const BadgeNftActivationButton({
+    super.key,
+    required this.campaign,
+    required this.onPressed,
+  });
+
+  final CommunityBadgeCampaign campaign;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    if (badgeTestnetOrigin == null || campaign.tonTestnet) {
+      return const SizedBox.shrink();
+    }
+    return NavoGlassButton(
+      icon: const Icon(Icons.account_balance_wallet_outlined, size: 20),
+      label: campaign.pendingNftActivation
+          ? badgeTonText(
+              '继续开启 NFT 升级 · TON 测试网',
+              'Resume NFT setup · TON testnet',
+            )
+          : badgeTonText(
+              '开启 NFT 升级 · TON 测试网',
+              'Enable NFT upgrades · TON testnet',
+            ),
+      onPressed: onPressed,
+    );
+  }
 }
 
 class BadgeTestnetButton extends StatefulWidget {
