@@ -12,12 +12,30 @@ class _Sender extends BadgeAccount {
   int target = 765;
   String allowed = 'canSendMessageToUserResultOk';
   bool contact = true;
+  String? shortName = 'nft';
+  bool privateBot = true;
+  final lookups = <Map<String, dynamic>>[];
   final messages = <Map<String, dynamic>>[];
   @override
   bool get valid => active;
   @override
   Future<Map<String, dynamic>> query(Map<String, dynamic> q) async {
     switch (q['@type']) {
+      case 'searchPublicChat':
+        lookups.add(q);
+        return {
+          'type': {
+            '@type': privateBot ? 'chatTypePrivate' : 'chatTypeSupergroup',
+            'user_id': 123,
+          },
+        };
+      case 'searchWebApp':
+        lookups.add(q);
+        if (shortName == null) throw StateError('unavailable');
+        return {
+          '@type': 'foundWebApp',
+          'web_app': {'short_name': shortName},
+        };
       case 'getMe':
         return {'id': 456};
       case 'getUser':
@@ -52,7 +70,15 @@ void main() {
         () => badgeInviteLink('not-valid'),
         throwsA(isA<CommunityPassportException>()),
       );
+      expect(
+        () => badgeMiniAppLink('$id&startapp=$id'),
+        throwsA(isA<CommunityPassportException>()),
+      );
       if (badgeTestnetOrigin == null) {
+        expect(
+          () => badgeMiniAppLink(id),
+          throwsA(isA<CommunityPassportException>()),
+        );
         expect(
           () => badgeInviteLink(id),
           throwsA(isA<CommunityPassportException>()),
@@ -63,6 +89,44 @@ void main() {
         badgeInviteLink(id).toString(),
         'https://ton-testnet.navo.im/invite#$id',
       );
+      expect(
+        badgeMiniAppLink(id).toString(),
+        'https://t.me/hisou_bot/nft?startapp=$id',
+      );
+      expect(badgeInviteMessage(id), endsWith(badgeMiniAppLink(id).toString()));
+      expect(badgeInviteMessage(id), isNot(contains('/invite')));
+    },
+  );
+  test(
+    'discover the named Mini App in the selected account without launching it',
+    () async {
+      final sender = _Sender();
+      expect(
+        await badgeDirectInviteAvailable(sender),
+        badgeTestnetOrigin != null,
+      );
+      if (badgeTestnetOrigin == null) {
+        expect(sender.lookups, isEmpty);
+        return;
+      }
+      expect(sender.lookups, [
+        {'@type': 'searchPublicChat', 'username': 'hisou_bot'},
+        {
+          '@type': 'searchWebApp',
+          'bot_user_id': 123,
+          'web_app_short_name': 'nft',
+        },
+      ]);
+      sender.shortName = 'other';
+      expect(await badgeDirectInviteAvailable(sender), isFalse);
+      sender.shortName = null;
+      expect(await badgeDirectInviteAvailable(sender), isFalse);
+      sender.privateBot = false;
+      expect(await badgeDirectInviteAvailable(sender), isFalse);
+      expect(sender.lookups.last['@type'], 'searchPublicChat');
+      sender.active = false;
+      expect(await badgeDirectInviteAvailable(sender), isFalse);
+      expect(sender.messages, isEmpty);
     },
   );
   test(
@@ -71,10 +135,11 @@ void main() {
       final account = _Sender();
       bool pending = true;
       bool change = false;
-      Future<void> send() => sendBadgeInviteMessage(
+      Future<void> send({bool direct = true}) => sendBadgeInviteMessage(
         account,
         765,
         id,
+        direct: direct,
         isCurrent: () => account.active,
         stillPending: () async {
           if (change) account.active = false;
@@ -106,7 +171,11 @@ void main() {
       final content = out['input_message_content'];
       expect(content['clear_draft'], isFalse);
       expect(content['text']['text'], badgeInviteMessage(id));
-      expect(content['link_preview_options']['is_disabled'], isFalse);
+      expect(content['link_preview_options']['is_disabled'], isTrue);
+      await send(direct: false);
+      final web = account.messages.last['input_message_content'];
+      expect(web['text']['text'], endsWith(badgeInviteLink(id).toString()));
+      expect(web['link_preview_options']['is_disabled'], isFalse);
     },
     skip: badgeTestnetOrigin == null,
   );

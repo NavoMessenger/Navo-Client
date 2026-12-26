@@ -14,19 +14,67 @@ Uri badgeInviteLink(String id) {
   return origin.replace(path: '/invite', fragment: id);
 }
 
-String badgeInviteMessage(String id) => badgeTonText(
-  '🎁 我送你一枚 Navo NFT 徽章\n仅限你的 Telegram 账号接收。无需安装 Navo，接收免费。\nTON 测试网 · 请在邀请到期前打开\n${badgeInviteLink(id)}',
-  '🎁 A Navo NFT badge for you\nOnly your Telegram account can accept. Free to receive, no Navo install needed.\nTON Testnet · Open before the invitation expires\n${badgeInviteLink(id)}',
-);
+const _giftBot = 'hisou_bot';
+const _giftApp = 'nft';
+
+Uri badgeMiniAppLink(String id) {
+  badgeInviteLink(id); // Enforce the same testnet gate and opaque ID format.
+  return Uri.https('t.me', '/$_giftBot/$_giftApp', {'startapp': id});
+}
+
+/// Check registration on the sender's own slot without launching the app,
+/// requesting write access or disclosing the invitation to the bot.
+Future<bool> badgeDirectInviteAvailable(BadgeAccount account) async {
+  if (!account.valid || badgeTestnetOrigin == null) return false;
+  Future<bool> lookup() async {
+    final chat = await account.query({
+      '@type': 'searchPublicChat',
+      'username': _giftBot,
+    });
+    final type = chat.obj('type');
+    final bot = type?.int64('user_id');
+    if (!account.valid ||
+        type?.type != 'chatTypePrivate' ||
+        bot == null ||
+        bot <= 0) {
+      return false;
+    }
+    final found = await account.query({
+      '@type': 'searchWebApp',
+      'bot_user_id': bot,
+      'web_app_short_name': _giftApp,
+    });
+    return account.valid &&
+        found.type == 'foundWebApp' &&
+        found.obj('web_app')?.str('short_name')?.toLowerCase() == _giftApp;
+  }
+
+  try {
+    return await lookup().timeout(const Duration(seconds: 3));
+  } catch (_) {
+    return false;
+  }
+}
+
+String badgeInviteMessage(String id, {bool direct = true}) => direct
+    ? badgeTonText(
+        '🎁 我送你一枚 Navo NFT 徽章\n点击在 Telegram 内免费接收 · TON 测试网\n${badgeMiniAppLink(id)}',
+        '🎁 A Navo NFT badge for you\nTap to accept for free in Telegram · TON Testnet\n${badgeMiniAppLink(id)}',
+      )
+    : badgeTonText(
+        '🎁 我送你一枚 Navo NFT 徽章\n仅限你的 Telegram 账号接收。无需安装 Navo，接收免费。\nTON 测试网 · 请在邀请到期前打开\n${badgeInviteLink(id)}',
+        '🎁 A Navo NFT badge for you\nOnly your Telegram account can accept. Free to receive, no Navo install needed.\nTON Testnet · Open before the invitation expires\n${badgeInviteLink(id)}',
+      );
 
 Future<void> sendBadgeInviteMessage(
   BadgeAccount account,
   int peer,
   String id, {
+  required bool direct,
   required Future<bool> Function() stillPending,
   required bool Function() isCurrent,
 }) async {
-  final message = badgeInviteMessage(id);
+  final message = badgeInviteMessage(id, direct: direct);
   void check() {
     if (!account.valid || !isCurrent()) {
       throw const CommunityPassportException('account_changed');
@@ -87,7 +135,8 @@ Future<void> sendBadgeInviteMessage(
       },
       'link_preview_options': {
         '@type': 'linkPreviewOptions',
-        'is_disabled': false,
+        // Telegram may show the bot's unrelated directory preview.
+        'is_disabled': direct,
       },
     },
   });
@@ -176,6 +225,7 @@ class _TransfersState extends State<_Transfers> {
   bool get current => mounted && account.valid;
   List<_RowData> records = [], rules = [];
   final names = <int, Future<String>>{};
+  bool _preparingInvite = false;
   bool busy = false,
       loaded = false,
       linked = false,
@@ -547,14 +597,27 @@ class _TransfersState extends State<_Transfers> {
   }
 
   Future<void> _shareInvite(_RowData row) async {
-    if (busy || !current || row['outgoing'] != true || row['manual'] == true) {
+    if (busy ||
+        _preparingInvite ||
+        !current ||
+        row['outgoing'] != true ||
+        row['manual'] == true) {
       return;
     }
     final id = row['id'] as String;
     final peer = row['peer'] as int;
-    final name = await _name(peer);
-    if (!mounted || !current || busy) return;
-    final message = badgeInviteMessage(id);
+    _preparingInvite = true;
+    final (name, direct) = await (
+      _name(peer),
+      badgeDirectInviteAvailable(account),
+    ).wait.whenComplete(() => _preparingInvite = false);
+    if (!mounted ||
+        !current ||
+        busy ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+    final message = badgeInviteMessage(id, direct: direct);
     final action = await showNavoGlassActionSheet<String>(
       context: context,
       title: badgeTonText('发送转赠邀请', 'Send gift invitation'),
@@ -565,8 +628,14 @@ class _TransfersState extends State<_Transfers> {
           value: 'send',
           icon: const Icon(Icons.send_rounded),
         ),
+        if (direct)
+          NavoGlassAction(
+            label: badgeTonText('复制小程序链接', 'Copy Mini App link'),
+            value: 'mini',
+            icon: const Icon(Icons.telegram),
+          ),
         NavoGlassAction(
-          label: badgeTonText('复制邀请链接', 'Copy invitation link'),
+          label: badgeTonText('复制网页链接', 'Copy web link'),
           value: 'copy',
           icon: const Icon(Icons.link_rounded),
         ),
@@ -578,9 +647,12 @@ class _TransfersState extends State<_Transfers> {
       ],
     );
     if (!mounted || !current || busy || action == null) return;
-    if (action == 'copy') {
+    if (action == 'copy' || action == 'mini') {
       await Clipboard.setData(
-        ClipboardData(text: badgeInviteLink(id).toString()),
+        ClipboardData(
+          text: (action == 'mini' ? badgeMiniAppLink(id) : badgeInviteLink(id))
+              .toString(),
+        ),
       );
       if (mounted && current) {
         showToast(context, badgeTonText('已复制邀请链接', 'Link copied'));
@@ -598,6 +670,7 @@ class _TransfersState extends State<_Transfers> {
           account,
           peer,
           id,
+          direct: direct,
           isCurrent: () => current,
           stillPending: () async {
             final latest = await CommunityPassportApi.transfer(
