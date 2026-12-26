@@ -23,8 +23,9 @@ class CommunityPassportApi {
   }) async {
     String? accessToken;
     try {
-      if (viewerTgUserId > 0)
+      if (viewerTgUserId > 0) {
         accessToken = await OwnerSessionStore.token(viewerTgUserId);
+      }
     } catch (_) {
       /* Public catalogue remains available before identity binding. */
     }
@@ -156,13 +157,11 @@ class CommunityPassportApi {
   static Future<List<CommunityBadgeCampaign>> owned({
     required int chatId,
     required int ownerTgUserId,
-    String joinLink = '',
   }) async {
     final raw = await _studioCall('studio-campaigns', ownerTgUserId, {
       'chat_id': chatId,
       'owner_tg_user_id': ownerTgUserId,
       'client_owner_verified': true,
-      'join_link': joinLink,
     });
     if (raw is! Map) {
       throw const CommunityPassportException('invalid_response');
@@ -298,11 +297,35 @@ class CommunityPassportApi {
     return CommunityBadgeStudioDraft.fromJson(_resultMap(raw));
   }
 
+  static Future<CommunityBadgeCampaign?> resolveIssue({
+    required int chatId,
+    required int owner,
+    required String requestId,
+    required bool abandon,
+  }) async {
+    final result = await _studioCall('center-resolve', owner, {
+      'owner_tg_user_id': owner,
+      'chat_id': chatId,
+      'issue_request_id': requestId,
+      'abandon': abandon,
+    });
+    if (result is! Map || result['ok'] != true) {
+      throw const CommunityPassportException('invalid_response');
+    }
+    if (result['data'] is Map) return _campaign(result);
+    if (result['abandoned'] != abandon) {
+      throw const CommunityPassportException('invalid_response');
+    }
+    return null;
+  }
+
   static Future<void> discardStudioDraft({
+    required int expectedRevision,
     required int chatId,
     required int ownerTgUserId,
   }) async {
     await _studioCall('studio-discard', ownerTgUserId, {
+      'expected_revision': expectedRevision,
       'chat_id': chatId,
       'owner_tg_user_id': ownerTgUserId,
     });
@@ -310,6 +333,10 @@ class CommunityPassportApi {
 
   static Future<CommunityBadgeCampaign> issueStudioDraft({
     required int chatId,
+    required String requestId,
+    required bool allowJoin,
+    required bool promote,
+    required int draftRevision,
     required int ownerTgUserId,
     required String chatTitle,
     required String chatUsername,
@@ -326,7 +353,11 @@ class CommunityPassportApi {
     bool isTargeted = false,
     String? seriesSourceId,
   }) async {
-    final raw = await _studioCall('studio-issue', ownerTgUserId, {
+    final raw = await _studioCall('center-issue', ownerTgUserId, {
+      'issue_request_id': requestId,
+      'allow_join': allowJoin,
+      'promote': promote,
+      'draft_revision': draftRevision,
       'chat_id': chatId,
       'owner_tg_user_id': ownerTgUserId,
       'client_owner_verified': true,
@@ -348,12 +379,38 @@ class CommunityPassportApi {
     return _campaign(raw);
   }
 
-  static Future<String> communityJoinTarget(String token) async {
-    final raw = await ResourceApi.callRpc('get_community_badge_join_target', {
-      'p_token': token,
-    });
+  static Future<String> communityJoinTarget(
+    String token, {
+    int? targetedUserId,
+  }) async {
+    final raw = targetedUserId != null
+        ? await _studioCall('targeted-invite', targetedUserId, {
+            'tg_user_id': targetedUserId,
+            'token': token,
+          })
+        : await ResourceApi.callRpc('get_community_badge_join_target', {
+            'p_token': token,
+          });
     final map = _resultMap(raw);
     return '${map['join_link'] ?? ''}';
+  }
+
+  static Future<BadgeCenterPage> centerPage(
+    int userId, {
+    int? chat,
+    String state = 'all',
+    String? cursor,
+  }) async {
+    final raw = await _studioCall('center-page', userId, {
+      'tg_user_id': userId,
+      'state': state,
+      'chat_id': chat,
+      'cursor': cursor,
+    });
+    if (raw is! Map<String, dynamic> || raw['ok'] != true) {
+      throw const CommunityPassportException('invalid_response');
+    }
+    return BadgeCenterPage.fromJson(raw);
   }
 
   static Future<Object?> _studioCall(

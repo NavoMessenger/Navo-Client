@@ -13,7 +13,6 @@ import '../theme/glass_surface_style.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
 import '../ads/owner_ad_slots_view.dart';
-import '../community_passport/community_passport_views.dart';
 import '../boost/chat_boost_view.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
@@ -76,7 +75,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
   bool _canGetStatistics = false;
   bool _isForumGroup = false;
   bool _isStaff = false;
-  bool _isOwner = false;
   int? _currentUserId;
 
   Map<String, bool> _permissions = _defaultPermissions;
@@ -205,7 +203,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
       _isStaff =
           status?.type == 'chatMemberStatusCreator' ||
           status?.type == 'chatMemberStatusAdministrator';
-      _isOwner = status?.type == 'chatMemberStatusCreator';
       switch (status?.type) {
         case 'chatMemberStatusCreator':
           _canChangeInfo = true;
@@ -297,15 +294,6 @@ class _GroupManagementViewState extends State<GroupManagementView> {
                           24,
                         ),
                         children: [
-                          if (_isOwner) ...[
-                            CommunityPassportPromotionCard(
-                              chatId: widget.chatId,
-                              title: _title,
-                              username: _names.primary,
-                              isChannel: false,
-                            ),
-                            _gap(),
-                          ],
                           if (_isStaff) ...[
                             SageGuardPromotionCard(
                               chatId: widget.chatId,

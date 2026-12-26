@@ -75,14 +75,14 @@ class CommunityBadgeWearResolver extends ChangeNotifier {
     final completer = Completer<CommunityBadgeWear?>();
     _pending[key] = completer;
     _queued.add(key);
-    if (!_flushing)
+    if (!_flushing) {
       _flushTimer ??= Timer(const Duration(milliseconds: 16), _flush);
+    }
     return completer.future;
   }
 
-  void invalidateCurrentAccount() {
-    final current = _owner;
-    clearSlot(current.slot);
+  void invalidateCurrentAccount([int? slot]) {
+    clearSlot(slot ?? _owner.slot);
     notifyListeners();
   }
 
@@ -245,7 +245,6 @@ class _CommunityBadgeWearChipState extends State<CommunityBadgeWearChip> {
                   wear.artworkUrl,
                   width: 14,
                   height: 14,
-                  fit: BoxFit.cover,
                   errorBuilder: (_, _, _) => Icon(
                     Icons.workspace_premium_rounded,
                     size: 12,

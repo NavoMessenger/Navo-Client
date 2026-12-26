@@ -13,6 +13,7 @@ import '../l10n/app_localizations.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
+import 'badge_account.dart';
 import 'community_badge_actions.dart';
 import 'community_badge_card.dart';
 import 'community_badge_engagement.dart';
@@ -21,6 +22,7 @@ import 'community_passport_api.dart';
 
 Future<void> showCommunityBadgeDistribution(
   BuildContext context, {
+  BadgeAccount? account,
   required CommunityBadgeCampaign campaign,
   required int ownerId,
   required VoidCallback onNextEdition,
@@ -30,6 +32,7 @@ Future<void> showCommunityBadgeDistribution(
   context: context,
   scrollMode: OverlayScrollMode.content,
   builder: (_) => _DistributionSheet(
+    account: account,
     campaign: campaign,
     ownerId: ownerId,
     onNextEdition: onNextEdition,
@@ -39,7 +42,9 @@ Future<void> showCommunityBadgeDistribution(
 );
 
 class _DistributionSheet extends StatefulWidget {
+  final BadgeAccount? account;
   const _DistributionSheet({
+    this.account,
     required this.campaign,
     required this.ownerId,
     required this.onNextEdition,
@@ -60,8 +65,9 @@ class _DistributionSheetState extends State<_DistributionSheet> {
   late final _caption = TextEditingController(
     text: badgeDistributionCaption(widget.campaign),
   );
-  late final int _slot = TdClient.shared.activeSlot;
-  late final int _client = TdClient.shared.requestClientId;
+  late final int _slot = (widget.account?.slot ?? TdClient.shared.activeSlot);
+  late final int _client =
+      (widget.account?.client ?? TdClient.shared.requestClientId);
   StreamSubscription<int>? _accounts;
   bool _active = true;
   bool _busy = false;
@@ -72,14 +78,12 @@ class _DistributionSheetState extends State<_DistributionSheet> {
   List<Map<String, dynamic>> _recipients = [];
   final Map<int, String> _names = {};
   bool get _current =>
-      mounted &&
-      _active &&
-      TdClient.shared.isClientActiveForSlot(_slot, _client);
+      mounted && _active && badgeAccountCurrent(widget.account, _slot, _client);
   @override
   void initState() {
     super.initState();
     _accounts = TdClient.shared.onActiveClientChanged.listen((_) {
-      if (mounted) setState(() => _active = false);
+      if (mounted && widget.account == null) setState(() => _active = false);
     });
     if (widget.campaign.isTargeted) unawaited(_loadRecipients());
   }
@@ -175,7 +179,9 @@ class _DistributionSheetState extends State<_DistributionSheet> {
     if (_busy || !_current) return;
     final yes = await confirmDialog(
       context,
-      title: AppStrings.t('badgeGrantRevoke'),
+      title:
+          (widget.account == null ? '' : '${widget.account!.name} · ') +
+          AppStrings.t('badgeGrantRevoke'),
       message: AppStrings.t('badgeGrantRevokeConfirm', {
         'value1': _names[recipient] ?? '$recipient',
       }),
@@ -206,7 +212,10 @@ class _DistributionSheetState extends State<_DistributionSheet> {
       context,
       Builder(
         builder: (pickerContext) => ContactPickerView(
-          title: AppStrings.t('badgeChooseRecipients'),
+          query: widget.account?.query,
+          title:
+              (widget.account == null ? '' : '${widget.account!.name} · ') +
+              AppStrings.t('badgeChooseRecipients'),
           onDone: (selected) async {
             if (!_current) return;
             if (selected.length > 100) {
@@ -215,7 +224,9 @@ class _DistributionSheetState extends State<_DistributionSheet> {
             }
             final confirmed = await confirmDialog(
               pickerContext,
-              title: AppStrings.t('badgeChooseRecipients'),
+              title:
+                  (widget.account == null ? '' : '${widget.account!.name} · ') +
+                  AppStrings.t('badgeChooseRecipients'),
               message:
                   '${AppStrings.t('badgeGrantConfirm', {'value1': selected.length})}\n\n${selected.map((c) => c.name).join('、')}',
             );
@@ -292,7 +303,9 @@ class _DistributionSheetState extends State<_DistributionSheet> {
         : (_names[recipient] ?? '$recipient');
     final yes = await confirmDialog(
       context,
-      title: AppStrings.t('badgeShareCommunity'),
+      title:
+          (widget.account == null ? '' : '${widget.account!.name} · ') +
+          AppStrings.t('badgeShareCommunity'),
       message:
           '${AppStrings.t('badgeSendConfirm', {'value1': destination})}\n\n$caption',
     );
@@ -327,6 +340,7 @@ class _DistributionSheetState extends State<_DistributionSheet> {
       if (!_current) return;
       await CommunityBadgeTelegramActions.sendClaimCard(
         chatId: chatId,
+        account: widget.account,
         slot: _slot,
         clientId: _client,
         userId: widget.ownerId,
@@ -372,6 +386,8 @@ class _DistributionSheetState extends State<_DistributionSheet> {
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 12),
+            if (widget.account != null)
+              Text('${widget.account!.name} · ${widget.campaign.chatTitle}'),
             if (!widget.campaign.isTargeted && widget.campaign.isAvailable) ...[
               Text(
                 AppStrings.t('badgeDistributionShareHelp', {

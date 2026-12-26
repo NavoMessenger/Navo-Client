@@ -12,6 +12,7 @@ import '../l10n/app_localizations.dart';
 import '../media/telegram_video_export.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
+import 'badge_account.dart';
 import 'community_badge_engagement.dart';
 import 'community_badge_models.dart';
 import 'community_passport_api.dart';
@@ -156,13 +157,16 @@ class CommunityBadgeTelegramActions {
     required int chatId,
     required int slot,
     required int clientId,
+    BadgeAccount? account,
     required int userId,
     required Uint8List pngBytes,
     required String caption,
   }) async {
     final td = TdClient.shared;
     void check() {
-      if (!td.isClientActiveForSlot(slot, clientId)) {
+      if (account == null
+          ? !td.isClientActiveForSlot(slot, clientId)
+          : !badgeAccountCurrent(account, slot, clientId)) {
         throw const CommunityPassportException('account_changed');
       }
     }
@@ -271,11 +275,14 @@ class CommunityBadgeTelegramActions {
     required int userId,
     required int slot,
     required int clientId,
+    BadgeAccount? account,
     TdClient? client,
   }) async {
     final td = client ?? TdClient.shared;
     void checkAccount() {
-      if (!td.isClientActiveForSlot(slot, clientId)) {
+      if (account == null
+          ? !td.isClientActiveForSlot(slot, clientId)
+          : !badgeAccountCurrent(account, slot, clientId)) {
         throw const CommunityPassportException('account_changed');
       }
     }
@@ -353,6 +360,7 @@ class CommunityBadgeTelegramActions {
     String link = '',
     required int slot,
     required int clientId,
+    BadgeAccount? account,
     bool rememberAudience = true,
     int? posterChatId,
     TelegramVideo? video,
@@ -367,7 +375,9 @@ class CommunityBadgeTelegramActions {
     }
     final td = client ?? TdClient.shared;
     void checkAccount() {
-      if (!td.isClientActiveForSlot(slot, clientId)) {
+      if (account == null
+          ? !td.isClientActiveForSlot(slot, clientId)
+          : !badgeAccountCurrent(account, slot, clientId)) {
         throw const CommunityPassportException('account_changed');
       }
     }
@@ -376,7 +386,7 @@ class CommunityBadgeTelegramActions {
     final me = await td.queryTo({'@type': 'getMe'}, clientId);
     checkAccount();
     final userId = me.int64('id') ?? 0;
-    if (userId <= 0) {
+    if (userId <= 0 || (account != null && account.userId != userId)) {
       throw const CommunityPassportException('account_changed');
     }
     if (activePeriod != 86400 && me['is_premium'] != true) {
@@ -390,8 +400,9 @@ class CommunityBadgeTelegramActions {
           }, clientId)
         : null;
     checkAccount();
-    if (posterChatId != null && posterChatId >= 0)
+    if (posterChatId != null && posterChatId >= 0) {
       throw const CommunityPassportException('story_unavailable');
+    }
     final savedChatId = posterChatId ?? saved?.int64('id') ?? 0;
     final ability = await td.queryTo({
       '@type': 'canPostStory',

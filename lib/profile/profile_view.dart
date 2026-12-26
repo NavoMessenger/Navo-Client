@@ -7,6 +7,7 @@
 
 import 'package:navo/components/section_label.dart';
 import 'dart:async';
+import '../community_passport/community_passport_views.dart';
 import '../app/transition_idle_work.dart';
 import 'dart:math' as math;
 
@@ -383,6 +384,19 @@ class _ProfileViewState extends State<ProfileView> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(0, 8, 0, 20),
             children: [
+              glassCard(
+                child: _row(
+                  context,
+                  HeroAppIcons.star,
+                  context.colors.action,
+                  AppStrings.t('badgeCenter'),
+                  () => _openPage(
+                    const BadgeCenterView(),
+                    pageKey: 'drawer-badge-center',
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
               _sectionLabel(AppStrings.t(AppStringKeys.savedMessagesTitle)),
               Builder(builder: _rowsCard),
               const SizedBox(height: 12),

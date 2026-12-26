@@ -15,7 +15,6 @@ import '../theme/glass_surface_style.dart';
 import 'package:navo/l10n/app_localizations.dart';
 
 import '../ads/owner_ad_slots_view.dart';
-import '../community_passport/community_passport_views.dart';
 import '../app/navo_router.dart';
 import '../boost/chat_boost_view.dart';
 import '../components/app_icons.dart';
@@ -80,7 +79,6 @@ class _ChannelManagementViewState extends State<ChannelManagementView> {
   bool _canChangeInfo = false;
   bool _canRestrictMembers = false;
   bool _canPromoteMembers = false;
-  bool _canInviteUsers = false;
   bool _canChangeAutoDelete = false;
   bool _isOwner = false;
   bool _canGetMembers = true;
@@ -179,7 +177,6 @@ class _ChannelManagementViewState extends State<ChannelManagementView> {
       _canChangeInfo = details.capabilities.canChangeInfo;
       _canRestrictMembers = details.capabilities.canRestrictMembers;
       _canPromoteMembers = details.capabilities.canPromoteMembers;
-      _canInviteUsers = details.capabilities.canInviteUsers;
       _canChangeAutoDelete = details.capabilities.canManageAutoDelete;
     } catch (_) {}
   }
@@ -231,15 +228,6 @@ class _ChannelManagementViewState extends State<ChannelManagementView> {
                             24,
                           ),
                           children: [
-                            if (_isOwner) ...[
-                              CommunityPassportPromotionCard(
-                                chatId: widget.chatId,
-                                title: _title,
-                                username: _names.primary,
-                                isChannel: true,
-                              ),
-                              _gap(),
-                            ],
                             if (_isStaff) ...[
                               SageGuardPromotionCard(
                                 chatId: widget.chatId,

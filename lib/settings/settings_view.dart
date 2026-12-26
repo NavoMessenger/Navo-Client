@@ -23,7 +23,6 @@ import '../update/update_service.dart';
 import '../app/branch_motion.dart';
 import '../auth/account_store.dart';
 import '../auth/auth_manager.dart';
-import '../community_passport/community_passport_views.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
@@ -136,19 +135,6 @@ class _SettingsViewState extends State<SettingsView> {
                 const SizedBox(height: 14),
                 BranchRow(
                   index: 1,
-                  child: _card([
-                    _navRow(
-                      context,
-                      'community_passport',
-                      Icons.workspace_premium_rounded,
-                      AppStrings.t(AppStringKeys.communityPassportMine),
-                      () => const CommunityPassportView(),
-                    ),
-                  ]),
-                ),
-                const SizedBox(height: 14),
-                BranchRow(
-                  index: 2,
                   child: _card([
                     _navRow(
                       context,

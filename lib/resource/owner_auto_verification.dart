@@ -42,6 +42,7 @@ class OwnerAutoVerification {
     required Future<OwnerBindingResult?> Function(String code) poll,
     required Future<bool> Function(OwnerBindingResult, bool Function()) save,
     int? expectedUserId,
+    Future<bool> Function(Uri link)? manualStart,
     Duration timeout = const Duration(seconds: 45),
     Future<void> Function()? pause,
   }) {
@@ -98,26 +99,31 @@ class OwnerAutoVerification {
             !RegExp(r'^[A-Za-z0-9]{12,32}$').hasMatch(challenge.code)) {
           return false;
         }
-        final chat = await request({
-          '@type': 'searchPublicChat',
-          'username': link.pathSegments.single,
-        });
-        final botId = chat.obj('type')?.int64('user_id');
-        final chatId = chat.int64('id');
-        if (chat.obj('type')?.type != 'chatTypePrivate' ||
-            botId == null ||
-            botId <= 0 ||
-            chatId == null) {
-          return false;
+        if (manualStart != null) {
+          if (!await manualStart(link)) return false;
+          check();
+        } else {
+          final chat = await request({
+            '@type': 'searchPublicChat',
+            'username': link.pathSegments.single,
+          });
+          final botId = chat.obj('type')?.int64('user_id');
+          final chatId = chat.int64('id');
+          if (chat.obj('type')?.type != 'chatTypePrivate' ||
+              botId == null ||
+              botId <= 0 ||
+              chatId == null) {
+            return false;
+          }
+          final bot = await request({'@type': 'getUser', 'user_id': botId});
+          if (bot.obj('type')?.type != 'userTypeBot') return false;
+          await request({
+            '@type': 'sendBotStartMessage',
+            'bot_user_id': botId,
+            'chat_id': chatId,
+            'parameter': 'navo_${challenge.code}',
+          });
         }
-        final bot = await request({'@type': 'getUser', 'user_id': botId});
-        if (bot.obj('type')?.type != 'userTypeBot') return false;
-        await request({
-          '@type': 'sendBotStartMessage',
-          'bot_user_id': botId,
-          'chat_id': chatId,
-          'parameter': 'navo_${challenge.code}',
-        });
         while (true) {
           final result = await poll(challenge.code);
           check();

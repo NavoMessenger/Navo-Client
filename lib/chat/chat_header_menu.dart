@@ -7,7 +7,6 @@ enum _ChatHeaderAction {
   translate,
   edit,
   info,
-  createBadge,
   folders,
   mute,
   voice,
@@ -213,13 +212,6 @@ extension _ChatHeaderMenu on _ChatViewState {
           AppStringKeys.chatInfoTitle,
           HeroAppIcons.circleInfo,
         ),
-        if (wholeChat && !sponsored && _vm.isGroup && _vm.isChatOwner)
-          NavoMenuItem(
-            value: _ChatHeaderAction.createBadge,
-            title: AppStrings.t(AppStringKeys.chatMenuCreateBadge),
-            subtitle: AppStrings.t(AppStringKeys.chatMenuCreateBadgeSubtitle),
-            icon: const AppIcon(HeroAppIcons.star, size: 18),
-          ),
         if (wholeChat && !sponsored)
           _chatMenuItem(
             _ChatHeaderAction.folders,
@@ -339,29 +331,6 @@ extension _ChatHeaderMenu on _ChatViewState {
           }
         case _ChatHeaderAction.info:
           _openHeaderDetails();
-        case _ChatHeaderAction.createBadge:
-          final supergroupId = snapshot.obj('type')?.int64('supergroup_id');
-          String username = '';
-          if (supergroupId != null) {
-            final request = {
-              '@type': 'getSupergroup',
-              'supergroup_id': supergroupId,
-            };
-            final group =
-                td.cachedRead(request, clientId: client) ??
-                await query(request);
-            username = TDParse.primaryUsername(group);
-          }
-          if (!mounted || !isCurrent() || !_vm.isChatOwner) return;
-          await NavoRouter.pushPage<void>(
-            context,
-            CommunityBadgeStudioView(
-              chatId: widget.chatId,
-              title: _vm.peerTitle,
-              username: username,
-              isChannel: _vm.isChannel,
-            ),
-          );
         case _ChatHeaderAction.folders:
           await NavoRouter.pushPage<void>(
             context,

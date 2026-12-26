@@ -60,7 +60,6 @@ import '../call/call_manager.dart';
 import '../call/call_entry_actions.dart';
 import '../call/group/group_call_manager.dart';
 import '../call/group/group_call_ui.dart';
-import '../community_passport/community_passport_views.dart';
 import '../components/glass_popup_menu.dart';
 import '../contacts/contact_edit_view.dart';
 import '../contacts/create_group_view.dart';

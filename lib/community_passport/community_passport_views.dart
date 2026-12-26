@@ -3,14 +3,15 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
 
 import '../app/navo_router.dart';
+import '../auth/account_store.dart';
 import '../chat/link_handler.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
@@ -34,6 +35,7 @@ import '../tdlib/td_client.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
 import '../theme/glass_surface_style.dart';
+import 'badge_account.dart';
 import 'community_badge_card.dart';
 import 'community_badge_catalog.dart';
 import 'community_badge_claim_actions.dart';
@@ -48,144 +50,21 @@ import 'community_badge_studio.dart';
 import 'community_badge_wear.dart';
 import 'community_passport_api.dart';
 
-class CommunityPassportPromotionCard extends StatelessWidget {
-  const CommunityPassportPromotionCard({
-    super.key,
-    required this.chatId,
-    required this.title,
-    required this.username,
-    required this.isChannel,
-  });
-
-  final int chatId;
-  final String title;
-  final String username;
-  final bool isChannel;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadius.sheet),
-        gradient: LinearGradient(
-          colors: AppTheme.actionGradient,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: context.colors.action.withValues(alpha: .2),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.sheet),
-          onTap: () => NavoRouter.pushPage<void>(
-            context,
-            CommunityBadgeStudioView(
-              chatId: chatId,
-              title: title,
-              username: username,
-              isChannel: isChannel,
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Row(
-              children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: .18),
-                    borderRadius: BorderRadius.circular(AppRadius.card),
-                    border: Border.all(color: Colors.white24),
-                  ),
-                  child: const Icon(
-                    Icons.workspace_premium_rounded,
-                    color: Colors.white,
-                    size: 29,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              AppStrings.t(
-                                AppStringKeys.communityPassportTitle,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: .18),
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                            child: Text(
-                              AppStrings.t(AppStringKeys.communityPassportFree),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        AppStrings.t(AppStringKeys.communityPassportOwnerPitch),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: .84),
-                          fontSize: AppTextSize.footnote,
-                          height: 1.35,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(NavoGlyph.next(context), color: Colors.white),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
+part 'badge_center.dart';
 
 class CommunityBadgeStudioView extends StatefulWidget {
   const CommunityBadgeStudioView({
     super.key,
+    required this.account,
+    this.nextEdition,
     required this.chatId,
     required this.title,
     required this.username,
     required this.isChannel,
   });
 
+  final BadgeAccount account;
+  final CommunityBadgeCampaign? nextEdition;
   final int chatId;
   final String title;
   final String username;
@@ -246,7 +125,12 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
   bool _verifyingIdentity = false;
   int _operation = 0;
   int? _ownerId;
-  String? _metricsLoading;
+  bool _allowJoin = false, _promote = false;
+  String? _requestId, _generationId, _generationSignature;
+  DateTime? _expiry;
+  bool _dirty = false, _leaving = false, _pendingIssue = false;
+  int _editVersion = 0;
+
   String _joinLink = '';
   List<CommunityBadgeCampaign> _campaigns = const [];
   BadgeArtworkSelection? _selection;
@@ -269,190 +153,44 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       )
       .toString();
 
-  Future<void> _showMetrics(CommunityBadgeCampaign campaign) async {
-    if (_metricsLoading != null) return;
-    setState(() => _metricsLoading = campaign.id);
-    final slot = TdClient.shared.activeSlot;
-    final client = TdClient.shared.requestClientId;
-    try {
-      final owner = await _verifyCurrentOwner(_ownerId);
-      if (!mounted || !TdClient.shared.isClientActiveForSlot(slot, client)) {
-        return;
-      }
-      final metrics = await CommunityPassportApi.metrics(campaign.id, owner);
-      if (!mounted || !TdClient.shared.isClientActiveForSlot(slot, client)) {
-        return;
-      }
-      await showNavoGlassDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(AppStrings.t('communityBadgeMetrics')),
-          content: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(campaign.badgeTitle),
-                  const SizedBox(height: 16),
-                  for (final key in [
-                    'claims_total',
-                    'wearers_now',
-                    if (campaign.isTargeted) 'assigned_total',
-                    if (campaign.isTargeted) 'pending_total',
-                    'open_community',
-                    'view',
-                    'open_navo',
-                    'download',
-                    'share',
-                    'claims_30d',
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              AppStrings.t('communityBadgeMetric_$key'),
-                            ),
-                          ),
-                          Text('${metrics[key] ?? 0}'),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: 12),
-                  Text(AppStrings.t('communityBadgeMetricsNote')),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Icon(NavoGlyph.xmark),
-            ),
-          ],
-        ),
-      );
-    } catch (error) {
-      if (mounted && TdClient.shared.isClientActiveForSlot(slot, client)) {
-        showToast(context, _friendlyError(error));
-      }
-    } finally {
-      if (mounted) setState(() => _metricsLoading = null);
-    }
-  }
-
-  /// Telegram itself is the source of truth, queried through the currently
-  /// authenticated TDLib account. This deliberately checks `creator`, not the
-  /// broader administrator role: issuing a community identity belongs to the
-  /// chat owner only and doesn't require any bot to join the chat.
   Future<int> _verifyCurrentOwner([int? expectedUserId]) async {
-    final slot = TdClient.shared.activeSlot;
-    final clientId = TdClient.shared.requestClientId;
-    late final Map<String, dynamic> me;
-    try {
-      me = await TdClient.shared.queryTo({'@type': 'getMe'}, clientId);
-    } catch (error) {
-      assert(() {
-        debugPrint('[community-passport] owner_check stage=getMe error=$error');
-        return true;
-      }());
-      throw const CommunityPassportException('owner_check_failed');
+    if (expectedUserId != null && widget.account.userId != expectedUserId) {
+      throw const CommunityPassportException('account_changed');
     }
-    final userId = me.int64('id');
-    if (userId == null ||
-        userId <= 0 ||
-        (expectedUserId != null && userId != expectedUserId)) {
-      throw const CommunityPassportException('owner_check_failed');
-    }
-    late final Map<String, dynamic> member;
-    try {
-      member = await TdClient.shared.queryTo({
-        '@type': 'getChatMember',
-        'chat_id': widget.chatId,
-        'member_id': {'@type': 'messageSenderUser', 'user_id': userId},
-      }, clientId);
-    } catch (error) {
-      assert(() {
-        debugPrint(
-          '[community-passport] owner_check stage=getChatMember '
-          'error=$error',
-        );
-        return true;
-      }());
-      throw const CommunityPassportException('owner_check_failed');
-    }
-    if (!TdClient.shared.isClientActiveForSlot(slot, clientId)) {
-      assert(() {
-        debugPrint('[community-passport] owner_check stage=clientChanged');
-        return true;
-      }());
-      throw const CommunityPassportException('owner_check_failed');
-    }
-    if (member.obj('status')?.type != 'chatMemberStatusCreator') {
-      assert(() {
-        debugPrint(
-          '[community-passport] owner_check stage=status '
-          'type=${member.obj('status')?.type}',
-        );
-        return true;
-      }());
-      throw const CommunityPassportException('owner_required');
-    }
-    return userId;
+    await widget.account.requireOwner(widget.chatId);
+    return widget.account.userId;
   }
 
-  Future<String> _readCurrentJoinLink() async {
-    if (widget.username.trim().replaceFirst('@', '').isNotEmpty) return '';
-    final slot = TdClient.shared.activeSlot;
-    final clientId = TdClient.shared.requestClientId;
-    try {
-      final chat = await TdClient.shared.queryTo({
-        '@type': 'getChat',
-        'chat_id': widget.chatId,
-      }, clientId);
-      final type = chat.obj('type');
-      Map<String, dynamic>? full;
-      if (type?.type == 'chatTypeSupergroup') {
-        final id = type?.int64('supergroup_id');
-        if (id != null) {
-          full = await TdClient.shared.queryTo({
-            '@type': 'getSupergroupFullInfo',
-            'supergroup_id': id,
-          }, clientId);
-        }
-      } else if (type?.type == 'chatTypeBasicGroup') {
-        final id = type?.int64('basic_group_id');
-        if (id != null) {
-          full = await TdClient.shared.queryTo({
-            '@type': 'getBasicGroupFullInfo',
-            'basic_group_id': id,
-          }, clientId);
-        }
-      }
-      if (!TdClient.shared.isClientActiveForSlot(slot, clientId)) return '';
-      var value =
-          full?.obj('invite_link')?.str('invite_link')?.trim() ??
-          full?.str('invite_link')?.trim() ??
-          '';
-      if (value.isEmpty) {
-        final created = await TdClient.shared.queryTo({
-          '@type': 'createChatInviteLink',
-          'chat_id': widget.chatId,
-          'name': 'Navo Community Badge',
-          'expiration_date': 0,
-          'member_limit': 0,
-          'creates_join_request': false,
-        }, clientId);
-        value = created.str('invite_link')?.trim() ?? '';
-      }
-      if (!TdClient.shared.isClientActiveForSlot(slot, clientId)) return '';
-      return value.startsWith('https://') ? value : '';
-    } catch (_) {
-      return '';
+  Future<String> _createInvite() async {
+    final read = widget.account.query;
+    final chat = await read({'@type': 'getChat', 'chat_id': widget.chatId});
+    final type = chat.obj('type');
+    final group = type?.int64('supergroup_id');
+    bool approval = false;
+    if (group != null) {
+      final info = await read({
+        '@type': 'getSupergroup',
+        'supergroup_id': group,
+      });
+      final full = await read({
+        '@type': 'getSupergroupFullInfo',
+        'supergroup_id': group,
+      });
+      approval =
+          info.boolean('join_by_request') == true ||
+          full.obj('invite_link')?.boolean('creates_join_request') == true;
     }
+    final result = await read({
+      '@type': 'createChatInviteLink',
+      'chat_id': widget.chatId,
+      'name': 'Navo Badge ${_requestId!.substring(0, 8)}',
+      'expiration_date': (_expiry?.millisecondsSinceEpoch ?? 0) ~/ 1000,
+      'member_limit': 0,
+      'creates_join_request': approval,
+    });
+    final link = result.str('invite_link') ?? '';
+    if (link.isEmpty) throw const CommunityPassportException('invite_failed');
+    return link;
   }
 
   @override
@@ -510,29 +248,33 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
     FocusScope.of(context).unfocus();
     setState(() => _generatingArtwork = true);
     final operation = ++_operation;
-    final slot = TdClient.shared.activeSlot;
-    final clientId = TdClient.shared.requestClientId;
+    final slot = widget.account.slot;
+    final clientId = widget.account.client;
     try {
       final ownerToken = await OwnerSessionStore.token(ownerId);
       if (!mounted ||
           operation != _operation ||
-          !TdClient.shared.isClientActiveForSlot(slot, clientId)) {
+          !badgeAccountCurrent(widget.account, slot, clientId)) {
         return;
       }
       if (ownerToken == null) {
-        final bound = await showOwnerBindingSheet(context);
+        final bound = await widget.account.bind(context);
         if (!mounted || operation != _operation || bound != true) return;
       }
       await _verifyCurrentOwner(ownerId);
       if (operation != _operation ||
-          !TdClient.shared.isClientActiveForSlot(slot, clientId)) {
+          !badgeAccountCurrent(widget.account, slot, clientId)) {
         return;
       }
       final signature = _artworkSignature;
+      if (_generationSignature != signature) {
+        _generationSignature = signature;
+        _generationId = null;
+      }
       final job = await CommunityPassportApi.generateArtwork(
         chatId: widget.chatId,
         ownerTgUserId: ownerId,
-        idempotencyKey: _newUuid(),
+        idempotencyKey: _generationId ??= _newUuid(),
         chatTitle: widget.title,
         brief: _generationBrief,
         communityImage: _communityImage?.dataUrl,
@@ -547,14 +289,18 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       );
       if (!mounted ||
           operation != _operation ||
-          !TdClient.shared.isClientActiveForSlot(slot, clientId)) {
+          !badgeAccountCurrent(widget.account, slot, clientId)) {
         return;
       }
       final result = BadgeArtworkSelection.fromJob(job, signature);
       if (result == null) {
+        if (job.status == 'generating' || job.status == 'pending') {
+          throw const CommunityPassportException('generation_in_progress');
+        }
         throw const CommunityPassportException('generation_failed');
       }
       setState(() {
+        _generationId = null;
         _selection = result;
         _showCreativeControls = false;
         _showArtworkOptions = false;
@@ -563,6 +309,10 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       if (_studioScroll.hasClients) _studioScroll.jumpTo(0);
       _scheduleDraftSave();
     } catch (error) {
+      if (error is CommunityPassportException &&
+          error.code == 'generation_failed') {
+        _generationId = null;
+      }
       if (mounted) showToast(context, _friendlyError(error));
     } finally {
       if (mounted && operation == _operation) {
@@ -573,8 +323,8 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
 
   Future<void> _load({bool retryIdentity = true}) async {
     final operation = ++_operation;
-    final slot = TdClient.shared.activeSlot;
-    final clientId = TdClient.shared.requestClientId;
+    final slot = widget.account.slot;
+    final clientId = widget.account.client;
     int? checkedOwnerId;
     if (mounted) {
       setState(() {
@@ -590,12 +340,10 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       if (mounted && operation == _operation) {
         setState(() => _verifyingIdentity = true);
       }
-      final bound = await ResourceController.shared.bindOwnerAutomatically(
-        expectedTgUserId: ownerId,
-      );
+      final bound = await widget.account.authorize();
       if (!mounted ||
           operation != _operation ||
-          !TdClient.shared.isClientActiveForSlot(slot, clientId)) {
+          !badgeAccountCurrent(widget.account, slot, clientId)) {
         return;
       }
       setState(() => _verifyingIdentity = false);
@@ -607,27 +355,23 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         });
         return;
       }
-      final joinLink = await _readCurrentJoinLink();
-      final campaigns = await CommunityPassportApi.owned(
+      final draft = await CommunityPassportApi.loadStudioDraft(
         chatId: widget.chatId,
         ownerTgUserId: ownerId,
-        joinLink: joinLink,
       );
-      CommunityBadgeStudioDraft? draft;
-      try {
-        draft = await CommunityPassportApi.loadStudioDraft(
-          chatId: widget.chatId,
-          ownerTgUserId: ownerId,
-        );
-      } catch (_) {}
+      final campaigns = draft?.payload['series_source_id'] == null
+          ? const <CommunityBadgeCampaign>[]
+          : await CommunityPassportApi.owned(
+              chatId: widget.chatId,
+              ownerTgUserId: ownerId,
+            );
       if (!mounted ||
           operation != _operation ||
-          !TdClient.shared.isClientActiveForSlot(slot, clientId)) {
+          !badgeAccountCurrent(widget.account, slot, clientId)) {
         return;
       }
       setState(() {
         _ownerId = ownerId;
-        _joinLink = joinLink;
         _campaigns = campaigns;
         _draftSaveBlocked = false;
         _saveDraftAgain = false;
@@ -636,6 +380,9 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         _loadError = null;
         _loading = false;
       });
+      if (widget.nextEdition != null) {
+        await _nextEdition(widget.nextEdition!);
+      }
       if (draft?.payload['classic_artwork'] == true) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
@@ -651,11 +398,11 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
           error.code == 'identity_required' &&
           checkedOwnerId != null &&
           operation == _operation &&
-          TdClient.shared.isClientActiveForSlot(slot, clientId)) {
+          badgeAccountCurrent(widget.account, slot, clientId)) {
         await OwnerSessionStore.remove(checkedOwnerId);
         if (!mounted ||
             operation != _operation ||
-            !TdClient.shared.isClientActiveForSlot(slot, clientId)) {
+            !badgeAccountCurrent(widget.account, slot, clientId)) {
           return;
         }
         if (retryIdentity) {
@@ -665,7 +412,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       }
       if (mounted &&
           operation == _operation &&
-          TdClient.shared.isClientActiveForSlot(slot, clientId)) {
+          badgeAccountCurrent(widget.account, slot, clientId)) {
         setState(() {
           _needsIdentity =
               error is CommunityPassportException &&
@@ -678,12 +425,12 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
   }
 
   Future<void> _bindIdentity() async {
-    final slot = TdClient.shared.activeSlot;
-    final clientId = TdClient.shared.requestClientId;
-    final bound = await showTelegramIdentityBindingSheet(context);
+    final slot = widget.account.slot;
+    final clientId = widget.account.client;
+    final bound = await widget.account.bind(context);
     if (!mounted ||
         bound != true ||
-        !TdClient.shared.isClientActiveForSlot(slot, clientId)) {
+        !badgeAccountCurrent(widget.account, slot, clientId)) {
       return;
     }
     await _load();
@@ -771,7 +518,17 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
   };
 
   void _scheduleDraftSave() {
-    if (_loading || _creating || _ownerId == null || _draftSaveBlocked) return;
+    if (_loading ||
+        _creating ||
+        _pendingIssue ||
+        _ownerId == null ||
+        _draftSaveBlocked) {
+      return;
+    }
+    _dirty = true;
+    _editVersion++;
+    _requestId = null;
+    _joinLink = '';
     _saveTimer?.cancel();
     _saveTimer = Timer(
       const Duration(seconds: 1),
@@ -782,11 +539,12 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
   Future<void> _saveDraft() async {
     final ownerId = _ownerId;
     if (ownerId == null || _draftSaveBlocked) return;
-    if (_creating) return;
+    if (_creating || _pendingIssue || !_dirty || !widget.account.valid) return;
     if (_savingDraft) {
       _saveDraftAgain = true;
       return;
     }
+    final version = _editVersion;
     _savingDraft = true;
     _draftIdle = Completer<void>();
     try {
@@ -797,7 +555,10 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         step: _ready ? 1 : 0, // Older clients still display two steps.
         payload: _draftPayload(),
       );
-      if (mounted) _draftRevision = saved.revision;
+      if (mounted) {
+        _draftRevision = saved.revision;
+        if (version == _editVersion) _dirty = false;
+      }
     } on CommunityPassportException catch (error) {
       if (error.code == 'draft_conflict' && mounted) {
         if (_draftSaveBlocked) return;
@@ -820,6 +581,54 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
     }
   }
 
+  Future<void> _leave() async {
+    if (_busy || _leaving) return;
+    if (!widget.account.valid) {
+      if (!_dirty ||
+          await confirmDialog(
+            context,
+            title: AppStrings.t(AppStringKeys.communityPassportAccountChanged),
+            message: AppStrings.t('badgeLeave'),
+          )) {
+        if (mounted) Navigator.pop(context);
+      }
+      return;
+    }
+    setState(() => _leaving = true);
+    try {
+      if (_pendingIssue) {
+        final committed = await _resolveIssue(abandon: true);
+        if (!mounted) return;
+        if (committed != null) {
+          await _published(committed);
+          return;
+        }
+      }
+      _saveTimer?.cancel();
+      await _draftIdle?.future;
+      if (!mounted) return;
+      await _saveDraft();
+      await _draftIdle?.future;
+      if (!mounted) return;
+      if (_dirty) {
+        final discard = await confirmDialog(
+          context,
+          title: AppStrings.t('badgeUnsaved'),
+          message: AppStrings.t('badgeLeave'),
+        );
+        if (discard != true || !mounted) {
+          if (mounted) unawaited(_saveDraft());
+          return;
+        }
+      }
+      Navigator.of(context).pop();
+    } catch (error) {
+      if (mounted) showToast(context, _friendlyError(error));
+    } finally {
+      if (mounted) setState(() => _leaving = false);
+    }
+  }
+
   Future<void> _discardDraft() async {
     final ownerId = _ownerId;
     if (ownerId == null) return;
@@ -839,21 +648,34 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         ),
       ],
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || _busy) return;
+    setState(() => _creating = true);
     try {
+      _saveTimer?.cancel();
+      _saveDraftAgain = false;
+      await _draftIdle?.future;
+      if (!mounted || _draftSaveBlocked) return;
+      widget.account.check();
       await CommunityPassportApi.discardStudioDraft(
+        expectedRevision: _draftRevision,
         chatId: widget.chatId,
         ownerTgUserId: ownerId,
       );
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
       if (mounted) showToast(context, _friendlyError(error));
+    } finally {
+      if (mounted) setState(() => _creating = false);
     }
   }
 
   Future<void> _create() async {
     final ownerId = _ownerId;
-    if (_busy || ownerId == null || _title.text.trim().isEmpty || !_ready) {
+    if (_busy ||
+        _leaving ||
+        ownerId == null ||
+        _title.text.trim().isEmpty ||
+        !_ready) {
       if (mounted && _selectedArtwork == null && _seriesSource == null) {
         showToast(
           context,
@@ -864,6 +686,19 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
     }
     // Drain an earlier draft write before the server deletes it.
     FocusScope.of(context).unfocus();
+    if (_draftSaveBlocked) {
+      showToast(
+        context,
+        AppStrings.t(AppStringKeys.communityPassportDraftConflict),
+      );
+      return;
+    }
+    if (_requestId == null) {
+      _requestId = _newUuid();
+      _expiry = _expiresDays == 0
+          ? null
+          : DateTime.now().add(Duration(days: _expiresDays));
+    }
     final issue = (
       title: _title.text.trim(),
       tagline: _tagline.text.trim(),
@@ -874,9 +709,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       source: _seriesSource?.id,
       job: _selection?.job.id,
       asset: _selectedArtwork?.id,
-      expires: _expiresDays == 0
-          ? null
-          : DateTime.now().add(Duration(days: _expiresDays)),
+      expires: _expiry,
     );
     _saveTimer?.cancel();
     _saveDraftAgain = false;
@@ -888,16 +721,37 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       final ownerToken = await OwnerSessionStore.token(ownerId);
       if (!mounted || operation != _operation) return;
       if (ownerToken == null) {
-        final bound = await showOwnerBindingSheet(context);
+        final bound = await widget.account.bind(context);
         if (!mounted || operation != _operation || bound != true) return;
       }
       await _verifyCurrentOwner(ownerId);
       if (operation != _operation) return;
-      final joinLink = _joinLink.isEmpty
-          ? await _readCurrentJoinLink()
-          : _joinLink;
-      if (operation != _operation) return;
+      final current = await BadgeCommunity.read(
+        widget.account.query,
+        widget.chatId,
+      );
+      if (current == null ||
+          current.username != widget.username ||
+          current.channel != widget.isChannel) {
+        throw const CommunityPassportException('owner_required');
+      }
+      if (_draftSaveBlocked) {
+        throw const CommunityPassportException('draft_conflict');
+      }
+      if (_allowJoin && _joinLink.isEmpty) {
+        try {
+          _joinLink = await _createInvite();
+        } catch (_) {
+          throw const CommunityPassportException('invite_failed');
+        }
+      }
+      if (!mounted || operation != _operation) return;
+      _pendingIssue = true;
       final campaign = await CommunityPassportApi.issueStudioDraft(
+        requestId: _requestId!,
+        allowJoin: _allowJoin,
+        promote: _promote && _allowJoin && !issue.targeted,
+        draftRevision: _draftRevision,
         chatId: widget.chatId,
         ownerTgUserId: ownerId,
         chatTitle: widget.title,
@@ -909,27 +763,93 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         supply: issue.supply,
         artworkJobId: issue.job,
         artworkAssetId: issue.asset,
-        joinLink: joinLink,
+        joinLink: _allowJoin ? _joinLink : '',
         purpose: issue.purpose,
         isTargeted: issue.targeted,
         seriesSourceId: issue.source,
         expiresAt: issue.expires,
       );
       if (!mounted || operation != _operation) return;
-      setState(() => _campaigns = [campaign, ..._campaigns]);
-      CommunityBadgeCatalog.changed(widget.chatId);
-      _draftRevision = 0;
-      setState(() {
-        _selection = null;
-        _seriesSource = null;
-        _showIssueOptions = false;
-      });
-      await _distribute(campaign, justPublished: true);
+      await _published(campaign);
     } catch (error) {
-      if (mounted) showToast(context, _friendlyError(error));
+      if (_pendingIssue && mounted && widget.account.valid) {
+        final rejected =
+            error is CommunityPassportException &&
+            const {
+              'invalid_input',
+              'campaign_limit',
+              'invalid_artwork',
+              'artwork_unavailable',
+              'artwork_required',
+              'series_unavailable',
+              'issue_conflict',
+              'issue_abandoned',
+              'owner_required',
+            }.contains(error.code);
+        try {
+          final committed = await _resolveIssue(abandon: rejected);
+          if (committed != null && mounted) {
+            await _published(committed);
+            return;
+          }
+        } catch (_) {
+          // Never revoke an invitation while the transaction outcome is unknown.
+        }
+      }
+      if (error is CommunityPassportException &&
+          error.code == 'identity_required' &&
+          mounted &&
+          widget.account.valid) {
+        await widget.account.bind(context);
+      } else if (mounted) {
+        showToast(context, _friendlyError(error));
+      }
     } finally {
       if (mounted) setState(() => _creating = false);
     }
+  }
+
+  Future<CommunityBadgeCampaign?> _resolveIssue({required bool abandon}) async {
+    final account = widget.account;
+    account.check();
+    final campaign = await CommunityPassportApi.resolveIssue(
+      chatId: widget.chatId,
+      owner: account.userId,
+      requestId: _requestId!,
+      abandon: abandon,
+    );
+    if (campaign == null && abandon) {
+      if (_joinLink.isNotEmpty) {
+        await account.query({
+          '@type': 'revokeChatInviteLink',
+          'chat_id': widget.chatId,
+          'invite_link': _joinLink,
+        });
+      }
+      _joinLink = '';
+      _pendingIssue = false;
+      _requestId = null;
+    }
+    return campaign;
+  }
+
+  Future<void> _published(CommunityBadgeCampaign campaign) async {
+    widget.account.check();
+    _dirty = false;
+    _pendingIssue = false;
+    _requestId = null;
+    _joinLink = '';
+    _allowJoin = false;
+    _promote = false;
+    CommunityBadgeCatalog.changed(widget.chatId);
+    _draftRevision = 0;
+    setState(() {
+      _creating = false;
+      _selection = null;
+      _seriesSource = null;
+      _showIssueOptions = false;
+    });
+    await _distribute(campaign, justPublished: true);
   }
 
   String get _generationBrief {
@@ -956,6 +876,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
     if (template.tagline != null) _tagline.text = template.tagline!;
     if (template.brief != null) _creativeBrief.text = template.brief!;
     _isTargeted = template.targeted;
+    if (_isTargeted) _promote = false;
     _showArtworkOptions = !_isCreativeBriefValid;
   }
 
@@ -970,6 +891,8 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       await _verifyCurrentOwner(_ownerId);
       if (!mounted) return;
       setState(() {
+        _allowJoin = false;
+        _promote = false;
         _seriesSource = source;
         _purpose = source.purpose;
         _isTargeted = source.isTargeted;
@@ -1001,45 +924,38 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
     try {
       final owner = await _verifyCurrentOwner(_ownerId);
       if (!mounted) return;
+      var next = false;
       await showCommunityBadgeDistribution(
         context,
         campaign: campaign,
+        account: widget.account,
         ownerId: owner,
         justPublished: justPublished,
-        onNextEdition: () => unawaited(_nextEdition(campaign)),
-        onMetrics: () => unawaited(_showMetrics(campaign)),
+        onNextEdition: () => next = true,
+        onMetrics: () =>
+            unawaited(_showMetrics(context, widget.account, campaign)),
       );
-      if (mounted) unawaited(_refreshCampaigns());
+      if (!mounted) return;
+      if (next) {
+        await _nextEdition(campaign);
+      } else if (justPublished) {
+        Navigator.of(context).pop();
+      }
     } catch (e) {
       if (mounted) showToast(context, _friendlyError(e));
     }
   }
 
-  Future<void> _refreshCampaigns() async {
-    final slot = TdClient.shared.activeSlot;
-    final client = TdClient.shared.requestClientId;
-    try {
-      final owner = await _verifyCurrentOwner(_ownerId);
-      final campaigns = await CommunityPassportApi.owned(
-        chatId: widget.chatId,
-        ownerTgUserId: owner,
-      );
-      if (mounted && TdClient.shared.isClientActiveForSlot(slot, client)) {
-        setState(() => _campaigns = campaigns);
-      }
-    } catch (_) {}
-  }
-
   Future<void> _pickCommunityImage() async {
     if (_pickingCommunityImage || _generatingArtwork || _creating) return;
     setState(() => _pickingCommunityImage = true);
-    final slot = TdClient.shared.activeSlot;
-    final client = TdClient.shared.requestClientId;
+    final slot = widget.account.slot;
+    final client = widget.account.client;
     final operation = _operation;
     bool current() =>
         mounted &&
         operation == _operation &&
-        TdClient.shared.isClientActiveForSlot(slot, client);
+        badgeAccountCurrent(widget.account, slot, client);
     try {
       XFile? file;
       if (isDesktopPlatform) {
@@ -1152,6 +1068,14 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
             CommunityBadgePurpose.custom,
           ])
             ChoiceChip(
+              avatar: Icon(switch (purpose) {
+                CommunityBadgePurpose.event => Icons.celebration_outlined,
+                CommunityBadgePurpose.founding => Icons.flag_outlined,
+                CommunityBadgePurpose.anniversary => Icons.cake_outlined,
+                CommunityBadgePurpose.contribution =>
+                  Icons.volunteer_activism_outlined,
+                CommunityBadgePurpose.custom => Icons.edit_outlined,
+              }, size: 17),
               label: Text(badgePurposeLabel(purpose)),
               selected: _purpose == purpose,
               onSelected: _busy ? null : (_) => _applyPurpose(purpose),
@@ -1180,7 +1104,10 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
               selected: _isTargeted == targeted,
               onSelected: (_) {
                 _edits.mark(BadgeStudioField.distribution);
-                setState(() => _isTargeted = targeted);
+                setState(() {
+                  _isTargeted = targeted;
+                  if (targeted) _promote = false;
+                });
                 _scheduleDraftSave();
               },
             ),
@@ -1664,6 +1591,32 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _distributionControls(),
+        if (widget.username.isEmpty) ...[
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: Text(AppStrings.t('badgeJoin')),
+            subtitle: Text(AppStrings.t('badgeJoinHint')),
+            value: _allowJoin,
+            onChanged: (v) {
+              setState(() {
+                _allowJoin = v;
+                if (!v) _promote = false;
+              });
+              _scheduleDraftSave();
+            },
+          ),
+          if (_allowJoin && !_isTargeted)
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: Text(AppStrings.t('badgePromote')),
+              subtitle: Text(AppStrings.t('badgePromoteHint')),
+              value: _promote,
+              onChanged: (v) {
+                setState(() => _promote = v);
+                _scheduleDraftSave();
+              },
+            ),
+        ],
         NavigationRow(
           showChevron: false,
           padding: EdgeInsets.zero,
@@ -1908,7 +1861,13 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         _issueControls(context),
         const SizedBox(height: 12),
         Text(
-          AppStrings.t(_isTargeted ? 'badgeLockTargeted' : 'badgeLockPublic'),
+          AppStrings.t(
+            _isTargeted
+                ? 'badgeLockTargeted'
+                : widget.username.isEmpty && !_promote
+                ? 'badgeLockPrivate'
+                : 'badgeLockPublic',
+          ),
           textAlign: TextAlign.center,
           style: AppTextStyle.footnote(c.textSecondary),
         ),
@@ -1946,169 +1905,143 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
     final changed =
         _selection != null && _selection!.signature != _artworkSignature;
     final c = context.colors;
-    return Scaffold(
-      backgroundColor: opaqueSurfaceColor(context),
-      body: ChatWallpaperLayer(
-        child: Column(
-          children: [
-            NavHeader(
-              title: AppStrings.t(AppStringKeys.communityPassportStudioTitle),
-              onBack: () {
-                unawaited(_saveDraft());
-                Navigator.of(context).pop();
-              },
-            ),
-            Expanded(
-              child: _loading
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const CupertinoActivityIndicator(),
-                          if (_verifyingIdentity) ...[
-                            const SizedBox(height: 12),
-                            Text(
-                              AppStrings.t(
-                                AppStringKeys.telegramIdentityBindingTitle,
-                              ),
-                              style: AppTextStyle.footnote(c.textSecondary),
-                            ),
-                          ],
-                        ],
-                      ),
-                    )
-                  : _needsIdentity
-                  ? _CenteredMessage(
-                      icon: Icons.verified_user_outlined,
-                      message: AppStrings.t(
-                        AppStringKeys.communityPassportIdentityRequired,
-                      ),
-                      actionLabel: AppStrings.t(
-                        AppStringKeys.resourceBindingStart,
-                      ),
-                      onAction: _bindIdentity,
-                    )
-                  : _loadError != null
-                  ? _CenteredMessage(
-                      icon: Icons.verified_user_outlined,
-                      message: _friendlyError(_loadError!),
-                      actionLabel: MaterialLocalizations.of(
-                        context,
-                      ).refreshIndicatorSemanticLabel,
-                      onAction: _load,
-                    )
-                  : ScrollConfiguration(
-                      behavior: const DesktopScrollBehavior(),
-                      child: ListView(
-                        controller: _studioScroll,
-                        padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
-                        children: [
-                          if (!_ready) ...[
-                            Text(
-                              widget.title,
-                              style: AppTextStyle.display(
-                                c.textPrimary,
-                                weight: AppTextWeight.bold,
-                              ).copyWith(fontSize: AppTextSize.largeDisplay),
-                            ),
-                            const SizedBox(height: 16),
-                          ],
-                          SettingsCard(
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: AbsorbPointer(
-                                  absorbing: _busy,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      if (_ready) _result(context, changed),
-                                      _designControls(context, changed),
-                                      if (_ready) ...[
-                                        const SizedBox(height: 16),
-                                        Text(
-                                          AppStrings.t(
-                                            AppStringKeys
-                                                .communityPassportPrivacyNote,
-                                          ),
-                                          textAlign: TextAlign.center,
-                                          style: AppTextStyle.footnote(
-                                            c.textTertiary,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Center(
-                                          child: TextButton(
-                                            onPressed: _discardDraft,
-                                            child: Text(
-                                              AppStrings.t(
-                                                AppStringKeys
-                                                    .communityPassportDiscardDraft,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) unawaited(_leave());
+      },
+      child: Scaffold(
+        backgroundColor: opaqueSurfaceColor(context),
+        body: ChatWallpaperLayer(
+          child: Column(
+            children: [
+              NavHeader(
+                title: AppStrings.t(_ready ? 'badgePreview' : 'badgeDesign'),
+                onBack: _leave,
+              ),
+              Expanded(
+                child: _loading
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const CupertinoActivityIndicator(),
+                            if (_verifyingIdentity) ...[
+                              const SizedBox(height: 12),
+                              Text(
+                                AppStrings.t(
+                                  AppStringKeys.telegramIdentityBindingTitle,
                                 ),
+                                style: AppTextStyle.footnote(c.textSecondary),
                               ),
                             ],
-                          ),
-                          if (_campaigns.isNotEmpty) ...[
-                            const SizedBox(height: 26),
-                            _label(
-                              AppStrings.t(
-                                AppStringKeys.communityPassportIssued,
-                              ),
+                          ],
+                        ),
+                      )
+                    : _needsIdentity
+                    ? _CenteredMessage(
+                        icon: Icons.verified_user_outlined,
+                        message: AppStrings.t(
+                          AppStringKeys.communityPassportIdentityRequired,
+                        ),
+                        actionLabel: AppStrings.t(
+                          AppStringKeys.resourceBindingStart,
+                        ),
+                        onAction: _bindIdentity,
+                      )
+                    : _loadError != null
+                    ? _CenteredMessage(
+                        icon: Icons.verified_user_outlined,
+                        message: _friendlyError(_loadError!),
+                        actionLabel: MaterialLocalizations.of(
+                          context,
+                        ).refreshIndicatorSemanticLabel,
+                        onAction: _load,
+                      )
+                    : ScrollConfiguration(
+                        behavior: const DesktopScrollBehavior(),
+                        child: ListView(
+                          controller: _studioScroll,
+                          padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
+                          children: [
+                            _BadgeSteps(
+                              step: _ready ? 3 : 2,
+                              subtitle:
+                                  '${widget.account.name} · ${widget.title}',
                             ),
-                            const SizedBox(height: 10),
                             SettingsCard(
                               children: [
-                                for (var i = 0; i < _campaigns.length; i++) ...[
-                                  NavigationRow(
-                                    minHeight: 62,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                    ),
-                                    leading: const Icon(
-                                      Icons.workspace_premium_rounded,
-                                    ),
-                                    title: Text(_campaigns[i].badgeTitle),
-                                    trailing: NavoGlassIconButton(
-                                      tooltip: AppStrings.t(
-                                        'communityBadgeMetrics',
-                                      ),
-                                      icon: _metricsLoading == _campaigns[i].id
-                                          ? const SizedBox(
-                                              width: 20,
-                                              height: 20,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
+                                Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: AbsorbPointer(
+                                    absorbing: _busy || _leaving,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        if (_pendingIssue) ...[
+                                          Text(AppStrings.t('badgePending')),
+                                          const SizedBox(height: 12),
+                                          NavoGlassButton(
+                                            onPressed: _create,
+                                            label: AppStrings.t(
+                                              'badgeRetryIssue',
+                                            ),
+                                            prominent: true,
+                                          ),
+                                        ] else ...[
+                                          if (_ready) _result(context, changed),
+                                          if (!_ready)
+                                            _designControls(context, changed)
+                                          else
+                                            ExpansionTile(
+                                              tilePadding: EdgeInsets.zero,
+                                              initiallyExpanded: changed,
+                                              title: Text(
+                                                AppStrings.t('badgeDesign'),
                                               ),
-                                            )
-                                          : const Icon(Icons.bar_chart_rounded),
-                                      onPressed: _metricsLoading == null
-                                          ? () => _showMetrics(_campaigns[i])
-                                          : null,
+                                              children: [
+                                                _designControls(
+                                                  context,
+                                                  changed,
+                                                ),
+                                              ],
+                                            ),
+                                          if (_ready) ...[
+                                            const SizedBox(height: 16),
+                                            Text(
+                                              AppStrings.t('badgePrivacy'),
+                                              textAlign: TextAlign.center,
+                                              style: AppTextStyle.footnote(
+                                                c.textTertiary,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Center(
+                                              child: TextButton(
+                                                onPressed: _discardDraft,
+                                                child: Text(
+                                                  AppStrings.t(
+                                                    AppStringKeys
+                                                        .communityPassportDiscardDraft,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ],
                                     ),
-                                    subtitle: Text(
-                                      '${_campaigns[i].claimedCount}/${_campaigns[i].supply} · ${AppStrings.t('badgeSeriesEdition', {'value1': _campaigns[i].edition})} · ${AppStrings.t(_campaigns[i].isTargeted ? 'badgeDistribution_targeted' : 'badgeDistribution_public')}',
-                                    ),
-                                    onTap: () => _distribute(_campaigns[i]),
                                   ),
-                                  if (i != _campaigns.length - 1)
-                                    const InsetDivider(leadingInset: 54),
-                                ],
+                                ),
                               ],
                             ),
                           ],
-                        ],
+                        ),
                       ),
-                    ),
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2836,7 +2769,8 @@ String _newUuid() {
 }
 
 class CommunityBadgeClaimView extends StatefulWidget {
-  const CommunityBadgeClaimView({super.key, required this.token});
+  final BadgeAccount? account;
+  const CommunityBadgeClaimView({this.account, super.key, required this.token});
   final String token;
 
   @override
@@ -2892,8 +2826,8 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
 
   Future<void> _checkJoin(CommunityBadgeCampaign campaign) async {
     final td = TdClient.shared;
-    final slot = td.activeSlot;
-    final client = td.requestClientId;
+    final slot = (widget.account?.slot ?? td.activeSlot);
+    final client = (widget.account?.client ?? td.requestClientId);
     try {
       final membership = await verifyCurrentUserChatMembership(
         chatId: campaign.chatId,
@@ -2904,10 +2838,11 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
           _claiming ||
           _claim != null ||
           !identical(campaign, _campaign) ||
-          !td.isClientActiveForSlot(slot, client)) {
+          !badgeAccountCurrent(widget.account, slot, client)) {
         return;
       }
-      if (membership == CurrentUserChatMembership.notJoined) {
+      if (membership == CurrentUserChatMembership.notJoined &&
+          (campaign.chatUsername.isNotEmpty || campaign.hasJoinLink)) {
         setState(() {
           _joinSlot = slot;
           _joinClient = client;
@@ -2926,26 +2861,30 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
       _error = null;
     });
     final operation = ++_operation;
-    final slot = TdClient.shared.activeSlot;
-    final client = TdClient.shared.requestClientId;
+    final slot = (widget.account?.slot ?? TdClient.shared.activeSlot);
+    final client = (widget.account?.client ?? TdClient.shared.requestClientId);
     bool current() =>
         mounted &&
         operation == _operation &&
-        TdClient.shared.isClientActiveForSlot(slot, client);
+        badgeAccountCurrent(widget.account, slot, client);
     try {
-      final me = await TdClient.shared.queryTo({'@type': 'getMe'}, client);
+      final me = await badgeAccountMe(widget.account, client);
       final userId = me.int64('id');
       if (!current()) return;
       if (userId == null) {
         throw const CommunityPassportException('invalid_user');
       }
       if (campaign.isTargeted) {
-        final bound = await ResourceController.shared.bindOwnerAutomatically(
-          expectedTgUserId: userId,
-        );
+        final bound =
+            await (widget.account?.authorize() ??
+                ResourceController.shared.bindOwnerAutomatically(
+                  expectedTgUserId: userId,
+                ));
         if (!mounted || !current()) return;
         if (!bound) {
-          final manual = await showTelegramIdentityBindingSheet(context);
+          final manual =
+              await (widget.account?.bind(context) ??
+                  showTelegramIdentityBindingSheet(context));
           if (!current()) return;
           if (manual != true) {
             throw const CommunityPassportException('identity_required');
@@ -2964,6 +2903,7 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
       if (membership == CurrentUserChatMembership.notJoined) {
         final joined = await _joinCommunityForClaim(
           campaign,
+          userId: userId,
           slot: slot,
           clientId: client,
           joinConfirmed:
@@ -2983,9 +2923,7 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
       if (membership == CurrentUserChatMembership.unavailable) {
         throw const CommunityPassportException('membership_check_failed');
       }
-      final confirmed = await TdClient.shared.queryTo({
-        '@type': 'getMe',
-      }, client);
+      final confirmed = await badgeAccountMe(widget.account, client);
       if (confirmed.int64('id') != userId || !current()) return;
       final claim = await CommunityPassportApi.claim(
         token: widget.token,
@@ -2997,7 +2935,9 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
         _claim = claim;
         _claimAccount = (slot: slot, clientId: client, userId: userId);
       });
-      CommunityBadgeWearResolver.shared.invalidateCurrentAccount();
+      CommunityBadgeWearResolver.shared.invalidateCurrentAccount(
+        widget.account?.slot,
+      );
       CommunityBadgeCatalog.changed(campaign.chatId);
     } catch (error) {
       if (current()) {
@@ -3019,6 +2959,7 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
     required int slot,
     required int clientId,
     required bool joinConfirmed,
+    required int userId,
   }) async {
     unawaited(
       CommunityPassportApi.recordEvent(campaign.publicToken, 'open_community'),
@@ -3029,7 +2970,7 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
         '@type': 'searchPublicChat',
         'username': username,
       }, clientId);
-      if (!mounted || !TdClient.shared.isClientActiveForSlot(slot, clientId)) {
+      if (!mounted || !badgeAccountCurrent(widget.account, slot, clientId)) {
         return false;
       }
       final resolvedId = chat.int64('id');
@@ -3047,14 +2988,14 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
             ),
             confirmText: AppStrings.t(AppStringKeys.linkHandlerJoin),
           );
-      if (!ok || !TdClient.shared.isClientActiveForSlot(slot, clientId)) {
+      if (!ok || !badgeAccountCurrent(widget.account, slot, clientId)) {
         return false;
       }
       await TdClient.shared.queryTo({
         '@type': 'joinChat',
         'chat_id': resolvedId,
       }, clientId);
-      return TdClient.shared.isClientActiveForSlot(slot, clientId);
+      return badgeAccountCurrent(widget.account, slot, clientId);
     }
 
     if (!campaign.hasJoinLink) {
@@ -3062,14 +3003,21 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
     }
     final joinLink = await CommunityPassportApi.communityJoinTarget(
       campaign.publicToken,
+      targetedUserId: campaign.isTargeted ? userId : null,
     );
-    if (!mounted || !TdClient.shared.isClientActiveForSlot(slot, clientId)) {
+    if (!mounted || !badgeAccountCurrent(widget.account, slot, clientId)) {
       return false;
     }
     return joinChatInviteWithConfirmation(
       context,
       joinLink,
       openAfterJoin: false,
+      expectedChatId: campaign.chatId,
+      scopedClient: widget.account?.client,
+      scopedCurrent: widget.account == null
+          ? null
+          : () => widget.account!.valid,
+      accountName: widget.account?.name,
       propagateJoinErrors: true,
     );
   }
@@ -3078,8 +3026,9 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
   Widget build(BuildContext context) {
     final campaign = _claim?.campaign ?? _campaign;
     final joinConfirmed =
-        _joinSlot == TdClient.shared.activeSlot &&
-        _joinClient == TdClient.shared.requestClientId;
+        _joinSlot == (widget.account?.slot ?? TdClient.shared.activeSlot) &&
+        _joinClient ==
+            (widget.account?.client ?? TdClient.shared.requestClientId);
     final unavailable = campaign == null || campaign.isAvailable
         ? null
         : campaign.claimedCount >= campaign.supply
@@ -3158,6 +3107,7 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 520),
                       child: CommunityBadgePostClaimActions(
+                        account: widget.account,
                         key: ValueKey(claim.id),
                         claim: claim,
                         slot: _claimAccount.slot,
@@ -3186,11 +3136,18 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
                     textAlign: TextAlign.center,
                     style: AppTextStyle.footnote(context.colors.textTertiary),
                   ),
-                  if (campaign.chatId != 0) ...[
+                  if (campaign.chatId != 0 &&
+                      (campaign.chatUsername.isNotEmpty ||
+                          campaign.hasJoinLink ||
+                          _claim != null)) ...[
                     const SizedBox(height: 8),
                     TextButton(
                       onPressed: () => unawaited(
-                        openCommunityBadgeCommunity(context, campaign),
+                        openCommunityBadgeCommunity(
+                          context,
+                          campaign,
+                          account: widget.account,
+                        ),
                       ),
                       child: Text(
                         AppStrings.t(
@@ -3211,11 +3168,13 @@ Future<void> showCommunityBadgeDetailsSheet(
   required CommunityBadgeCampaign campaign,
   CommunityBadgeClaim? claim,
   bool isOwnClaim = false,
+  BadgeAccount? account,
 }) {
   return showGlassSheet<void>(
     context: context,
     scrollMode: OverlayScrollMode.content,
     builder: (_) => CommunityBadgeShareView(
+      account: account,
       campaign: campaign,
       claim: claim,
       detailMode: true,
@@ -3327,7 +3286,9 @@ class _CommunityBadgeWearDetailViewState
 }
 
 class CommunityBadgeShareView extends StatefulWidget {
+  final BadgeAccount? account;
   const CommunityBadgeShareView({
+    this.account,
     super.key,
     required this.campaign,
     this.claim,
@@ -3373,15 +3334,15 @@ class _CommunityBadgeShareViewState extends State<CommunityBadgeShareView> {
       });
     }
     final claim = widget.claim;
-    final slot = TdClient.shared.activeSlot;
-    final client = TdClient.shared.requestClientId;
+    final slot = (widget.account?.slot ?? TdClient.shared.activeSlot);
+    final client = (widget.account?.client ?? TdClient.shared.requestClientId);
     bool owns = false;
     try {
       if (claim != null && widget.isOwnClaim && claim.id.isNotEmpty) {
-        final me = await TdClient.shared.queryTo({'@type': 'getMe'}, client);
+        final me = await badgeAccountMe(widget.account, client);
         if (!mounted ||
             revision != _ownershipRevision ||
-            !TdClient.shared.isClientActiveForSlot(slot, client)) {
+            !badgeAccountCurrent(widget.account, slot, client)) {
           return;
         }
         final userId = me.int64('id') ?? 0;
@@ -3396,7 +3357,7 @@ class _CommunityBadgeShareViewState extends State<CommunityBadgeShareView> {
     }
     if (mounted &&
         revision == _ownershipRevision &&
-        TdClient.shared.isClientActiveForSlot(slot, client)) {
+        badgeAccountCurrent(widget.account, slot, client)) {
       setState(() {
         _canManage = owns;
         _ownershipReady = true;
@@ -3571,8 +3532,11 @@ class _CommunityBadgeShareViewState extends State<CommunityBadgeShareView> {
         if (widget.claim != null && _ownershipReady && _canManage) ...[
           const SizedBox(height: 10),
           NavoGlassButton(
-            onPressed: () =>
-                showCommunityBadgeClaimCelebration(context, widget.claim!),
+            onPressed: () => showCommunityBadgeClaimCelebration(
+              context,
+              widget.claim!,
+              account: widget.account,
+            ),
             icon: const Icon(Icons.workspace_premium_rounded, size: 19),
             label: AppStrings.t(AppStringKeys.communityPassportManageMine),
           ),
@@ -3583,7 +3547,10 @@ class _CommunityBadgeShareViewState extends State<CommunityBadgeShareView> {
             onPressed: widget.campaign.isAvailable
                 ? () => NavoRouter.pushPage<void>(
                     context,
-                    CommunityBadgeClaimView(token: widget.campaign.publicToken),
+                    CommunityBadgeClaimView(
+                      account: widget.account,
+                      token: widget.campaign.publicToken,
+                    ),
                   )
                 : null,
             prominent: true,
@@ -3591,11 +3558,18 @@ class _CommunityBadgeShareViewState extends State<CommunityBadgeShareView> {
             label: AppStrings.t(AppStringKeys.communityPassportCardClaimYours),
           ),
         ],
-        if (widget.campaign.chatId != 0) ...[
+        if (widget.campaign.chatId != 0 &&
+            (widget.campaign.chatUsername.isNotEmpty ||
+                widget.campaign.hasJoinLink ||
+                widget.isOwnClaim)) ...[
           const SizedBox(height: 10),
           NavoGlassButton(
             onPressed: () => unawaited(
-              openCommunityBadgeCommunity(context, widget.campaign),
+              openCommunityBadgeCommunity(
+                context,
+                widget.campaign,
+                account: widget.account,
+              ),
             ),
             label: AppStrings.t(AppStringKeys.communityPassportOpenCommunity),
           ),
@@ -3610,7 +3584,8 @@ class _CommunityBadgeShareViewState extends State<CommunityBadgeShareView> {
 }
 
 class CommunityPassportView extends StatefulWidget {
-  const CommunityPassportView({super.key});
+  final BadgeAccount? account;
+  const CommunityPassportView({this.account, super.key});
 
   @override
   State<CommunityPassportView> createState() => _CommunityPassportViewState();
@@ -3618,6 +3593,7 @@ class CommunityPassportView extends StatefulWidget {
 
 class _CommunityPassportViewState extends State<CommunityPassportView> {
   bool _loading = true;
+  Object? _passportError;
   List<CommunityBadgeClaim> _claims = const [];
   List<CommunityBadgeWearSlot> _wearSlots = const [];
 
@@ -3628,11 +3604,12 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
   }
 
   Future<void> _load() async {
-    final slot = TdClient.shared.activeSlot;
-    final clientId = TdClient.shared.requestClientId;
+    final slot = (widget.account?.slot ?? TdClient.shared.activeSlot);
+    final clientId =
+        (widget.account?.client ?? TdClient.shared.requestClientId);
     if (mounted) setState(() => _loading = true);
     try {
-      final me = await TdClient.shared.query({'@type': 'getMe'});
+      final me = await badgeAccountMe(widget.account, clientId);
       final id = me.int64('id');
       if (id != null) {
         final claims = await CommunityPassportApi.passport(id);
@@ -3645,14 +3622,16 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
           // A passport remains useful before the optional public-wear
           // identity session has been established.
         }
-        if (!mounted ||
-            !TdClient.shared.isClientActiveForSlot(slot, clientId)) {
+        if (!mounted || !badgeAccountCurrent(widget.account, slot, clientId)) {
           return;
         }
         _claims = claims;
         _wearSlots = wearSlots;
+        _passportError = null;
       }
-    } catch (_) {}
+    } catch (error) {
+      _passportError = error;
+    }
     if (mounted) setState(() => _loading = false);
   }
 
@@ -3673,6 +3652,7 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
     unawaited(
       showCommunityBadgeDetailsSheet(
         context,
+        account: widget.account,
         campaign: claim.campaign,
         claim: claim,
         isOwnClaim: true,
@@ -3685,8 +3665,9 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
     required bool featured,
     required bool contextual,
   }) async {
-    final accountSlot = TdClient.shared.activeSlot;
-    final accountClient = TdClient.shared.clientId(accountSlot);
+    final accountSlot = (widget.account?.slot ?? TdClient.shared.activeSlot);
+    final accountClient =
+        widget.account?.client ?? TdClient.shared.clientId(accountSlot);
     if (accountClient == null) return;
     final action = await showNavoGlassActionSheet<String>(
       context: context,
@@ -3713,20 +3694,22 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
     );
     if (!mounted ||
         action == null ||
-        !TdClient.shared.isClientActiveForSlot(accountSlot, accountClient)) {
+        !badgeAccountCurrent(widget.account, accountSlot, accountClient)) {
       return;
     }
     if (action == 'manage') {
-      await showCommunityBadgeClaimCelebration(context, claim);
+      await showCommunityBadgeClaimCelebration(
+        context,
+        claim,
+        account: widget.account,
+      );
       if (mounted) await _load();
       return;
     }
     try {
-      final me = await TdClient.shared.queryTo({
-        '@type': 'getMe',
-      }, accountClient);
+      final me = await badgeAccountMe(widget.account, accountClient);
       if (!mounted ||
-          !TdClient.shared.isClientActiveForSlot(accountSlot, accountClient)) {
+          !badgeAccountCurrent(widget.account, accountSlot, accountClient)) {
         return;
       }
       final userId = me.int64('id') ?? 0;
@@ -3747,10 +3730,12 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
                   .scopeChatId,
       );
       if (!mounted ||
-          !TdClient.shared.isClientActiveForSlot(accountSlot, accountClient)) {
+          !badgeAccountCurrent(widget.account, accountSlot, accountClient)) {
         return;
       }
-      CommunityBadgeWearResolver.shared.invalidateCurrentAccount();
+      CommunityBadgeWearResolver.shared.invalidateCurrentAccount(
+        widget.account?.slot,
+      );
       if (mounted) {
         showToast(context, AppStringKeys.communityPassportWearRemoved);
         await _load();
@@ -3764,65 +3749,76 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
 
   @override
   Widget build(BuildContext context) {
-    return _passportScaffold(
-      context,
-      title: AppStrings.t(AppStringKeys.communityPassportMine),
-      child: _loading
-          ? const Center(child: NavoBusyIndicator())
-          : _claims.isEmpty
-          ? _CenteredMessage(
-              icon: Icons.workspace_premium_outlined,
-              message: AppStrings.t(AppStringKeys.communityPassportEmpty),
-            )
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: LayoutBuilder(
-                builder: (context, constraints) => CustomScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
-                      sliver: SliverToBoxAdapter(
-                        child: _PassportCollectionHeader(
-                          count: _claims.length,
-                          featuredClaim: _claims.where(_isFeatured).firstOrNull,
-                        ),
+    final content = _loading
+        ? const Center(child: NavoBusyIndicator())
+        : _passportError != null
+        ? SingleChildScrollView(
+            child: _CenteredMessage(
+              message: _friendlyError(_passportError!),
+              actionLabel: AppStrings.t('badgeCatalogRetry'),
+              onAction: _load,
+            ),
+          )
+        : _claims.isEmpty
+        ? _CenteredMessage(
+            icon: Icons.workspace_premium_outlined,
+            message: AppStrings.t(AppStringKeys.communityPassportEmpty),
+          )
+        : RefreshIndicator(
+            onRefresh: _load,
+            child: LayoutBuilder(
+              builder: (context, constraints) => CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
+                    sliver: SliverToBoxAdapter(
+                      child: _PassportCollectionHeader(
+                        count: _claims.length,
+                        featuredClaim: _claims.where(_isFeatured).firstOrNull,
                       ),
                     ),
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 32),
-                      sliver: SliverGrid(
-                        gridDelegate: profileCollectibleGrid(
-                          constraints.maxWidth - 8,
-                          labelScale:
-                              MediaQuery.textScalerOf(context).scale(14) / 14,
-                        ),
-                        delegate: SliverChildBuilderDelegate((context, index) {
-                          final claim = _claims[index];
-                          final featured = _isFeatured(claim);
-                          final contextual = _isContextual(claim);
-                          return ProfileBadgeCollectionTile(
-                            claim: claim,
-                            worn: featured,
-                            contextual: contextual,
-                            showManage: true,
-                            onOpen: () => _openClaim(claim),
-                            onManage: () => unawaited(
-                              _manageWear(
-                                claim,
-                                featured: featured,
-                                contextual: contextual,
-                              ),
+                  ),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 32),
+                    sliver: SliverGrid(
+                      gridDelegate: profileCollectibleGrid(
+                        constraints.maxWidth - 8,
+                        labelScale:
+                            MediaQuery.textScalerOf(context).scale(14) / 14,
+                      ),
+                      delegate: SliverChildBuilderDelegate((context, index) {
+                        final claim = _claims[index];
+                        final featured = _isFeatured(claim);
+                        final contextual = _isContextual(claim);
+                        return ProfileBadgeCollectionTile(
+                          claim: claim,
+                          worn: featured,
+                          contextual: contextual,
+                          showManage: true,
+                          onOpen: () => _openClaim(claim),
+                          onManage: () => unawaited(
+                            _manageWear(
+                              claim,
+                              featured: featured,
+                              contextual: contextual,
                             ),
-                          );
-                        }, childCount: _claims.length),
-                      ),
+                          ),
+                        );
+                      }, childCount: _claims.length),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-    );
+          );
+    return widget.account != null
+        ? content
+        : _passportScaffold(
+            context,
+            title: AppStrings.t(AppStringKeys.communityPassportMine),
+            child: content,
+          );
   }
 }
 
@@ -4031,6 +4027,7 @@ String _friendlyError(Object error) {
     'series_unavailable' => AppStrings.t('badgeSeriesUnavailable'),
     'grant_limit' => AppStrings.t('badgeGrantLimit'),
     'invalid_recipients' => AppStrings.t('badgeInvalidRecipients'),
+    'invite_failed' => AppStrings.t('badgeInviteFailed'),
     'owner_required' => AppStrings.t(
       AppStringKeys.communityPassportOwnerRequired,
     ),

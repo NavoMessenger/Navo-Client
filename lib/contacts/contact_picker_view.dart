@@ -33,6 +33,7 @@ class ContactPickerView extends StatefulWidget {
     super.key,
     required this.title,
     required this.onDone,
+    this.query,
     this.minSelection = 1,
     this.excludeUserIds = const <int>{},
     this.initiallySelected = const <int>{},
@@ -45,6 +46,7 @@ class ContactPickerView extends StatefulWidget {
 
   final String title;
   final ContactPickerDone onDone;
+  final Future<Map<String, dynamic>> Function(Map<String, dynamic>)? query;
   final int minSelection;
   final Set<int> excludeUserIds;
 
@@ -95,13 +97,18 @@ class _ContactPickerViewState extends State<ContactPickerView> {
     final cached = _byId[id];
     if (cached != null) return cached;
     try {
-      final user = await _client.query({'@type': 'getUser', 'user_id': id});
+      final user = await (widget.query ?? _client.query)({
+        '@type': 'getUser',
+        'user_id': id,
+      });
       final c = Contact(
         id: id,
         name: TDParse.userName(user),
         usernames: TDParse.allActiveUsernames(user),
         statusText: TDParse.userStatus(user),
-        photo: TDParse.smallPhoto(user.obj('profile_photo')),
+        photo: widget.query != null
+            ? null
+            : TDParse.smallPhoto(user.obj('profile_photo')),
       );
       _byId[id] = c;
       return c;
@@ -112,7 +119,9 @@ class _ContactPickerViewState extends State<ContactPickerView> {
 
   Future<void> _loadContacts() async {
     try {
-      final res = await _client.query({'@type': 'getContacts'});
+      final res = await (widget.query ?? _client.query)({
+        '@type': 'getContacts',
+      });
       final ids = res.int64Array('user_ids') ?? const <int>[];
       final loaded = <Contact>[];
       final all = {...widget.initiallySelected, ...ids}.toList();
@@ -163,7 +172,7 @@ class _ContactPickerViewState extends State<ContactPickerView> {
   Future<void> _searchRemote(String q) async {
     if (q.isEmpty) return;
     try {
-      final res = await _client.query({
+      final res = await (widget.query ?? _client.query)({
         '@type': 'searchContacts',
         'query': q,
         'limit': 50,

@@ -1863,16 +1863,25 @@ Future<bool> joinChatInviteWithConfirmation(
   bool openAfterJoin = true,
   bool propagateJoinErrors = false,
   NavigatorState? navigator,
+  int? expectedChatId,
+  int? scopedClient,
+  bool Function()? scopedCurrent,
+  String? accountName,
 }) async {
   final slot = TdClient.shared.activeSlot;
-  final clientId = TdClient.shared.requestClientId;
+  if (scopedClient != null && (openAfterJoin || scopedCurrent?.call() != true)) {
+    return false;
+  }
+  final clientId = scopedClient ?? TdClient.shared.requestClientId;
   final targetNavigator =
       navigator ??
       (openAfterJoin && context.mounted ? Navigator.of(context) : null);
   final generation = TdClient.shared.recoveryGeneration;
   bool current() =>
       generation == TdClient.shared.recoveryGeneration &&
-      TdClient.shared.isClientActiveForSlot(slot, clientId);
+      (scopedClient == null
+          ? TdClient.shared.isClientActiveForSlot(slot, clientId)
+          : scopedCurrent?.call() == true);
   final ({String url, Map<String, dynamic> info}) checked;
   try {
     checked = await checkInvite(
@@ -1881,12 +1890,17 @@ Future<bool> joinChatInviteWithConfirmation(
     );
   } catch (error) {
     if (propagateJoinErrors) rethrow;
-    if (current() && context.mounted) showToast(context, inviteJoinNotice(error));
+    if (current() && context.mounted) {
+      showToast(context, inviteJoinNotice(error));
+    }
     return false;
   }
   if (!current()) return false;
   final info = checked.info;
   final existing = info.int64('chat_id') ?? 0;
+  if (existing != 0 && expectedChatId != null && expectedChatId != existing) {
+    return false;
+  }
   if (existing != 0 && openAfterJoin) {
     if (targetNavigator == null || !context.mounted) return false;
     InvitePreviews.shared.remember(
@@ -1902,7 +1916,9 @@ Future<bool> joinChatInviteWithConfirmation(
       info.str('title') ?? AppStrings.t(AppStringKeys.linkHandlerGroupLabel);
   final ok = await confirmDialog(
     context,
-    title: AppStrings.t(AppStringKeys.linkHandlerJoin),
+    title:
+        (accountName == null ? '' : '$accountName · ') +
+        AppStrings.t(AppStringKeys.linkHandlerJoin),
     message: AppStrings.t(AppStringKeys.linkHandlerJoinNamedGroupQuestion, {
       'value1': title,
     }),

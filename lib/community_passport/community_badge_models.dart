@@ -433,10 +433,36 @@ String communityBadgeStatusKey(
 }) {
   if (campaign.claimedByMe) return 'badgeGrantClaimed';
   if (campaign.expiresAt != null &&
-      !campaign.expiresAt!.isAfter(now ?? DateTime.now()))
+      !campaign.expiresAt!.isAfter(now ?? DateTime.now())) {
     return 'badgeCatalogExpired';
+  }
   if (campaign.status == 'paused') return 'badgeCatalogPaused';
   if (campaign.status != 'active') return 'badgeCatalogClosed';
   if (campaign.claimedCount >= campaign.supply) return 'badgeCatalogSoldOut';
   return 'badgeCatalogAvailable';
+}
+
+class BadgeCenterPage {
+  BadgeCenterPage.fromJson(Map<String, dynamic> json)
+    : campaigns = (json['data'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(CommunityBadgeCampaign.fromJson)
+          .toList(),
+      cursor = json['next_cursor'] as String?,
+      serverTime = DateTime.tryParse(json['server_time'] as String? ?? ''),
+      chats = {
+        for (final c in json['chats'] as List? ?? [])
+          (c['chat_id'] as num).toInt(): c['chat_title'] as String,
+      },
+      drafts = {
+        for (final d in json['drafts'] as List? ?? [])
+          (d['chat_id'] as num).toInt(): DateTime.parse(
+            d['updated_at'] as String,
+          ).toLocal(),
+      };
+  final List<CommunityBadgeCampaign> campaigns;
+  final String? cursor;
+  final DateTime? serverTime;
+  final Map<int, String> chats;
+  final Map<int, DateTime> drafts;
 }

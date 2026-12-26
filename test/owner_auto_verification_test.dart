@@ -15,61 +15,86 @@ class BindingFixture {
   final results = <String>[];
   Completer<void>? pollGate;
 
-  Future<bool> run({Duration timeout = const Duration(seconds: 2)}) =>
-      verification.ensure(
-        key: 12,
-        isCurrent: () => current,
-        expectedUserId: 42,
-        timeout: timeout,
-        query: (request) async {
-          final type = request['@type'] as String;
-          calls.add(type);
-          return switch (type) {
-            'getMe' => {'id': activeUserId},
-            'searchPublicChat' => {
-              'id': 91,
-              'type': {'@type': 'chatTypePrivate', 'user_id': 91},
-            },
-            'getUser' => {
-              'type': {'@type': bot ? 'userTypeBot' : 'userTypeRegular'},
-            },
-            'sendBotStartMessage' => {'@type': blocked ? 'error' : 'message'},
-            _ => throw StateError('Unexpected request'),
-          };
+  Future<bool> run({
+    Future<bool> Function(Uri)? manualStart,
+    Duration timeout = const Duration(seconds: 2),
+  }) => verification.ensure(
+    key: 12,
+    manualStart: manualStart,
+    isCurrent: () => current,
+    expectedUserId: 42,
+    timeout: timeout,
+    query: (request) async {
+      final type = request['@type'] as String;
+      calls.add(type);
+      return switch (type) {
+        'getMe' => {'id': activeUserId},
+        'searchPublicChat' => {
+          'id': 91,
+          'type': {'@type': 'chatTypePrivate', 'user_id': 91},
         },
-        readToken: (_) async {
-          if (refreshFails) throw StateError('Expired credential');
-          return token;
+        'getUser' => {
+          'type': {'@type': bot ? 'userTypeBot' : 'userTypeRegular'},
         },
-        begin: (fresh, valid) async {
-          starts++;
-          if (starts > 1) expect(fresh, isTrue);
-          return (code: '1234567890abcdef', url: link);
-        },
-        poll: (_) async {
-          polls++;
-          await pollGate?.future;
-          final status = results.isEmpty ? 'confirmed' : results.removeAt(0);
-          return (
-            status: status,
-            token: missingToken ? '' : 'access-token',
-            refreshToken: 'refresh-token',
-            expiresAt: expiredSession ? 1 : 4102444800,
-            tgUserId: telegramId,
-            username: 'test',
-          );
-        },
-        save: (result, valid) async {
-          expect(valid(), isTrue);
-          saves++;
-          token = result.token;
-          return true;
-        },
-        pause: () async {},
+        'sendBotStartMessage' => {'@type': blocked ? 'error' : 'message'},
+        _ => throw StateError('Unexpected request'),
+      };
+    },
+    readToken: (_) async {
+      if (refreshFails) throw StateError('Expired credential');
+      return token;
+    },
+    begin: (fresh, valid) async {
+      starts++;
+      if (starts > 1) expect(fresh, isTrue);
+      return (code: '1234567890abcdef', url: link);
+    },
+    poll: (_) async {
+      polls++;
+      await pollGate?.future;
+      final status = results.isEmpty ? 'confirmed' : results.removeAt(0);
+      return (
+        status: status,
+        token: missingToken ? '' : 'access-token',
+        refreshToken: 'refresh-token',
+        expiresAt: expiredSession ? 1 : 4102444800,
+        tgUserId: telegramId,
+        username: 'test',
       );
+    },
+    save: (result, valid) async {
+      expect(valid(), isTrue);
+      saves++;
+      token = result.token;
+      return true;
+    },
+    pause: () async {},
+  );
 }
 
 void main() {
+  test(
+    'manual proof validates the selected user without foreground bot actions',
+    () async {
+      final f = BindingFixture();
+      expect(
+        await f.run(manualStart: (link) async => link.toString() == f.link),
+        isTrue,
+      );
+      expect(f.calls, ['getMe', 'getMe']);
+      final wrong = BindingFixture()..telegramId = 987;
+      expect(await wrong.run(manualStart: (_) async => true), isFalse);
+      expect(wrong.saves, 0);
+      final cancelled = BindingFixture();
+      expect(await cancelled.run(manualStart: (_) async => false), isFalse);
+      expect(cancelled.polls, 0);
+      final malformed = BindingFixture()..link = 'https://example.org';
+      expect(
+        await malformed.run(manualStart: (_) async => fail('invalid link')),
+        isFalse,
+      );
+    },
+  );
   test('coalesces proof requests and reuses the verified credential', () async {
     final f = BindingFixture()..pollGate = Completer<void>();
     final first = f.run();
