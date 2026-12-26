@@ -49,6 +49,7 @@ class CommunityBadgePostClaimActions extends StatefulWidget {
 class _CommunityBadgePostClaimActionsState
     extends State<CommunityBadgePostClaimActions> {
   final _cardKey = GlobalKey();
+  bool _collected = false;
   bool _story = true;
   bool _bio = true;
   bool _wearing = false;
@@ -207,7 +208,25 @@ class _CommunityBadgePostClaimActionsState
         if (widget.account != null)
           Text(widget.account!.name, textAlign: TextAlign.center),
         if (widget.claim.campaign.tonTestnet)
-          BadgeTestnetButton(claim: widget.claim, account: widget.account),
+          if (_collected)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                badgeTonText(
+                  '已免费收藏，随时可在「我领取的」中升级。',
+                  'Saved for free. Upgrade later from your collection.',
+                ),
+                textAlign: TextAlign.center,
+              ),
+            )
+          else
+            BadgeTestnetButton(
+              claim: widget.claim,
+              account: widget.account,
+              onCollect: () {
+                if (_current) setState(() => _collected = true);
+              },
+            ),
         CheckboxListTile(
           value: _story,
           onChanged: editable

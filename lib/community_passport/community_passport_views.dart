@@ -36,6 +36,7 @@ import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
 import '../theme/glass_surface_style.dart';
 import 'badge_account.dart';
+import 'badge_nft_notices.dart';
 import 'badge_ton.dart';
 import 'community_badge_card.dart';
 import 'community_badge_catalog.dart';
@@ -3809,7 +3810,20 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
         }
       }
       if (!current()) return;
-      _claims = claims;
+      final inbox = BadgeNftInbox.shared;
+      final notices = claims
+          .where((c) => c.supportsNft && c.nftNotice)
+          .map((c) => c.id)
+          .toSet();
+      final highlighted = notices.intersection(inbox.unread(id));
+      _claims = highlighted.isEmpty
+          ? claims
+          : [
+              ...claims.where((c) => highlighted.contains(c.id)),
+              ...claims.where((c) => !highlighted.contains(c.id)),
+            ];
+      BadgeNftSync.seed(claims);
+      inbox.opened(id, notices);
       if (revision == _wearRevision && slots != null) _wearSlots = slots;
       _passportError = null;
       _age

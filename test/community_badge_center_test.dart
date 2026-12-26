@@ -115,8 +115,9 @@ BadgeCenterPage _page(String title, {String? cursor, bool expiring = false}) =>
 
 Future<(_Accounts, _Session)> _mount(
   WidgetTester tester,
-  BadgeCenterPage page,
-) async {
+  BadgeCenterPage page, {
+  bool showReceived = false,
+}) async {
   SharedPreferences.setMockInitialValues({});
   final theme = ThemeController(await SharedPreferences.getInstance());
   addTearDown(theme.dispose);
@@ -129,7 +130,12 @@ Future<(_Accounts, _Session)> _mount(
         ChangeNotifierProvider.value(value: theme),
         ChangeNotifierProvider<AccountStore>.value(value: accounts),
       ],
-      child: MaterialApp(home: BadgeCenterView(accountFactory: (_) => session)),
+      child: MaterialApp(
+        home: BadgeCenterView(
+          showReceived: showReceived,
+          accountFactory: (_) => session,
+        ),
+      ),
     ),
   );
   await tester.pump();
@@ -148,6 +154,24 @@ Future<void> _tab(WidgetTester tester, String name) async {
 }
 
 void main() {
+  testWidgets(
+    'notification opens received without loading issuer tools first',
+    (tester) async {
+      final (_, session) = await _mount(
+        tester,
+        _page('Original'),
+        showReceived: true,
+      );
+      expect(session.claimRequests, 1);
+      expect(session.pages, isEmpty);
+      expect(find.byType(CommunityPassportView), findsOneWidget);
+      await _tab(tester, 'badgeIssued');
+      expect(find.text('Original'), findsOneWidget);
+      expect(session.pages, hasLength(1));
+      await _tab(tester, 'badgeReceived');
+      expect(session.claimRequests, 1);
+    },
+  );
   testWidgets(
     'unread changes, repeat selections and complete-list filters reuse the page',
     (tester) async {

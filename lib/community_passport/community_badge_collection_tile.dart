@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../components/display_image.dart';
 import '../l10n/app_localizations.dart';
+import 'badge_ton.dart';
 import 'community_badge_card.dart';
 import 'community_badge_models.dart';
 import 'package:navo/components/navo_glass_components.dart';
@@ -79,6 +80,7 @@ class ProfileBadgeCollectionTile extends StatelessWidget {
   Widget build(BuildContext context) => CommunityBadgeCollectionCard(
     campaign: claim.campaign,
     topLabel: '#${claim.serialNumber.toString().padLeft(4, '0')}',
+    nft: claim.supportsNft ? claim : null,
     checked: worn,
     contextual: contextual,
     onOpen: onOpen,
@@ -97,6 +99,7 @@ class CommunityBadgeCollectionCard extends StatelessWidget {
     required this.onOpen,
     this.subtitle,
     this.indicatorLabel,
+    this.nft,
     this.checked = false,
     this.contextual = false,
     this.onManage,
@@ -104,6 +107,7 @@ class CommunityBadgeCollectionCard extends StatelessWidget {
   });
   final CommunityBadgeCampaign campaign;
   final String topLabel;
+  final CommunityBadgeClaim? nft;
   final String? subtitle, indicatorLabel;
   final bool checked, contextual, showManage;
   final VoidCallback onOpen;
@@ -142,7 +146,41 @@ class CommunityBadgeCollectionCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    if (nft case final claim?)
+                      ValueListenableBuilder<BadgeNftState?>(
+                        valueListenable: BadgeNftSync.watch(claim),
+                        builder: (context, live, _) {
+                          final state = live ?? claim.nftState;
+                          if (state == null) return const SizedBox.shrink();
+                          return Center(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: const Color(0x80000000),
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  child: Text(
+                                    badgeNftLabel(state),
+                                    maxLines: 1,
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    SizedBox(height: nft == null ? 6 : 3),
                     Text(
                       campaign.badgeTitle,
                       textAlign: TextAlign.center,

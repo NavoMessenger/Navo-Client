@@ -63,7 +63,11 @@ void main() {
       for (final enabled in [false, true]) {
         final claim = CommunityBadgeClaim.fromJson({
           'public_token': 'proof',
-          'campaign': {'ton_testnet': enabled},
+          'nft_state': 'available',
+          'campaign': {
+            'ton_testnet': enabled,
+            if (enabled) 'ton_collection': 'series',
+          },
         });
         await tester.pumpWidget(
           MaterialApp(
@@ -71,7 +75,7 @@ void main() {
           ),
         );
         expect(
-          find.byIcon(Icons.account_balance_wallet_outlined),
+          find.byIcon(Icons.auto_awesome_outlined),
           enabled && badgeTestnetOrigin != null ? findsOneWidget : findsNothing,
         );
         expect(Uri.parse(claim.proofUrl).fragment, isEmpty);

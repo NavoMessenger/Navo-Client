@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../components/confirm_dialog.dart';
@@ -142,23 +146,155 @@ class BadgeNftActivationButton extends StatelessWidget {
   }
 }
 
+String badgeNftLabel(BadgeNftState state) => switch (state) {
+  BadgeNftState.available => badgeTonText('可升级 NFT', 'NFT available'),
+  BadgeNftState.minted => badgeTonText('已上链', 'Minted'),
+  BadgeNftState.gifted => badgeTonText('已转赠', 'Transferred'),
+};
+
+/// Only a detail view contacts the chain. Cards use one passport snapshot,
+/// with a per-claim override while a wallet handoff is in progress.
+class BadgeNftSync {
+  static final _reads = <String, Future<BadgeNftState>>{};
+  static final _live = <String, ValueNotifier<BadgeNftState?>>{};
+
+  static ValueNotifier<BadgeNftState?> watch(CommunityBadgeClaim claim) {
+    final key = claim.publicToken;
+    final result = _live.remove(key) ?? ValueNotifier<BadgeNftState?>(null);
+    _live[key] = result;
+    if (_live.length > 256) _live.remove(_live.keys.first);
+    return result;
+  }
+
+  static void seed(List<CommunityBadgeClaim> claims) {
+    for (final c in claims) {
+      if (c.supportsNft &&
+          c.nftState != null &&
+          !_reads.containsKey(c.publicToken)) {
+        _live[c.publicToken]?.value = c.nftState;
+      }
+    }
+  }
+
+  static Future<BadgeNftState> refresh(CommunityBadgeClaim claim) {
+    final key = claim.publicToken;
+    return _reads[key] ??= _read(claim)
+        .then((value) {
+          watch(claim).value = value;
+          return value;
+        })
+        .whenComplete(() {
+          _reads.remove(key);
+        });
+  }
+
+  static Future<BadgeNftState> _read(CommunityBadgeClaim claim) async {
+    final origin = badgeTestnetOrigin!;
+    final response = await http
+        .post(
+          origin.replace(path: '/ton/status'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Origin': origin.origin,
+          },
+          body: jsonEncode({'claim': true, 'token': claim.publicToken}),
+        )
+        .timeout(const Duration(seconds: 16));
+    if (response.statusCode != 200) throw const FormatException();
+    final data = jsonDecode(response.body);
+    if (data is! Map || data['collection'] != claim.campaign.tonCollection) {
+      throw const FormatException();
+    }
+    return switch ((data['action'], data['nft_state'])) {
+      ('upgrade', 'available') => BadgeNftState.available,
+      ('gift', 'minted') => BadgeNftState.minted,
+      ('gift', 'gifted') => BadgeNftState.gifted,
+      _ => throw const FormatException(),
+    };
+  }
+}
+
 class BadgeTestnetButton extends StatefulWidget {
   const BadgeTestnetButton({
     super.key,
     required this.claim,
     this.account,
     this.publicView = false,
+    this.onCollect,
   });
   final CommunityBadgeClaim claim;
   final BadgeAccount? account;
   final bool publicView;
+  final VoidCallback? onCollect;
   @override
   State<BadgeTestnetButton> createState() => _BadgeTestnetButtonState();
 }
 
 class _BadgeTestnetButtonState extends State<BadgeTestnetButton> {
-  bool _busy = false;
-  Future<void> _launch() async {
+  bool _busy = false, _checking = false, _failed = false;
+  bool _waiting = false;
+  late final AppLifecycleListener _lifecycle;
+  Timer? _retry;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _resume);
+    if (widget.claim.supportsNft) {
+      unawaited(_refresh());
+    }
+  }
+
+  @override
+  void didUpdateWidget(BadgeTestnetButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.claim.publicToken != widget.claim.publicToken ||
+        oldWidget.claim.supportsNft != widget.claim.supportsNft) {
+      _retry?.cancel();
+      _waiting = _checking = _busy = _failed = false;
+      if (widget.claim.supportsNft) unawaited(_refresh());
+    }
+  }
+
+  @override
+  void dispose() {
+    _retry?.cancel();
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  void _resume() {
+    if (!_waiting || !mounted) return;
+    _waiting = false;
+    unawaited(_refresh(afterWallet: true));
+  }
+
+  Future<void> _refresh({bool afterWallet = false}) async {
+    if (_checking || !mounted) return;
+    final claim = widget.claim;
+    final before = BadgeNftSync.watch(claim).value ?? claim.nftState;
+    _retry?.cancel();
+    setState(() => _checking = true);
+    try {
+      final result = await BadgeNftSync.refresh(claim);
+      if (!mounted || widget.claim.publicToken != claim.publicToken) return;
+      _failed = false;
+      // A wallet can return before finality. Do one bounded follow-up.
+      if (afterWallet && before == result) {
+        _retry = Timer(const Duration(seconds: 6), _refresh);
+      }
+    } catch (_) {
+      if (mounted && widget.claim.publicToken == claim.publicToken) {
+        _failed = true;
+      }
+    } finally {
+      if (mounted && widget.claim.publicToken == claim.publicToken) {
+        setState(() => _checking = false);
+      }
+    }
+  }
+
+  Future<void> _launch(String mode) async {
     if (_busy) return;
     setState(() => _busy = true);
     final claim = widget.claim;
@@ -170,8 +306,14 @@ class _BadgeTestnetButtonState extends State<BadgeTestnetButton> {
         claim.id == widget.claim.id &&
         badgeAccountCurrent(account, slot, client);
     try {
-      if (widget.publicView) {
-        await _openWallet(Uri.parse(claim.proofUrl));
+      if (mode != 'upgrade') {
+        if (mode == 'transfer') _waiting = true;
+        final proof = Uri.parse(claim.proofUrl);
+        await _openWallet(
+          proof.replace(
+            queryParameters: {...proof.queryParameters, 'mode': mode},
+          ),
+        );
         return;
       }
       final id = (await badgeAccountMe(account, client)).int64('id');
@@ -198,8 +340,10 @@ class _BadgeTestnetButtonState extends State<BadgeTestnetButton> {
           !current()) {
         return;
       }
+      _waiting = true;
       await _openWallet(uri);
     } catch (_) {
+      _waiting = false;
       if (mounted) {
         showToast(
           context,
@@ -216,23 +360,100 @@ class _BadgeTestnetButtonState extends State<BadgeTestnetButton> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.claim.campaign.tonTestnet ||
-        widget.claim.publicToken.isEmpty ||
-        badgeTestnetOrigin == null) {
-      return const SizedBox.shrink();
-    }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10, top: 8),
-      child: NavoGlassButton(
-        icon: const Icon(Icons.account_balance_wallet_outlined, size: 20),
-        label: widget.publicView
-            ? badgeTonText('查看 NFT · TON 测试网', 'View NFT · TON testnet')
-            : badgeTonText(
-                '升级或转赠 NFT · TON 测试网',
-                'Upgrade or gift NFT · TON testnet',
+    final claim = widget.claim;
+    if (!claim.supportsNft) return const SizedBox.shrink();
+    return ValueListenableBuilder<BadgeNftState?>(
+      valueListenable: BadgeNftSync.watch(claim),
+      builder: (context, live, _) {
+        final state = live ?? claim.nftState;
+        final canUpgrade =
+            !widget.publicView && state == BadgeNftState.available;
+        final canGift = !widget.publicView && state == BadgeNftState.minted;
+        final canSend = !_checking && !_busy && !_failed;
+        final t = Theme.of(context).textTheme;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12, top: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      [
+                        badgeTonText('TON 测试网', 'TON testnet'),
+                        if (state != null) badgeNftLabel(state),
+                      ].join(' · '),
+                      style: t.titleSmall,
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _checking || _busy ? null : _refresh,
+                    tooltip: badgeTonText('重新查询链上状态', 'Check chain status'),
+                    icon: _checking
+                        ? const SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh_rounded, size: 20),
+                  ),
+                ],
               ),
-        onPressed: _busy ? null : _launch,
-      ),
+              if (_failed || canUpgrade || state == BadgeNftState.gifted) ...[
+                Text(
+                  _failed
+                      ? badgeTonText(
+                          '暂时无法确认链上状态，请刷新后再操作。',
+                          'Could not verify the chain. Refresh before proceeding.',
+                        )
+                      : canUpgrade
+                      ? badgeTonText(
+                          '徽章已免费收藏。升级保留原编号，需预付 0.11 测试币及网络费，余款退回。',
+                          'Saved for free. Keep your number when upgrading. Send 0.11 test coins plus fees. Excess is refunded.',
+                        )
+                      : badgeTonText(
+                          'NFT 已转赠，原徽章和编号仍然保留。',
+                          'NFT transferred. The original badge and number are unchanged.',
+                        ),
+                  style: t.bodySmall,
+                ),
+                const SizedBox(height: 10),
+              ],
+              if (widget.onCollect != null &&
+                  state != BadgeNftState.minted &&
+                  state != BadgeNftState.gifted) ...[
+                NavoGlassButton(
+                  label: badgeTonText('免费收藏', 'Keep for free'),
+                  prominent: true,
+                  onPressed: _busy ? null : widget.onCollect,
+                  icon: const Icon(Icons.bookmark_add_outlined, size: 19),
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (canUpgrade)
+                NavoGlassButton(
+                  label: badgeTonText('升级为 NFT', 'Upgrade to NFT'),
+                  icon: const Icon(Icons.auto_awesome_outlined, size: 19),
+                  onPressed: canSend ? () => _launch('upgrade') : null,
+                ),
+              if (widget.publicView || !canUpgrade && state != null)
+                NavoGlassButton(
+                  label: badgeTonText('查看 NFT', 'View NFT'),
+                  icon: const Icon(Icons.open_in_new_rounded, size: 19),
+                  onPressed: _busy ? null : () => _launch('view'),
+                ),
+              if (canGift) ...[
+                const SizedBox(height: 8),
+                NavoGlassButton(
+                  label: badgeTonText('转赠 NFT', 'Transfer NFT'),
+                  icon: const Icon(Icons.card_giftcard, size: 19),
+                  onPressed: canSend ? () => _launch('transfer') : null,
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 }

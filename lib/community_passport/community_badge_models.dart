@@ -347,6 +347,8 @@ class CommunityBadgeArtworkJob {
   final List<CommunityBadgeArtworkDraft> drafts;
 }
 
+enum BadgeNftState { available, minted, gifted }
+
 class CommunityBadgeClaim {
   const CommunityBadgeClaim({
     required this.id,
@@ -354,11 +356,18 @@ class CommunityBadgeClaim {
     required this.campaign,
     required this.serialNumber,
     required this.claimedAt,
+    this.nftState,
+    this.nftNotice = false,
   });
 
   factory CommunityBadgeClaim.fromJson(Map<String, dynamic> json) {
     final campaignRaw = json['campaign'];
+    final state = BadgeNftState.values
+        .where((v) => v.name == json['nft_state'])
+        .firstOrNull;
     return CommunityBadgeClaim(
+      nftState: state,
+      nftNotice: json['nft_notice'] == true && state == BadgeNftState.available,
       id: '${json['id'] ?? ''}',
       publicToken: '${json['public_token'] ?? ''}',
       campaign: CommunityBadgeCampaign.fromJson(
@@ -377,6 +386,13 @@ class CommunityBadgeClaim {
   final CommunityBadgeCampaign campaign;
   final int serialNumber;
   final DateTime claimedAt;
+  final BadgeNftState? nftState;
+  final bool nftNotice;
+  bool get supportsNft =>
+      badgeTestnetOrigin != null &&
+      campaign.tonTestnet &&
+      campaign.tonCollection.isNotEmpty &&
+      publicToken.isNotEmpty;
 
   String get proofUrl => publicToken.isEmpty
       ? campaign.claimUrl

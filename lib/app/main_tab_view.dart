@@ -33,6 +33,9 @@ import '../chat/video_player_orientation.dart';
 import '../chat/video_player_view.dart';
 import '../chats/chat_list_view.dart';
 import '../chats/saved_messages_tab_root.dart';
+import '../community_passport/badge_nft_notices.dart';
+import '../community_passport/community_passport_views.dart'
+    show BadgeCenterView;
 import '../components/app_icons.dart';
 import '../components/compact_dock_icon.dart';
 import '../components/desktop.dart';
@@ -854,7 +857,16 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
     );
     final child = UpdateHost(
       blocked: () => _calls.call != null || _videoSplit.isOpen,
-      child: content,
+      child: BadgeNftNoticeHost(
+        open: () => unawaited(
+          NavoRouter.openSingletonPage(
+            context,
+            const BadgeCenterView(showReceived: true),
+            singletonKey: 'drawer-badge-center',
+          ),
+        ),
+        child: content,
+      ),
     );
 
     return Shortcuts(

@@ -5,16 +5,15 @@
 //  presenting them as restrained liquid-glass sections.
 //
 
-import 'package:navo/components/section_label.dart';
 import 'dart:async';
-import '../community_passport/community_passport_views.dart';
-import '../app/transition_idle_work.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:navo/components/section_label.dart';
 import 'package:navo/theme/glass_surface_style.dart';
 import 'package:provider/provider.dart';
 
+import '../app/transition_idle_work.dart';
 import '../auth/account_backup_service.dart';
 import '../auth/account_store.dart';
 import '../auth/auth_manager.dart';
@@ -22,6 +21,8 @@ import '../auth/me_profile_cache.dart';
 import '../chat/chat_invite.dart';
 import '../chat/shared_media_view.dart';
 import '../chats/saved_messages_tab_root.dart';
+import '../community_passport/badge_nft_notices.dart';
+import '../community_passport/community_passport_views.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
@@ -384,17 +385,28 @@ class _ProfileViewState extends State<ProfileView> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(0, 8, 0, 20),
             children: [
-              glassCard(
-                child: _row(
-                  context,
-                  HeroAppIcons.star,
-                  context.colors.action,
-                  AppStrings.t('badgeCenter'),
-                  () => _openPage(
-                    const BadgeCenterView(),
-                    pageKey: 'drawer-badge-center',
-                  ),
-                ),
+              ListenableBuilder(
+                listenable: BadgeNftInbox.shared,
+                builder: (context, _) {
+                  final user = context
+                      .read<AccountStore>()
+                      .activeSummary
+                      ?.userId;
+                  final count = BadgeNftInbox.shared.unread(user ?? 0).length;
+                  final label = AppStrings.t('badgeCenter');
+                  return glassCard(
+                    child: _row(
+                      context,
+                      HeroAppIcons.star,
+                      context.colors.action,
+                      count > 0 ? '$label · $count' : label,
+                      () => _openPage(
+                        BadgeCenterView(showReceived: count > 0),
+                        pageKey: 'drawer-badge-center',
+                      ),
+                    ),
+                  );
+                },
               ),
               const SizedBox(height: 12),
               _sectionLabel(AppStrings.t(AppStringKeys.savedMessagesTitle)),

@@ -81,8 +81,13 @@ bool _compactCenter(BuildContext context) =>
     MediaQuery.textScalerOf(context).scale(16) > 21;
 
 class BadgeCenterView extends StatefulWidget {
-  const BadgeCenterView({super.key, this.accountFactory = BadgeAccount.new});
+  const BadgeCenterView({
+    super.key,
+    this.showReceived = false,
+    this.accountFactory = BadgeAccount.new,
+  });
   final BadgeAccount Function(AccountSummary) accountFactory;
+  final bool showReceived;
   @override
   State<BadgeCenterView> createState() => _BadgeCenterViewState();
 }
@@ -225,6 +230,9 @@ class _BadgeCenterViewState extends State<BadgeCenterView> {
                               )
                             : _BadgeHome(
                                 key: ObjectKey(selected),
+                                showReceived:
+                                    widget.showReceived &&
+                                    selected.slot == _initial,
                                 account: selected,
                               ),
                       ),
@@ -241,7 +249,12 @@ class _BadgeCenterViewState extends State<BadgeCenterView> {
 }
 
 class _BadgeHome extends StatefulWidget {
-  const _BadgeHome({super.key, required this.account});
+  const _BadgeHome({
+    super.key,
+    required this.account,
+    required this.showReceived,
+  });
+  final bool showReceived;
   final BadgeAccount account;
   @override
   State<_BadgeHome> createState() => _BadgeHomeState();
@@ -258,7 +271,7 @@ class _BadgeHomeState extends State<_BadgeHome> {
   DateTime? _serverTime;
   final _elapsed = Stopwatch();
   Timer? _refreshExpiry;
-  final _received = ValueNotifier(false);
+  late final _received = ValueNotifier(widget.showReceived);
   final _opening = ValueNotifier(false);
   final _draftTitles = <int, Future<String?>>{};
   final _passportKey = GlobalKey<_CommunityPassportViewState>();
@@ -283,7 +296,7 @@ class _BadgeHomeState extends State<_BadgeHome> {
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    if (!widget.showReceived) unawaited(_load());
   }
 
   void _filterBy(int? chat, String state) {
@@ -775,11 +788,26 @@ class _BadgeHomeState extends State<_BadgeHome> {
                     groupValue: received,
                     children: {
                       false: Text(AppStrings.t('badgeIssued')),
-                      true: Text(AppStrings.t('badgeReceived')),
+                      true: ListenableBuilder(
+                        listenable: BadgeNftInbox.shared,
+                        builder: (_, _) {
+                          final count = BadgeNftInbox.shared
+                              .unread(account.userId)
+                              .length;
+                          final label = AppStrings.t('badgeReceived');
+                          return Text(count == 0 ? label : '$label · $count');
+                        },
+                      ),
                     },
                     onValueChanged: (v) {
                       if (v == null || v == _received.value) return;
                       if (v) _passportKey.currentState?._refreshIfStale();
+                      if (!v &&
+                          !_elapsed.isRunning &&
+                          !_loading &&
+                          _error == null) {
+                        unawaited(_load());
+                      }
                       _received.value = v;
                     },
                   ),
