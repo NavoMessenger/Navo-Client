@@ -271,6 +271,7 @@ class DesktopMediaItem {
     this.muted = false,
     this.durationSeconds = 0,
     this.messageId,
+    this.canSave = true,
     this.forwardMessageIds = const [],
     this.sourceChatId,
     this.stickerSetId,
@@ -290,6 +291,7 @@ class DesktopMediaItem {
   final bool muted;
   final int durationSeconds;
   final int? messageId;
+  final bool canSave;
   final List<int> forwardMessageIds;
   final int? sourceChatId;
   final int? stickerSetId;
@@ -328,6 +330,7 @@ class DesktopMediaItem {
     muted: muted,
     durationSeconds: durationSeconds,
     messageId: messageId,
+    canSave: canSave,
     forwardMessageIds: forwardMessageIds ?? this.forwardMessageIds,
     sourceChatId: sourceChatId,
     stickerSetId: stickerSetId,
@@ -348,6 +351,7 @@ class DesktopMediaItem {
     'muted': muted,
     'durationSeconds': durationSeconds,
     'messageId': messageId,
+    if (!canSave) 'canSave': false,
     'forwardMessageIds': forwardMessageIds,
     'sourceChatId': sourceChatId,
     'stickerSetId': stickerSetId,
@@ -373,6 +377,7 @@ class DesktopMediaItem {
       muted: json['muted'] == true,
       durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? 0,
       messageId: (json['messageId'] as num?)?.toInt(),
+      canSave: json['canSave'] != false,
       forwardMessageIds: (json['forwardMessageIds'] as List? ?? const [])
           .whereType<num>()
           .map((value) => value.toInt())

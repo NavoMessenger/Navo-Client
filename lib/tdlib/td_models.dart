@@ -1268,11 +1268,14 @@ class MessageProduct {
     required this.blocks,
     required this.locked,
     required this.isTest,
+    this.media = const [],
+    this.canSave = false,
   });
+  final List<MediaAttachment> media;
   final String currency;
   final int amount;
   final List<RichMessageBlock> blocks;
-  final bool locked, isTest;
+  final bool locked, isTest, canSave;
 }
 
 class MessageChecklistTask {
@@ -2169,7 +2172,10 @@ abstract final class TDParse {
             : null,
         voice: voiceAttachment(content),
         gift: GiftParse.messageGiftInfo(content),
-        product: productAttachment(content),
+        product: productAttachment(
+          content,
+          canSave: message.boolean('can_be_saved') == true,
+        ),
         replyToMessageId: replyToMessageId,
         customEmoji: customEmojiEntitiesFrom(parsedEntities),
         textEntities: displayEntities,
@@ -3720,7 +3726,10 @@ abstract final class TDParse {
     return null;
   }
 
-  static MessageProduct? productAttachment(TdObject? content) {
+  static MessageProduct? productAttachment(
+    TdObject? content, {
+    bool canSave = false,
+  }) {
     if (content == null) return null;
     final invoice = content.type == 'messageInvoice';
     if (!invoice && content.type != 'messagePaidMedia') return null;
@@ -3746,18 +3755,44 @@ abstract final class TDParse {
     final paid = invoice
         ? [?content.obj('paid_media')]
         : content.objects('media') ?? const <TdObject>[];
+    final media = <MediaAttachment>[];
     var locked = false;
     for (final item in paid) {
+      final MediaAttachment attachment;
       switch (item.type) {
         case 'paidMediaPreview':
           locked = true;
-        case 'paidMediaPhoto':
-          addPhoto(photoAttachment(item.obj('photo')));
-        case 'paidMediaVideo':
-          final cover = photoAttachment(item.obj('cover'));
-          addPhoto(
-            cover.image == null ? videoAttachment(item.obj('video')) : cover,
+          if (invoice) continue;
+          attachment = MediaAttachment(
+            width: item.integer('width'),
+            height: item.integer('height'),
+            videoDuration: item.integer('duration'),
+            image: previewFileRef(
+              null,
+              miniThumb: decodeMiniThumb(item.obj('minithumbnail')),
+            ),
           );
+        case 'paidMediaPhoto':
+          attachment = photoAttachment(item.obj('photo'));
+        case 'paidMediaVideo':
+          final video = videoAttachment(item.obj('video'));
+          final cover = photoAttachment(item.obj('cover'));
+          attachment = cover.image == null
+              ? video
+              : MediaAttachment(
+                  image: cover.image,
+                  video: video.video,
+                  videoDuration: video.videoDuration,
+                  width: cover.width ?? video.width,
+                  height: cover.height ?? video.height,
+                );
+        default:
+          continue;
+      }
+      if (invoice) {
+        addPhoto(attachment);
+      } else {
+        media.add(attachment);
       }
     }
     if (invoice) addText(content.obj('paid_media_caption'));
@@ -3765,6 +3800,8 @@ abstract final class TDParse {
       currency: invoice ? content.str('currency') ?? '' : 'XTR',
       amount: content.int64(invoice ? 'total_amount' : 'star_count') ?? 0,
       locked: locked,
+      canSave: invoice || (canSave && !locked),
+      media: media,
       isTest: content.boolean('is_test') ?? false,
       blocks: blocks,
     );

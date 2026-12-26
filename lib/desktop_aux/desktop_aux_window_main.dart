@@ -1022,7 +1022,11 @@ class _DesktopMediaWindowState extends State<_DesktopMediaWindow> {
 
   Future<void> _performMediaAction(String action) async {
     final item = _currentItem;
-    if (item == null || !_pendingMediaActions.add(action)) return;
+    if (item == null ||
+        (!item.canSave && action != 'openStickerSet') ||
+        !_pendingMediaActions.add(action)) {
+      return;
+    }
     setState(() {});
     if (action == 'download' || action == 'save') {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1164,6 +1168,7 @@ class _DesktopMediaWindowState extends State<_DesktopMediaWindow> {
                 children: [
                   if ((_currentItem?.kind == DesktopMediaKind.video ||
                           _currentItem?.kind == DesktopMediaKind.story) &&
+                      _currentItem?.canSave == true &&
                       _currentItem?.canOpenOriginal == true)
                     _AuxGlassIconButton(
                       tooltip: AppStrings.t(AppStringKeys.fileDetailDownload),
@@ -1171,7 +1176,7 @@ class _DesktopMediaWindowState extends State<_DesktopMediaWindow> {
                           unawaited(_performMediaAction('download')),
                       icon: const Icon(NavoGlyph.download),
                     ),
-                  if (_currentItem != null &&
+                  if (_currentItem?.canSave == true &&
                       _currentItem!.kind != DesktopMediaKind.sticker &&
                       _currentItem!.kind != DesktopMediaKind.video &&
                       _currentItem!.kind != DesktopMediaKind.story) ...[
@@ -1183,7 +1188,7 @@ class _DesktopMediaWindowState extends State<_DesktopMediaWindow> {
                       icon: const Icon(NavoGlyph.download),
                     ),
                   ],
-                  if (_currentItem != null) ...[
+                  if (_currentItem?.canSave == true) ...[
                     _AuxGlassIconButton(
                       tooltip: AppStrings.t(AppStringKeys.messageActionCopy),
                       onPressed: () => unawaited(_performMediaAction('copy')),

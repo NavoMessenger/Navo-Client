@@ -69,6 +69,68 @@ void main() {
       );
 
   testWidgets(
+    'channel pricing stays attached when incompatible files are pasted',
+    (tester) async {
+      final scope = MediaSendPermissions(
+        clientId: 7,
+        chatId: -123,
+        threadId: null,
+        photos: true,
+        videos: true,
+        animations: true,
+        documents: true,
+        loadUnlockLimit: (id) async {
+          expect(id, 7);
+          return 50;
+        },
+      );
+      await tester.pumpWidget(
+        host(
+          items: [
+            MediaSendItem(
+              path: '/tmp/test.jpg',
+              kind: ComposerLocalMediaKind.photo,
+              permissions: scope,
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      final price = find.text(AppStrings.t(AppStringKeys.paidMediaLabel));
+      expect(price, findsOneWidget);
+      await tester.ensureVisible(price);
+      await tester.tap(price);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(PaidMediaPriceEditor),
+          matching: find.byType(EditableText),
+        ),
+        '25',
+      );
+      await tester.pump();
+      await tester.tap(find.text(AppStrings.t('broadcastSave')));
+      await tester.pumpAndSettle();
+      expect(find.text('⭐ 25'), findsOneWidget);
+      expect(
+        MediaSendSheetHost.tryAppendItems([
+          MediaSendItem(
+            path: '/tmp/file.txt',
+            kind: ComposerLocalMediaKind.document,
+            permissions: scope,
+          ),
+        ]),
+        isTrue,
+      );
+      await tester.pump();
+      expect(find.text('⭐ 25'), findsOneWidget);
+      expect(find.textContaining('· ⭐ 25'), findsOneWidget);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'restricted media selection requires explicit file mode without dropping items',
     (tester) async {
       const permissions = MediaSendPermissions(

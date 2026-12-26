@@ -1273,6 +1273,9 @@ class DesktopAuxWindowHost extends ChangeNotifier {
     }
     final item = request.items[index];
     final action = map['action']?.toString() ?? '';
+    if (!item.canSave && const {'download', 'save', 'copy'}.contains(action)) {
+      return const {'ok': false, 'code': 'protected'};
+    }
     final isVideo =
         item.kind == DesktopMediaKind.video ||
         item.kind == DesktopMediaKind.story;

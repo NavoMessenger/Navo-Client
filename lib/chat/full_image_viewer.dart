@@ -137,6 +137,7 @@ class FullImageViewer extends StatefulWidget
             thumbnailLocalPath: thumbnailLocalPath,
             looping: false,
             messageId: video.message.id,
+            canSave: message?.product?.canSave ?? true,
             forwardMessageIds: forwardMessageIds,
             sourceChatId: video.message.chatId,
           ),
@@ -152,6 +153,7 @@ class FullImageViewer extends StatefulWidget
             looping: true,
             muted: true,
             messageId: message?.id,
+            canSave: message?.product?.canSave ?? true,
             forwardMessageIds: forwardMessageIds,
             sourceChatId: message?.chatId,
           ),
@@ -165,6 +167,7 @@ class FullImageViewer extends StatefulWidget
             miniThumbnailBase64: miniThumbnailBase64,
             thumbnailLocalPath: thumbnailLocalPath,
             messageId: message?.id,
+            canSave: message?.product?.canSave ?? true,
             forwardMessageIds: forwardMessageIds,
             sourceChatId: message?.chatId,
           ),
@@ -249,6 +252,28 @@ class MediaViewerSequence {
     for (final message in candidates) {
       final selectedMessage =
           message.chatId == selected.chatId && message.id == selected.id;
+      final product = message.product;
+      if (product != null && !product.locked) {
+        for (final media in product.media) {
+          final video = media.video;
+          final file = video ?? media.image;
+          if (file == null || file.id <= 0) continue;
+          if (selectedMessage &&
+              (selectedImage == null
+                  ? startIndex < 0
+                  : identical(file, selectedImage))) {
+            startIndex = items.length;
+          }
+          items.add(media.image ?? TdFileRef(id: 0));
+          videos.add(
+            video == null
+                ? null
+                : MediaViewerVideo(message: message, file: video),
+          );
+          animations.add(null);
+          messages.add(message);
+        }
+      }
       // Rich-message photos retain the owning message for forwarding, captions
       // and message navigation, but each file is a separate gallery page.
       for (final block in message.richBlocks) {
@@ -449,15 +474,18 @@ class _FullImageViewerState extends State<FullImageViewer> {
     );
   }
 
+  bool get _canSaveCurrent =>
+      widget.messages?.elementAtOrNull(_index)?.product?.canSave ?? true;
+
   Future<void> _saveCurrent() async {
-    if (widget.items.isEmpty) return;
+    if (widget.items.isEmpty || !_canSaveCurrent) return;
     if (await PermissionSettingsGuide.explainPriorDenial(
       context,
       DevicePermission.photos,
     )) {
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !_canSaveCurrent) return;
     final isVideo = _videoAt(_index) != null || _animationAt(_index) != null;
     final isAnimation =
         _animationAt(_index) != null && _videoAt(_index) == null;
@@ -748,10 +776,11 @@ class _FullImageViewerState extends State<FullImageViewer> {
                               ),
                             ),
                           const Spacer(),
-                          _circleAppIcon(
-                            HeroAppIcons.download,
-                            () => unawaited(_saveCurrent()),
-                          ),
+                          if (_canSaveCurrent)
+                            _circleAppIcon(
+                              HeroAppIcons.download,
+                              () => unawaited(_saveCurrent()),
+                            ),
                         ],
                       ),
                     ),

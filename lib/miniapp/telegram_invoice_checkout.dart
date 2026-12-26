@@ -155,7 +155,17 @@ Future<void> openMessageInvoice(
 String telegramPaymentErrorStatus(int code) =>
     code >= 400 && code < 500 && code != 408 ? 'failed' : 'pending';
 
-bool telegramInvoicePriceMatches(TdObject input, TdObject form) {
+bool telegramInvoicePriceMatches(
+  TdObject input,
+  TdObject form, {
+  int? expectedUnlockStars,
+}) {
+  if (expectedUnlockStars != null) {
+    return expectedUnlockStars > 0 &&
+        input.type == 'inputInvoiceMessage' &&
+        form.obj('type')?.type == 'paymentFormTypeStars' &&
+        form.obj('type')?.int64('star_count') == expectedUnlockStars;
+  }
   if (input.type != 'inputInvoiceTelegram') return true;
   final purpose = input.obj('purpose');
   final invoice = form.obj('type')?.obj('invoice');
@@ -245,6 +255,7 @@ Future<bool?> openTelegramInvoiceCheckout(
   required TdObject inputInvoice,
   required int clientId,
   Future<void> Function()? validateBeforeSubmit,
+  int? expectedUnlockStars,
   TdClient? td,
 }) async {
   final client = td ?? TdClient.shared;
@@ -325,12 +336,17 @@ Future<bool?> openTelegramInvoiceCheckout(
         submitted = true;
       },
     );
+    if (!context.mounted || !active()) return false;
     final slug = invoice.str('name') ?? '';
     final form = await operations.call('invoice', {
       'slug': slug,
       'theme': miniAppThemeParameters(context),
     });
-    if (!telegramInvoicePriceMatches(invoice, form)) {
+    if (!telegramInvoicePriceMatches(
+      invoice,
+      form,
+      expectedUnlockStars: expectedUnlockStars,
+    )) {
       throw const FormatException();
     }
     miniAppPrice(form.obj('type')!);
@@ -339,39 +355,44 @@ Future<bool?> openTelegramInvoiceCheckout(
         ModalRoute.isCurrentOf(context) == false) {
       return false;
     }
-    final result = await showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => MiniAppCheckout(
-        form: form,
-        slug: slug,
-        external: (url) async =>
-            active() &&
-            paymentUrl(url) != null &&
-            await launchUrl(
-              Uri.parse(url),
-              mode: LaunchMode.externalApplication,
-            ),
-        call: (action, args) async {
-          if (!active()) throw StateError('Inactive account');
-          if (action != 'pay') return operations.call(action, args);
-          try {
-            final receipt = await operations.call(action, args);
-            if (submitted) {
-              await prefs.setString(key, receipt.str('status') ?? 'pending');
-            }
-            return receipt;
-          } on TdError catch (error) {
-            if (!submitted) return {'status': 'failed'};
-            final status = telegramPaymentErrorStatus(error.code);
-            await prefs.setString(key, status);
-            return {'status': status};
-          } catch (_) {
-            return {'status': submitted ? 'pending' : 'failed'};
+    final checkout = MiniAppCheckout(
+      paidMedia: expectedUnlockStars != null,
+      form: form,
+      slug: slug,
+      external: (url) async =>
+          active() &&
+          paymentUrl(url) != null &&
+          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+      call: (action, args) async {
+        if (!active()) throw StateError('Inactive account');
+        if (action != 'pay') return operations.call(action, args);
+        try {
+          final receipt = await operations.call(action, args);
+          if (submitted) {
+            await prefs.setString(key, receipt.str('status') ?? 'pending');
           }
-        },
-      ),
+          return receipt;
+        } on TdError catch (error) {
+          if (!submitted) return {'status': 'failed'};
+          final status = telegramPaymentErrorStatus(error.code);
+          await prefs.setString(key, status);
+          return {'status': status};
+        } catch (_) {
+          return {'status': submitted ? 'pending' : 'failed'};
+        }
+      },
     );
+    final result = expectedUnlockStars != null
+        ? await showGlassDialog<String>(
+            context: context,
+            title: AppStringKeys.paidMediaLabel,
+            content: checkout,
+          )
+        : await showDialog<String>(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => checkout,
+          );
     final status = result ?? (submitted ? prefs.getString(key) : 'cancelled');
     if (!submitted) {
       await prefs.setString(

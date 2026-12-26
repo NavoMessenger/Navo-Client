@@ -2034,6 +2034,7 @@ class ChatViewModel extends ChangeNotifier {
   }
 
   int paidMessageStarCount = 0;
+  bool _paidMediaAllowed = false;
 
   /// Session-level cache of per-sender DMs topics, so reopening a channel
   /// direct-messages chat keeps the topic list (loadDirectMessagesChatTopics
@@ -4894,6 +4895,15 @@ class ChatViewModel extends ChangeNotifier {
 
   int get mediaSendClientId =>
       _ownedLifecycle()?.clientId ?? _client.requestClientId;
+
+  Future<int> _loadUnlockLimit(int clientId) async {
+    final option = await _queryTo({
+      '@type': 'getOption',
+      'name': 'paid_media_message_star_count_max',
+    }, clientId);
+    return option.int64('value') ?? 0;
+  }
+
   MediaSendPermissions get mediaSendPermissions => MediaSendPermissions(
     clientId: mediaSendClientId,
     chatId: chatId,
@@ -4903,59 +4913,80 @@ class ChatViewModel extends ChangeNotifier {
     animations: canSendOtherMessages,
     documents: canSendDocuments,
     paidStars: paidMessageStarCount,
+    loadUnlockLimit:
+        isChannel &&
+            _adminCanPost &&
+            _paidMediaAllowed &&
+            canSendMessages &&
+            !isDirectMessagesGroup
+        ? _loadUnlockLimit
+        : null,
   );
 
   /// Confirmed work is owned by the application queue, not this model's route.
-  Future<void> sendMediaBundle(MediaSendResult result) =>
-      _withMediaSendScope(() async {
-        final items = List<MediaSendItem>.of(result.items);
-        if (items.isEmpty) return;
-        final scope =
-            Zone.current[_mediaSendZoneKey] as (int, int?, OutgoingSendContext);
-        final sendingIds = List.generate(items.length, (_) {
+  Future<void> sendMediaBundle(MediaSendResult result) => _withMediaSendScope(
+    () async {
+      final items = List<MediaSendItem>.of(result.items);
+      if (items.isEmpty) return;
+      final scope =
+          Zone.current[_mediaSendZoneKey] as (int, int?, OutgoingSendContext);
+      if (result.unlockStars != 0 &&
+          (!mediaSendPermissions.canSellMedia ||
+              mediaSendClientId != scope.$1 ||
+              messageThreadId != scope.$2)) {
+        throw const MediaSendPermissionException();
+      }
+      final sendingIds = List.generate(
+        result.unlockStars > 0 ? 1 : items.length,
+        (_) {
           final id = _nextSendingId();
           _rememberOutgoingReply(scope.$3.copyWith(sendingId: id));
           return id;
-        }).iterator;
-        int nextId() {
-          sendingIds.moveNext();
-          return sendingIds.current;
-        }
+        },
+      ).iterator;
+      int nextId() {
+        sendingIds.moveNext();
+        return sendingIds.current;
+      }
 
-        final job = OutgoingMediaJob(
-          context: scope.$3,
-          items: items,
-          caption: _formattedCaption(
-            result.caption,
-            userEntities: result.captionEntities,
-          ),
-          sendAsFile: result.sendAsFile,
-          quality: result.quality,
-          nextSendingId: nextId,
-          validate: () {
-            if (!_isDisposed &&
-                mediaSendClientId == scope.$1 &&
-                messageThreadId == scope.$2 &&
-                !items.every(
-                  (item) => mediaSendPermissions.allows(
-                    item.kind,
-                    asFile: result.sendAsFile,
-                  ),
-                ))
-              throw const MediaSendPermissionException();
-          },
-          onSubmitted:
-              Zone.current[_mediaSubmissionCallbackZoneKey] as void Function()?,
-        );
-        try {
-          await OutgoingMediaQueue.shared.enqueue(job);
-        } finally {
-          final dispatched = Zone.current[_mediaDispatchZoneKey] as List<bool>?;
-          if (dispatched != null && job.submittedRequests > 0) {
-            dispatched[0] = true;
+      final job = OutgoingMediaJob(
+        context: scope.$3,
+        items: items,
+        caption: _formattedCaption(
+          result.caption,
+          userEntities: result.captionEntities,
+        ),
+        sendAsFile: result.sendAsFile,
+        unlockStars: result.unlockStars,
+        quality: result.quality,
+        nextSendingId: nextId,
+        validate: () {
+          if (!_isDisposed &&
+              mediaSendClientId == scope.$1 &&
+              messageThreadId == scope.$2 &&
+              ((result.unlockStars > 0 && !mediaSendPermissions.canSellMedia) ||
+                  !items.every(
+                    (item) => mediaSendPermissions.allows(
+                      item.kind,
+                      asFile: result.sendAsFile,
+                    ),
+                  ))) {
+            throw const MediaSendPermissionException();
           }
+        },
+        onSubmitted:
+            Zone.current[_mediaSubmissionCallbackZoneKey] as void Function()?,
+      );
+      try {
+        await OutgoingMediaQueue.shared.enqueue(job);
+      } finally {
+        final dispatched = Zone.current[_mediaDispatchZoneKey] as List<bool>?;
+        if (dispatched != null && job.submittedRequests > 0) {
+          dispatched[0] = true;
         }
-      });
+      }
+    },
+  );
 
   /// Public @username tokens (Telegram: 4–32 chars, letters/digits/_).
   static final _captionMentionRegExp = RegExp(r'(?<![\w@])@[A-Za-z0-9_]{3,32}');
@@ -7219,6 +7250,7 @@ class ChatViewModel extends ChangeNotifier {
           memberCount;
       _setPaidMessageStarCount(_paidMessageStars(full), notify: false);
       directMessagesChatId = full.int64('direct_messages_chat_id') ?? 0;
+      _paidMediaAllowed = full.boolean('has_paid_media_allowed') ?? false;
       canEnablePaidMessages = full.boolean('can_enable_paid_messages') ?? false;
       // Official: `/` command suggestions come from the group full info. Pure
       // broadcast channels never get a command pool (Android excludes them).
@@ -9986,6 +10018,8 @@ class ChatViewModel extends ChangeNotifier {
           _paidMessageStars(update.obj('supergroup_full_info') ?? update),
         );
         final dmFull = update.obj('supergroup_full_info');
+        _paidMediaAllowed =
+            dmFull?.boolean('has_paid_media_allowed') ?? _paidMediaAllowed;
         _setBoostAccess(dmFull ?? update);
         memberCount = dmFull?.integer('member_count') ?? memberCount;
         notifyListeners();

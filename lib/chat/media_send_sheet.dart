@@ -180,11 +180,47 @@ class _MediaSendSheetState extends State<MediaSendSheet>
       ) ??
       true;
   bool get _canSend =>
-      !_accountChanged && !_confirmed && !_validating && _items.every(_allowed);
+      !_accountChanged &&
+      !_confirmed &&
+      !_validating &&
+      !_pricing &&
+      (_unlockStars == 0 || _canPrice) &&
+      _items.every(_allowed);
   late final EmojiTextEditingController _caption;
   late final FocusNode _captionFocusNode;
   int _index = 0;
   bool _sendAsFile = false;
+  int _unlockStars = 0;
+  bool _pricing = false;
+  bool get _canPrice =>
+      _permissions?.canSellMedia == true &&
+      _items.every(_allowed) &&
+      supportsPaidMedia(_items, asFile: _sendAsFile);
+
+  Future<void> _editPrice() async {
+    if (_pricing || !_canPrice || _accountChanged || _validating) return;
+    setState(() => _pricing = true);
+    try {
+      final scope = _permissions!;
+      final max = await scope.loadUnlockLimit!(scope.clientId);
+      if (max < 1) throw const FormatException();
+      if (!mounted || _accountChanged || !_canPrice || _confirmed) return;
+      final price = await showGlassDialog<int>(
+        context: context,
+        title: AppStringKeys.paidMediaLabel,
+        dismissible: true,
+        content: PaidMediaPriceEditor(initial: _unlockStars, maximum: max),
+      );
+      if (mounted && !_accountChanged && price != null && _canPrice) {
+        setState(() => _unlockStars = price);
+      }
+    } catch (_) {
+      if (mounted) showToast(context, 'mediaTaskFailed');
+    } finally {
+      if (mounted) setState(() => _pricing = false);
+    }
+  }
+
   MediaSendQuality _quality = MediaSendQuality.compressed;
   VideoPlayerController? _video;
   int _previewGen = 0;
@@ -267,6 +303,19 @@ class _MediaSendSheetState extends State<MediaSendSheet>
       existing.add(item.path);
     }
     if (added.isEmpty) return;
+    if (_unlockStars > 0 &&
+        (_validating ||
+            _pricing ||
+            !supportsPaidMedia([..._items, ...added], asFile: false))) {
+      for (final item in added) {
+        unawaited(LivePhotoFiles.release(item.path));
+        if (item.editedPath != null) {
+          unawaited(LivePhotoFiles.release(item.editedPath!));
+        }
+      }
+      showToast(context, 'paidMediaSelection');
+      return;
+    }
     setState(() {
       _items.addAll(added);
       _index = _items.length - 1;
@@ -681,7 +730,7 @@ class _MediaSendSheetState extends State<MediaSendSheet>
     } finally {
       if (mounted) setState(() => _validating = false);
     }
-    if (!mounted || !_items.every(_allowed)) return;
+    if (!mounted || !_canSend) return;
     final (raw, entities) = _caption.toFormatted();
     final caption = raw.trim();
     _confirmed = true;
@@ -697,6 +746,7 @@ class _MediaSendSheetState extends State<MediaSendSheet>
         caption: caption,
         captionEntities: captionEntitiesForTrimmedText(raw, caption, entities),
         sendAsFile: _sendAsFile,
+        unlockStars: _unlockStars,
         quality: _quality,
         schedule: schedule,
       ),
@@ -1277,10 +1327,18 @@ class _MediaSendSheetState extends State<MediaSendSheet>
               _chip(
                 label: AppStrings.t(AppStringKeys.mediaSendAsFile),
                 selected: _sendAsFile,
-                onTap: _permissions?.documents == false
+                onTap: _unlockStars > 0 || _permissions?.documents == false
                     ? null
                     : _selectSendAsFile,
               ),
+              if (_canPrice)
+                _chip(
+                  label: _unlockStars == 0
+                      ? AppStrings.t(AppStringKeys.paidMediaLabel)
+                      : '⭐ $_unlockStars',
+                  selected: _unlockStars > 0,
+                  onTap: _pricing || _validating ? null : _editPrice,
+                ),
               const Spacer(),
               if (_canEditCurrent)
                 TextButton.icon(
@@ -1296,7 +1354,7 @@ class _MediaSendSheetState extends State<MediaSendSheet>
                   ),
                 ),
             ];
-            if (constraints.maxWidth < 600) {
+            if (_canPrice || constraints.maxWidth < 600) {
               return Wrap(
                 spacing: 8,
                 runSpacing: 4,
@@ -1524,7 +1582,9 @@ class _MediaSendSheetState extends State<MediaSendSheet>
                   prominent: true,
                   onPressed: _canSend ? _send : null,
                   child: Text(
-                    _items.length == 1
+                    _unlockStars > 0
+                        ? '${AppStrings.t(AppStringKeys.composerSend)} · ⭐ $_unlockStars'
+                        : _items.length == 1
                         ? AppStrings.t(AppStringKeys.composerSend)
                         : AppStrings.t(AppStringKeys.mediaSendSendCount, {
                             'value1': '${_items.length}',
@@ -1546,4 +1606,70 @@ class _MediaSendSheetState extends State<MediaSendSheet>
 
 class _PasteMediaIntent extends Intent {
   const _PasteMediaIntent();
+}
+
+class PaidMediaPriceEditor extends StatefulWidget {
+  const PaidMediaPriceEditor({
+    super.key,
+    required this.initial,
+    required this.maximum,
+  });
+  final int initial, maximum;
+  @override
+  State<PaidMediaPriceEditor> createState() => _PaidMediaPriceEditorState();
+}
+
+class _PaidMediaPriceEditorState extends State<PaidMediaPriceEditor> {
+  late final _price = TextEditingController(
+    text: widget.initial > 0 ? '${widget.initial}' : '',
+  );
+  @override
+  void dispose() {
+    _price.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final value = int.tryParse(_price.text) ?? 0;
+    final valid = value > 0 && value <= widget.maximum;
+    void save() {
+      if (valid) Navigator.of(context).pop(value);
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(AppStrings.t('paidMediaHint', {'value1': widget.maximum})),
+        const SizedBox(height: 12),
+        NavoGlassTextField(
+          controller: _price,
+          autofocus: true,
+          placeholder: '1–${widget.maximum}',
+          prefixIcon: const Icon(Icons.star_rounded, color: Colors.amber),
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          keyboardType: TextInputType.number,
+          textInputAction: TextInputAction.done,
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) => save(),
+        ),
+        const SizedBox(height: 16),
+        NavoGlassButton(
+          prominent: true,
+          onPressed: valid ? save : null,
+          child: Text(AppStrings.t('broadcastSave')),
+        ),
+        if (widget.initial > 0)
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(0),
+            child: Text(AppStrings.t('paidMediaRemove')),
+          ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+        ),
+      ],
+    );
+  }
 }

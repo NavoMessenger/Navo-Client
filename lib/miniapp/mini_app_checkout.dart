@@ -60,8 +60,10 @@ class MiniAppCheckout extends StatefulWidget {
     required this.slug,
     required this.call,
     required this.external,
+    this.paidMedia = false,
   });
   final TdObject form;
+  final bool paidMedia;
   final String slug;
   final MiniAppCall call;
   final Future<bool> Function(String) external;
@@ -278,6 +280,42 @@ class _MiniAppCheckoutState extends State<MiniAppCheckout> {
     const t = AppStrings.t;
     final url = gateway;
     final price = miniAppPrice(type, shipping);
+    if (widget.paidMedia && type.type == 'paymentFormTypeStars') {
+      final title = widget.form.obj('product_info')?.str('title')?.trim() ?? '';
+      return PopScope<String>(
+        canPop: !busy,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (title.isNotEmpty && title != t(AppStringKeys.paidMediaLabel))
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+            Text(widget.form.str('seller') ?? '', textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            NavoGlassButton(
+              prominent: true,
+              onPressed: busy ? null : _pay,
+              child: busy
+                  ? const NavoBusyIndicator()
+                  : Text(
+                      t('paidMediaUnlock', {
+                        'value1': type.int64('star_count'),
+                      }),
+                    ),
+            ),
+            TextButton(
+              onPressed: busy ? null : () => _finish('cancelled'),
+              child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+            ),
+          ],
+        ),
+      );
+    }
     final period =
         type.obj('pricing')?.integer('period') ??
         invoice?.integer('subscription_period') ??

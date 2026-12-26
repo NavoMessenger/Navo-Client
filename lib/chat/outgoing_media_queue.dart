@@ -38,6 +38,38 @@ class MediaSendPermissionException implements Exception {
   const MediaSendPermissionException();
 }
 
+Map<String, dynamic> _paidItem(Map<String, dynamic> content) {
+  final video = content['@type'] == 'inputMessageVideo';
+  if (!video && content['@type'] != 'inputMessagePhoto') {
+    throw const MediaSendPermissionException();
+  }
+  final key = video ? 'video' : 'photo';
+  final input = content[key] as Map<String, dynamic>;
+  return {
+    '@type': 'inputPaidMedia',
+    'type': video
+        ? {
+            '@type': 'inputPaidMediaTypeVideo',
+            for (final field in [
+              'duration',
+              'supports_streaming',
+              'cover',
+              'start_timestamp',
+            ])
+              if (input.containsKey(field)) field: input[field],
+          }
+        : {'@type': 'inputPaidMediaTypePhoto', 'video': ?input['video']},
+    'media': input[key],
+    for (final field in [
+      'width',
+      'height',
+      'thumbnail',
+      'added_sticker_file_ids',
+    ])
+      if (input.containsKey(field)) field: input[field],
+  };
+}
+
 class OutgoingMediaQueue extends ChangeNotifier {
   OutgoingMediaQueue({
     required this.isClientAvailable,
@@ -178,6 +210,14 @@ class OutgoingMediaQueue extends ChangeNotifier {
   }
 
   Future<void> _run(OutgoingMediaJob job) async {
+    final paid = job.unlockStars != 0;
+    // Never split a priced selection or fall back to a free upload.
+    if (paid &&
+        (job.unlockStars < 1 ||
+            job.context.paidMessageStarCount != 0 ||
+            !supportsPaidMedia(job.items, asFile: job.sendAsFile))) {
+      throw const MediaSendPermissionException();
+    }
     final cache = job._geometry;
     final visuals = <MediaSendItem>[],
         docs = <MediaSendItem>[],
@@ -250,17 +290,26 @@ class OutgoingMediaQueue extends ChangeNotifier {
           contents.addAll(pair.map((entry) => entry.$2));
         }
         _check(job);
+        final single = paid
+            ? {
+                '@type': 'inputMessagePaidMedia',
+                'star_count': job.unlockStars,
+                'paid_media': contents.map(_paidItem).toList(),
+                'caption': ?job.caption,
+              }
+            : contents.length == 1
+            ? contents.single
+            : null;
         await OutgoingMediaFiles.handOff(paths);
         _check(job);
         final request = job.context
             .copyWith(sendingId: job.nextSendingId())
             .attach({
-              '@type': contents.length == 1
-                  ? 'sendMessage'
-                  : 'sendMessageAlbum',
-              if (contents.length == 1)
-                'input_message_content': contents.single,
-              if (contents.length > 1) 'input_message_contents': contents,
+              '@type': single != null ? 'sendMessage' : 'sendMessageAlbum',
+              if (single != null)
+                'input_message_content': single
+              else
+                'input_message_contents': contents,
             });
         submit(request, job.context.clientId);
         job.submittedRequests++;
@@ -336,6 +385,7 @@ class OutgoingMediaJob {
     this.onSubmitted,
     this.validate,
     this.sendAsFile = false,
+    this.unlockStars = 0,
     this.quality = MediaSendQuality.compressed,
   }) : items = List.unmodifiable(
          items.map(
@@ -351,6 +401,7 @@ class OutgoingMediaJob {
   final List<MediaSendItem> items;
   final Map<String, dynamic>? caption;
   final bool sendAsFile;
+  final int unlockStars;
   MediaSendQuality quality;
   final int Function() nextSendingId;
   final VoidCallback? onSubmitted;

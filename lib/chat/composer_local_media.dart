@@ -40,9 +40,13 @@ class MediaSendPermissions {
     required this.animations,
     required this.documents,
     this.paidStars = 0,
+    this.loadUnlockLimit,
   });
   final int clientId, chatId;
   final int paidStars;
+  // The viewer's unlock price is independent of sender-side message charges.
+  final Future<int> Function(int clientId)? loadUnlockLimit;
+  bool get canSellMedia => loadUnlockLimit != null && paidStars == 0;
   final int? threadId;
   final bool photos, videos, animations, documents;
   bool allows(ComposerLocalMediaKind kind, {bool asFile = false}) => asFile
@@ -77,6 +81,16 @@ class MediaSendItem {
   String get effectivePath => editedPath ?? path;
 }
 
+bool supportsPaidMedia(List<MediaSendItem> items, {required bool asFile}) =>
+    !asFile &&
+    items.isNotEmpty &&
+    items.length <= 10 &&
+    items.every(
+      (item) =>
+          item.kind == ComposerLocalMediaKind.photo ||
+          item.kind == ComposerLocalMediaKind.video,
+    );
+
 class MediaSendResult {
   const MediaSendResult({
     required this.items,
@@ -85,6 +99,7 @@ class MediaSendResult {
     this.sendAsFile = false,
     this.quality = MediaSendQuality.compressed,
     this.schedule,
+    this.unlockStars = 0,
   });
 
   final List<MediaSendItem> items;
@@ -93,6 +108,7 @@ class MediaSendResult {
   final bool sendAsFile;
   final MediaSendQuality quality;
   final SchedulePlan? schedule;
+  final int unlockStars;
 }
 
 const _videoExtensions = <String>{

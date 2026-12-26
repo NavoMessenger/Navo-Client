@@ -19,6 +19,7 @@ import 'package:navo/l10n/app_localizations.dart';
 import '../media/local_upload_preview.dart';
 import 'local_video_metadata.dart';
 import 'local_video_poster.dart';
+import 'media_album_layout.dart';
 import 'swipe_reply.dart';
 
 import 'package:provider/provider.dart';
@@ -36,6 +37,7 @@ import '../gift/gift_bubble.dart';
 import '../games/telegram_widget_view.dart';
 import '../media/media_session_coordinator.dart';
 import '../media/animation_playback_scheduler.dart';
+import '../miniapp/telegram_invoice_checkout.dart';
 import '../moments/story_viewer_view.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
@@ -3118,6 +3120,184 @@ class _MessageBubbleState extends State<MessageBubble> {
     );
   }
 
+  Future<void> _unlockMedia(MessageProduct product) async {
+    final td = TdClient.shared;
+    final owner = td.clientId(_accountSlot);
+    final chatId = message.chatId;
+    final messageId = message.id;
+    if (owner == null ||
+        chatId == null ||
+        product.amount <= 0 ||
+        !td.isClientActiveForSlot(_accountSlot, owner)) {
+      return;
+    }
+    await openTelegramInvoiceCheckout(
+      context,
+      clientId: owner,
+      inputInvoice: {
+        '@type': 'inputInvoiceMessage',
+        'chat_id': chatId,
+        'message_id': messageId,
+      },
+      expectedUnlockStars: product.amount,
+      validateBeforeSubmit: () async {
+        final current = await td.queryTo(
+          {'@type': 'getMessage', 'chat_id': chatId, 'message_id': messageId},
+          owner,
+          refresh: true,
+        );
+        final content = current.obj('content');
+        if (!mounted ||
+            !td.isClientActiveForSlot(_accountSlot, owner) ||
+            message.chatId != chatId ||
+            message.id != messageId ||
+            current.int64('id') != messageId ||
+            current.int64('chat_id') != chatId ||
+            content?.type != 'messagePaidMedia' ||
+            content?.int64('star_count') != product.amount ||
+            content
+                    ?.objects('media')
+                    ?.any((item) => item.type == 'paidMediaPreview') !=
+                true) {
+          throw StateError('Paid media changed');
+        }
+      },
+    );
+  }
+
+  Widget _paidAlbum(MessageProduct product) => LayoutBuilder(
+    builder: (context, bounds) {
+      final layout = buildTelegramMediaAlbumLayout(
+        items: [
+          for (final m in product.media)
+            MediaAlbumItem(width: m.width, height: m.height),
+        ],
+        maxWidth: math.min(bounds.maxWidth, _mediaMaxWidth()),
+        gap: 2,
+      );
+      Widget tile(int index) {
+        final media = product.media[index];
+        final file = media.video ?? media.image;
+        final mini = media.image?.miniThumb;
+        final duration = media.videoDuration ?? 0;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: product.locked || file == null || file.id <= 0
+              ? null
+              : () => widget.onOpenRichImage?.call(message, file),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              MediaLoadingBackdrop(
+                seed: message.id + index,
+                image: product.locked && mini != null
+                    ? MemoryImage(mini)
+                    : null,
+              ),
+              if (!product.locked && media.image != null)
+                TDImage(
+                  photo: media.image!,
+                  cornerRadius: 0,
+                  cacheWidth: _cachePx(layout.tiles[index].width),
+                ),
+              if (!product.locked && media.video != null)
+                const Center(
+                  child: Icon(
+                    Icons.play_circle_fill_rounded,
+                    color: Colors.white,
+                    size: 42,
+                    shadows: [Shadow(blurRadius: 6)],
+                  ),
+                ),
+              if (duration > 0)
+                Positioned(
+                  left: 5,
+                  top: 5,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.black54,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      child: Text(
+                        '${duration ~/ 60}:${(duration % 60).toString().padLeft(2, '0')}',
+                        style: AppTextStyle.tiny(Colors.white),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      }
+
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: SizedBox(
+          width: layout.width,
+          height: layout.height,
+          child: Stack(
+            children: [
+              for (var i = 0; i < layout.tiles.length; i++)
+                Positioned.fromRect(rect: layout.tiles[i], child: tile(i)),
+              if (product.locked)
+                Positioned.fill(
+                  child: GestureDetector(
+                    onTap: product.amount > 0
+                        ? () => _unlockMedia(product)
+                        : null,
+                    child: ColoredBox(
+                      color: Colors.black12,
+                      child: Center(
+                        child: Container(
+                          margin: const EdgeInsets.all(6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 11,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black54,
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.lock_outline_rounded,
+                                size: 17,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  AppStrings.t('paidMediaUnlock', {
+                                    'value1': product.amount,
+                                  }),
+                                  textAlign: TextAlign.center,
+                                  style: AppTextStyle.callout(
+                                    Colors.white,
+                                    weight: AppTextWeight.semibold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
   Widget _productCard(MessageProduct product, bool outgoing) {
     final c = context.colors;
     final color = outgoing ? c.outgoingBubble.primary : c.bubbleIncomingText;
@@ -3156,11 +3336,16 @@ class _MessageBubbleState extends State<MessageBubble> {
             const SizedBox(height: 6),
             _captionContent(outgoing, includeFooter: false),
           ],
+          if (product.media.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            _paidAlbum(product),
+          ],
           if (product.blocks.isNotEmpty) ...[
             const SizedBox(height: 6),
             ..._richBlockWidgets(product.blocks, outgoing),
           ],
-          if (amount.isNotEmpty || product.locked || product.isTest)
+          if ((invoice || !product.locked || product.media.isEmpty) &&
+              (amount.isNotEmpty || product.locked || product.isTest))
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Wrap(
