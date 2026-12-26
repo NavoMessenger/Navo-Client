@@ -439,15 +439,32 @@ class _BadgeHomeState extends State<_BadgeHome> {
       if (chatId == null || !mounted) return;
       var next = false;
       if (campaign != null) {
-        await account.requireOwner(chatId);
-        if (!mounted || !account.valid) return;
+        if (campaign.awaitingTestnetIssue) {
+          final active = await completeTestnetIssue(
+            context,
+            account,
+            campaign,
+            resumed: true,
+          );
+          if (!mounted || active == null || !account.valid) return;
+          campaign = active;
+          CommunityBadgeCatalog.changed(chatId);
+          await _pending;
+          if (!mounted || !account.valid) return;
+          await _load();
+          if (!mounted || !account.valid) return;
+        } else {
+          await account.requireOwner(chatId);
+          if (!mounted || !account.valid) return;
+        }
+        final issued = campaign;
         await showCommunityBadgeDistribution(
           context,
           account: account,
           ownerId: account.userId,
           campaign: campaign,
           onNextEdition: () => next = true,
-          onMetrics: () => unawaited(_showMetrics(context, account, campaign)),
+          onMetrics: () => unawaited(_showMetrics(context, account, issued)),
         );
       }
       if (!mounted || !account.valid) return;
@@ -593,11 +610,15 @@ class _BadgeHomeState extends State<_BadgeHome> {
                 const SizedBox(height: 5),
                 Text(
                   [
-                    AppStrings.t(
-                      status == 'badgeCatalogAvailable'
-                          ? 'badgeActive'
-                          : status,
-                    ),
+                    if (c.tonTestnet) badgeTonText('TON 测试网', 'TON testnet'),
+                    if (c.awaitingTestnetIssue)
+                      badgeTonText('继续发行', 'Resume issuance')
+                    else
+                      AppStrings.t(
+                        status == 'badgeCatalogAvailable'
+                            ? 'badgeActive'
+                            : status,
+                      ),
                     '${c.claimedCount} / ${c.supply}',
                     if (c.expiresAt != null)
                       MaterialLocalizations.of(

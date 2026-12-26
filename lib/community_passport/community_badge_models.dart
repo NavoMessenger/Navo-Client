@@ -1,3 +1,27 @@
+// Only the test build supplies a wallet origin. Never derive it from a badge
+// or an inbound link. In particular, never send a ticket to the public site.
+Uri? parseBadgeTestnetOrigin(String value) {
+  final uri = Uri.tryParse(value);
+  if (uri == null ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty ||
+      uri.hasQuery ||
+      uri.hasFragment ||
+      (uri.path.isNotEmpty && uri.path != '/')) {
+    return null;
+  }
+  if (uri.scheme != 'https' &&
+      !(uri.scheme == 'http' &&
+          {'127.0.0.1', 'localhost'}.contains(uri.host))) {
+    return null;
+  }
+  return Uri.parse(uri.origin);
+}
+
+final badgeTestnetOrigin = parseBadgeTestnetOrigin(
+  const String.fromEnvironment('NAVO_TON_TESTNET_ORIGIN'),
+);
+
 enum CommunityBadgePurpose {
   custom,
   founding,
@@ -152,6 +176,8 @@ class CommunityBadgeCampaign {
     this.hasJoinLink = false,
     this.purpose = CommunityBadgePurpose.custom,
     this.isTargeted = false,
+    this.tonTestnet = false,
+    this.tonCollection = '',
     this.claimedByMe = false,
     this.seriesId = '',
     this.edition = 1,
@@ -190,6 +216,8 @@ class CommunityBadgeCampaign {
         orElse: () => CommunityBadgePurpose.custom,
       ),
       isTargeted: json['distribution'] == 'targeted',
+      tonTestnet: json['ton_testnet'] == true,
+      tonCollection: '${json['ton_collection'] ?? ''}',
       claimedByMe: json['claimed_by_me'] == true,
       seriesId: '${json['series_id'] ?? json['id'] ?? ''}',
       edition: (json['edition'] as num?)?.toInt() ?? 1,
@@ -219,6 +247,12 @@ class CommunityBadgeCampaign {
   final bool hasJoinLink;
   final CommunityBadgePurpose purpose;
   final bool isTargeted;
+  final bool tonTestnet;
+  final String tonCollection;
+  bool get awaitingTestnetIssue => tonTestnet && tonCollection.isEmpty;
+  String get _webOrigin => tonTestnet && badgeTestnetOrigin != null
+      ? badgeTestnetOrigin!.origin
+      : 'https://www.navo.im';
   final bool claimedByMe;
   final String seriesId;
   final int edition;
@@ -234,7 +268,7 @@ class CommunityBadgeCampaign {
       (expiresAt == null || expiresAt!.isAfter(DateTime.now()));
 
   String get claimUrl =>
-      'https://www.navo.im/pass.html?token=${Uri.encodeQueryComponent(publicToken)}';
+      '$_webOrigin/pass.html?token=${Uri.encodeQueryComponent(publicToken)}';
 
   String get appLink =>
       'navo://passport?token=${Uri.encodeQueryComponent(publicToken)}';
@@ -342,7 +376,7 @@ class CommunityBadgeClaim {
 
   String get proofUrl => publicToken.isEmpty
       ? campaign.claimUrl
-      : 'https://www.navo.im/pass.html?claim=${Uri.encodeQueryComponent(publicToken)}';
+      : '${campaign._webOrigin}/pass.html?claim=${Uri.encodeQueryComponent(publicToken)}';
 }
 
 enum CommunityBadgeWearScope { chat, featured }

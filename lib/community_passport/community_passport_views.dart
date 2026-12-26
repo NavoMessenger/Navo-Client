@@ -36,6 +36,7 @@ import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
 import '../theme/glass_surface_style.dart';
 import 'badge_account.dart';
+import 'badge_ton.dart';
 import 'community_badge_card.dart';
 import 'community_badge_catalog.dart';
 import 'community_badge_claim_actions.dart';
@@ -131,6 +132,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
   int _operation = 0;
   int? _ownerId;
   bool _allowJoin = false, _promote = false;
+  bool _tonTestnet = false;
   String? _requestId, _generationId, _generationSignature;
   DateTime? _expiry;
   bool _dirty = false, _leaving = false, _pendingIssue = false;
@@ -457,6 +459,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       orElse: () => CommunityBadgePurpose.custom,
     );
     _isTargeted = value['distribution'] == 'targeted';
+    _tonTestnet = value['ton_testnet'] == true;
     _communityElements.text = '${value['community_elements'] ?? ''}';
     _communityImage = CommunityBadgeReference.restore(value['community_image']);
     _seriesSource = _campaigns
@@ -506,6 +509,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
 
   Map<String, dynamic> _draftPayload() => {
     'edited_fields': _edits.toJson(),
+    if (_tonTestnet) 'ton_testnet': true,
     'artwork_signature': _selection?.signature,
     'brief': _creativeBrief.text,
     'purpose': _purpose.name,
@@ -720,6 +724,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       supply: _supply,
       purpose: _purpose,
       targeted: _isTargeted,
+      tonTestnet: _tonTestnet,
       source: _seriesSource?.id,
       job: _selection?.job.id,
       asset: _selectedArtwork?.id,
@@ -764,7 +769,8 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       final campaign = await CommunityPassportApi.issueStudioDraft(
         requestId: _requestId!,
         allowJoin: _allowJoin,
-        promote: _promote && _allowJoin && !issue.targeted,
+        promote: _promote && _allowJoin && !issue.targeted && !issue.tonTestnet,
+        tonTestnet: issue.tonTestnet,
         draftRevision: _draftRevision,
         chatId: widget.chatId,
         ownerTgUserId: ownerId,
@@ -855,6 +861,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
     _joinLink = '';
     _allowJoin = false;
     _promote = false;
+    _tonTestnet = false;
     widget.onReloadRequired?.call();
     CommunityBadgeCatalog.changed(widget.chatId);
     _draftRevision = 0;
@@ -864,6 +871,21 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       _seriesSource = null;
       _showIssueOptions = false;
     });
+    if (campaign.awaitingTestnetIssue) {
+      CommunityBadgeCampaign? active;
+      try {
+        active = await completeTestnetIssue(context, widget.account, campaign);
+      } catch (error) {
+        if (mounted) showToast(context, _friendlyError(error));
+      }
+      if (!mounted) return;
+      if (active == null) {
+        Navigator.of(context).pop();
+        return;
+      }
+      campaign = active;
+      CommunityBadgeCatalog.changed(campaign.chatId);
+    }
     await _distribute(campaign, justPublished: true);
   }
 
@@ -1619,6 +1641,34 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _distributionControls(),
+        if (badgeTestnetOrigin != null || _tonTestnet)
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              badgeTonText('可升级为 NFT · TON 测试网', 'Optional NFT · TON testnet'),
+            ),
+            subtitle: Text(
+              badgeTestnetOrigin == null
+                  ? badgeTonText(
+                      '此版本未启用测试网。请关闭此选项后发行普通徽章。',
+                      'Testnet is unavailable. Turn off to issue a regular badge.',
+                    )
+                  : badgeTonText(
+                      '发行发送 0.15 测试币，另付网络费。名称与图案将公开。领取免费，升级自选。',
+                      'Issuing sends 0.15 test coins plus network fees. Name and art become public. Free claim, optional upgrade.',
+                    ),
+            ),
+            value: _tonTestnet,
+            onChanged: _creating
+                ? null
+                : (v) {
+                    setState(() {
+                      _tonTestnet = v;
+                      if (v) _promote = false;
+                    });
+                    _scheduleDraftSave();
+                  },
+          ),
         if (widget.username.isEmpty) ...[
           SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
@@ -1633,7 +1683,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
               _scheduleDraftSave();
             },
           ),
-          if (_allowJoin && !_isTargeted)
+          if (_allowJoin && !_isTargeted && !_tonTestnet)
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
               title: Text(AppStrings.t('badgePromote')),
@@ -1908,19 +1958,24 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
           height: 50,
           prominent: true,
           onPressed:
-              _creating || _generatingArtwork || _title.text.trim().isEmpty
+              (_tonTestnet && badgeTestnetOrigin == null) ||
+                  _creating ||
+                  _generatingArtwork ||
+                  _title.text.trim().isEmpty
               ? null
               : _create,
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
-              AppStrings.t(
-                _creating
-                    ? AppStringKeys.communityPassportCreating
-                    : _isTargeted
-                    ? 'badgePublishTargeted'
-                    : 'badgePublish',
-              ),
+              _tonTestnet && !_creating
+                  ? badgeTonText('继续到测试网钱包', 'Continue to testnet wallet')
+                  : AppStrings.t(
+                      _creating
+                          ? AppStringKeys.communityPassportCreating
+                          : _isTargeted
+                          ? 'badgePublishTargeted'
+                          : 'badgePublish',
+                    ),
             ),
           ),
         ),
@@ -2905,7 +2960,7 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
       if (userId == null) {
         throw const CommunityPassportException('invalid_user');
       }
-      if (campaign.isTargeted) {
+      if (campaign.isTargeted || campaign.tonTestnet) {
         final bound =
             await (widget.account?.authorize() ??
                 ResourceController.shared.bindOwnerAutomatically(
@@ -2922,7 +2977,9 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
           }
         }
         if (!current()) return;
-        await CommunityPassportApi.checkRecipient(widget.token, userId);
+        if (campaign.isTargeted) {
+          await CommunityPassportApi.checkRecipient(widget.token, userId);
+        }
         if (!current()) return;
       }
       final membership = await verifyCurrentUserChatMembership(
@@ -2960,6 +3017,7 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
         token: widget.token,
         tgUserId: userId,
         targeted: campaign.isTargeted,
+        tonTestnet: campaign.tonTestnet,
       );
       if (!mounted || !current()) return;
       setState(() {
@@ -3155,6 +3213,17 @@ class _CommunityBadgeClaimViewState extends State<CommunityBadgeClaimView> {
                     ),
                   ),
                   const SizedBox(height: 18),
+                  if (campaign.tonTestnet)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        badgeTonText(
+                          'TON 测试网 · 免费领取，之后可自愿升级为 NFT。',
+                          'TON testnet · Claim free. Upgrade to NFT later if you wish.',
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
                   if (campaign.isTargeted) ...[
                     Text(
                       AppStrings.t('badgeTargetedNotice'),
@@ -3566,6 +3635,14 @@ class _CommunityBadgeShareViewState extends State<CommunityBadgeShareView> {
           },
           label: AppStrings.t(AppStringKeys.communityPassportShareLink),
         ),
+        if (widget.claim != null &&
+            _ownershipReady &&
+            widget.campaign.tonTestnet)
+          BadgeTestnetButton(
+            claim: widget.claim!,
+            account: widget.account,
+            publicView: !_canManage,
+          ),
         if (widget.claim != null && _ownershipReady && _canManage) ...[
           const SizedBox(height: 10),
           NavoGlassButton(

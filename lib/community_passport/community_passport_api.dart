@@ -351,9 +351,11 @@ class CommunityPassportApi {
     String joinLink = '',
     CommunityBadgePurpose purpose = CommunityBadgePurpose.custom,
     bool isTargeted = false,
+    bool tonTestnet = false,
     String? seriesSourceId,
   }) async {
     final raw = await _studioCall('center-issue', ownerTgUserId, {
+      if (tonTestnet) 'ton_testnet': true,
       'issue_request_id': requestId,
       'allow_join': allowJoin,
       'promote': promote,
@@ -433,16 +435,45 @@ class CommunityPassportApi {
     }
   }
 
+  static Future<Uri> testnetLaunch({
+    required String token,
+    required int userId,
+    required bool issue,
+  }) async {
+    final origin = badgeTestnetOrigin;
+    if (origin == null || token.isEmpty) {
+      throw const CommunityPassportException('testnet_disabled');
+    }
+    final result = _resultMap(
+      await _studioCall('ton-launch', userId, {
+        'token': token,
+        'tg_user_id': userId,
+        'issue': issue,
+      }),
+    );
+    final ticket = result['ticket'];
+    if (ticket is! String || !RegExp(r'^[0-9a-f-]{72}$').hasMatch(ticket)) {
+      throw const CommunityPassportException('invalid_response');
+    }
+    return origin.replace(
+      path: '/pass.html',
+      queryParameters: {(issue ? 'token' : 'claim'): token},
+      fragment: 'ton=$ticket',
+    );
+  }
+
   static Future<CommunityBadgeClaim> claim({
     required String token,
     required int tgUserId,
     bool targeted = false,
+    bool tonTestnet = false,
   }) async {
-    if (targeted) {
-      final raw = await _studioCall('targeted-claim', tgUserId, {
-        'token': token,
-        'tg_user_id': tgUserId,
-      });
+    if (targeted || tonTestnet) {
+      final raw = await _studioCall(
+        tonTestnet ? 'ton-claim' : 'targeted-claim',
+        tgUserId,
+        {'token': token, 'tg_user_id': tgUserId},
+      );
       return CommunityBadgeClaim.fromJson(_resultMap(raw));
     }
     final raw = await ResourceApi.callRpc('claim_community_badge', {

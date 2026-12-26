@@ -16,6 +16,7 @@ import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../theme/app_theme.dart';
 import 'badge_account.dart';
+import 'badge_ton.dart';
 import 'community_badge_actions.dart';
 import 'community_badge_card.dart';
 import 'community_badge_engagement.dart';
@@ -205,6 +206,8 @@ class _CommunityBadgePostClaimActionsState
         const SizedBox(height: 8),
         if (widget.account != null)
           Text(widget.account!.name, textAlign: TextAlign.center),
+        if (widget.claim.campaign.tonTestnet)
+          BadgeTestnetButton(claim: widget.claim, account: widget.account),
         CheckboxListTile(
           value: _story,
           onChanged: editable
@@ -644,6 +647,8 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
               ),
             ),
             const SizedBox(height: 16),
+            if (claim.campaign.tonTestnet)
+              BadgeTestnetButton(claim: claim, account: widget.account),
             if (!claim.campaign.isTargeted && claim.campaign.isAvailable) ...[
               NavoGlassButton(
                 onPressed: () => shareCommunityBadgeClaimLink(

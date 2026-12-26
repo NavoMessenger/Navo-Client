@@ -312,6 +312,41 @@ void main() {
     },
   );
 
+  testWidgets(
+    'pending NFT stays in the issued tab without refreshing ordinary cards',
+    (tester) async {
+      final (_, session) = await _mount(
+        tester,
+        BadgeCenterPage.fromJson({
+          'data': [
+            {
+              'id': 'nft',
+              'badge_title': 'Test release',
+              'chat_id': -123,
+              'supply': 10,
+              'status': 'paused',
+              'ton_testnet': true,
+            },
+            {
+              'id': 'normal',
+              'badge_title': 'Ordinary release',
+              'chat_id': -123,
+              'supply': 10,
+              'status': 'active',
+            },
+          ],
+        }),
+      );
+      expect(find.text('Ordinary release'), findsOneWidget);
+      expect(find.textContaining('TON '), findsOneWidget);
+      _menu<String>(tester).onSelected!('paused');
+      await tester.pump();
+      expect(find.text('Ordinary release'), findsNothing);
+      expect(find.text('Test release'), findsOneWidget);
+      expect(session.pages, hasLength(1));
+    },
+  );
+
   testWidgets('expiry leaves pagination intact without a network refresh', (
     tester,
   ) async {
