@@ -601,6 +601,9 @@ abstract final class AppStringKeys {
   static const appLocaleTurkish = 'appLocaleTurkish';
   static const appLocaleUkrainian = 'appLocaleUkrainian';
   static const appLocaleVietnamese = 'appLocaleVietnamese';
+  static const archiveCollapse = 'archiveCollapse';
+  static const archiveExpand = 'archiveExpand';
+  static const archiveTitle = 'archiveTitle';
   static const archivedChatsGroupAssistant = 'archivedChatsGroupAssistant';
   static const audioSearchChatTab = 'audioSearchChatTab';
   static const audioSearchFailed = 'audioSearchFailed';
@@ -3809,6 +3812,8 @@ abstract final class AppStringKeys {
   static const themeUnreadCountShowActual = 'themeUnreadCountShowActual';
   static const themeUnreadMessageCount = 'themeUnreadMessageCount';
   static const topicChatAllFilter = 'topicChatAllFilter';
+  static const topicRailTop = 'topicRailTop';
+  static const topicRailSide = 'topicRailSide';
   static const topicChatAllTopics = 'topicChatAllTopics';
   static const topicChatAwaitingYourPost = 'topicChatAwaitingYourPost';
   static const topicChatBeKindPrompt = 'topicChatBeKindPrompt';

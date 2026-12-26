@@ -171,6 +171,7 @@ import 'sticker_item.dart';
 import 'sticker_viewer.dart';
 import 'swipe_reply.dart';
 import 'telegram_link_parser.dart';
+import 'topic_rail.dart';
 import 'transcript_extent_cache.dart';
 import 'conversation_bottom_mode_host.dart';
 import 'conversation_session_controller.dart';
@@ -591,15 +592,10 @@ class _ChatViewState extends State<ChatView>
   int? _lastNewestMessageId;
   int _liveNewMessageCount = 0;
 
-  /// Channel direct-message conversations can be browsed as a compact
-  /// horizontal strip or as the taller sender rail used by the desktop
-  /// client.  Keep this local to the view so switching layout never changes
-  /// the selected topic or the message history.
-  bool _dmTopicsVertical = false;
+  late bool _dmTopicsVertical;
+  bool _requestedForumRail = false;
   bool _topicLayoutEnabled = false;
   final ValueNotifier<int> _topicLayoutRevision = ValueNotifier<int>(0);
-  final ValueNotifier<int> _topicItemsRevision = ValueNotifier<int>(0);
-  String _topicItemsSignature = '';
 
   /// 初始定位尚未完全落定（打开聊天后 ~0.5s 内的多轮 settle）。
   /// 期间禁止滚动触发加载/自动翻译，避免消息合并/气泡高度变化
@@ -645,7 +641,11 @@ class _ChatViewState extends State<ChatView>
     );
     _accountSlot = TdClient.shared.activeSlot;
     _forumTopicsModeOverride = widget.forumTopicsMode;
-    _dmTopicsVertical = widget.topicRailVertical ?? !isDesktopPlatform;
+    _dmTopicsVertical = context.read<ThemeController>().topicRailVertical(
+      _accountSlot,
+      widget.chatId,
+      fallback: widget.topicRailVertical ?? !isDesktopPlatform,
+    );
     // A normal chat open must follow the current unread policy. Restoring an
     // old in-process viewport here made chats with no/very few unread messages
     // appear in the middle of history. Explicit links remain exact targets.
@@ -773,6 +773,13 @@ class _ChatViewState extends State<ChatView>
   @override
   void didUpdateWidget(covariant ChatView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.topicRailVertical != widget.topicRailVertical) {
+      _dmTopicsVertical = context.read<ThemeController>().topicRailVertical(
+        _accountSlot,
+        widget.chatId,
+        fallback: widget.topicRailVertical ?? !isDesktopPlatform,
+      );
+    }
     final threadChanged = oldWidget.messageThreadId != widget.messageThreadId;
     final targetChanged = oldWidget.initialMessageId != widget.initialMessageId;
     if (!threadChanged && !targetChanged) return;
@@ -1146,11 +1153,6 @@ class _ChatViewState extends State<ChatView>
       _topicLayoutEnabled = topicLayoutEnabled;
       _topicLayoutRevision.value++;
     }
-    final signature = _topicSignature();
-    if (signature != _topicItemsSignature) {
-      _topicItemsSignature = signature;
-      _topicItemsRevision.value++;
-    }
     if (_initialMessageId == null &&
         !_autoOpenedForumTopic &&
         (_forumTopicsModeOverride ?? _vm.isForum) &&
@@ -1266,13 +1268,6 @@ class _ChatViewState extends State<ChatView>
         _vm.onInitialContentRevealed,
         isCurrent: () => mounted && _initialRevealed,
       );
-      TransitionIdleWork.shared.enqueue(() {
-        if (_vm.isThreadMode) {
-          unawaited(
-            ForumTopicController.shared.ensurePermissions(widget.chatId),
-          );
-        }
-      }, isCurrent: () => mounted && _initialRevealed);
       TransitionIdleWork.shared.enqueue(() {
         if (AdConfig.ownerAdsEnabled) unawaited(_ownerAds.ensureLoaded());
       }, isCurrent: () => mounted && _initialRevealed);
@@ -1649,7 +1644,6 @@ class _ChatViewState extends State<ChatView>
     _vm.outgoingThemeMotion.removeListener(_animateOutgoingTheme);
     _themeBubbleMotion?.dispose();
     _topicLayoutRevision.dispose();
-    _topicItemsRevision.dispose();
     _gifPlayback.dispose();
     _inlineEmojiPlayback.dispose();
     _selection.dispose();
@@ -3405,10 +3399,7 @@ class _ChatViewState extends State<ChatView>
                     children: [
                       Positioned.fill(
                         child: ListenableBuilder(
-                          listenable: Listenable.merge([
-                            _topicLayoutRevision,
-                            _topicItemsRevision,
-                          ]),
+                          listenable: _topicLayoutRevision,
                           builder: (context, _) => _dmConversationArea(),
                         ),
                       ),
@@ -4172,21 +4163,13 @@ class _ChatViewState extends State<ChatView>
     return Column(
       children: [
         header,
-        if (_dmTopicsVertical)
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(width: 78, child: railHost),
-                const SizedBox(width: 4),
-                Expanded(child: conversation),
-              ],
-            ),
-          )
-        else ...[
-          SizedBox(height: 58, child: railHost),
-          Expanded(child: conversation),
-        ],
+        Expanded(
+          child: TopicRailLayout(
+            vertical: _dmTopicsVertical,
+            rail: railHost,
+            conversation: conversation,
+          ),
+        ),
       ],
     );
   }
@@ -4225,171 +4208,261 @@ class _ChatViewState extends State<ChatView>
     },
   );
 
-  String _topicSignature() {
-    if (_vm.isForum) {
-      return ForumTopicController.shared
-          .topicsOf(widget.chatId)
-          .map((t) => '${t.id}:${t.name}:${t.unreadCount}')
-          .join('|');
-    }
-    return _vm.dmTopics
-        .map((t) => '${t.id}:${t.senderName}:${t.unreadCount}')
-        .join('|');
+  void _toggleTopicLayout() {
+    setState(() => _dmTopicsVertical = !_dmTopicsVertical);
+    unawaited(
+      context.read<ThemeController>().saveTopicRailVertical(
+        _accountSlot,
+        widget.chatId,
+        _dmTopicsVertical,
+      ),
+    );
   }
 
+  ForumTopicItem _railTopic(ForumTopicOption option) => ForumTopicItem(
+    id: option.id,
+    name: option.name,
+    iconCustomEmojiId: option.iconCustomEmojiId,
+    iconColor: option.iconColor,
+    isClosed: option.isClosed,
+    isGeneral: option.isGeneral,
+    isHidden: option.isHidden,
+    isPinned: option.isPinned,
+    creatorId: option.creatorId,
+    unreadCount: option.unreadCount,
+  );
+
   Widget _dmTopicRail() {
-    final c = context.colors;
     final isForum = _vm.isForum;
-    final forumTopics = isForum
-        ? ForumTopicController.shared
-              .topicsOf(widget.chatId)
-              .where((t) => !(t.isGeneral && t.isHidden))
-              .toList()
-        : const <ForumTopicItem>[];
-    final hasTopics = isForum
-        ? forumTopics.isNotEmpty
-        : _vm.dmTopics.isNotEmpty;
-    if (!hasTopics &&
-        (isForum
-            ? !ForumTopicController.shared.isLoading(widget.chatId)
-            : !_vm.dmTopicsLoading)) {
+    final controller = ForumTopicController.shared;
+    final id = widget.chatId;
+    final requesting = isForum && !_requestedForumRail;
+    if (requesting) {
+      _requestedForumRail = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_canSelectTopic) return;
-        if (isForum) {
-          unawaited(ForumTopicController.shared.load(widget.chatId));
-        } else if (_vm.dmTopics.isEmpty) {
-          unawaited(_vm.loadDirectMessagesTopics());
+        if (!mounted ||
+            !_canSelectTopic ||
+            TdClient.shared.activeSlot != _accountSlot) {
+          return;
         }
+        unawaited(controller.load(id));
+        unawaited(controller.ensurePermissions(id));
       });
     }
-    // “全部” is the aggregate view for both forum groups and channel-DM
-    // groups.  Checking only isDirectMessagesTopic incorrectly kept this tab
-    // active for every forum thread.
-    final allSelected = !_vm.isThreadMode;
-    final items = <Widget>[
-      Tooltip(
-        message: Localizations.localeOf(context).languageCode == 'zh'
-            ? (_dmTopicsVertical ? '横向排列' : '竖向排列')
-            : (_dmTopicsVertical ? 'Horizontal layout' : 'Vertical layout'),
-        child: NavoGlassIconButton(
-          icon: AppIcon(
-            _dmTopicsVertical ? HeroAppIcons.bars : HeroAppIcons.tableColumns,
-            size: 20,
-            color: c.textPrimary,
-          ),
-          onPressed: () =>
-              setState(() => _dmTopicsVertical = !_dmTopicsVertical),
-        ),
-      ),
-      _dmTopicItem(
-        title: AppStrings.t(AppStringKeys.topicChatAllTopics),
-        photo: null,
-        selected: allSelected,
-        unread: 0,
-        onTap: _openTopicOverview,
-      ),
-      if (isForum)
-        ...forumTopics.map(
-          (topic) => _dmTopicItem(
+    final useCache = controller.hasPage(id) && !controller.hasSearch(id);
+    final topics = !isForum
+        ? const <ForumTopicItem>[]
+        : useCache
+        ? controller.topicsOf(id).where((t) => !t.isHidden).toList()
+        : [
+            for (final t in _vm.forumTopics)
+              if (!t.isHidden) _railTopic(t),
+          ];
+    final senders = _vm.dmTopics.toList(growable: false);
+    final count = isForum ? topics.length : senders.length;
+    final more = isForum && useCache && controller.canLoadMore(id);
+    final create =
+        isForum &&
+        (controller.canCreateTopics(id) || controller.canManageTopics(id));
+    final retry =
+        count == 0 &&
+        (isForum
+            ? !requesting &&
+                  !useCache &&
+                  !controller.isLoading(id) &&
+                  !_vm.forumTopicsLoading
+            : !_vm.dmTopicsLoading);
+    return TopicRail(
+      vertical: _dmTopicsVertical,
+      onToggle: _toggleTopicLayout,
+      itemCount: 1 + count + (more || retry ? 1 : 0) + (create ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == 0) {
+          return _dmTopicItem(
+            title: AppStrings.t(AppStringKeys.topicChatAllTopics),
+            icon: AppIcon(
+              HeroAppIcons.solidMessage,
+              color: context.colors.action,
+              size: 23,
+            ),
+            selected: !_vm.isThreadMode,
+            onTap: _openTopicOverview,
+          );
+        }
+        if (index <= count) {
+          if (!isForum) {
+            final sender = senders[index - 1];
+            final name = sender.senderName.isEmpty
+                ? AppStrings.t(AppStringKeys.topicChatTopicTitle)
+                : sender.senderName;
+            return _dmTopicItem(
+              title: name,
+              icon: PhotoAvatar(
+                title: name,
+                photo: sender.senderPhoto,
+                size: 27,
+              ),
+              selected:
+                  _vm.isDirectMessagesTopic && _vm.messageThreadId == sender.id,
+              unread: sender.unreadCount,
+              marked: sender.isMarkedAsUnread,
+              onTap: () => _openTopicMode(sender.id),
+              onMenu: (_) => unawaited(_showDmTopicActions(sender)),
+            );
+          }
+          final topic = topics[index - 1];
+          return _dmTopicItem(
             title: topic.name,
-            photo: null,
+            icon: _topicIcon(
+              topic.iconCustomEmojiId,
+              topic.iconColor,
+              topic.isGeneral,
+              context.colors,
+            ),
             selected: _vm.isThreadMode && _vm.messageThreadId == topic.id,
             unread: topic.unreadCount,
+            marked: controller.isLocallyUnread(id, topic.id),
             onTap: () => _switchTopic(topic.id),
-          ),
-        )
-      else
-        ..._vm.dmTopics.map(
-          (topic) => _dmTopicItem(
-            title: topic.senderName.isEmpty
-                ? AppStrings.t(AppStringKeys.topicChatTopicTitle)
-                : topic.senderName,
-            photo: topic.senderPhoto,
-            selected:
-                _vm.isDirectMessagesTopic && _vm.messageThreadId == topic.id,
-            unread: topic.unreadCount,
-            onTap: () => _openTopicMode(topic.id),
-          ),
-        ),
-    ];
-    return glassSurface(
-      semantic: GlassSemantic.control,
-      borderRadius: BorderRadius.circular(AppRadius.card),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      child: _dmTopicsVertical
-          ? ScrollConfiguration(
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: false),
-              child: ListView(
-                padding: EdgeInsets.zero,
-                primary: false,
-                children: items,
-              ),
-            )
-          : ListView(
-              scrollDirection: Axis.horizontal,
-              padding: EdgeInsets.zero,
-              children: items,
+            onMenu: (anchor) =>
+                unawaited(_showForumTopicActions(topic.id, anchor: anchor)),
+          );
+        }
+        if (index == count + 1 && (more || retry)) {
+          return _dmTopicItem(
+            title: AppStrings.t(
+              !more || controller.loadMoreFailed(id)
+                  ? AppStringKeys.startupRetry
+                  : AppStringKeys.giftWallLoadMore,
             ),
+            icon: AppIcon(
+              HeroAppIcons.arrowsRotate,
+              size: 19,
+              color: context.colors.action,
+            ),
+            selected: false,
+            onTap: () {
+              if (!isForum) {
+                unawaited(_vm.loadDirectMessagesTopics());
+              } else if (more) {
+                unawaited(controller.loadMore(id));
+              } else {
+                unawaited(controller.load(id, refresh: true));
+              }
+            },
+          );
+        }
+        return _dmTopicItem(
+          title: AppStrings.t(AppStringKeys.forumTopicCreateTitle),
+          icon: AppIcon(
+            HeroAppIcons.plus,
+            size: 20,
+            color: context.colors.action,
+          ),
+          selected: false,
+          onTap: () => unawaited(_createTopicFromTabs()),
+        );
+      },
     );
   }
 
   Widget _dmTopicItem({
     required String title,
-    required TdFileRef? photo,
+    required Widget icon,
     required bool selected,
-    required int unread,
+    int unread = 0,
+    bool marked = false,
     required VoidCallback onTap,
+    ValueChanged<Rect?>? onMenu,
   }) {
     final c = context.colors;
-    final item = GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        width: _dmTopicsVertical ? 66 : null,
-        constraints: _dmTopicsVertical
-            ? const BoxConstraints(minHeight: 52)
-            : const BoxConstraints(minWidth: 78),
-        margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        decoration: BoxDecoration(
-          color: selected ? context.colors.action.withValues(alpha: .16) : null,
-          borderRadius: BorderRadius.circular(AppRadius.control),
+    final indicator = unread > 0
+        ? Badge(label: Text(unread > 999 ? '999+' : '$unread'))
+        : marked
+        ? const Badge()
+        : null;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          onLongPress: onMenu == null ? null : () => onMenu(null),
+          onSecondaryTapDown: onMenu == null
+              ? null
+              : (details) => onMenu(details.globalPosition & Size.zero),
+          child: Container(
+            constraints: _dmTopicsVertical
+                ? const BoxConstraints(minHeight: 56)
+                : const BoxConstraints(minWidth: 62),
+            margin: const EdgeInsets.all(2),
+            padding: EdgeInsets.symmetric(
+              horizontal: _dmTopicsVertical ? 2 : 8,
+              vertical: 5,
+            ),
+            decoration: BoxDecoration(
+              color: selected ? c.action.withValues(alpha: .13) : null,
+              borderRadius: BorderRadius.circular(AppRadius.control),
+            ),
+            child: _dmTopicsVertical
+                ? Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: double.infinity,
+                        height: 28,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            icon,
+                            if (indicator != null)
+                              PositionedDirectional(
+                                end: 0,
+                                top: 0,
+                                child: indicator,
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyle.tiny(
+                          selected ? c.action : c.textPrimary,
+                        ),
+                      ),
+                    ],
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      icon,
+                      const SizedBox(width: 6),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 150),
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.callout(
+                            selected ? c.action : c.textPrimary,
+                          ),
+                        ),
+                      ),
+                      if (indicator != null) ...[
+                        const SizedBox(width: 5),
+                        indicator,
+                      ],
+                    ],
+                  ),
+          ),
         ),
-        child: _dmTopicsVertical
-            ? Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  PhotoAvatar(title: title, photo: photo, size: 27),
-                  const SizedBox(height: 3),
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.tiny(c.textPrimary),
-                  ),
-                ],
-              )
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PhotoAvatar(title: title, photo: photo, size: 27),
-                  const SizedBox(width: 6),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 150),
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyle.callout(c.textPrimary),
-                    ),
-                  ),
-                ],
-              ),
       ),
     );
-    return unread > 0 ? Badge(label: Text('$unread'), child: item) : item;
   }
 
   Widget _composerArea() {
@@ -5476,7 +5549,9 @@ class _ChatViewState extends State<ChatView>
   /// route.  The model clears the old reply target before loading the shared
   /// transcript scope, so the composer remains stable.
   void _openTopicOverview() {
-    if (!_canSelectTopic || !_vm.isThreadMode) return;
+    if (!_canSelectTopic) return;
+    _autoOpenedForumTopic = true;
+    if (!_vm.isThreadMode) return;
     unawaited(_switchThreadInPlace(null));
   }
 
@@ -5527,44 +5602,20 @@ class _ChatViewState extends State<ChatView>
     _onModel();
   }
 
-  String _forumTopicTitle(int threadId) {
-    final item = ForumTopicController.shared.topicOf(widget.chatId, threadId);
-    if (item != null) return item.name;
-    for (final topic in _vm.forumTopics) {
-      if (topic.id == threadId) return topic.name;
-    }
-    return _vm.peerTitle;
-  }
-
   /// 话题标签切换只替换当前模型的历史范围，保留同一个聊天窗口。
   void _switchTopic(int threadId) {
     if (threadId == _vm.messageThreadId) return;
     unawaited(_switchThreadInPlace(threadId));
   }
 
-  ForumTopicItem? _defaultForumTopic(List<ForumTopicItem> topics) {
-    if (topics.isEmpty) return null;
-    for (final topic in topics) {
-      if (topic.isGeneral) return topic;
-    }
-    for (final topic in topics) {
-      if (topic.unreadCount > 0 ||
-          ForumTopicController.shared.isLocallyUnread(
-            widget.chatId,
-            topic.id,
-          )) {
-        return topic;
-      }
-    }
-    return topics.first;
-  }
-
   ForumTopicOption? _defaultForumTopicOption(List<ForumTopicOption> topics) {
-    if (topics.isEmpty) return null;
+    ForumTopicOption? first;
     for (final topic in topics) {
+      if (topic.isHidden) continue;
       if (topic.isGeneral) return topic;
+      first ??= topic;
     }
-    return topics.first;
+    return first;
   }
 
   /// 消息模式 → 话题模式：切换后直接进入默认话题，输入框即可发言。
@@ -5582,13 +5633,6 @@ class _ChatViewState extends State<ChatView>
     _autoOpenedForumTopic = false;
     setState(() {});
     _onModel();
-  }
-
-  void _openForumTopicsOverview() {
-    _forumTopicsModeOverride = true;
-    _autoOpenedForumTopic = true;
-    unawaited(_switchThreadInPlace(null));
-    if (mounted) setState(() {});
   }
 
   /// 话题模式 → 消息模式：平铺显示所有消息。
@@ -5610,176 +5654,16 @@ class _ChatViewState extends State<ChatView>
 
   /// 聊天窗口内的“新建话题”：创建成功后直接切到新话题发言。
   Future<void> _createTopicFromTabs() async {
+    int? createdId;
     final created = await showForumTopicEditSheet(
       context,
       chatId: widget.chatId,
+      onCreated: (id) => createdId = id,
     );
-    if (!mounted || !created) return;
-    final controller = ForumTopicController.shared;
-    await controller.load(widget.chatId, refresh: true);
-    if (!mounted) return;
-    final topics = controller
-        .topicsOf(widget.chatId)
-        .where((t) => !t.isGeneral)
-        .toList();
-    if (topics.isEmpty) return;
-    // 新话题 order 最大，排序后位于非 General 首位。
-    _switchTopic(topics.first.id);
-  }
-
-  /// 话题模式下的顶部话题标签条：点标签切换话题（管理员可新建话题）；
-  /// 模式切换统一走右上角 #（话题模式 ↔ 消息模式）。
-  Widget _forumTopicTabStrip(AppColors c) {
-    final controller = context.watch<ForumTopicController>();
-    var topics = controller
-        .topicsOf(widget.chatId)
-        .where((t) => !(t.isGeneral && t.isHidden))
-        .toList();
-    if (topics.isEmpty) {
-      // 控制器未加载时的兜底：用 VM 已拉取的话题列表渲染，并触发控制器加载。
-      if (_vm.forumTopics.isNotEmpty) {
-        topics = [
-          for (final t in _vm.forumTopics)
-            ForumTopicItem(
-              id: t.id,
-              name: t.name,
-              iconCustomEmojiId: t.iconCustomEmojiId,
-              iconColor: t.iconColor,
-              isGeneral: t.isGeneral,
-              isClosed: t.isClosed,
-              isHidden: t.isHidden,
-              isPinned: t.isPinned,
-              creatorId: t.creatorId,
-            ),
-        ];
-      }
-      // 构建阶段不能同步触发 notifyListeners（load 开头会 notify），
-      // 延后到本帧结束再加载。
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(controller.load(widget.chatId));
-      });
+    if (!mounted || !created || TdClient.shared.activeSlot != _accountSlot) {
+      return;
     }
-    return SizedBox(
-      height: 42,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-        children: [
-          for (final topic in topics) ...[
-            _topicTabChip(
-              c,
-              topic: topic,
-              onTap: () => _switchTopic(topic.id),
-              onMenu: (anchor) => _showTopicChipMenu(topic, anchor),
-            ),
-            const SizedBox(width: 6),
-          ],
-          if (controller.canCreateTopics(widget.chatId)) ...[
-            _topicTabChip(
-              c,
-              createTopic: true,
-              onTap: () => unawaited(_createTopicFromTabs()),
-            ),
-            const SizedBox(width: 6),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _topicTabChip(
-    AppColors c, {
-    ForumTopicItem? topic,
-    bool createTopic = false,
-    required VoidCallback onTap,
-    void Function(Rect? anchor)? onMenu,
-  }) {
-    final selected =
-        !createTopic && topic != null && topic.id == _vm.messageThreadId;
-    final hasUnread =
-        topic != null &&
-        (topic.unreadCount > 0 ||
-            ForumTopicController.shared.isLocallyUnread(
-              widget.chatId,
-              topic.id,
-            ));
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      onLongPress: onMenu == null ? null : () => onMenu(null),
-      onSecondaryTapDown: onMenu != null
-          ? (details) => onMenu(
-              Rect.fromLTWH(
-                details.globalPosition.dx,
-                details.globalPosition.dy,
-                0,
-                0,
-              ),
-            )
-          : null,
-      child: Container(
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: selected
-              ? context.colors.action.withValues(alpha: 0.2)
-              : c.groupedBackground,
-          borderRadius: BorderRadius.circular(AppRadius.card),
-          border: Border.all(
-            color: selected ? context.colors.action : c.divider,
-            width: selected ? 1.2 : 1,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (createTopic)
-              AppIcon(
-                HeroAppIcons.plus,
-                size: 15,
-                color: selected ? context.colors.action : c.textSecondary,
-              )
-            else if (topic!.iconCustomEmojiId != 0)
-              CustomEmojiView(
-                id: topic.iconCustomEmojiId,
-                size: 16,
-                loop: false,
-              )
-            else
-              AppIcon(
-                HeroAppIcons.hashtag,
-                size: 15,
-                color: selected ? context.colors.action : c.textSecondary,
-              ),
-            const SizedBox(width: 6),
-            Text(
-              createTopic
-                  ? AppStrings.t(AppStringKeys.forumTopicCreateTitle)
-                  : topic!.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyle.footnote(
-                selected ? context.colors.action : c.textPrimary,
-                weight: selected
-                    ? AppTextWeight.semibold
-                    : AppTextWeight.regular,
-              ),
-            ),
-            if (hasUnread) ...[
-              const SizedBox(width: 5),
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: context.colors.action,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
+    if (createdId case final id?) _switchTopic(id);
   }
 
   Future<void> _showTopicSelector() async {
@@ -5802,8 +5686,10 @@ class _ChatViewState extends State<ChatView>
       }
     }
     if (!mounted) return;
-    final topics = isDm ? _vm.dmTopics : _vm.forumTopics;
-    if (topics.isEmpty) {
+    final senders = _vm.dmTopics.toList();
+    final forums = _vm.forumTopics.where((t) => !t.isHidden).toList();
+    final topics = isDm ? senders : forums;
+    if (topics.isEmpty && !_vm.isThreadMode) {
       showToast(
         context,
         _vm.dmTopicsLoading || _vm.forumTopicsLoading
@@ -5820,17 +5706,13 @@ class _ChatViewState extends State<ChatView>
         child: ListView.separated(
           shrinkWrap: true,
           padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-          itemCount: topics.length + (isDm ? 0 : 1),
+          itemCount: topics.length + 1,
           separatorBuilder: (_, _) =>
               Divider(height: 1, indent: 56, color: c.divider),
           itemBuilder: (_, index) {
-            final all = !isDm && index == 0;
-            final dmTopic = isDm ? _vm.dmTopics[index] : null;
-            final forumTopic = all
-                ? null
-                : isDm
-                ? null
-                : _vm.forumTopics[index - 1];
+            final all = index == 0;
+            final dmTopic = isDm && !all ? senders[index - 1] : null;
+            final forumTopic = !isDm && !all ? forums[index - 1] : null;
             return ListTile(
               leading: dmTopic != null
                   ? PhotoAvatar(
@@ -5854,8 +5736,14 @@ class _ChatViewState extends State<ChatView>
                 overflow: TextOverflow.ellipsis,
                 style: AppTextStyle.bodyLarge(c.textPrimary),
               ),
-              trailing: dmTopic != null && dmTopic.unreadCount > 0
-                  ? UnreadBadge(count: dmTopic.unreadCount, muted: false)
+              selected: all
+                  ? !_vm.isThreadMode
+                  : _vm.messageThreadId == (dmTopic?.id ?? forumTopic?.id),
+              trailing:
+                  (dmTopic?.unreadCount ?? forumTopic?.unreadCount ?? 0) > 0
+                  ? UnreadBadge(
+                      count: dmTopic?.unreadCount ?? forumTopic!.unreadCount,
+                    )
                   : null,
               onLongPress: dmTopic == null
                   ? (forumTopic != null && !all
@@ -5875,7 +5763,7 @@ class _ChatViewState extends State<ChatView>
                 } else if (forumTopic != null) {
                   _switchTopic(forumTopic.id);
                 } else {
-                  _openTopicMode();
+                  _openTopicOverview();
                 }
               },
             );
@@ -5891,7 +5779,7 @@ class _ChatViewState extends State<ChatView>
   }
 
   /// 论坛话题的会话级操作（与话题列表行菜单同一套）。
-  Future<void> _showForumTopicActions(int topicId) async {
+  Future<void> _showForumTopicActions(int topicId, {Rect? anchor}) async {
     final chatId = widget.chatId;
     final controller = ForumTopicController.shared;
     var item = controller.topicOf(chatId, topicId);
@@ -5904,52 +5792,20 @@ class _ChatViewState extends State<ChatView>
         }
       }
       if (option == null) return;
-      item = ForumTopicItem(
-        id: option.id,
-        name: option.name,
-        iconCustomEmojiId: option.iconCustomEmojiId,
-        iconColor: option.iconColor,
-        isClosed: option.isClosed,
-        isGeneral: option.isGeneral,
-        isHidden: option.isHidden,
-        isPinned: option.isPinned,
-        creatorId: option.creatorId,
-      );
+      item = _railTopic(option);
     }
     await controller.ensurePermissions(chatId);
     if (!mounted) return;
     await showForumTopicMenu(
       context,
-      anchor: null,
+      anchor: anchor,
       chatId: chatId,
       topic: item,
       canManage: controller.canManageTopic(chatId, item),
       canEditOwn: controller.isTopicCreator(chatId, item),
       onDeleted: () {
-        if (_vm.isThreadMode && _vm.messageThreadId == topicId) {
-          unawaited(Navigator.of(context).maybePop());
-        }
+        if (mounted && _vm.messageThreadId == topicId) _openTopicOverview();
       },
-    );
-  }
-
-  /// 话题标签条上的长按/右键菜单：编辑、置顶、免打扰、删除等。
-  void _showTopicChipMenu(ForumTopicItem topic, Rect? anchor) {
-    final controller = ForumTopicController.shared;
-    unawaited(
-      showForumTopicMenu(
-        context,
-        anchor: anchor,
-        chatId: widget.chatId,
-        topic: topic,
-        canManage: controller.canManageTopic(widget.chatId, topic),
-        canEditOwn: controller.isTopicCreator(widget.chatId, topic),
-        onDeleted: () {
-          if (_vm.isThreadMode && _vm.messageThreadId == topic.id) {
-            unawaited(Navigator.of(context).maybePop());
-          }
-        },
-      ),
     );
   }
 
@@ -6095,11 +5951,21 @@ class _ChatViewState extends State<ChatView>
         size: 24,
       );
     }
-    final iconId = topic?.iconCustomEmojiId ?? 0;
+    return _topicIcon(
+      topic?.iconCustomEmojiId ?? 0,
+      topic?.iconColor ?? 0,
+      topic?.isGeneral ?? false,
+      c,
+    );
+  }
+
+  Widget _topicIcon(int iconId, int rawColor, bool general, AppColors c) {
+    if (general) {
+      return AppIcon(HeroAppIcons.hashtag, color: c.textSecondary, size: 22);
+    }
     if (iconId != 0) {
       return CustomEmojiView(id: iconId, size: 24, loop: false);
     }
-    final rawColor = topic?.iconColor ?? 0;
     final color = rawColor == 0
         ? c.textSecondary
         : Color(0xFF000000 | (rawColor & 0xFFFFFF));

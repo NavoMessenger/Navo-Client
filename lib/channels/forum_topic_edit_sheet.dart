@@ -62,6 +62,7 @@ Future<bool> showForumTopicEditSheet(
   BuildContext context, {
   required int chatId,
   ForumTopicItem? topic,
+  ValueChanged<int>? onCreated,
 }) async {
   final controller = ForumTopicController.shared;
   var result = false;
@@ -76,6 +77,7 @@ Future<bool> showForumTopicEditSheet(
         child: _ForumTopicEditBody(
           chatId: chatId,
           topic: topic,
+          onCreated: onCreated,
           onSaved: () => result = true,
           onAction: (saved) async {
             if (saved) result = true;
@@ -97,12 +99,14 @@ class _ForumTopicEditBody extends StatefulWidget {
     required this.chatId,
     required this.topic,
     required this.onSaved,
+    this.onCreated,
     required this.onAction,
   });
 
   final int chatId;
   final ForumTopicItem? topic;
   final VoidCallback onSaved;
+  final ValueChanged<int>? onCreated;
   final Future<void> Function(bool saved) onAction;
 
   @override
@@ -161,6 +165,7 @@ class _ForumTopicEditBodyState extends State<_ForumTopicEditBody> {
             widget.chatId,
             name,
             iconColor: _color,
+            onCreated: widget.onCreated,
             iconCustomEmojiId: emojiId,
           )
         : await ForumTopicController.shared.editTopic(

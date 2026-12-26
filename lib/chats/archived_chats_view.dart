@@ -8,6 +8,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:navo/components/fixed_page_chrome.dart';
 import 'package:navo/l10n/app_localizations.dart';
@@ -24,15 +25,14 @@ import '../components/ui_components.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
-import '../theme/date_text.dart';
+
 import '../theme/glass_surface_style.dart';
 import '../theme/theme_controller.dart';
 import 'chat_list_context_menu.dart';
-import 'chat_list_view_model.dart';
 import 'chat_list_page_footer.dart';
+import 'chat_list_view_model.dart';
 import 'chat_row_view.dart';
 
-/// Collapsed Archive entry summarizing archived chats.
 class GroupAssistantRow extends StatelessWidget {
   const GroupAssistantRow({
     super.key,
@@ -42,28 +42,70 @@ class GroupAssistantRow extends StatelessWidget {
   final List<ChatSummary> archived;
   final VoidCallback? onClearUnread;
 
-  ChatSummary? get _latest => archived.isEmpty ? null : archived.first;
-  int get _totalUnread => archived.fold(0, (a, c) => a + c.unreadCount);
+  static bool get touchLayout =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+
+  static double height(ThemeController theme) =>
+      theme.archiveCollapsed ? (touchLayout ? 48.0 : 36.0) : theme.rowHeight;
+
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     final theme = context.watch<ThemeController>();
-    final rowHeight = theme.rowHeight;
-    final avatarSize = theme.avatarSize;
+    final c = context.colors;
+    final title = AppStrings.t(AppStringKeys.archiveTitle);
+    if (theme.archiveCollapsed) {
+      return Container(
+        height: height(theme),
+        margin: const EdgeInsets.symmetric(horizontal: 10),
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: c.divider),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AppIcon(
+                HeroAppIcons.archiveBox,
+                size: 18,
+                color: c.textSecondary,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTextStyle.body(c.textSecondary),
+                ),
+              ),
+              AppIcon(
+                HeroAppIcons.next(context),
+                size: 14,
+                color: c.textSecondary,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final unread = archived.fold<int>(0, (sum, chat) => sum + chat.unreadCount);
     return Container(
-      height: rowHeight,
+      height: height(theme),
       color: c.background,
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
       child: Row(
         children: [
           Container(
-            width: avatarSize,
-            height: avatarSize,
+            width: theme.avatarSize,
+            height: theme.avatarSize,
             alignment: Alignment.center,
             decoration: BoxDecoration(color: c.action, shape: BoxShape.circle),
             child: AppIcon(
-              HeroAppIcons.solidMessage,
-              size: theme.scaled(22),
+              HeroAppIcons.archiveBox,
+              size: theme.scaled(24),
               color: c.onAction,
             ),
           ),
@@ -74,43 +116,30 @@ class GroupAssistantRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  AppStrings.t(AppStringKeys.archivedChatsGroupAssistant),
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppTextStyle.bodyLarge(
                     c.textPrimary,
                     weight: AppTextWeight.medium,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
-                ChatPreviewText(
-                  sender: _latest?.title,
-                  message: _latest?.lastMessage ?? '',
+                Flexible(
+                  child: Text(
+                    archived.take(8).map((chat) => chat.title).join(', '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyle.body(c.textSecondary),
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: AppSpacing.md),
-          SizedBox(
-            height: rowHeight,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    DateText.listLabel(_latest?.date ?? 0),
-                    style: AppTextStyle.caption(c.textTertiary),
-                  ),
-                  const Spacer(),
-                  if (_totalUnread > 0)
-                    UnreadBadge(
-                      count: _totalUnread,
-                      muted: true,
-                      onClear: onClearUnread,
-                    ),
-                ],
-              ),
-            ),
-          ),
+          if (unread > 0) ...[
+            const SizedBox(width: AppSpacing.md),
+            UnreadBadge(count: unread, muted: true, onClear: onClearUnread),
+          ],
         ],
       ),
     );
@@ -187,11 +216,12 @@ class _ArchivedChatsViewState extends State<ArchivedChatsView> {
                 ),
                 itemCount: chats.length + (widget.model == null ? 0 : 1),
                 itemBuilder: (context, i) {
-                  if (i == chats.length)
+                  if (i == chats.length) {
                     return ChatListPageFooter(
                       model: widget.model!,
                       archiveOnly: true,
                     );
+                  }
                   final chat = chats[i];
                   final isLast = i == chats.length - 1;
                   final inset = chatListDividerLeadingInset(

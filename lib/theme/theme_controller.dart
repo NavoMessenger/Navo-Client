@@ -887,6 +887,7 @@ class ThemeController extends ChangeNotifier {
       _prefs.getString(_chatFolderTabsPlacementKey),
     );
     _hideSidebarPhone = _prefs.getBool(_hideSidebarPhoneKey) ?? false;
+    _archiveCollapsed = _prefs.getBool(_archiveCollapsedKey) ?? true;
     _hideArchivedChats = _prefs.getBool(_hideArchivedChatsKey) ?? false;
     _hideDeletedAccounts = _prefs.getBool(_hideDeletedAccountsKey) ?? true;
     _showMemberTags = _prefs.getBool(_memberTagsKey) ?? true;
@@ -1010,6 +1011,7 @@ class ThemeController extends ChangeNotifier {
   static const _groupAvatarCircleKey = 'circularGroupAvatars';
   static const _chatFolderTabsPlacementKey = 'chatFolderTabsPlacement';
   static const _hideSidebarPhoneKey = 'hideSidebarPhone';
+  static const _archiveCollapsedKey = 'archiveCollapsed';
   static const _hideArchivedChatsKey = 'hideArchivedChats';
   static const _hideDeletedAccountsKey = 'hideDeletedAccounts';
   static const _memberTagsKey = 'showMemberTags';
@@ -1088,6 +1090,7 @@ class ThemeController extends ChangeNotifier {
   ChatFolderTabsPlacement _chatFolderTabsPlacement =
       ChatFolderTabsPlacement.side;
   late bool _hideSidebarPhone;
+  bool _archiveCollapsed = true;
   bool _hideArchivedChats = false;
   bool _hideDeletedAccounts = true;
   late bool _showMemberTags;
@@ -1162,6 +1165,21 @@ class ThemeController extends ChangeNotifier {
   ChatFolderTabsPlacement get chatFolderTabsPlacement =>
       _chatFolderTabsPlacement;
   bool get hideSidebarPhone => _hideSidebarPhone;
+  // Separate from the server-side view_as_topics and the group opening mode.
+  bool topicRailVertical(int slot, int chatId, {required bool fallback}) =>
+      _prefs.getBool('topicRail.vertical.$slot.$chatId') ?? fallback;
+
+  Future<bool> saveTopicRailVertical(int slot, int chatId, bool vertical) =>
+      _prefs.setBool('topicRail.vertical.$slot.$chatId', vertical);
+
+  bool get archiveCollapsed => _archiveCollapsed;
+  set archiveCollapsed(bool value) {
+    if (_archiveCollapsed == value) return;
+    _archiveCollapsed = value;
+    _prefs.setBool(_archiveCollapsedKey, value);
+    notifyListeners();
+  }
+
   bool get hideArchivedChats => _hideArchivedChats;
   bool get hideDeletedAccounts => _hideDeletedAccounts;
   bool get showMemberTags => _showMemberTags;

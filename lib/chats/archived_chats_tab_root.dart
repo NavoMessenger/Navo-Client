@@ -69,7 +69,7 @@ class _ArchivedChatsTabRootState extends State<ArchivedChatsTabRoot> {
         if (!mounted || generation != _openGeneration) return;
         final topics = controller
             .topicsOf(chat.id)
-            .where((t) => !(t.isGeneral && t.isHidden))
+            .where((t) => !t.isHidden)
             .toList();
         ForumTopicItem? defaultTopic;
         if (topics.isNotEmpty) {

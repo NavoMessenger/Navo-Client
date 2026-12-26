@@ -72,6 +72,9 @@ class _ForumTopicBrowserViewState extends State<ForumTopicBrowserView> {
 
   @override
   void dispose() {
+    if (_searchController.text.isNotEmpty) {
+      unawaited(ForumTopicController.shared.search(_selectedChat.id, ''));
+    }
     _searchController.dispose();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
@@ -99,6 +102,9 @@ class _ForumTopicBrowserViewState extends State<ForumTopicBrowserView> {
         replace: true,
       );
       return;
+    }
+    if (_searchController.text.isNotEmpty) {
+      unawaited(ForumTopicController.shared.search(_selectedChat.id, ''));
     }
     setState(() {
       _selectedChat = chat;

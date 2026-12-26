@@ -18,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../app/bounded_lru_map.dart';
 import '../chat/draft_session_store.dart';
 import '../l10n/app_localizations.dart';
+import '../tdlib/forum_topic_pages.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
@@ -104,7 +105,10 @@ class ForumTopicItem {
 }
 
 class ForumTopicController extends ChangeNotifier {
-  ForumTopicController._();
+  ForumTopicController._() : _client = TdClient.shared;
+
+  @visibleForTesting
+  ForumTopicController.forTesting(this._client);
   static final ForumTopicController shared = ForumTopicController._();
 
   void _notifySafely() {
@@ -120,7 +124,7 @@ class ForumTopicController extends ChangeNotifier {
   static const _maxCachedChats = 24;
   static const _maxCachedSenders = 2048;
 
-  final TdClient _client = TdClient.shared;
+  final TdClient _client;
 
   Future<Map<String, dynamic>> _ownedQuery(
     Map<String, dynamic> request, {
@@ -177,6 +181,8 @@ class ForumTopicController extends ChangeNotifier {
         }, timeout: const Duration(seconds: 2));
         final topic = _parseTopic(raw);
         if (topic == null) throw StateError('invalid forum topic');
+        final existing = topicOf(chatId, topicId);
+        if (existing != null) return existing;
         _rememberTopics(chatId, [...?_byChat[chatId], topic]);
         _notifySafely();
         return topic;
@@ -198,8 +204,9 @@ class ForumTopicController extends ChangeNotifier {
   final Map<int, int> _loadVersions = {};
   final Map<int, bool> _loadingMore = {};
   final Map<int, bool> _loadMoreFailed = {};
-  final Map<int, int> _nextOffsetDate = {};
-  final Map<int, int> _nextOffsetMessageId = {};
+  final Map<int, ForumTopicCursor> _nextPage = {};
+  final Map<int, Set<ForumTopicCursor>> _visitedPages = {};
+  final Map<int, String> _pageQuery = {};
   final Map<int, String> _query = {};
   final Map<int, bool> _canCreate = {};
   final Map<int, bool> _canManage = {};
@@ -266,8 +273,9 @@ class ForumTopicController extends ChangeNotifier {
     _loadVersions.clear();
     _loadingMore.clear();
     _loadMoreFailed.clear();
-    _nextOffsetDate.clear();
-    _nextOffsetMessageId.clear();
+    _nextPage.clear();
+    _visitedPages.clear();
+    _pageQuery.clear();
     _query.clear();
     _canCreate.clear();
     _canManage.clear();
@@ -285,10 +293,11 @@ class ForumTopicController extends ChangeNotifier {
   bool isLoadingMore(int chatId) => _loadingMore[chatId] ?? false;
   bool loadMoreFailed(int chatId) => _loadMoreFailed[chatId] ?? false;
   bool canLoadMore(int chatId) =>
-      (_nextOffsetDate[chatId] ?? 0) > 0 ||
-      (_nextOffsetMessageId[chatId] ?? 0) > 0;
-  String paginationKey(int chatId) =>
-      '${_nextOffsetDate[chatId] ?? 0}:${_nextOffsetMessageId[chatId] ?? 0}';
+      hasPage(chatId) && _nextPage.containsKey(chatId);
+  String paginationKey(int chatId) => _nextPage[chatId]?.toString() ?? '';
+  // A single getForumTopic result and a previous search are not a page.
+  bool hasPage(int chatId) => _pageQuery[chatId] == (_query[chatId] ?? '');
+  bool hasSearch(int chatId) => (_query[chatId] ?? '').isNotEmpty;
   bool canCreateTopics(int chatId) => _canCreate[chatId] ?? false;
   bool canManageTopics(int chatId) => _canManage[chatId] ?? false;
 
@@ -307,7 +316,7 @@ class ForumTopicController extends ChangeNotifier {
 
   Future<void> load(int chatId, {bool refresh = false}) async {
     _ensureSubscribed();
-    if (!refresh && (_byChat.containsKey(chatId) || _loading[chatId] == true)) {
+    if (!refresh && (hasPage(chatId) || _loading[chatId] == true)) {
       _touchChat(chatId);
       return;
     }
@@ -322,8 +331,7 @@ class ForumTopicController extends ChangeNotifier {
       final result = await _fetchTopics(
         chatId,
         query: requestQuery,
-        offsetDate: 0,
-        offsetMessageId: 0,
+        cursor: (0, 0, 0),
       );
       if (version != _loadVersions[chatId] ||
           requestQuery != (_query[chatId] ?? '') ||
@@ -336,8 +344,10 @@ class ForumTopicController extends ChangeNotifier {
       for (final t in result.items) {
         _chatByTopic[t.id] = chatId;
       }
-      _nextOffsetDate[chatId] = result.nextOffsetDate;
-      _nextOffsetMessageId[chatId] = result.nextOffsetMessageId;
+      _pageQuery[chatId] = requestQuery;
+      _visitedPages[chatId] = {(0, 0, 0)};
+      _advancePage(chatId, result.next);
+      _loadMoreFailed[chatId] = false;
       _resolveSenders(chatId);
     } finally {
       if (version == _loadVersions[chatId] &&
@@ -353,40 +363,37 @@ class ForumTopicController extends ChangeNotifier {
     if (_loadingMore[chatId] == true || _loading[chatId] == true) return;
     final generation = _generation;
     final slot = _client.activeSlot;
-    final offsetDate = _nextOffsetDate[chatId] ?? 0;
-    final offsetMessageId = _nextOffsetMessageId[chatId] ?? 0;
-    if (offsetDate <= 0 && offsetMessageId <= 0) return;
+    final cursor = _nextPage[chatId];
+    if (cursor == null || !hasPage(chatId)) return;
+    final version = _loadVersions[chatId];
+    final query = _query[chatId] ?? '';
     _loadingMore[chatId] = true;
     _loadMoreFailed[chatId] = false;
     notifyListeners();
     try {
-      final result = await _fetchTopics(
-        chatId,
-        query: _query[chatId] ?? '',
-        offsetDate: offsetDate,
-        offsetMessageId: offsetMessageId,
-      );
+      final result = await _fetchTopics(chatId, query: query, cursor: cursor);
+      if (generation != _generation ||
+          slot != _client.activeSlot ||
+          version != _loadVersions[chatId] ||
+          query != (_query[chatId] ?? '') ||
+          cursor != _nextPage[chatId]) {
+        return;
+      }
       if (result == null) {
         _loadMoreFailed[chatId] = true;
         return;
       }
-      if (generation != _generation || slot != _client.activeSlot) {
-        return;
-      }
       final existing = _byChat[chatId] ?? [];
       final known = {for (final t in existing) t.id};
-      var added = false;
       for (final t in result.items) {
         if (known.add(t.id)) {
           existing.add(t);
           _chatByTopic[t.id] = chatId;
-          added = true;
         }
       }
       _sort(existing);
       _rememberTopics(chatId, existing);
-      _nextOffsetDate[chatId] = added ? result.nextOffsetDate : 0;
-      _nextOffsetMessageId[chatId] = added ? result.nextOffsetMessageId : 0;
+      _advancePage(chatId, result.next);
       _loadMoreFailed[chatId] = false;
       _resolveSenders(chatId);
     } finally {
@@ -461,31 +468,36 @@ class ForumTopicController extends ChangeNotifier {
         }
       }
     }
-    _nextOffsetDate.remove(chatId);
-    _nextOffsetMessageId.remove(chatId);
+    _nextPage.remove(chatId);
+    _visitedPages.remove(chatId);
+    _pageQuery.remove(chatId);
     _query.remove(chatId);
     _canCreate.remove(chatId);
     _canManage.remove(chatId);
     _refreshTimers.remove(chatId)?.cancel();
   }
 
-  Future<
-    ({List<ForumTopicItem> items, int nextOffsetDate, int nextOffsetMessageId})?
-  >
-  _fetchTopics(
+  void _advancePage(int chatId, ForumTopicCursor next) {
+    if (_visitedPages[chatId]?.add(next) == true) {
+      _nextPage[chatId] = next;
+    } else {
+      _nextPage.remove(chatId);
+    }
+  }
+
+  Future<({List<ForumTopicItem> items, ForumTopicCursor next})?> _fetchTopics(
     int chatId, {
     required String query,
-    required int offsetDate,
-    required int offsetMessageId,
+    required ForumTopicCursor cursor,
   }) async {
     try {
       final response = await _ownedQuery({
         '@type': 'getForumTopics',
         'chat_id': chatId,
         'query': query,
-        'offset_date': offsetDate,
-        'offset_message_id': offsetMessageId,
-        'offset_forum_topic_id': 0,
+        'offset_date': cursor.$1,
+        'offset_message_id': cursor.$2,
+        'offset_forum_topic_id': cursor.$3,
         'limit': _pageSize,
       }).timeout(const Duration(seconds: 12));
       final raw = response.objects('topics') ?? const <Map<String, dynamic>>[];
@@ -495,11 +507,7 @@ class ForumTopicController extends ChangeNotifier {
         if (item != null) items.add(item);
       }
       _sort(items);
-      return (
-        items: items,
-        nextOffsetDate: response.integer('next_offset_date') ?? 0,
-        nextOffsetMessageId: response.int64('next_offset_message_id') ?? 0,
-      );
+      return (items: items, next: forumTopicCursor(response));
     } catch (_) {
       return null;
     }
@@ -782,9 +790,10 @@ class ForumTopicController extends ChangeNotifier {
     String name, {
     required int iconColor,
     required int iconCustomEmojiId,
+    ValueChanged<int>? onCreated,
   }) async {
     try {
-      await _ownedQuery({
+      final result = await _ownedQuery({
         '@type': 'createForumTopic',
         'chat_id': chatId,
         'name': name,
@@ -795,7 +804,8 @@ class ForumTopicController extends ChangeNotifier {
           'custom_emoji_id': iconCustomEmojiId,
         },
       }).timeout(const Duration(seconds: 15));
-      _scheduleRefresh(chatId);
+      final id = _parseTopic(result)?.id;
+      if (id != null) onCreated?.call(id);
       return true;
     } catch (_) {
       return false;

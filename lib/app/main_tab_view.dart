@@ -776,7 +776,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
         if (!mounted || generation != _chatOpenGeneration) return;
         final topics = controller
             .topicsOf(chat.chatId)
-            .where((t) => !(t.isGeneral && t.isHidden))
+            .where((t) => !t.isHidden)
             .toList();
         ForumTopicItem? defaultTopic;
         if (topics.isNotEmpty) {

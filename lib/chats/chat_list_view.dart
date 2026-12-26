@@ -32,6 +32,7 @@ import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
 import '../components/download_indicator_button.dart';
+import '../components/glass_popup_menu.dart';
 import '../components/modern_ui.dart';
 import '../components/page_layout.dart';
 import '../components/proxy_connection_button.dart';
@@ -215,14 +216,8 @@ class _ChatListViewState extends State<ChatListView> {
   bool _pendingToggleMayHaveUnread = false;
   int _pendingScrollAttempts = 0;
   final _unreadCycle = UnreadChatCycle();
-  bool _didApplyTopAssistantInitialOffset = false;
   double? _pendingRestoreOffset;
   DateTime _lastAutoLoadMoreAt = DateTime.fromMillisecondsSinceEpoch(0);
-
-  ScrollController _newScrollController({double initialScrollOffset = 0}) {
-    return ScrollController(initialScrollOffset: initialScrollOffset)
-      ..addListener(_onScroll);
-  }
 
   @override
   void initState() {
@@ -231,8 +226,7 @@ class _ChatListViewState extends State<ChatListView> {
     final folderId = widget.controller?.folderFor(slot);
     final restoredOffset = widget.controller?.scrollFor(slot, folderId) ?? 0;
     _pendingRestoreOffset = restoredOffset > 0 ? restoredOffset : null;
-    _scrollController = _newScrollController();
-    _didApplyTopAssistantInitialOffset = restoredOffset > 0;
+    _scrollController = ScrollController()..addListener(_onScroll);
     _model.onAppear(initialFolderId: folderId);
     _model.addListener(_onModel);
     widget.controller?.addListener(_onControllerRequest);
@@ -758,16 +752,15 @@ class _ChatListViewState extends State<ChatListView> {
 
   double _chatScrollOffset(int chatIndex) {
     final theme = context.read<ThemeController>();
-    var itemIndex = chatIndex;
-    if (_model.isAllFilter &&
-        _visibleArchivedChats(theme).isNotEmpty &&
-        !theme.hideArchivedChats) {
-      // Archive fold row is always at the top of the main list.
-      itemIndex++;
-    }
-
-    // Keep the true top even for the last page. Clamp only the scroll target.
-    return itemIndex * (theme.rowHeight + AppMetric.divider);
+    final hasArchive =
+        _model.isAllFilter &&
+        !theme.hideArchivedChats &&
+        _visibleArchivedChats(theme).isNotEmpty;
+    final prefix = hasArchive
+        ? GroupAssistantRow.height(theme) +
+              (theme.archiveCollapsed ? 0 : AppMetric.divider)
+        : 0.0;
+    return prefix + chatIndex * (theme.rowHeight + AppMetric.divider);
   }
 
   void _animateListTo(double target) {
@@ -1187,14 +1180,22 @@ class _ChatListViewState extends State<ChatListView> {
         final visibleRows = math.max(1, (geo.maxHeight / rowH).ceil());
         final decoyMode = context.watch<AppLockController>().decoyMode;
         final chats = decoyMode ? const <ChatSummary>[] : _visibleChats(theme);
-        if (!decoyMode && chats.isEmpty && _model.isInitialLoading) {
+        final topArchive =
+            !decoyMode &&
+            !theme.hideArchivedChats &&
+            _model.isAllFilter &&
+            _visibleArchivedChats(theme).isNotEmpty;
+        if (!topArchive &&
+            !decoyMode &&
+            chats.isEmpty &&
+            _model.isInitialLoading) {
           return ListView.builder(
             padding: listPadding,
             itemCount: visibleRows,
             itemBuilder: (context, i) => const ChatRowSkeleton(),
           );
         }
-        if (chats.isEmpty) {
+        if (!topArchive && chats.isEmpty) {
           return ListView(
             padding: listPadding,
             children: [
@@ -1205,29 +1206,6 @@ class _ChatListViewState extends State<ChatListView> {
             ],
           );
         }
-        // Official-style: archive fold is pinned at the top of the main list.
-        final topArchive =
-            !decoyMode &&
-            !theme.hideArchivedChats &&
-            _model.isAllFilter &&
-            _visibleArchivedChats(theme).isNotEmpty;
-        if (!topArchive) _didApplyTopAssistantInitialOffset = false;
-
-        if (topArchive &&
-            !_didApplyTopAssistantInitialOffset &&
-            !_scrollController.hasClients) {
-          _didApplyTopAssistantInitialOffset = true;
-          _scrollController.removeListener(_onScroll);
-          _scrollController.dispose();
-          _scrollController = _newScrollController(
-            initialScrollOffset: rowH + AppMetric.divider,
-          );
-        } else if (topArchive && !_didApplyTopAssistantInitialOffset) {
-          // Archive arrived after first paint — do not jumpTo (that flash is
-          // worse than showing the fold above the current scroll position).
-          _didApplyTopAssistantInitialOffset = true;
-        }
-
         final itemCount = chats.length + (topArchive ? 1 : 0);
         // 稳定行 key：排序/插入变化时 ListView 按 chat.id 复用行 State
         // （已展开侧滑、hover 等不串行），而不是按 index 错位重建。
@@ -1273,7 +1251,12 @@ class _ChatListViewState extends State<ChatListView> {
           key: const ValueKey('chat-list-assistant'),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            children: [_assistantRow(), if (chats.isNotEmpty) divider],
+            children: [
+              _assistantRow(),
+              if (chats.isNotEmpty &&
+                  !context.read<ThemeController>().archiveCollapsed)
+                divider,
+            ],
           ),
         );
       }
@@ -1626,24 +1609,31 @@ class _ChatListViewState extends State<ChatListView> {
     }
   }
 
-  Widget _assistantRow() {
-    return GestureDetector(
-      onTap: () {
-        final archived = _visibleArchivedChats(context.read<ThemeController>());
-        unawaited(
-          NavoRouter.pushPage<void>(
-            context,
-            ArchivedChatsView(
-              chats: archived,
-              model: _model,
-              onOpenChat: _openChat,
-            ),
-          ),
-        );
+  Widget _assistantRow() => Selector<ChatListViewModel, int>(
+    selector: (_, model) => model.archiveRevision,
+    builder: (context, _, _) => _archiveEntry(context),
+  );
+
+  Widget _archiveEntry(BuildContext context) {
+    final archived = _visibleArchivedChats(context.read<ThemeController>());
+    return ArchiveListEntry(
+      archived: archived,
+      openRowId: _ui.openSwipeChat,
+      onOpenChanged: _ui.setOpenSwipeChat,
+      onClearUnread: () {
+        for (final chat in archived) {
+          _model.markRead(chat);
+        }
       },
-      child: GroupAssistantRow(
-        archived: _visibleArchivedChats(context.read<ThemeController>()),
-        onClearUnread: _model.markAllRead,
+      onTap: () => unawaited(
+        NavoRouter.pushPage<void>(
+          context,
+          ArchivedChatsView(
+            chats: archived,
+            model: _model,
+            onOpenChat: _openChat,
+          ),
+        ),
       ),
     );
   }
@@ -1749,6 +1739,84 @@ class PlusMenu extends StatelessWidget {
 }
 
 // MARK: - custom swipe row
+
+class ArchiveListEntry extends StatelessWidget {
+  const ArchiveListEntry({
+    super.key,
+    required this.archived,
+    required this.openRowId,
+    required this.onOpenChanged,
+    required this.onTap,
+    required this.onClearUnread,
+  });
+  final List<ChatSummary> archived;
+  final int? openRowId;
+  final ValueChanged<int?> onOpenChanged;
+  final VoidCallback onTap;
+  final VoidCallback onClearUnread;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.watch<ThemeController>();
+    final collapsed = theme.archiveCollapsed;
+    final action = collapsed
+        ? AppStringKeys.archiveExpand
+        : AppStringKeys.archiveCollapse;
+    void toggle() {
+      onOpenChanged(null);
+      theme.archiveCollapsed = !collapsed;
+    }
+
+    Future<void> menu(Offset point) async {
+      onOpenChanged(null);
+      final overlay =
+          Overlay.of(context, rootOverlay: true).context.findRenderObject()
+              as RenderBox;
+      final result = await showGlassPopupMenu<bool>(
+        context: context,
+        position: RelativeRect.fromRect(
+          overlay.globalToLocal(point) & Size.zero,
+          Offset.zero & overlay.size,
+        ),
+        menuWidth: GroupAssistantRow.touchLayout ? 208 : 168,
+        items: [
+          NavoMenuItem<bool>(
+            value: true,
+            title: AppStrings.t(action),
+            icon: AppIcon(
+              collapsed ? HeroAppIcons.expand : HeroAppIcons.collapse,
+              size: 18,
+            ),
+          ),
+        ],
+      );
+      if (context.mounted && result == true) toggle();
+    }
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: ChatSwipeRow(
+        rowId: 0, // TDLib chat ids are nonzero.
+        openRowId: openRowId,
+        onOpenChanged: onOpenChanged,
+        onTap: onTap,
+        onSecondaryTapDown: (details) => menu(details.globalPosition),
+        onLongPress: (details) => menu(details.globalPosition),
+        actions: [
+          SwipeActionItem(
+            title: action,
+            color: context.colors.action,
+            onTap: toggle,
+          ),
+        ],
+        child: GroupAssistantRow(
+          archived: archived,
+          onClearUnread: onClearUnread,
+        ),
+      ),
+    );
+  }
+}
 
 class SwipeActionItem {
   SwipeActionItem({
@@ -1906,28 +1974,35 @@ class _ChatSwipeRowState extends State<ChatSwipeRow>
                     },
                     child: SizedBox(
                       width: _buttonWidth,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            width: 7,
-                            height: 7,
-                            decoration: BoxDecoration(
-                              color: widget.actions[index].color.withValues(
-                                alpha: 0.8,
-                              ),
-                              shape: BoxShape.circle,
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: SizedBox(
+                            width: _buttonWidth,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: BoxDecoration(
+                                    color: widget.actions[index].color
+                                        .withValues(alpha: 0.8),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                Text(
+                                  widget.actions[index].title.l10n(context),
+                                  textAlign: TextAlign.center,
+                                  style: AppTextStyle.caption(
+                                    context.colors.textSecondary,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 5),
-                          Text(
-                            widget.actions[index].title.l10n(context),
-                            textAlign: TextAlign.center,
-                            style: AppTextStyle.caption(
-                              context.colors.textSecondary,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),

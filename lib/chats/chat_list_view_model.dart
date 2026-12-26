@@ -249,6 +249,9 @@ class ChatListViewModel extends ChangeNotifier {
 
   List<ChatSummary> get chats => _chats;
   List<ChatSummary> get archived => _archived;
+  // The archive entry aggregates several rows, even when their order is stable.
+  int _archiveRevision = 0;
+  int get archiveRevision => _archiveRevision;
 
   /// Authoritative current instance for a chat id (rows re-fetch here on
   /// their own notify so per-chat updates render without a list rebuild).
@@ -1913,6 +1916,7 @@ class ChatListViewModel extends ChangeNotifier {
     final fingerprint = _chatFingerprint(summary);
     _lastChatFingerprints[chatId] = fingerprint;
     _rowDirtyIds.remove(chatId);
+    if (summary.archiveOrder > 0) _archiveRevision++;
     _lastChangedChatIds = {chatId};
     _lastNotifyStructural = false;
     _chatVersions[chatId] = (_chatVersions[chatId] ?? 0) + 1;
@@ -2421,6 +2425,7 @@ class ChatListViewModel extends ChangeNotifier {
         !_sameIdOrder(idsNow, _lastNotifiedChatIds) ||
         !_sameIdOrder(archiveIdsNow, _lastNotifiedArchiveIds);
     final visibleIds = idsNow.toSet();
+    visibleIds.addAll(archiveIdsNow);
     _visibleChatIds = visibleIds;
     final changed = <int>{..._rowDirtyIds.where(visibleIds.contains)};
 
@@ -2442,6 +2447,10 @@ class ChatListViewModel extends ChangeNotifier {
         if (chat != null) _lastChatFingerprints[id] = _chatFingerprint(chat);
         _rowDirtyIds.remove(id);
         _chatVersions[id] = (_chatVersions[id] ?? 0) + 1;
+      }
+      if (structural ||
+          changed.any((id) => (_map[id]?.archiveOrder ?? 0) > 0)) {
+        _archiveRevision++;
       }
       _lastChangedChatIds = changed;
       _lastNotifyStructural = structural;

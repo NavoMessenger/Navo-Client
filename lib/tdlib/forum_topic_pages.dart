@@ -1,5 +1,13 @@
 import 'json_helpers.dart';
 
+typedef ForumTopicCursor = (int, int, int);
+
+ForumTopicCursor forumTopicCursor(Map<String, dynamic> response) => (
+  response.integer('next_offset_date') ?? 0,
+  response.int64('next_offset_message_id') ?? 0,
+  response.int64('next_offset_forum_topic_id') ?? 0,
+);
+
 /// Topic menus need the complete set, including topics beyond the first page.
 Future<List<Map<String, dynamic>>> readForumTopics(
   int chatId,
@@ -30,11 +38,7 @@ Future<List<Map<String, dynamic>>> readForumTopics(
           topic.int64('forum_topic_id');
       if (id == null || seen.add(id)) topics.add(topic);
     }
-    cursor = (
-      res.integer('next_offset_date') ?? 0,
-      res.int64('next_offset_message_id') ?? 0,
-      res.int64('next_offset_forum_topic_id') ?? 0,
-    );
+    cursor = forumTopicCursor(res);
   }
   return topics;
 }

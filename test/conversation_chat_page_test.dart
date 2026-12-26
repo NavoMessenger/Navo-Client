@@ -22,6 +22,7 @@ import 'package:navo/chat/conversation_history_repository.dart';
 import 'package:navo/chat/desktop_chat_paste.dart';
 import 'package:navo/chat/message_bubble.dart';
 import 'package:navo/chat/service_message_row.dart';
+import 'package:navo/chat/topic_rail.dart';
 import 'package:navo/chats/chat_list_view_model.dart';
 import 'package:navo/components/navo_control_style.dart';
 import 'package:navo/components/navo_glass_components.dart';
@@ -188,6 +189,57 @@ Widget conversationTestHost(SharedPreferences prefs, Widget child) =>
     );
 
 void main() {
+  testWidgets(
+    'topic rail restores the user choice on reopening the same chat',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      Future<void> open(int id) async {
+        final vm = PageModel(chatId: id, messageCount: 2)
+          ..isDirectMessagesGroup = true
+          ..isAdministeredDirectMessagesGroup = true
+          ..dmTopics = [
+            DmTopicOption(id: 5, senderId: 7, senderName: 'Sender'),
+          ];
+        await tester.pumpWidget(
+          conversationTestHost(
+            prefs,
+            ChatView(
+              chatId: id,
+              title: 'conversation',
+              topicRailVertical: false,
+              modelFactory: () => vm,
+            ),
+          ),
+        );
+        vm.deliver();
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> close() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+        await prefs.reload();
+      }
+
+      final rail = find.byType(TopicRail);
+      await open(1);
+      expect(tester.widget<TopicRail>(rail).vertical, isFalse);
+      await tester.tap(
+        find.descendant(of: rail, matching: find.byType(NavoGlassIconButton)),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<TopicRail>(rail).vertical, isTrue);
+      await close();
+      await open(2);
+      expect(tester.widget<TopicRail>(rail).vertical, isFalse);
+      await close();
+      await open(1);
+      expect(tester.widget<TopicRail>(rail).vertical, isTrue);
+      await close();
+    },
+  );
+
   testWidgets(
     'chat shows one date at local midnight and one unread line after outgoing messages',
     (tester) async {
