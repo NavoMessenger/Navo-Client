@@ -1,4 +1,12 @@
 const zhHansMessages = <String, String>{
+  'tonConnectTestnet': "测试网",
+  'tonConnectAddress': "此网站请求获取你的钱包地址。",
+  'tonConnectProof': "此网站请求获取钱包地址并验证钱包所有权。",
+  'tonConnectHint': "请核对域名，在测试网钱包中确认。如果原网页一直等待，请返回网页重新选择钱包。",
+  'tonConnectOpen': "打开测试网钱包",
+  'tonConnectQr': "用其他设备扫码",
+  'tonConnectUnavailable': "未找到可打开此请求的钱包。请用测试网钱包扫码。",
+  'tonConnectInvalid': "仅支持有效的 TON 测试网连接请求，请从原网页重新连接。",
   'badgePending': "发行结果暂未确认。重试会核对同一次发行，退出时将先确认结果。",
   'badgeRetryIssue': "重试本次发行",
   'badgeLockPrivate': "只有社群成员可以领取。发行后图案锁定。",

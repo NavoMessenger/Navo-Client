@@ -1,6 +1,14 @@
 import 'group_call_fallback.dart';
 
 const zhHantMessages = <String, String>{
+  'tonConnectTestnet': "測試網",
+  'tonConnectAddress': "此網站要求取得你的錢包地址。",
+  'tonConnectProof': "此網站要求取得錢包地址並驗證錢包所有權。",
+  'tonConnectHint': "請核對網域，在測試網錢包中確認。如果原網頁一直等待，請返回網頁重新選擇錢包。",
+  'tonConnectOpen': "開啟測試網錢包",
+  'tonConnectQr': "使用其他裝置掃碼",
+  'tonConnectUnavailable': "找不到可開啟此請求的錢包。請用測試網錢包掃碼。",
+  'tonConnectInvalid': "僅支援有效的 TON 測試網連線請求，請從原網頁重新連線。",
   'badgePending': "發行結果暫未確認。重試會核對同一次發行，離開時會先確認結果。",
   'badgeRetryIssue': "重試本次發行",
   'badgeLockPrivate': "只有社群成員可以領取。發行後圖案鎖定。",

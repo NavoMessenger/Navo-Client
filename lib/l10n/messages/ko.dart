@@ -3,6 +3,14 @@ import 'community_passport_v3_fallback.dart';
 import 'group_call_fallback.dart';
 
 const koMessages = <String, String>{
+  'tonConnectTestnet': "테스트넷",
+  'tonConnectAddress': "이 사이트에서 지갑 주소를 요청합니다.",
+  'tonConnectProof': "이 사이트에서 지갑 주소와 소유권 증명을 요청합니다.",
+  'tonConnectHint': "도메인을 확인하고 테스트넷 지갑에서 승인하세요. 계속 대기 중이면 원래 페이지로 돌아가 지갑을 다시 선택하세요.",
+  'tonConnectOpen': "테스트넷 지갑 열기",
+  'tonConnectQr': "다른 기기로 스캔",
+  'tonConnectUnavailable': "호환 지갑을 열 수 없습니다. 테스트넷 지갑으로 스캔하세요.",
+  'tonConnectInvalid': "유효한 TON 테스트넷 연결 요청만 지원합니다. 원래 페이지에서 다시 연결하세요.",
   'badgePending': "발행 결과를 확인할 수 없습니다. 같은 요청을 재시도하거나 돌아가서 확인하세요.",
   'badgeRetryIssue': "발행 재시도",
   'badgeLockPrivate': "멤버만 받을 수 있습니다. 발행 후에는 그림을 변경할 수 없습니다.",

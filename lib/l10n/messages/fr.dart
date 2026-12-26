@@ -3,6 +3,14 @@ import 'community_passport_v3_fallback.dart';
 import 'group_call_fallback.dart';
 
 const frMessages = <String, String>{
+  'tonConnectTestnet': "Réseau de test",
+  'tonConnectAddress': "Ce site demande l’adresse de votre portefeuille.",
+  'tonConnectProof': "Ce site demande l’adresse de votre portefeuille et une preuve de propriété.",
+  'tonConnectHint': "Vérifiez le domaine et confirmez dans votre portefeuille de test. Si la page reste en attente, sélectionnez à nouveau le portefeuille sur la page initiale.",
+  'tonConnectOpen': "Ouvrir le portefeuille de test",
+  'tonConnectQr': "Scanner avec un autre appareil",
+  'tonConnectUnavailable': "Aucun portefeuille compatible ne s’est ouvert. Scannez avec un portefeuille de test.",
+  'tonConnectInvalid': "Seules les demandes de connexion valides au réseau de test TON sont prises en charge. Reconnectez-vous depuis la page initiale.",
   'badgePending': "Émission non confirmée. Réessayez ou revenez pour vérifier.",
   'badgeRetryIssue': "Réessayer",
   'badgeLockPrivate': "Seuls les membres peuvent obtenir le badge. Le dessin sera définitif après publication.",

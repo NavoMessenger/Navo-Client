@@ -276,6 +276,28 @@ abstract final class TelegramLinkParser {
       uri = uri.replace(host: uri.path, path: '');
     }
     final host = uri.host.toLowerCase();
+    // TDLib recognizes packed TON Connect requests on resolve/sendgrams
+    // and t.me/sendgrams, but classifies this alias as a money transfer.
+    if (host == 'sendgrams' &&
+        uri.userInfo.isEmpty &&
+        !uri.hasPort &&
+        (uri.path.isEmpty || uri.path == '/') &&
+        uri.queryParametersAll.length == 1 &&
+        uri.queryParametersAll['startapp']?.length == 1 &&
+        uri.queryParameters['startapp']!.startsWith('tonconnect-')) {
+      return TelegramLinkTarget(
+        kind: TelegramLinkTargetKind.deepLink,
+        normalizedUrl: Uri(
+          scheme: 'tg',
+          host: 'resolve',
+          queryParameters: {
+            'domain': 'sendgrams',
+            'startapp': uri.queryParameters['startapp']!,
+          },
+        ).toString(),
+        username: 'sendgrams',
+      );
+    }
     if (host == 'privatepost' &&
         uri.userInfo.isEmpty &&
         !uri.hasPort &&

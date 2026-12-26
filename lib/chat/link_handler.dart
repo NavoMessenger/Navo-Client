@@ -70,6 +70,7 @@ import 'oauth_link_handler.dart';
 import 'sticker_set_detail_view.dart';
 import 'telegram_link_parser.dart';
 import 'telegram_post_link.dart';
+import 'ton_connect_link.dart';
 
 int _linkOpenGeneration = 0;
 
@@ -506,6 +507,12 @@ Future<void> _openTelegramLink(
         }
       case 'internalLinkTypeQrCodeAuthentication':
         if (context.mounted) await _confirmQrAuthentication(context, link);
+      case 'internalLinkTypeTonConnect':
+        await openTonConnectLink(
+          context,
+          type,
+          isCurrent: () => transaction.isCurrent,
+        );
       case 'internalLinkTypeWebApp':
         if (context.mounted) {
           await openMiniAppFromWebAppLink(

@@ -1,6 +1,14 @@
 import 'client_controls_fallback.dart';
 
 const enMessages = <String, String>{
+  'tonConnectTestnet': "Testnet",
+  'tonConnectAddress': "This site requests your wallet address.",
+  'tonConnectProof': "This site requests your wallet address and proof of ownership.",
+  'tonConnectHint': "Check the domain and confirm in your testnet wallet. If the original page keeps waiting, return there and select your wallet again.",
+  'tonConnectOpen': "Open testnet wallet",
+  'tonConnectQr': "Scan with another device",
+  'tonConnectUnavailable': "No compatible wallet opened. Scan with a testnet wallet.",
+  'tonConnectInvalid': "Only valid TON testnet connection requests are supported. Reconnect from the original page.",
   'badgePending': "Issue not confirmed. Retry the same request or go back to check before leaving.",
   'badgeRetryIssue': "Retry issue",
   'badgeLockPrivate': "Only community members can claim. Publishing locks the artwork.",

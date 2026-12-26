@@ -3,6 +3,14 @@ import 'community_passport_v3_fallback.dart';
 import 'group_call_fallback.dart';
 
 const jaMessages = <String, String>{
+  'tonConnectTestnet': "テストネット",
+  'tonConnectAddress': "このサイトはウォレットアドレスを要求しています。",
+  'tonConnectProof': "このサイトはウォレットアドレスと所有証明を要求しています。",
+  'tonConnectHint': "ドメインを確認し、テストネットのウォレットで承認してください。接続待ちが続く場合は元のページでウォレットを選び直してください。",
+  'tonConnectOpen': "テストネットウォレットを開く",
+  'tonConnectQr': "別の端末でスキャン",
+  'tonConnectUnavailable': "対応するウォレットを開けません。テストネットのウォレットでスキャンしてください。",
+  'tonConnectInvalid': "有効な TON テストネット接続リクエストのみ対応しています。元のページから再接続してください。",
   'badgePending': "発行結果が未確認です。同じ発行を再試行するか、戻って結果を確認してください。",
   'badgeRetryIssue': "発行を再試行",
   'badgeLockPrivate': "受け取れるのはメンバーのみです。公開後は図柄を変更できません。",

@@ -3,6 +3,14 @@ import 'community_passport_v3_fallback.dart';
 import 'group_call_fallback.dart';
 
 const esMessages = <String, String>{
+  'tonConnectTestnet': "Red de prueba",
+  'tonConnectAddress': "Este sitio solicita la dirección de tu billetera.",
+  'tonConnectProof': "Este sitio solicita la dirección de tu billetera y una prueba de propiedad.",
+  'tonConnectHint': "Verifica el dominio y confirma en tu billetera de prueba. Si la página sigue esperando, vuelve a ella y selecciona de nuevo tu billetera.",
+  'tonConnectOpen': "Abrir billetera de prueba",
+  'tonConnectQr': "Escanear con otro dispositivo",
+  'tonConnectUnavailable': "No se pudo abrir una billetera compatible. Escanea con una billetera de prueba.",
+  'tonConnectInvalid': "Solo se admiten solicitudes de conexión válidas de la red de prueba TON. Reconecta desde la página original.",
   'badgePending': "Emisión sin confirmar. Reintenta o vuelve para comprobarla.",
   'badgeRetryIssue': "Reintentar emisión",
   'badgeLockPrivate': "Solo los miembros pueden obtenerla. El diseño será definitivo al publicar.",

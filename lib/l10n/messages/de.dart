@@ -3,6 +3,14 @@ import 'community_passport_v3_fallback.dart';
 import 'group_call_fallback.dart';
 
 const deMessages = <String, String>{
+  'tonConnectTestnet': "Testnetz",
+  'tonConnectAddress': "Diese Seite fragt nach deiner Wallet-Adresse.",
+  'tonConnectProof': "Diese Seite fragt nach deiner Wallet-Adresse und einem Eigentumsnachweis.",
+  'tonConnectHint': "Prüfe die Domain und bestätige in deiner Testnetz-Wallet. Falls die Seite weiter wartet, wähle die Wallet dort erneut aus.",
+  'tonConnectOpen': "Testnetz-Wallet öffnen",
+  'tonConnectQr': "Mit anderem Gerät scannen",
+  'tonConnectUnavailable': "Keine passende Wallet geöffnet. Scanne den Code mit einer Testnetz-Wallet.",
+  'tonConnectInvalid': "Nur gültige Verbindungsanfragen für das TON-Testnetz werden unterstützt. Verbinde dich erneut über die ursprüngliche Seite.",
   'badgePending': "Ausgabe unbestätigt. Wiederholen oder vor dem Verlassen prüfen.",
   'badgeRetryIssue': "Erneut versuchen",
   'badgeLockPrivate': "Nur Mitglieder können das Abzeichen erhalten. Nach der Veröffentlichung ist das Bild endgültig.",
