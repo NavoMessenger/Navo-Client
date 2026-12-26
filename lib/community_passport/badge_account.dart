@@ -24,6 +24,9 @@ class BadgeAccount {
       userId = account.userId,
       client = TdClient.shared.clientId(account.slot) ?? 0;
 
+  Future<List<CommunityBadgeClaim>>? _pendingClaims;
+  final _claimsAge = Stopwatch();
+  List<CommunityBadgeClaim>? _claims;
   final int slot, client, userId;
   final String name;
   bool _closed = false;
@@ -38,6 +41,7 @@ class BadgeAccount {
 
   void close() {
     _closed = true;
+    _claims = null;
     _verification.cancel();
   }
 
@@ -57,6 +61,40 @@ class BadgeAccount {
 
   Future<void> verify() async {
     await query({'@type': 'getMe'});
+  }
+
+  // A detail sheet can reuse this session's recently verified collection for
+  // display. Manual refreshes and management checks always read fresh data.
+  Future<List<CommunityBadgeClaim>> claims({bool forDisplay = false}) async {
+    check();
+    final cached = _claims;
+    if (forDisplay &&
+        cached != null &&
+        _claimsAge.elapsed < const Duration(minutes: 1)) {
+      return cached;
+    }
+    return _pendingClaims ??= _fetchClaims().whenComplete(() {
+      _pendingClaims = null;
+    });
+  }
+
+  @protected
+  Future<List<CommunityBadgeClaim>> readClaims() =>
+      CommunityPassportApi.passport(userId);
+
+  Future<List<CommunityBadgeClaim>> _fetchClaims() async {
+    _claims = null;
+    final result = await readClaims();
+    check();
+    _claimsAge
+      ..reset()
+      ..start();
+    return _claims = result;
+  }
+
+  Future<List<CommunityBadgeWearSlot>> wearSlots() {
+    check();
+    return CommunityPassportApi.getMyCommunityBadgeWearState(tgUserId: userId);
   }
 
   Future<BadgeCenterPage> page({

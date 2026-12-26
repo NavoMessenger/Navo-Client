@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/auth/account_store.dart';
 import 'package:navo/community_passport/badge_account.dart';
+import 'package:navo/community_passport/community_badge_collection_tile.dart';
 import 'package:navo/community_passport/community_badge_models.dart';
 import 'package:navo/community_passport/community_passport_api.dart';
 import 'package:navo/community_passport/community_passport_views.dart';
@@ -14,26 +15,40 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Accounts extends ChangeNotifier implements AccountStore {
+  int unread = 0;
+  void receiveMessage() {
+    unread++;
+    notifyListeners();
+  }
+
   @override
   int get activeSlot => 10;
   @override
   List<AccountSummary> get summaries => [
-    AccountSummary(slot: 10, userId: 100, name: 'Alice', phone: ''),
+    AccountSummary(
+      slot: 10,
+      userId: 100,
+      name: 'Alice',
+      phone: '',
+      unreadMessageCount: unread,
+    ),
     AccountSummary(slot: 20, userId: 200, name: 'Bao', phone: ''),
   ];
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _Session extends Fake implements BadgeAccount {
-  _Session(this.summary);
-  final AccountSummary summary;
+class _Session extends BadgeAccount {
+  _Session(super.account);
+  int claimRequests = 0;
+  List<CommunityBadgeClaim> collection = [];
+
   @override
-  int get slot => summary.slot;
-  @override
-  String get name => summary.name;
-  @override
-  int get userId => summary.userId;
+  Future<List<CommunityBadgeClaim>> readClaims() async {
+    claimRequests++;
+    return collection;
+  }
+
   @override
   int get client => slot + 1;
   @override
@@ -41,37 +56,300 @@ class _Session extends Fake implements BadgeAccount {
   @override
   void close() {
     valid = false;
+    super.close();
   }
 
   @override
   Future<void> verify() async {}
-  final response = Completer<BadgeCenterPage>();
+  int wearRequests = 0, ownerChecks = 0;
+  final pages = <(int?, String, String?)>[];
+  Completer<BadgeCenterPage> response = Completer<BadgeCenterPage>();
+  @override
+  Future<Map<String, dynamic>> query(Map<String, dynamic> body) async {
+    expect(body['@type'], 'getMe');
+    return {'id': userId};
+  }
+
+  @override
+  Future<void> requireOwner(int chatId) async {
+    ownerChecks++;
+  }
+
+  @override
+  Future<List<CommunityBadgeWearSlot>> wearSlots() async {
+    wearRequests++;
+    return [];
+  }
+
   @override
   Future<BadgeCenterPage> page({
     int? chat,
     required String state,
     String? cursor,
-  }) => response.future;
+  }) {
+    pages.add((chat, state, cursor));
+    return response.future;
+  }
 }
 
-BadgeCenterPage _page(String title) => BadgeCenterPage.fromJson({
-  'data': [
-    {
-      'badge_title': title,
-      'id': 'one',
-      'chat_id': -123,
-      'supply': 10,
-      'chat_title': 'My Club',
-      'status': 'active',
-    },
-  ],
-  'chats': [
-    {'chat_id': -123, 'chat_title': 'My Club'},
-  ],
-  'drafts': [],
-});
+BadgeCenterPage _page(String title, {String? cursor, bool expiring = false}) =>
+    BadgeCenterPage.fromJson({
+      'next_cursor': cursor,
+      'server_time': '2026-12-01T00:00:00Z',
+      'data': [
+        {
+          'badge_title': title,
+          'id': 'one',
+          'chat_id': -123,
+          'supply': 10,
+          'chat_title': 'My Club',
+          'status': 'active',
+          if (expiring) 'expires_at': '2026-12-01T00:00:02Z',
+        },
+      ],
+      'chats': [
+        {'chat_id': -123, 'chat_title': 'My Club'},
+      ],
+      'drafts': [],
+    });
+
+Future<(_Accounts, _Session)> _mount(
+  WidgetTester tester,
+  BadgeCenterPage page,
+) async {
+  SharedPreferences.setMockInitialValues({});
+  final theme = ThemeController(await SharedPreferences.getInstance());
+  addTearDown(theme.dispose);
+  final accounts = _Accounts();
+  addTearDown(accounts.dispose);
+  final session = _Session(accounts.summaries.first)..response.complete(page);
+  await tester.pumpWidget(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: theme),
+        ChangeNotifierProvider<AccountStore>.value(value: accounts),
+      ],
+      child: MaterialApp(home: BadgeCenterView(accountFactory: (_) => session)),
+    ),
+  );
+  await tester.pump();
+  await tester.pump();
+  return (accounts, session);
+}
+
+PopupMenuButton<T> _menu<T>(WidgetTester tester) =>
+    tester.widget<PopupMenuButton<T>>(find.byType(PopupMenuButton<T>));
+
+Future<void> _tab(WidgetTester tester, String name) async {
+  await tester.tap(find.text(AppStrings.t(name)));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 450));
+  await tester.pump();
+}
 
 void main() {
+  testWidgets(
+    'unread changes, repeat selections and complete-list filters reuse the page',
+    (tester) async {
+      final (accounts, session) = await _mount(tester, _page('Original'));
+      final menu = _menu<AccountSummary>(tester);
+      accounts.receiveMessage();
+      await tester.pump();
+      expect(_menu<AccountSummary>(tester), same(menu));
+      menu.onSelected!(accounts.summaries.first);
+      await tester.pump();
+      expect(session.valid, isTrue);
+      _menu<int>(tester).onSelected!(0);
+      _menu<String>(tester).onSelected!('all');
+      await tester.pump();
+      _menu<String>(tester).onSelected!('paused');
+      await tester.pump();
+      expect(find.text('Original'), findsNothing);
+      _menu<int>(tester).onSelected!(-123);
+      _menu<String>(tester).onSelected!('active');
+      await tester.pump();
+      expect(find.text('Original'), findsOneWidget);
+      expect(session.pages, [(null, 'all', null)]);
+      expect(session.claimRequests, 0);
+    },
+  );
+
+  testWidgets(
+    'collection loads lazily, survives tab changes and permits manual refresh when empty',
+    (tester) async {
+      final (_, session) = await _mount(tester, _page('Original'));
+      for (var i = 0; i < 3; i++) {
+        await _tab(tester, 'badgeReceived');
+        expect(find.byType(CommunityPassportView), findsOneWidget);
+        await _tab(tester, 'badgeIssued');
+        expect(find.text('Original'), findsOneWidget);
+      }
+      expect(session.pages, hasLength(1));
+      expect(session.claimRequests, 1);
+      expect(session.wearRequests, 0);
+      await _tab(tester, 'badgeReceived');
+      session.collection = [
+        CommunityBadgeClaim.fromJson({'id': 'claim', 'badge_title': 'Reward'}),
+      ];
+      final refresh = tester
+          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+          .onRefresh;
+      await Future.wait([refresh(), refresh()]);
+      await tester.pump();
+      expect(session.claimRequests, 2);
+      expect(session.wearRequests, 1);
+      await _tab(tester, 'badgeIssued');
+      await _tab(tester, 'badgeReceived');
+      expect(session.claimRequests, 2);
+    },
+  );
+
+  testWidgets('issued scroll position survives switching tabs', (tester) async {
+    final (_, session) = await _mount(
+      tester,
+      BadgeCenterPage.fromJson({
+        'data': [
+          for (var i = 0; i < 24; i++)
+            {
+              'id': 'badge-$i',
+              'badge_title': 'Badge $i',
+              'chat_id': -123,
+              'supply': 10,
+              'status': 'active',
+            },
+        ],
+      }),
+    );
+    final scroll = find
+        .descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final position = tester.state<ScrollableState>(scroll).position;
+    position.jumpTo(500);
+    await tester.pump();
+    await _tab(tester, 'badgeReceived');
+    await _tab(tester, 'badgeIssued');
+    expect(tester.state<ScrollableState>(scroll).position.pixels, 500);
+    expect(session.pages, hasLength(1));
+  });
+
+  testWidgets(
+    'received details reuse this account’s collection only for display',
+    (tester) async {
+      final (_, session) = await _mount(tester, _page('Original'));
+      session.collection = [
+        CommunityBadgeClaim.fromJson({'id': 'mine', 'badge_title': 'Reward'}),
+      ];
+      await _tab(tester, 'badgeReceived');
+      final tile = tester.widget<ProfileBadgeCollectionTile>(
+        find.byType(ProfileBadgeCollectionTile),
+      );
+      tile.onOpen();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      expect(find.byType(CommunityBadgeShareView), findsOneWidget);
+      expect(session.claimRequests, 1);
+      await Future.wait([session.claims(), session.claims(forDisplay: true)]);
+      expect(session.claimRequests, 2);
+      session.close();
+      await expectLater(
+        session.claims(forDisplay: true),
+        throwsA(isA<CommunityPassportException>()),
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'concurrent refreshes share a request and retain existing cards on failure',
+    (tester) async {
+      final (_, session) = await _mount(tester, _page('Original'));
+      session.response = Completer();
+      final refresh = tester
+          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+          .onRefresh;
+      final first = refresh();
+      final second = refresh();
+      await tester.pump();
+      expect(find.text('Original'), findsOneWidget);
+      expect(session.pages, hasLength(2));
+      session.response.completeError(StateError('offline'));
+      await Future.wait([first, second]);
+      await tester.pump();
+      expect(find.text('Original'), findsOneWidget);
+      session.response = Completer()..complete(_page('Updated'));
+      await refresh();
+      await tester.pump();
+      expect(find.text('Updated'), findsOneWidget);
+      expect(session.pages, hasLength(3));
+    },
+  );
+
+  testWidgets(
+    'incomplete lists use remote filters and reject an out-of-order response',
+    (tester) async {
+      final (_, session) = await _mount(
+        tester,
+        _page('Original', cursor: 'more'),
+      );
+      final latePage = session.response = Completer();
+      _menu<String>(tester).onSelected!('paused');
+      await tester.pump();
+      session.response = Completer()..complete(_page('Latest'));
+      _menu<String>(tester).onSelected!('active');
+      await tester.pump();
+      latePage.complete(_page('Old'));
+      await tester.pump();
+      expect(session.pages, [
+        (null, 'all', null),
+        (null, 'paused', null),
+        (null, 'active', null),
+      ]);
+      expect(find.text('Latest'), findsOneWidget);
+    },
+  );
+
+  testWidgets('expiry leaves pagination intact without a network refresh', (
+    tester,
+  ) async {
+    final (_, session) = await _mount(
+      tester,
+      _page('Original', cursor: 'second', expiring: true),
+    );
+    await tester.pump(const Duration(seconds: 4));
+    expect(session.pages, hasLength(1));
+    session.response = Completer()..complete(_page('More'));
+    await tester.tap(find.text(AppStrings.t('badgeCatalogMore')));
+    await tester.pump();
+    await tester.pump();
+    expect(session.pages.last, (null, 'all', 'second'));
+    expect(find.text('Original'), findsOneWidget);
+    expect(find.text('More'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'closing an issued badge without changes does not reload the list',
+    (tester) async {
+      final (_, session) = await _mount(tester, _page('Original'));
+      await tester.tap(find.text('Original'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(session.ownerChecks, 1);
+      final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+      expect(nav.canPop(), isTrue);
+      nav.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      expect(session.pages, hasLength(1));
+      expect(find.text('Original'), findsOneWidget);
+    },
+  );
+
   test(
     'scan passes non-owner pages, excludes admins and includes archived owners only once',
     () async {

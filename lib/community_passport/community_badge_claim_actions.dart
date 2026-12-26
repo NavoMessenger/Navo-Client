@@ -278,6 +278,7 @@ Future<void> showCommunityBadgeClaimCelebration(
   BuildContext context,
   CommunityBadgeClaim claim, {
   BadgeAccount? account,
+  ValueChanged<List<CommunityBadgeWearSlot>>? onWearState,
 }) async {
   if (!await _confirmOwnBadge(context, claim, account: account) ||
       !context.mounted) {
@@ -286,7 +287,11 @@ Future<void> showCommunityBadgeClaimCelebration(
   return showGlassSheet<void>(
     context: context,
     scrollMode: OverlayScrollMode.content,
-    builder: (_) => _ClaimCelebrationSheet(account: account, claim: claim),
+    builder: (_) => _ClaimCelebrationSheet(
+      account: account,
+      claim: claim,
+      onWearState: onWearState,
+    ),
   );
 }
 
@@ -303,7 +308,8 @@ Future<bool> _confirmOwnBadge(
       return false;
     }
     final userId = me.int64('id') ?? 0;
-    final ownClaims = await CommunityPassportApi.passport(userId);
+    final ownClaims =
+        await (account?.claims() ?? CommunityPassportApi.passport(userId));
     if (!context.mounted || !badgeAccountCurrent(account, slot, client)) {
       return false;
     }
@@ -322,7 +328,12 @@ Future<bool> _confirmOwnBadge(
 
 class _ClaimCelebrationSheet extends StatefulWidget {
   final BadgeAccount? account;
-  const _ClaimCelebrationSheet({this.account, required this.claim});
+  final ValueChanged<List<CommunityBadgeWearSlot>>? onWearState;
+  const _ClaimCelebrationSheet({
+    this.account,
+    required this.claim,
+    this.onWearState,
+  });
   final CommunityBadgeClaim claim;
 
   @override
@@ -363,20 +374,28 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
 
   Future<void> _loadWearState() async {
     final revision = ++_wearStateRevision;
+    final account = widget.account;
+    final onWearState = widget.onWearState;
     if (!mounted || !badgeAccountCurrent(widget.account, _slot, _clientId)) {
       return;
     }
     try {
-      final me = await badgeAccountMe(widget.account, _clientId);
-      if (!mounted || !badgeAccountCurrent(widget.account, _slot, _clientId)) {
+      final me = await badgeAccountMe(account, _clientId);
+      if (revision != _wearStateRevision ||
+          !badgeAccountCurrent(account, _slot, _clientId)) {
         return;
       }
-      final slots = await CommunityPassportApi.getMyCommunityBadgeWearState(
-        tgUserId: me.int64('id') ?? 0,
-      );
-      if (!mounted || !badgeAccountCurrent(widget.account, _slot, _clientId)) {
+      final slots =
+          await (account?.wearSlots() ??
+              CommunityPassportApi.getMyCommunityBadgeWearState(
+                tgUserId: me.int64('id') ?? 0,
+              ));
+      if (revision != _wearStateRevision ||
+          !badgeAccountCurrent(account, _slot, _clientId)) {
         return;
       }
+      onWearState?.call(slots);
+      if (!mounted) return;
       setState(
         () => _wearSlots = slots
             .where((slot) => slot.campaignId == widget.claim.campaign.id)
@@ -385,7 +404,7 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
     } catch (_) {
       /* Wear/remove actions query fresh state and handle identity errors. */
     } finally {
-      if (mounted && revision == _wearStateRevision) {
+      if (mounted && _loadingWearState && revision == _wearStateRevision) {
         setState(() => _loadingWearState = false);
       }
     }
@@ -426,7 +445,7 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
       CommunityBadgeWearResolver.shared.invalidateCurrentAccount(
         widget.account?.slot,
       );
-      await _loadWearState();
+      // invalidateCurrentAccount already notifies our wear-state listener.
       if (mounted && badgeAccountCurrent(widget.account, _slot, _clientId)) {
         showToast(context, AppStringKeys.communityPassportWearRemoved);
       }

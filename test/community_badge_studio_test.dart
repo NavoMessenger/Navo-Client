@@ -5,6 +5,29 @@ import 'package:navo/community_passport/community_badge_studio.dart';
 import 'package:navo/community_passport/community_passport_views.dart';
 
 void main() {
+  test(
+    'draft listeners ignore cursor, selection and composing-only changes',
+    () {
+      final controller = TextEditingController(text: 'Club');
+      addTearDown(controller.dispose);
+      var edits = 0;
+      listenForBadgeTextEdits(controller, () => edits++);
+      controller.selection = const TextSelection.collapsed(offset: 2);
+      controller.selection = const TextSelection(
+        baseOffset: 0,
+        extentOffset: 2,
+      );
+      controller.value = controller.value.copyWith(
+        composing: const TextRange(start: 0, end: 2),
+      );
+      controller.clearComposing();
+      expect(edits, 0);
+      controller.text = 'Club 2';
+      controller.selection = const TextSelection.collapsed(offset: 6);
+      expect(edits, 1);
+    },
+  );
+
   const job = CommunityBadgeArtworkJob(
     id: 'job-1',
     status: 'completed',

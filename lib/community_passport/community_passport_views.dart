@@ -57,6 +57,8 @@ class CommunityBadgeStudioView extends StatefulWidget {
     super.key,
     required this.account,
     this.nextEdition,
+    this.onDraftChanged,
+    this.onReloadRequired,
     required this.chatId,
     required this.title,
     required this.username,
@@ -65,6 +67,8 @@ class CommunityBadgeStudioView extends StatefulWidget {
 
   final BadgeAccount account;
   final CommunityBadgeCampaign? nextEdition;
+  final ValueChanged<DateTime?>? onDraftChanged;
+  final VoidCallback? onReloadRequired;
   final int chatId;
   final String title;
   final String username;
@@ -83,6 +87,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
   late final _tagline = TextEditingController(
     text: AppStrings.t(AppStringKeys.communityPassportDefaultTagline),
   );
+  late final _previewText = ValueNotifier((_title.text, _tagline.text));
   final _creativeBrief = TextEditingController();
   final _studioScroll = ScrollController();
   final _communityElements = TextEditingController();
@@ -207,7 +212,12 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       _customMaterial,
       _customWorld,
     ]) {
-      controller.addListener(_scheduleDraftSave);
+      listenForBadgeTextEdits(controller, () {
+        if (controller == _title || controller == _tagline) {
+          _previewText.value = (_title.text, _tagline.text);
+        }
+        _scheduleDraftSave();
+      });
     }
     unawaited(_load());
   }
@@ -216,6 +226,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
   void dispose() {
     _operation++;
     WidgetsBinding.instance.removeObserver(this);
+    _previewText.dispose();
     _title.dispose();
     _tagline.dispose();
     _creativeBrief.dispose();
@@ -556,11 +567,13 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         payload: _draftPayload(),
       );
       if (mounted) {
+        widget.onDraftChanged?.call(saved.updatedAt.toLocal());
         _draftRevision = saved.revision;
         if (version == _editVersion) _dirty = false;
       }
     } on CommunityPassportException catch (error) {
       if (error.code == 'draft_conflict' && mounted) {
+        widget.onReloadRequired?.call();
         if (_draftSaveBlocked) return;
         _draftSaveBlocked = true;
         _saveDraftAgain = false;
@@ -661,6 +674,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         chatId: widget.chatId,
         ownerTgUserId: ownerId,
       );
+      widget.onDraftChanged?.call(null);
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
       if (mounted) showToast(context, _friendlyError(error));
@@ -841,6 +855,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
     _joinLink = '';
     _allowJoin = false;
     _promote = false;
+    widget.onReloadRequired?.call();
     CommunityBadgeCatalog.changed(widget.chatId);
     _draftRevision = 0;
     setState(() {
@@ -1320,8 +1335,19 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
     ),
   );
 
+  bool get _artworkChanged =>
+      _selection != null && _selection!.signature != _artworkSignature;
+
   Widget _designControls(BuildContext context, bool changed) {
     final c = context.colors;
+    final titleEmpty = _title.text.trim().isEmpty;
+    final briefValid = _isCreativeBriefValid;
+    void updateBrief() {
+      if (briefValid != _isCreativeBriefValid || changed != _artworkChanged) {
+        setState(() {});
+      }
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1333,12 +1359,13 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         const SizedBox(height: 8),
         TextField(
           controller: _title,
-          onChanged: (_) => setState(() => _edits.mark(BadgeStudioField.title)),
+          onChanged: (value) {
+            _edits.mark(BadgeStudioField.title);
+            if (titleEmpty != value.trim().isEmpty) setState(() {});
+          },
           maxLength: 32,
           decoration: _inputDecoration(context).copyWith(
-            errorText: _title.text.trim().isEmpty
-                ? AppStrings.t('badgeNameRequired')
-                : null,
+            errorText: titleEmpty ? AppStrings.t('badgeNameRequired') : null,
           ),
         ),
 
@@ -1348,8 +1375,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
           const SizedBox(height: 8),
           TextField(
             controller: _tagline,
-            onChanged: (_) =>
-                setState(() => _edits.mark(BadgeStudioField.tagline)),
+            onChanged: (_) => _edits.mark(BadgeStudioField.tagline),
             maxLength: 80,
             decoration: _inputDecoration(context),
           ),
@@ -1360,7 +1386,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
           TextField(
             controller: _communityElements,
             maxLength: 60,
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => updateBrief(),
             decoration: _inputDecoration(context).copyWith(
               labelText: AppStrings.t('badgeDetails'),
               hintText: AppStrings.t('badgeDetailsHint'),
@@ -1401,8 +1427,10 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
               minLines: 2,
               maxLines: 4,
               maxLength: 400,
-              onChanged: (_) =>
-                  setState(() => _edits.mark(BadgeStudioField.brief)),
+              onChanged: (_) {
+                _edits.mark(BadgeStudioField.brief);
+                updateBrief();
+              },
               decoration: _inputDecoration(context).copyWith(
                 hintText: AppStrings.t(AppStringKeys.communityPassportAiHint),
               ),
@@ -1830,7 +1858,11 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
           child: SizedBox(
             width: 248,
             child: FittedBox(
-              child: CommunityBadgeCard(campaign: _previewCampaign),
+              child: ListenableBuilder(
+                listenable: _previewText,
+                builder: (_, _) =>
+                    CommunityBadgeCard(campaign: _previewCampaign),
+              ),
             ),
           ),
         ),
@@ -1902,8 +1934,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
 
   @override
   Widget build(BuildContext context) {
-    final changed =
-        _selection != null && _selection!.signature != _artworkSignature;
+    final changed = _artworkChanged;
     final c = context.colors;
     return PopScope(
       canPop: false,
@@ -3169,6 +3200,7 @@ Future<void> showCommunityBadgeDetailsSheet(
   CommunityBadgeClaim? claim,
   bool isOwnClaim = false,
   BadgeAccount? account,
+  ValueChanged<List<CommunityBadgeWearSlot>>? onWearState,
 }) {
   return showGlassSheet<void>(
     context: context,
@@ -3179,6 +3211,7 @@ Future<void> showCommunityBadgeDetailsSheet(
       claim: claim,
       detailMode: true,
       isOwnClaim: isOwnClaim,
+      onWearState: onWearState,
       sheetMode: true,
     ),
   );
@@ -3287,8 +3320,10 @@ class _CommunityBadgeWearDetailViewState
 
 class CommunityBadgeShareView extends StatefulWidget {
   final BadgeAccount? account;
+  final ValueChanged<List<CommunityBadgeWearSlot>>? onWearState;
   const CommunityBadgeShareView({
     this.account,
+    this.onWearState,
     super.key,
     required this.campaign,
     this.claim,
@@ -3319,9 +3354,9 @@ class _CommunityBadgeShareViewState extends State<CommunityBadgeShareView> {
   @override
   void initState() {
     super.initState();
-    _accountChanges = TdClient.shared.onActiveClientChanged.listen(
-      (_) => _checkOwnership(),
-    );
+    _accountChanges = TdClient.shared.onActiveClientChanged.listen((_) {
+      if (widget.account?.valid != true) unawaited(_checkOwnership());
+    });
     unawaited(_checkOwnership());
   }
 
@@ -3347,7 +3382,9 @@ class _CommunityBadgeShareViewState extends State<CommunityBadgeShareView> {
         }
         final userId = me.int64('id') ?? 0;
         if (userId > 0) {
-          final ownClaims = await CommunityPassportApi.passport(userId);
+          final ownClaims =
+              await (widget.account?.claims(forDisplay: true) ??
+                  CommunityPassportApi.passport(userId));
           owns = ownClaims.any((own) => own.id == claim.id);
         }
       }
@@ -3536,6 +3573,7 @@ class _CommunityBadgeShareViewState extends State<CommunityBadgeShareView> {
               context,
               widget.claim!,
               account: widget.account,
+              onWearState: widget.onWearState,
             ),
             icon: const Icon(Icons.workspace_premium_rounded, size: 19),
             label: AppStrings.t(AppStringKeys.communityPassportManageMine),
@@ -3603,36 +3641,84 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
     unawaited(_load());
   }
 
-  Future<void> _load() async {
-    final slot = (widget.account?.slot ?? TdClient.shared.activeSlot);
-    final clientId =
-        (widget.account?.client ?? TdClient.shared.requestClientId);
-    if (mounted) setState(() => _loading = true);
-    try {
-      final me = await badgeAccountMe(widget.account, clientId);
-      final id = me.int64('id');
-      if (id != null) {
-        final claims = await CommunityPassportApi.passport(id);
-        var wearSlots = <CommunityBadgeWearSlot>[];
-        try {
-          wearSlots = await CommunityPassportApi.getMyCommunityBadgeWearState(
-            tgUserId: id,
-          );
-        } catch (_) {
-          // A passport remains useful before the optional public-wear
-          // identity session has been established.
-        }
-        if (!mounted || !badgeAccountCurrent(widget.account, slot, clientId)) {
-          return;
-        }
-        _claims = claims;
-        _wearSlots = wearSlots;
-        _passportError = null;
-      }
-    } catch (error) {
-      _passportError = error;
+  Future<void>? _pending;
+  final _age = Stopwatch();
+  int _wearRevision = 0;
+
+  void _refreshIfStale() {
+    if (_passportError != null || _age.elapsed >= const Duration(minutes: 1)) {
+      unawaited(_load());
     }
-    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _load() =>
+      _pending ??= _fetch().whenComplete(() => _pending = null);
+
+  Future<void> _fetch() async {
+    final account = widget.account;
+    final slot = account?.slot ?? TdClient.shared.activeSlot;
+    final client = account?.client ?? TdClient.shared.requestClientId;
+    bool current() => mounted && badgeAccountCurrent(account, slot, client);
+    final revision = _wearRevision;
+    try {
+      final me = await badgeAccountMe(account, client);
+      if (!current()) return;
+      final id = me.int64('id');
+      if (id == null) throw const CommunityPassportException('account_changed');
+      final claims =
+          await (account?.claims() ?? CommunityPassportApi.passport(id));
+      if (!current()) return;
+      List<CommunityBadgeWearSlot>? slots;
+      if (claims.isEmpty) {
+        slots = const [];
+      } else {
+        try {
+          slots =
+              await (account?.wearSlots() ??
+                  CommunityPassportApi.getMyCommunityBadgeWearState(
+                    tgUserId: id,
+                  ));
+        } catch (_) {
+          // Public wear is optional and may require a separate identity session.
+        }
+      }
+      if (!current()) return;
+      _claims = claims;
+      if (revision == _wearRevision && slots != null) _wearSlots = slots;
+      _passportError = null;
+      _age
+        ..reset()
+        ..start();
+    } catch (error) {
+      if (!mounted || !current()) return;
+      if (!_age.isRunning ||
+          (error is CommunityPassportException &&
+              (error.code == 'account_changed' ||
+                  error.code == 'identity_required'))) {
+        _claims = const [];
+        _wearSlots = const [];
+        _age.stop();
+        _passportError = error;
+      } else {
+        showToast(context, _friendlyError(error));
+      }
+    } finally {
+      if (current()) setState(() => _loading = false);
+    }
+  }
+
+  void _updateWear(List<CommunityBadgeWearSlot> slots) {
+    _wearRevision++;
+    final before = {
+      for (final s in _wearSlots) (s.campaignId, s.scope, s.scopeChatId),
+    };
+    if (before.length == slots.length &&
+        slots.every(
+          (s) => before.contains((s.campaignId, s.scope, s.scopeChatId)),
+        )) {
+      return;
+    }
+    setState(() => _wearSlots = slots);
   }
 
   bool _isFeatured(CommunityBadgeClaim claim) => _wearSlots.any(
@@ -3649,6 +3735,8 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
   );
 
   void _openClaim(CommunityBadgeClaim claim) {
+    final slot = widget.account?.slot ?? TdClient.shared.activeSlot;
+    final client = widget.account?.client ?? TdClient.shared.requestClientId;
     unawaited(
       showCommunityBadgeDetailsSheet(
         context,
@@ -3656,8 +3744,24 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
         campaign: claim.campaign,
         claim: claim,
         isOwnClaim: true,
+        onWearState: _wearListener(slot, client),
       ),
     );
+  }
+
+  ValueChanged<List<CommunityBadgeWearSlot>> _wearListener(
+    int slot,
+    int client,
+  ) {
+    var revision = _wearRevision;
+    return (slots) {
+      if (mounted &&
+          revision == _wearRevision &&
+          badgeAccountCurrent(widget.account, slot, client)) {
+        _updateWear(slots);
+        revision = _wearRevision;
+      }
+    };
   }
 
   Future<void> _manageWear(
@@ -3702,8 +3806,8 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
         context,
         claim,
         account: widget.account,
+        onWearState: _wearListener(accountSlot, accountClient),
       );
-      if (mounted) await _load();
       return;
     }
     try {
@@ -3736,10 +3840,19 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
       CommunityBadgeWearResolver.shared.invalidateCurrentAccount(
         widget.account?.slot,
       );
-      if (mounted) {
-        showToast(context, AppStringKeys.communityPassportWearRemoved);
-        await _load();
-      }
+      _updateWear(
+        _wearSlots
+            .where(
+              (slot) =>
+                  slot.campaignId != claim.campaign.id ||
+                  (action == 'remove_chat'
+                      ? slot.scope != CommunityBadgeWearScope.chat ||
+                            slot.scopeChatId != claim.campaign.chatId
+                      : slot.scope != CommunityBadgeWearScope.featured),
+            )
+            .toList(),
+      );
+      showToast(context, AppStringKeys.communityPassportWearRemoved);
     } catch (_) {
       if (mounted) {
         showToast(context, AppStringKeys.communityPassportActionFailed);
@@ -3759,55 +3872,63 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
               onAction: _load,
             ),
           )
-        : _claims.isEmpty
-        ? _CenteredMessage(
-            icon: Icons.workspace_premium_outlined,
-            message: AppStrings.t(AppStringKeys.communityPassportEmpty),
-          )
         : RefreshIndicator(
             onRefresh: _load,
             child: LayoutBuilder(
               builder: (context, constraints) => CustomScrollView(
+                primary: false,
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
-                    sliver: SliverToBoxAdapter(
-                      child: _PassportCollectionHeader(
-                        count: _claims.length,
-                        featuredClaim: _claims.where(_isFeatured).firstOrNull,
+                  if (_claims.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: _CenteredMessage(
+                        icon: Icons.workspace_premium_outlined,
+                        message: AppStrings.t(
+                          AppStringKeys.communityPassportEmpty,
+                        ),
+                      ),
+                    )
+                  else ...[
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
+                      sliver: SliverToBoxAdapter(
+                        child: _PassportCollectionHeader(
+                          count: _claims.length,
+                          featuredClaim: _claims.where(_isFeatured).firstOrNull,
+                        ),
                       ),
                     ),
-                  ),
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 32),
-                    sliver: SliverGrid(
-                      gridDelegate: profileCollectibleGrid(
-                        constraints.maxWidth - 8,
-                        labelScale:
-                            MediaQuery.textScalerOf(context).scale(14) / 14,
-                      ),
-                      delegate: SliverChildBuilderDelegate((context, index) {
-                        final claim = _claims[index];
-                        final featured = _isFeatured(claim);
-                        final contextual = _isContextual(claim);
-                        return ProfileBadgeCollectionTile(
-                          claim: claim,
-                          worn: featured,
-                          contextual: contextual,
-                          showManage: true,
-                          onOpen: () => _openClaim(claim),
-                          onManage: () => unawaited(
-                            _manageWear(
-                              claim,
-                              featured: featured,
-                              contextual: contextual,
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 32),
+                      sliver: SliverGrid(
+                        gridDelegate: profileCollectibleGrid(
+                          constraints.maxWidth - 8,
+                          labelScale:
+                              MediaQuery.textScalerOf(context).scale(14) / 14,
+                        ),
+                        delegate: SliverChildBuilderDelegate((context, index) {
+                          final claim = _claims[index];
+                          final featured = _isFeatured(claim);
+                          final contextual = _isContextual(claim);
+                          return ProfileBadgeCollectionTile(
+                            claim: claim,
+                            worn: featured,
+                            contextual: contextual,
+                            showManage: true,
+                            onOpen: () => _openClaim(claim),
+                            onManage: () => unawaited(
+                              _manageWear(
+                                claim,
+                                featured: featured,
+                                contextual: contextual,
+                              ),
                             ),
-                          ),
-                        );
-                      }, childCount: _claims.length),
+                          );
+                        }, childCount: _claims.length),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

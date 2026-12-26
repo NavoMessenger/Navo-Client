@@ -1,5 +1,21 @@
+import 'package:flutter/widgets.dart';
+
 import 'community_badge_engagement.dart';
 import 'community_badge_models.dart';
+
+/// Controller listeners also fire for cursor moves and IME composing ranges.
+/// Keep programmatic template edits, but only save when the text changes.
+void listenForBadgeTextEdits(
+  TextEditingController controller,
+  VoidCallback onEdit,
+) {
+  var previous = controller.text;
+  controller.addListener(() {
+    if (previous == controller.text) return;
+    previous = controller.text;
+    onEdit();
+  });
+}
 
 enum BadgeStudioField { title, tagline, brief, distribution }
 
