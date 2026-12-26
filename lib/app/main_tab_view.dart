@@ -35,7 +35,7 @@ import '../chats/chat_list_view.dart';
 import '../chats/saved_messages_tab_root.dart';
 import '../community_passport/badge_nft_notices.dart';
 import '../community_passport/community_passport_views.dart'
-    show BadgeCenterView;
+    show BadgeCenterView, openBadgeTransfers;
 import '../components/app_icons.dart';
 import '../components/compact_dock_icon.dart';
 import '../components/desktop.dart';
@@ -858,6 +858,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
     final child = UpdateHost(
       blocked: () => _calls.call != null || _videoSplit.isOpen,
       child: BadgeNftNoticeHost(
+        openTransfers: () => unawaited(openBadgeTransfers(context)),
         open: () => unawaited(
           NavoRouter.openSingletonPage(
             context,

@@ -47,7 +47,11 @@ class BadgeNftInbox extends ChangeNotifier {
         try {
           gifts.addAll(await CommunityPassportApi.giftNotices(user));
         } catch (_) {
-          gifts.addAll(unread(user).where((id) => id.startsWith('gift:')));
+          gifts.addAll(
+            unread(user).where(
+              (id) => id.startsWith('gift:') || id.startsWith('transfer:'),
+            ),
+          );
         }
       }
       final pending = {...ids.whereType<String>(), ...gifts}
@@ -98,9 +102,11 @@ class BadgeNftNoticeHost extends StatelessWidget {
     super.key,
     required this.child,
     required this.open,
+    this.openTransfers,
   });
   final Widget child;
   final VoidCallback open;
+  final VoidCallback? openTransfers;
   @override
   Widget build(BuildContext context) {
     if (badgeTestnetOrigin == null) return child;
@@ -116,7 +122,12 @@ class BadgeNftNoticeHost extends StatelessWidget {
             top: 0,
             left: 0,
             right: 0,
-            child: _UpgradeAlert(key: ValueKey(id), user: id, open: open),
+            child: _UpgradeAlert(
+              key: ValueKey(id),
+              user: id,
+              open: open,
+              openTransfers: openTransfers,
+            ),
           ),
       ],
     );
@@ -124,9 +135,15 @@ class BadgeNftNoticeHost extends StatelessWidget {
 }
 
 class _UpgradeAlert extends StatefulWidget {
-  const _UpgradeAlert({super.key, required this.user, required this.open});
+  const _UpgradeAlert({
+    super.key,
+    required this.user,
+    required this.open,
+    this.openTransfers,
+  });
   final int user;
   final VoidCallback open;
+  final VoidCallback? openTransfers;
   @override
   State<_UpgradeAlert> createState() => _UpgradeAlertState();
 }
@@ -198,6 +215,9 @@ class _UpgradeAlertState extends State<_UpgradeAlert> {
       builder: (context, _) {
         final visible = _ids.intersection(inbox.unread(widget.user));
         final count = visible.length;
+        final invites = visible
+            .where((key) => key.startsWith('transfer:'))
+            .toList();
         final gifts = visible.where((id) => id.startsWith('gift:')).length;
         if (count == 0) return const SizedBox.shrink();
         return SafeArea(
@@ -217,7 +237,9 @@ class _UpgradeAlertState extends State<_UpgradeAlert> {
                       color: Theme.of(context).colorScheme.primary,
                     ),
                     title: Text(
-                      gifts > 0
+                      invites.isNotEmpty
+                          ? transferNoticeTitle(invites)
+                          : gifts > 0
                           ? badgeTonText(
                               '收到 $gifts 枚 NFT 徽章',
                               'Received NFT badges · $gifts',
@@ -228,16 +250,25 @@ class _UpgradeAlertState extends State<_UpgradeAlert> {
                             ),
                     ),
                     subtitle: Text(
-                      badgeTonText(
-                        'TON 测试网 · 查看我的徽章',
-                        'TON testnet · View my collection',
-                      ),
+                      invites.isNotEmpty
+                          ? badgeTonText(
+                              'TON 测试网 · 查看转赠记录',
+                              'TON testnet · View transfers',
+                            )
+                          : badgeTonText(
+                              'TON 测试网 · 查看我的徽章',
+                              'TON testnet · View my collection',
+                            ),
                     ),
                     trailing: CloseButton(onPressed: _close),
                     onTap: () {
                       if (!_visible) return;
                       _close();
-                      widget.open();
+                      if (invites.isNotEmpty && widget.openTransfers != null) {
+                        widget.openTransfers!();
+                      } else {
+                        widget.open();
+                      }
                     },
                   ),
                 ),
@@ -248,4 +279,22 @@ class _UpgradeAlertState extends State<_UpgradeAlert> {
       },
     );
   }
+}
+
+String transferNoticeTitle(List<String> keys) {
+  if (keys.length > 1) {
+    return badgeTonText(
+      '有 ${keys.length} 条 NFT 转赠动态',
+      'NFT transfers · ${keys.length} updates',
+    );
+  }
+  return switch (keys.single.split(':')[1]) {
+    'ready' => badgeTonText(
+      '对方已准备接收，请确认转赠',
+      'Recipient ready. Confirm transfer',
+    ),
+    'binding' => badgeTonText('绑定钱包以接收 NFT', 'Link a wallet to receive an NFT'),
+    'declined' => badgeTonText('对方已拒绝转赠邀请', 'Transfer invitation declined'),
+    _ => badgeTonText('收到一份 NFT 转赠邀请', 'New NFT transfer invitation'),
+  };
 }

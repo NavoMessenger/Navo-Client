@@ -17,6 +17,7 @@ import 'badge_account.dart';
 import 'community_badge_models.dart';
 import 'community_badge_wear.dart';
 import 'community_passport_api.dart';
+import 'community_passport_views.dart' show openBadgeTransfers;
 
 String badgeTonText(String zh, String en) =>
     AppStrings.currentLocaleKey.startsWith('zh') ? zh : en;
@@ -33,6 +34,24 @@ Future<void> openBadgeWallet(BadgeAccount account) async {
   }
   account.check();
   await _openWallet(origin.replace(path: '/wallet', fragment: 'ton=$ticket'));
+}
+
+Future<void> launchContactTransfer(Map<String, dynamic> data) async {
+  final ticket = data['ticket'], token = data['token'];
+  if (badgeTestnetOrigin == null ||
+      ticket is! String ||
+      !RegExp(r'^[0-9a-f-]{72}$').hasMatch(ticket) ||
+      token is! String ||
+      !RegExp(r'^[0-9a-f-]{36}$').hasMatch(token)) {
+    throw const CommunityPassportException('invalid_response');
+  }
+  await _openWallet(
+    badgeTestnetOrigin!.replace(
+      path: '/pass.html',
+      queryParameters: {'claim': token, 'mode': 'contact'},
+      fragment: 'ton=$ticket',
+    ),
+  );
 }
 
 Future<void> _openWallet(Uri uri) async {
@@ -337,7 +356,33 @@ class _BadgeTestnetButtonState extends State<BadgeTestnetButton> {
         badgeAccountCurrent(account, slot, client);
     try {
       if (mode != 'upgrade') {
-        if (mode == 'transfer') _waiting = true;
+        if (mode == 'transfer') {
+          final choice = await showNavoGlassActionSheet<String>(
+            context: context,
+            title: badgeTonText('转赠 NFT', 'Transfer NFT'),
+            message:
+                '${claim.campaign.badgeTitle} · #${claim.serialNumber.toString().padLeft(4, "0")} · TON Testnet',
+            actions: [
+              NavoGlassAction(
+                label: badgeTonText('选择 Navo 联系人', 'Choose a Navo contact'),
+                value: 'person',
+                icon: const Icon(Icons.person_outline_rounded),
+              ),
+              NavoGlassAction(
+                label: badgeTonText('输入钱包地址', 'Enter wallet address'),
+                value: 'manual',
+                icon: const Icon(Icons.account_balance_wallet_outlined),
+              ),
+            ],
+          );
+          if (!mounted || !current() || choice == null) return;
+          if (choice == 'person') {
+            await openBadgeTransfers(context, account: account, claim: claim);
+            if (current()) await _refresh(afterWallet: true);
+            return;
+          }
+          _waiting = true;
+        }
         final proof = Uri.parse(claim.proofUrl);
         await _openWallet(
           proof.replace(

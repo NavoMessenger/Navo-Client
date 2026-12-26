@@ -35,6 +35,7 @@ class ContactPickerView extends StatefulWidget {
     required this.onDone,
     this.query,
     this.minSelection = 1,
+    this.singlePerson = false,
     this.excludeUserIds = const <int>{},
     this.initiallySelected = const <int>{},
     this.allowSkip = false,
@@ -48,6 +49,7 @@ class ContactPickerView extends StatefulWidget {
   final ContactPickerDone onDone;
   final Future<Map<String, dynamic>> Function(Map<String, dynamic>)? query;
   final int minSelection;
+  final bool singlePerson;
   final Set<int> excludeUserIds;
 
   /// Pre-checked contacts when the picker opens.
@@ -101,6 +103,12 @@ class _ContactPickerViewState extends State<ContactPickerView> {
         '@type': 'getUser',
         'user_id': id,
       });
+      if (widget.singlePerson &&
+          (user.int64('id') != id ||
+              user.obj('type')?.type != 'userTypeRegular' ||
+              user['is_contact'] != true)) {
+        return null;
+      }
       final c = Contact(
         id: id,
         name: TDParse.userName(user),
@@ -214,6 +222,7 @@ class _ContactPickerViewState extends State<ContactPickerView> {
       if (_selected.contains(id)) {
         _selected.remove(id);
       } else {
+        if (widget.singlePerson) _selected.clear();
         _selected.add(id);
       }
     });
@@ -238,7 +247,7 @@ class _ContactPickerViewState extends State<ContactPickerView> {
         child: Column(
           children: [
             _header(),
-            _searchBar(),
+            Material(type: MaterialType.transparency, child: _searchBar()),
             if (_selected.isNotEmpty) _selectedChips(),
             Expanded(child: _list()),
           ],

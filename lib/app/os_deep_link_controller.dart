@@ -17,6 +17,8 @@ import '../auth/auth_manager.dart';
 import '../chat/link_handler.dart';
 import '../chat/telegram_link_parser.dart';
 import '../chat/telegram_post_link.dart';
+import '../community_passport/community_badge_models.dart'
+    show badgeTestnetOrigin;
 import '../community_passport/community_passport_views.dart';
 import '../components/toast.dart';
 import '../l10n/app_localizations.dart';
@@ -179,7 +181,9 @@ class OsDeepLinkController extends ChangeNotifier {
         uri.userInfo.isEmpty &&
         !uri.hasPort &&
         (uri.path.isEmpty || uri.path == '/') &&
-        (uri.queryParameters['token']?.trim().isNotEmpty ?? false);
+        ((uri.queryParameters['token']?.trim().isNotEmpty ?? false) ||
+            (badgeTestnetOrigin != null &&
+                isTransferId(uri.queryParameters['transfer'])));
   }
 
   static bool _isOpenLink(String url) {
@@ -417,6 +421,11 @@ class _OsDeepLinkHostState extends State<OsDeepLinkHost>
   }
 
   Future<void> _openCommunityPassport(BuildContext context, String url) {
+    final transfer = Uri.tryParse(url)?.queryParameters['transfer'];
+    if (badgeTestnetOrigin != null && isTransferId(transfer)) {
+      unawaited(openBadgeTransfers(context, focus: transfer));
+      return Future<void>.value();
+    }
     final token = Uri.tryParse(url)?.queryParameters['token']?.trim() ?? '';
     if (token.isEmpty || !context.mounted) return Future<void>.value();
     NavoRouter.openPage(context, CommunityBadgeClaimView(token: token));

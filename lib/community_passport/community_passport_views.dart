@@ -23,6 +23,7 @@ import '../components/navo_glass_dialog.dart';
 import '../components/share_text.dart';
 import '../components/toast.dart';
 import '../components/ui_components.dart';
+import '../contacts/contact_picker_view.dart';
 import '../l10n/app_localizations.dart';
 import '../profile/peer_profile/profile_collectible_grid.dart';
 import '../resource/owner_binding_sheet.dart';
@@ -32,6 +33,7 @@ import '../summary/summary_share_card.dart';
 import '../tdlib/chat_membership.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
+import '../tdlib/td_models.dart' show Contact, TDParse;
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
 import '../theme/glass_surface_style.dart';
@@ -53,6 +55,7 @@ import 'community_badge_wear.dart';
 import 'community_passport_api.dart';
 
 part 'badge_center.dart';
+part 'badge_transfers.dart';
 part 'badge_wallet_panel.dart';
 
 class CommunityBadgeStudioView extends StatefulWidget {
@@ -3831,7 +3834,9 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
     if (_passportError != null ||
         _age.elapsed >= const Duration(minutes: 1) ||
         (widget.account != null &&
-            BadgeNftInbox.shared.unread(widget.account!.userId).isNotEmpty)) {
+            BadgeNftInbox.shared
+                .unread(widget.account!.userId)
+                .any((key) => !key.startsWith("transfer:")))) {
       unawaited(_load());
     }
   }
@@ -4127,6 +4132,10 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
                         account: widget.account!,
                         wallet: _wallet,
                         onChanged: _acceptWallet,
+                        transferEntry: BadgeTransfersEntry(
+                          account: widget.account!,
+                          onReturn: _load,
+                        ),
                       ),
                     ),
                   if (showWallet &&

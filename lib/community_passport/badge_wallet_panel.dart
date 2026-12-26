@@ -8,8 +8,10 @@ class BadgeWalletPanel extends StatefulWidget {
     required this.account,
     required this.wallet,
     required this.onChanged,
+    this.transferEntry,
   });
   final BadgeAccount account;
+  final Widget? transferEntry;
   final BadgeWallet? wallet;
   final Future<void> Function(BadgeWallet) onChanged;
 
@@ -197,25 +199,30 @@ class _BadgeWalletPanelState extends State<BadgeWalletPanel> {
                       linked ? Icons.sync_rounded : Icons.chevron_right_rounded,
                     ),
             ),
-            if (linked || pending || data == null)
+            if (linked ||
+                pending ||
+                data == null ||
+                widget.transferEntry != null)
               Wrap(
                 alignment: WrapAlignment.center,
                 children: [
+                  ?widget.transferEntry,
                   if (pending)
                     TextButton(
                       onPressed: _busy ? null : () => _run('check'),
                       child: Text(badgeTonText('检查绑定', 'Check link')),
                     ),
-                  TextButton(
-                    onPressed: _busy ? null : () => _run('start'),
-                    child: Text(
-                      pending
-                          ? badgeTonText('重新连接', 'Reconnect')
-                          : linked
-                          ? badgeTonText('更换钱包', 'Change wallet')
-                          : badgeTonText('连接钱包', 'Connect wallet'),
+                  if (linked || pending || data == null)
+                    TextButton(
+                      onPressed: _busy ? null : () => _run('start'),
+                      child: Text(
+                        pending
+                            ? badgeTonText('重新连接', 'Reconnect')
+                            : linked
+                            ? badgeTonText('更换钱包', 'Change wallet')
+                            : badgeTonText('连接钱包', 'Connect wallet'),
+                      ),
                     ),
-                  ),
                   if (linked)
                     TextButton(
                       onPressed: _busy ? null : () => _run('unlink'),

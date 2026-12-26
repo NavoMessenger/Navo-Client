@@ -145,12 +145,17 @@ class CommunityPassportApi {
     return campaign;
   }
 
-  static Future<CommunityBadgeClaim> claimPreview(String token) async {
+  static Future<CommunityBadgeClaim> claimPreview(
+    String token, {
+    bool recordView = true,
+  }) async {
     final raw = await ResourceApi.callRpc('get_community_badge_claim_preview', {
       'p_token': token,
     });
     final claim = CommunityBadgeClaim.fromJson(_resultMap(raw));
-    unawaited(recordEvent(claim.campaign.publicToken, 'view'));
+    if (recordView) {
+      unawaited(recordEvent(claim.campaign.publicToken, 'view'));
+    }
     return claim;
   }
 
@@ -455,6 +460,29 @@ class CommunityPassportApi {
     return data;
   }
 
+  static Future<Map<String, dynamic>> transfer(
+    int user,
+    String action, {
+    int? peer,
+    String? id,
+    String? claimId,
+    String? address,
+  }) async {
+    if (badgeTestnetOrigin == null) {
+      throw const CommunityPassportException('testnet_disabled');
+    }
+    return _resultMap(
+      await _studioCall('ton-transfer', user, {
+        'tg_user_id': user,
+        'action': action,
+        'peer': ?peer,
+        'id': ?id,
+        'claim_id': ?claimId,
+        'address': ?address,
+      }),
+    );
+  }
+
   static Future<BadgeWallet> wallet(
     int user, {
     String action = 'assets',
@@ -466,7 +494,7 @@ class CommunityPassportApi {
     final data = await walletCall(user, 'notices');
     return [
       for (final key in data['data'] as List? ?? const [])
-        if (key is String) 'gift:$key',
+        if (key is String) key.startsWith('transfer:') ? key : 'gift:$key',
     ];
   }
 
