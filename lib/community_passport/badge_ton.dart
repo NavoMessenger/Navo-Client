@@ -15,10 +15,25 @@ import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import 'badge_account.dart';
 import 'community_badge_models.dart';
+import 'community_badge_wear.dart';
 import 'community_passport_api.dart';
 
 String badgeTonText(String zh, String en) =>
     AppStrings.currentLocaleKey.startsWith('zh') ? zh : en;
+
+Future<void> openBadgeWallet(BadgeAccount account) async {
+  final origin = badgeTestnetOrigin;
+  if (origin == null) {
+    throw const CommunityPassportException('testnet_disabled');
+  }
+  final data = await CommunityPassportApi.walletCall(account.userId, 'start');
+  final ticket = data['ticket'];
+  if (ticket is! String || !RegExp(r'^[0-9a-f-]{72}$').hasMatch(ticket)) {
+    throw const CommunityPassportException('invalid_response');
+  }
+  account.check();
+  await _openWallet(origin.replace(path: '/wallet', fragment: 'ton=$ticket'));
+}
 
 Future<void> _openWallet(Uri uri) async {
   if (uri.origin != badgeTestnetOrigin?.origin ||
@@ -159,7 +174,7 @@ class BadgeNftSync {
   static final _live = <String, ValueNotifier<BadgeNftState?>>{};
 
   static ValueNotifier<BadgeNftState?> watch(CommunityBadgeClaim claim) {
-    final key = claim.publicToken;
+    final key = claim.statusKey;
     final result = _live.remove(key) ?? ValueNotifier<BadgeNftState?>(null);
     _live[key] = result;
     if (_live.length > 256) _live.remove(_live.keys.first);
@@ -170,14 +185,14 @@ class BadgeNftSync {
     for (final c in claims) {
       if (c.supportsNft &&
           c.nftState != null &&
-          !_reads.containsKey(c.publicToken)) {
-        _live[c.publicToken]?.value = c.nftState;
+          !_reads.containsKey(c.statusKey)) {
+        _live[c.statusKey]?.value = c.nftState;
       }
     }
   }
 
   static Future<BadgeNftState> refresh(CommunityBadgeClaim claim) {
-    final key = claim.publicToken;
+    final key = claim.statusKey;
     return _reads[key] ??= _read(claim)
         .then((value) {
           watch(claim).value = value;
@@ -204,6 +219,14 @@ class BadgeNftSync {
     final data = jsonDecode(response.body);
     if (data is! Map || data['collection'] != claim.campaign.tonCollection) {
       throw const FormatException();
+    }
+    if (claim.held &&
+        claim.wallet.isNotEmpty &&
+        data['action'] == 'gift' &&
+        data['owner'] is String) {
+      return data['owner'] == claim.wallet
+          ? BadgeNftState.minted
+          : BadgeNftState.gifted;
     }
     return switch ((data['action'], data['nft_state'])) {
       ('upgrade', 'available') => BadgeNftState.available,
@@ -248,7 +271,7 @@ class _BadgeTestnetButtonState extends State<BadgeTestnetButton> {
   @override
   void didUpdateWidget(BadgeTestnetButton oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.claim.publicToken != widget.claim.publicToken ||
+    if (oldWidget.claim.statusKey != widget.claim.statusKey ||
         oldWidget.claim.supportsNft != widget.claim.supportsNft) {
       _retry?.cancel();
       _waiting = _checking = _busy = _failed = false;
@@ -262,6 +285,8 @@ class _BadgeTestnetButtonState extends State<BadgeTestnetButton> {
     _lifecycle.dispose();
     super.dispose();
   }
+
+  bool get currentAccount => widget.account?.valid ?? true;
 
   void _resume() {
     if (!_waiting || !mounted) return;
@@ -277,18 +302,23 @@ class _BadgeTestnetButtonState extends State<BadgeTestnetButton> {
     setState(() => _checking = true);
     try {
       final result = await BadgeNftSync.refresh(claim);
-      if (!mounted || widget.claim.publicToken != claim.publicToken) return;
+      if (!mounted || widget.claim.statusKey != claim.statusKey) return;
       _failed = false;
+      if (before != result && currentAccount) {
+        CommunityBadgeWearResolver.shared.invalidateCurrentAccount(
+          widget.account?.slot,
+        );
+      }
       // A wallet can return before finality. Do one bounded follow-up.
       if (afterWallet && before == result) {
         _retry = Timer(const Duration(seconds: 6), _refresh);
       }
     } catch (_) {
-      if (mounted && widget.claim.publicToken == claim.publicToken) {
+      if (mounted && widget.claim.statusKey == claim.statusKey) {
         _failed = true;
       }
     } finally {
-      if (mounted && widget.claim.publicToken == claim.publicToken) {
+      if (mounted && widget.claim.statusKey == claim.statusKey) {
         setState(() => _checking = false);
       }
     }
@@ -368,7 +398,10 @@ class _BadgeTestnetButtonState extends State<BadgeTestnetButton> {
         final state = live ?? claim.nftState;
         final canUpgrade =
             !widget.publicView && state == BadgeNftState.available;
-        final canGift = !widget.publicView && state == BadgeNftState.minted;
+        final canGift =
+            !widget.publicView &&
+            state == BadgeNftState.minted &&
+            (claim.held || !claim.received && claim.wallet.isEmpty);
         final canSend = !_checking && !_busy && !_failed;
         final t = Theme.of(context).textTheme;
         return Padding(
@@ -399,6 +432,19 @@ class _BadgeTestnetButtonState extends State<BadgeTestnetButton> {
                   ),
                 ],
               ),
+              if (!widget.publicView &&
+                  state == BadgeNftState.minted &&
+                  !claim.held)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    badgeTonText(
+                      '请在「我的徽章」绑定持有钱包，验证后即可佩戴。',
+                      'Link the holding wallet in My Badges to wear this NFT.',
+                    ),
+                    style: t.bodySmall,
+                  ),
+                ),
               if (_failed || canUpgrade || state == BadgeNftState.gifted) ...[
                 Text(
                   _failed
@@ -412,8 +458,8 @@ class _BadgeTestnetButtonState extends State<BadgeTestnetButton> {
                           'Saved for free. Keep your number when upgrading. Send 0.11 test coins plus fees. Excess is refunded.',
                         )
                       : badgeTonText(
-                          'NFT 已转赠，原徽章和编号仍然保留。',
-                          'NFT transferred. The original badge and number are unchanged.',
+                          'NFT 已转出，保留历史记录，不能继续佩戴。',
+                          'Transferred. History is preserved and wear is disabled.',
                         ),
                   style: t.bodySmall,
                 ),
@@ -453,6 +499,28 @@ class _BadgeTestnetButtonState extends State<BadgeTestnetButton> {
             ],
           ),
         );
+      },
+    );
+  }
+}
+
+/// Once a transfer is observed, remove all stale wear actions from open sheets.
+class BadgeWearControl extends StatelessWidget {
+  const BadgeWearControl({super.key, required this.claim, required this.child});
+  final CommunityBadgeClaim claim;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    if (!claim.supportsNft) return child;
+    return ValueListenableBuilder<BadgeNftState?>(
+      valueListenable: BadgeNftSync.watch(claim),
+      builder: (_, state, _) {
+        final latest = state ?? claim.nftState;
+        if (latest == BadgeNftState.gifted ||
+            (latest == BadgeNftState.minted && !claim.held)) {
+          return const SizedBox.shrink();
+        }
+        return child;
       },
     );
   }

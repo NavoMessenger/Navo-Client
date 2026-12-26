@@ -358,15 +358,28 @@ class CommunityBadgeClaim {
     required this.claimedAt,
     this.nftState,
     this.nftNotice = false,
+    this.held = false,
+    this.received = false,
+    this.wallet = '',
+    this.ownershipId = '',
+    this.heldSince,
   });
 
-  factory CommunityBadgeClaim.fromJson(Map<String, dynamic> json) {
+  factory CommunityBadgeClaim.fromJson(
+    Map<String, dynamic> json, {
+    String wallet = '',
+  }) {
     final campaignRaw = json['campaign'];
     final state = BadgeNftState.values
         .where((v) => v.name == json['nft_state'])
         .firstOrNull;
     return CommunityBadgeClaim(
       nftState: state,
+      wallet: wallet,
+      held: wallet.isNotEmpty && json['held'] == true,
+      received: json['received'] == true,
+      ownershipId: '${json['ownership_id'] ?? ''}',
+      heldSince: DateTime.tryParse('${json['held_since'] ?? ''}'),
       nftNotice: json['nft_notice'] == true && state == BadgeNftState.available,
       id: '${json['id'] ?? ''}',
       publicToken: '${json['public_token'] ?? ''}',
@@ -388,6 +401,18 @@ class CommunityBadgeClaim {
   final DateTime claimedAt;
   final BadgeNftState? nftState;
   final bool nftNotice;
+  final bool held, received;
+  final String wallet, ownershipId;
+  final DateTime? heldSince;
+  bool get onChain =>
+      supportsNft &&
+      (nftState == BadgeNftState.minted || nftState == BadgeNftState.gifted);
+  bool get canWear => !onChain || held;
+  String get noticeKey =>
+      received && held && ownershipId.isNotEmpty ? 'gift:$ownershipId' : id;
+  // Personal states for the same public numbered card must not bleed between accounts.
+  String get statusKey => wallet.isEmpty ? publicToken : '$publicToken@$wallet';
+
   bool get supportsNft =>
       badgeTestnetOrigin != null &&
       campaign.tonTestnet &&
@@ -399,10 +424,60 @@ class CommunityBadgeClaim {
       : '${campaign._webOrigin}/pass.html?claim=${Uri.encodeQueryComponent(publicToken)}';
 }
 
+class BadgeWallet {
+  const BadgeWallet({
+    this.address = '',
+    this.pending = '',
+    this.items = const [],
+    this.deferred = false,
+    this.slots,
+  });
+  factory BadgeWallet.fromJson(Map<String, dynamic> json) {
+    final address = json['address'] as String? ?? '';
+    return BadgeWallet(
+      address: address,
+      pending: json['pending'] as String? ?? '',
+      deferred: json['deferred'] == true,
+      slots: json['slots'] is List
+          ? [
+              for (final slot in json['slots'] as List)
+                if (slot is Map)
+                  CommunityBadgeWearSlot.fromJson(
+                    Map<String, dynamic>.from(slot),
+                  ),
+            ]
+          : null,
+      items: [
+        for (final entry in json['items'] as List? ?? const [])
+          if (entry is Map)
+            CommunityBadgeClaim.fromJson(
+              Map<String, dynamic>.from(entry),
+              wallet: address,
+            ),
+      ],
+    );
+  }
+  final String address, pending;
+  final bool deferred;
+  final List<CommunityBadgeWearSlot>? slots;
+  final List<CommunityBadgeClaim> items;
+  int get count => items.where((item) => item.held).length;
+  List<CommunityBadgeClaim> merge(List<CommunityBadgeClaim> claims) {
+    final byId = {for (final item in items) item.id: item};
+    final originals = claims.map((c) => byId.remove(c.id) ?? c).toList();
+    return [
+      ...byId.values.where((c) => c.held),
+      ...originals,
+      ...byId.values.where((c) => !c.held),
+    ];
+  }
+}
+
 enum CommunityBadgeWearScope { chat, featured }
 
 class CommunityBadgeWearSlot {
   const CommunityBadgeWearSlot({
+    this.claimId = '',
     required this.scope,
     required this.scopeChatId,
     required this.campaignId,
@@ -411,6 +486,7 @@ class CommunityBadgeWearSlot {
 
   factory CommunityBadgeWearSlot.fromJson(Map<String, dynamic> json) =>
       CommunityBadgeWearSlot(
+        claimId: json['claim_id'] as String? ?? '',
         scope: CommunityBadgeWearScope.values.firstWhere(
           (value) => value.name == '${json['scope'] ?? ''}',
           orElse: () => CommunityBadgeWearScope.featured,
@@ -421,6 +497,10 @@ class CommunityBadgeWearSlot {
             DateTime.tryParse('${json['updated_at'] ?? ''}') ?? DateTime.now(),
       );
 
+  final String claimId;
+  bool matches(CommunityBadgeClaim claim) => claimId.isNotEmpty
+      ? claimId == claim.id
+      : campaignId == claim.campaign.id;
   final CommunityBadgeWearScope scope;
   final int scopeChatId;
   final String campaignId;

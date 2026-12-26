@@ -166,7 +166,11 @@ class CommunityBadgeCollectionCard extends StatelessWidget {
                                     vertical: 2,
                                   ),
                                   child: Text(
-                                    badgeNftLabel(state),
+                                    claim.received &&
+                                            claim.held &&
+                                            state == BadgeNftState.minted
+                                        ? badgeTonText('获赠 NFT', 'Received NFT')
+                                        : badgeNftLabel(state),
                                     maxLines: 1,
                                     style: const TextStyle(
                                       fontSize: 10,

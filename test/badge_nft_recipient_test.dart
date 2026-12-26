@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -48,6 +49,7 @@ class _AccountFake extends ChangeNotifier implements AccountStore {
 }
 
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
     'delivery, opening the collection and account isolation are independent',
@@ -90,6 +92,101 @@ void main() {
     expect(fixture('unknown', 'bad').nftState, isNull);
   });
   if (badgeTestnetOrigin == null) return;
+
+  Map<String, dynamic> record(String key, int number, bool held) => {
+    'id': 'claim-$key',
+    'public_token': key,
+    'serial_no': number,
+    'nft_state': held ? 'minted' : 'gifted',
+    'held': held,
+    'received': number != 8,
+    'ownership_id': 'v-$key',
+    'campaign': {
+      'id': 'edition',
+      'ton_testnet': true,
+      'ton_collection': 'series',
+    },
+  };
+  test(
+    'keep every serial, deduplicate own claims and scope wear to the exact number',
+    () {
+      final assets = BadgeWallet.fromJson({
+        'address': 'wallet-B',
+        'items': [
+          record('eight', 8, false),
+          record('nine', 9, true),
+          record('ten', 10, true),
+        ],
+      });
+      final all = assets.merge([
+        fixture('eight', 'minted'),
+        fixture('regular', 'available', normal: true),
+      ]);
+      expect(all.length, 4);
+      expect(assets.count, 2);
+      expect(all.singleWhere((c) => c.id == 'claim-eight').canWear, isFalse);
+      expect(all.last.canWear, isTrue);
+      final slot = CommunityBadgeWearSlot.fromJson({
+        'campaign_id': 'edition',
+        'claim_id': 'claim-nine',
+      });
+      expect(all.where(slot.matches).single.serialNumber, 9);
+      expect(all.where(slot.matches).single.noticeKey, 'gift:v-nine');
+      expect(assets.merge([]).length, 3);
+    },
+  );
+
+  testWidgets(
+    'gifted holder can transfer again, original account cannot reuse holder state',
+    (tester) async {
+      final held = CommunityBadgeClaim.fromJson(
+        record('shared', 9, true),
+        wallet: 'wallet-B',
+      );
+      final sent = CommunityBadgeClaim.fromJson(
+        record('shared', 9, false),
+        wallet: 'wallet-A',
+      );
+      expect(sent.canWear, isFalse);
+      expect(held.canWear, isTrue);
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      BadgeTestnetButton(claim: sent),
+                      BadgeTestnetButton(claim: held),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(BadgeNftSync.watch(sent).value, BadgeNftState.gifted);
+          expect(BadgeNftSync.watch(held).value, BadgeNftState.minted);
+          expect(
+            find.text(badgeTonText('转赠 NFT', 'Transfer NFT')),
+            findsOneWidget,
+          );
+        },
+        () => MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'collection': 'series',
+              'owner': 'wallet-B',
+              'action': 'gift',
+              'nft_state': 'gifted',
+            }),
+            200,
+          ),
+        ),
+      );
+    },
+  );
 
   testWidgets(
     'foreground notice opens the collection, keeps unread until viewed and stays quiet on resume',

@@ -167,15 +167,27 @@ class _ProfileBadgesTabState extends State<ProfileBadgesTab> {
         return;
       }
       final worn = (values[1] as List<CommunityBadgeWear>)
-          .map((w) => w.campaignId)
+          .map((w) => w.claimId)
           .toSet();
-      final claims = values[0] as List<CommunityBadgeClaim>;
+      var claims = values[0] as List<CommunityBadgeClaim>;
+      if (widget.isMe && badgeTestnetOrigin != null) {
+        try {
+          claims = (await CommunityPassportApi.wallet(
+            widget.userId,
+          )).merge(claims);
+        } catch (_) {}
+        if (!mounted ||
+            revision != _revision ||
+            !TdClient.shared.isClientActiveForSlot(slot, client)) {
+          return;
+        }
+      }
       // Stable collection order within each section.
       setState(() {
         _worn = worn;
         _claims = [
-          ...claims.where((c) => worn.contains(c.campaign.id)),
-          ...claims.where((c) => !worn.contains(c.campaign.id)),
+          ...claims.where((c) => worn.contains(c.id)),
+          ...claims.where((c) => !worn.contains(c.id)),
         ];
         _loading = false;
       });
@@ -296,7 +308,7 @@ class _ProfileBadgesTabState extends State<ProfileBadgesTab> {
           final campaign = claim.campaign;
           return ProfileBadgeCollectionTile(
             claim: claim,
-            worn: _worn.contains(campaign.id),
+            worn: _worn.contains(claim.id),
             onOpen: () => showCommunityBadgeDetailsSheet(
               context,
               campaign: campaign,
@@ -304,7 +316,7 @@ class _ProfileBadgesTabState extends State<ProfileBadgesTab> {
               isOwnClaim: widget.isMe,
             ),
             onManage: widget.isMe && !_managing ? () => _manage(claim) : null,
-            showManage: widget.isMe,
+            showManage: widget.isMe && claim.canWear,
           );
         },
       ),

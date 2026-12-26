@@ -435,6 +435,55 @@ class CommunityPassportApi {
     }
   }
 
+  static Future<Map<String, dynamic>> walletCall(
+    int user,
+    String action, {
+    String? address,
+  }) async {
+    if (badgeTestnetOrigin == null) {
+      throw const CommunityPassportException('testnet_disabled');
+    }
+    final response = await _studioCall('ton-wallet', user, {
+      'tg_user_id': user,
+      'action': action,
+      'address': ?address,
+    });
+    final data = _resultMap(response);
+    if (response is Map && response['deferred'] == true) {
+      data['deferred'] = true;
+    }
+    return data;
+  }
+
+  static Future<BadgeWallet> wallet(
+    int user, {
+    String action = 'assets',
+    String? address,
+  }) async =>
+      BadgeWallet.fromJson(await walletCall(user, action, address: address));
+
+  static Future<List<String>> giftNotices(int user) async {
+    final data = await walletCall(user, 'notices');
+    return [
+      for (final key in data['data'] as List? ?? const [])
+        if (key is String) 'gift:$key',
+    ];
+  }
+
+  static Future<CommunityBadgeClaim?> ownedItem(
+    int user,
+    CommunityBadgeClaim claim,
+  ) async {
+    if (claim.onChain) {
+      return (await wallet(
+        user,
+      )).items.where((item) => item.held && item.id == claim.id).firstOrNull;
+    }
+    return (await passport(
+      user,
+    )).where((item) => item.id == claim.id && item.canWear).firstOrNull;
+  }
+
   static Future<Uri> testnetLaunch({
     required String token,
     required int userId,
@@ -532,6 +581,7 @@ class CommunityPassportApi {
     required CommunityBadgeWearScope scope,
     required int scopeChatId,
     String? campaignId,
+    String? claimId,
   }) async {
     final token = await TelegramIdentitySessionStore.token(tgUserId);
     if (token == null || token.isEmpty) {
@@ -543,6 +593,7 @@ class CommunityPassportApi {
         'scope': scope.name,
         'scope_chat_id': scopeChatId,
         'campaign_id': ?campaignId,
+        'claim_id': ?claimId,
       }, accessToken: token);
     } on StateError catch (error) {
       throw CommunityPassportException(error.message);

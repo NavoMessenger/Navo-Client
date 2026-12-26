@@ -53,6 +53,7 @@ import 'community_badge_wear.dart';
 import 'community_passport_api.dart';
 
 part 'badge_center.dart';
+part 'badge_wallet_panel.dart';
 
 class CommunityBadgeStudioView extends StatefulWidget {
   const CommunityBadgeStudioView({
@@ -3465,6 +3466,7 @@ class _CommunityBadgeShareViewState extends State<CommunityBadgeShareView> {
   final GlobalKey _cardKey = GlobalKey();
   bool _sharing = false;
 
+  CommunityBadgeClaim? _privateItem;
   bool _canManage = false;
   bool _ownershipReady = false;
   int _ownershipRevision = 0;
@@ -3483,6 +3485,7 @@ class _CommunityBadgeShareViewState extends State<CommunityBadgeShareView> {
     final revision = ++_ownershipRevision;
     if (mounted) {
       setState(() {
+        _privateItem = null;
         _canManage = false;
         _ownershipReady = false;
       });
@@ -3490,6 +3493,7 @@ class _CommunityBadgeShareViewState extends State<CommunityBadgeShareView> {
     final claim = widget.claim;
     final slot = (widget.account?.slot ?? TdClient.shared.activeSlot);
     final client = (widget.account?.client ?? TdClient.shared.requestClientId);
+    CommunityBadgeClaim? personal;
     bool owns = false;
     try {
       if (claim != null && widget.isOwnClaim && claim.id.isNotEmpty) {
@@ -3501,10 +3505,17 @@ class _CommunityBadgeShareViewState extends State<CommunityBadgeShareView> {
         }
         final userId = me.int64('id') ?? 0;
         if (userId > 0) {
-          final ownClaims =
-              await (widget.account?.claims(forDisplay: true) ??
-                  CommunityPassportApi.passport(userId));
-          owns = ownClaims.any((own) => own.id == claim.id);
+          if (claim.onChain) {
+            personal = claim.held && widget.account != null
+                ? claim
+                : await CommunityPassportApi.ownedItem(userId, claim);
+            owns = personal != null;
+          } else {
+            final ownClaims =
+                await (widget.account?.claims(forDisplay: true) ??
+                    CommunityPassportApi.passport(userId));
+            owns = ownClaims.any((own) => own.id == claim.id && own.canWear);
+          }
         }
       }
     } catch (_) {
@@ -3515,6 +3526,7 @@ class _CommunityBadgeShareViewState extends State<CommunityBadgeShareView> {
         revision == _ownershipRevision &&
         badgeAccountCurrent(widget.account, slot, client)) {
       setState(() {
+        _privateItem = personal;
         _canManage = owns;
         _ownershipReady = true;
       });
@@ -3689,24 +3701,34 @@ class _CommunityBadgeShareViewState extends State<CommunityBadgeShareView> {
             _ownershipReady &&
             widget.campaign.tonTestnet)
           BadgeTestnetButton(
-            claim: widget.claim!,
+            claim: _privateItem ?? widget.claim!,
             account: widget.account,
-            publicView: !_canManage,
+            publicView:
+                !_canManage &&
+                !(widget.isOwnClaim &&
+                    widget.claim!.onChain &&
+                    !widget.claim!.received),
           ),
         if (widget.claim != null && _ownershipReady && _canManage) ...[
           const SizedBox(height: 10),
-          NavoGlassButton(
-            onPressed: () => showCommunityBadgeClaimCelebration(
-              context,
-              widget.claim!,
-              account: widget.account,
-              onWearState: widget.onWearState,
+          BadgeWearControl(
+            claim: _privateItem ?? widget.claim!,
+            child: NavoGlassButton(
+              onPressed: () => showCommunityBadgeClaimCelebration(
+                context,
+                _privateItem ?? widget.claim!,
+                account: widget.account,
+                onWearState: widget.onWearState,
+              ),
+              icon: const Icon(Icons.workspace_premium_rounded, size: 19),
+              label: AppStrings.t(AppStringKeys.communityPassportManageMine),
             ),
-            icon: const Icon(Icons.workspace_premium_rounded, size: 19),
-            label: AppStrings.t(AppStringKeys.communityPassportManageMine),
           ),
         ],
-        if (widget.claim != null && _ownershipReady && !_canManage) ...[
+        if (widget.claim != null &&
+            _ownershipReady &&
+            !_canManage &&
+            !(widget.isOwnClaim && widget.claim!.onChain)) ...[
           const SizedBox(height: 10),
           NavoGlassButton(
             onPressed: widget.campaign.isAvailable
@@ -3757,6 +3779,39 @@ class CommunityPassportView extends StatefulWidget {
 }
 
 class _CommunityPassportViewState extends State<CommunityPassportView> {
+  BadgeWallet? _wallet;
+  int _filter = 0;
+  bool _walletLoading = false;
+  Future<void> _acceptWallet(BadgeWallet wallet) async {
+    if (!mounted) return;
+    await _pending;
+    if (!mounted) return;
+    if (_filter != 0) setState(() => _filter = 0);
+    await _load(snapshot: wallet);
+  }
+
+  Future<void> _sync() async {
+    final account = widget.account;
+    if (_walletLoading) return;
+    if (account == null ||
+        badgeTestnetOrigin == null ||
+        _wallet?.address.isNotEmpty != true) {
+      return _load();
+    }
+    _walletLoading = true;
+    try {
+      final data = await CommunityPassportApi.wallet(
+        account.userId,
+        action: 'sync',
+      );
+      if (mounted && account.valid) await _acceptWallet(data);
+    } catch (_) {
+      if (mounted && account.valid) await _load();
+    } finally {
+      _walletLoading = false;
+    }
+  }
+
   bool _loading = true;
   Object? _passportError;
   List<CommunityBadgeClaim> _claims = const [];
@@ -3773,15 +3828,18 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
   int _wearRevision = 0;
 
   void _refreshIfStale() {
-    if (_passportError != null || _age.elapsed >= const Duration(minutes: 1)) {
+    if (_passportError != null ||
+        _age.elapsed >= const Duration(minutes: 1) ||
+        (widget.account != null &&
+            BadgeNftInbox.shared.unread(widget.account!.userId).isNotEmpty)) {
       unawaited(_load());
     }
   }
 
-  Future<void> _load() =>
-      _pending ??= _fetch().whenComplete(() => _pending = null);
+  Future<void> _load({BadgeWallet? snapshot}) =>
+      _pending ??= _fetch(snapshot).whenComplete(() => _pending = null);
 
-  Future<void> _fetch() async {
+  Future<void> _fetch(BadgeWallet? snapshot) async {
     final account = widget.account;
     final slot = account?.slot ?? TdClient.shared.activeSlot;
     final client = account?.client ?? TdClient.shared.requestClientId;
@@ -3792,11 +3850,23 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
       if (!current()) return;
       final id = me.int64('id');
       if (id == null) throw const CommunityPassportException('account_changed');
-      final claims =
+      var claims =
           await (account?.claims() ?? CommunityPassportApi.passport(id));
       if (!current()) return;
+      if (badgeTestnetOrigin != null && account != null) {
+        try {
+          _wallet = snapshot ?? await CommunityPassportApi.wallet(id);
+        } catch (_) {
+          _wallet = null;
+        }
+        if (!current()) return;
+        claims = _wallet?.merge(claims) ?? claims;
+      }
+      if (!current()) return;
       List<CommunityBadgeWearSlot>? slots;
-      if (claims.isEmpty) {
+      if (_wallet?.slots != null) {
+        slots = _wallet!.slots;
+      } else if (claims.isEmpty) {
         slots = const [];
       } else {
         try {
@@ -3812,15 +3882,15 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
       if (!current()) return;
       final inbox = BadgeNftInbox.shared;
       final notices = claims
-          .where((c) => c.supportsNft && c.nftNotice)
-          .map((c) => c.id)
+          .where((c) => c.supportsNft && (c.nftNotice || c.received && c.held))
+          .map((c) => c.noticeKey)
           .toSet();
       final highlighted = notices.intersection(inbox.unread(id));
       _claims = highlighted.isEmpty
           ? claims
           : [
-              ...claims.where((c) => highlighted.contains(c.id)),
-              ...claims.where((c) => !highlighted.contains(c.id)),
+              ...claims.where((c) => highlighted.contains(c.noticeKey)),
+              ...claims.where((c) => !highlighted.contains(c.noticeKey)),
             ];
       BadgeNftSync.seed(claims);
       inbox.opened(id, notices);
@@ -3850,11 +3920,17 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
   void _updateWear(List<CommunityBadgeWearSlot> slots) {
     _wearRevision++;
     final before = {
-      for (final s in _wearSlots) (s.campaignId, s.scope, s.scopeChatId),
+      for (final s in _wearSlots)
+        (s.claimId, s.campaignId, s.scope, s.scopeChatId),
     };
     if (before.length == slots.length &&
         slots.every(
-          (s) => before.contains((s.campaignId, s.scope, s.scopeChatId)),
+          (s) => before.contains((
+            s.claimId,
+            s.campaignId,
+            s.scope,
+            s.scopeChatId,
+          )),
         )) {
       return;
     }
@@ -3863,15 +3939,14 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
 
   bool _isFeatured(CommunityBadgeClaim claim) => _wearSlots.any(
     (slot) =>
-        slot.scope == CommunityBadgeWearScope.featured &&
-        slot.campaignId == claim.campaign.id,
+        slot.scope == CommunityBadgeWearScope.featured && slot.matches(claim),
   );
 
   bool _isContextual(CommunityBadgeClaim claim) => _wearSlots.any(
     (slot) =>
         slot.scope == CommunityBadgeWearScope.chat &&
         slot.scopeChatId == claim.campaign.chatId &&
-        slot.campaignId == claim.campaign.id,
+        slot.matches(claim),
   );
 
   void _openClaim(CommunityBadgeClaim claim) {
@@ -3885,7 +3960,15 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
         claim: claim,
         isOwnClaim: true,
         onWearState: _wearListener(slot, client),
-      ),
+      ).whenComplete(() {
+        if (mounted &&
+            claim.supportsNft &&
+            (BadgeNftSync.watch(claim).value != claim.nftState ||
+                _age.elapsed >= const Duration(minutes: 1)) &&
+            badgeAccountCurrent(widget.account, slot, client)) {
+          unawaited(_load());
+        }
+      }),
     );
   }
 
@@ -3959,6 +4042,7 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
       final userId = me.int64('id') ?? 0;
       await CommunityPassportApi.unequipCommunityBadge(
         campaignId: claim.campaign.id,
+        claimId: claim.id,
         tgUserId: userId,
         scope: action == 'remove_chat'
             ? CommunityBadgeWearScope.chat
@@ -3969,7 +4053,7 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
                   .firstWhere(
                     (slot) =>
                         slot.scope == CommunityBadgeWearScope.featured &&
-                        slot.campaignId == claim.campaign.id,
+                        slot.matches(claim),
                   )
                   .scopeChatId,
       );
@@ -3984,7 +4068,7 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
         _wearSlots
             .where(
               (slot) =>
-                  slot.campaignId != claim.campaign.id ||
+                  !slot.matches(claim) ||
                   (action == 'remove_chat'
                       ? slot.scope != CommunityBadgeWearScope.chat ||
                             slot.scopeChatId != claim.campaign.chatId
@@ -4002,6 +4086,23 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
 
   @override
   Widget build(BuildContext context) {
+    final showWallet = badgeTestnetOrigin != null && widget.account != null;
+    final filtered = _claims
+        .where(
+          (c) => switch (_filter) {
+            1 => !c.onChain,
+            2 => c.held,
+            3 => c.onChain && !c.held && c.nftState == BadgeNftState.gifted,
+            _ => true,
+          },
+        )
+        .toList();
+    final filters = [
+      badgeTonText('全部', 'All'),
+      badgeTonText('普通徽章', 'Regular'),
+      'NFT',
+      badgeTonText('已转出', 'Sent'),
+    ];
     final content = _loading
         ? const Center(child: NavoBusyIndicator())
         : _passportError != null
@@ -4013,13 +4114,50 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
             ),
           )
         : RefreshIndicator(
-            onRefresh: _load,
+            onRefresh: _sync,
             child: LayoutBuilder(
               builder: (context, constraints) => CustomScrollView(
                 primary: false,
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
-                  if (_claims.isEmpty)
+                  if (showWallet)
+                    SliverToBoxAdapter(
+                      child: BadgeWalletPanel(
+                        key: ValueKey(widget.account),
+                        account: widget.account!,
+                        wallet: _wallet,
+                        onChanged: _acceptWallet,
+                      ),
+                    ),
+                  if (showWallet &&
+                      (_claims.any((c) => c.onChain) || _filter != 0))
+                    SliverToBoxAdapter(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          children: [
+                            for (var i = 0; i < filters.length; i++)
+                              Padding(
+                                padding: const EdgeInsetsDirectional.only(
+                                  end: 8,
+                                ),
+                                child: ChoiceChip(
+                                  selected: _filter == i,
+                                  showCheckmark: false,
+                                  label: Text(filters[i]),
+                                  onSelected: (_) =>
+                                      setState(() => _filter = i),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (filtered.isEmpty)
                     SliverFillRemaining(
                       hasScrollBody: false,
                       child: _CenteredMessage(
@@ -4034,8 +4172,10 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
                       padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
                       sliver: SliverToBoxAdapter(
                         child: _PassportCollectionHeader(
-                          count: _claims.length,
-                          featuredClaim: _claims.where(_isFeatured).firstOrNull,
+                          count: filtered.length,
+                          featuredClaim: filtered
+                              .where(_isFeatured)
+                              .firstOrNull,
                         ),
                       ),
                     ),
@@ -4048,14 +4188,14 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
                               MediaQuery.textScalerOf(context).scale(14) / 14,
                         ),
                         delegate: SliverChildBuilderDelegate((context, index) {
-                          final claim = _claims[index];
+                          final claim = filtered[index];
                           final featured = _isFeatured(claim);
                           final contextual = _isContextual(claim);
                           return ProfileBadgeCollectionTile(
                             claim: claim,
                             worn: featured,
                             contextual: contextual,
-                            showManage: true,
+                            showManage: claim.canWear,
                             onOpen: () => _openClaim(claim),
                             onManage: () => unawaited(
                               _manageWear(
@@ -4065,7 +4205,7 @@ class _CommunityPassportViewState extends State<CommunityPassportView> {
                               ),
                             ),
                           );
-                        }, childCount: _claims.length),
+                        }, childCount: filtered.length),
                       ),
                     ),
                   ],

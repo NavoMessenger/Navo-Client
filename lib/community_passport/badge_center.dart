@@ -794,7 +794,9 @@ class _BadgeHomeState extends State<_BadgeHome> {
                           final count = BadgeNftInbox.shared
                               .unread(account.userId)
                               .length;
-                          final label = AppStrings.t('badgeReceived');
+                          final label = badgeTestnetOrigin == null
+                              ? AppStrings.t('badgeReceived')
+                              : badgeTonText('我的徽章', 'My badges');
                           return Text(count == 0 ? label : '$label · $count');
                         },
                       ),

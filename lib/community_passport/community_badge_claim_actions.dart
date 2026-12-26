@@ -330,12 +330,14 @@ Future<bool> _confirmOwnBadge(
       return false;
     }
     final userId = me.int64('id') ?? 0;
-    final ownClaims =
-        await (account?.claims() ?? CommunityPassportApi.passport(userId));
+    final ownClaims = claim.onChain
+        ? (await CommunityPassportApi.wallet(userId)).items.where((c) => c.held)
+        : await (account?.claims() ?? CommunityPassportApi.passport(userId));
     if (!context.mounted || !badgeAccountCurrent(account, slot, client)) {
       return false;
     }
-    if (claim.id.isEmpty || !ownClaims.any((own) => own.id == claim.id)) {
+    if (claim.id.isEmpty ||
+        !ownClaims.any((own) => own.id == claim.id && own.canWear)) {
       showToast(context, AppStringKeys.communityPassportActionFailed);
       return false;
     }
@@ -420,7 +422,7 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
       if (!mounted) return;
       setState(
         () => _wearSlots = slots
-            .where((slot) => slot.campaignId == widget.claim.campaign.id)
+            .where((slot) => slot.matches(widget.claim))
             .toList(),
       );
     } catch (_) {
@@ -447,8 +449,7 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
         tgUserId: userId,
       );
       for (final slot in slots.where(
-        (slot) =>
-            slot.scope == scope && slot.campaignId == widget.claim.campaign.id,
+        (slot) => slot.scope == scope && slot.matches(widget.claim),
       )) {
         if (!mounted ||
             !badgeAccountCurrent(widget.account, _slot, _clientId)) {
@@ -459,6 +460,7 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
           scope: scope,
           scopeChatId: slot.scopeChatId,
           campaignId: widget.claim.campaign.id,
+          claimId: widget.claim.id,
         );
       }
       if (!mounted || !badgeAccountCurrent(widget.account, _slot, _clientId)) {
@@ -518,7 +520,7 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
           .where((slot) => slot.scope == CommunityBadgeWearScope.featured)
           .toList();
       final alreadyFeatured = featuredSlots.any(
-        (slot) => slot.campaignId == widget.claim.campaign.id,
+        (slot) => slot.matches(widget.claim),
       );
       final featured = await _showWearConfirmation(
         context,
@@ -551,7 +553,7 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
       }
       if (!featured && alreadyFeatured) {
         for (final slot in featuredSlots.where(
-          (slot) => slot.campaignId == widget.claim.campaign.id,
+          (slot) => slot.matches(widget.claim),
         )) {
           if (!mounted ||
               !badgeAccountCurrent(widget.account, _slot, _clientId)) {
@@ -562,6 +564,7 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
             scope: CommunityBadgeWearScope.featured,
             scopeChatId: slot.scopeChatId,
             campaignId: widget.claim.campaign.id,
+            claimId: widget.claim.id,
           );
         }
       }
@@ -649,18 +652,24 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
                 children: [
                   _ClaimFact(
                     icon: Icons.verified_user_rounded,
-                    label: AppStrings.t(
-                      AppStringKeys.communityPassportVerifiedMember,
-                    ),
+                    label: claim.received
+                        ? badgeTonText('获赠 NFT', 'Received NFT')
+                        : AppStrings.t(
+                            AppStringKeys.communityPassportVerifiedMember,
+                          ),
                   ),
                   _ClaimFact(
                     icon: Icons.event_available_rounded,
-                    label:
-                        AppStrings.t(AppStringKeys.communityPassportClaimedOn, {
-                          'value1': MaterialLocalizations.of(
-                            context,
-                          ).formatShortDate(claim.claimedAt.toLocal()),
-                        }),
+                    label: claim.received
+                        ? badgeTonText('链上持有人', 'Current owner')
+                        : AppStrings.t(
+                            AppStringKeys.communityPassportClaimedOn,
+                            {
+                              'value1': MaterialLocalizations.of(
+                                context,
+                              ).formatShortDate(claim.claimedAt.toLocal()),
+                            },
+                          ),
                   ),
                 ],
               ),
@@ -681,36 +690,49 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
               ),
               const SizedBox(height: 10),
             ],
-            NavoGlassButton(
-              onPressed: _wearing || _loadingWearState ? null : _wear,
-              prominent:
-                  claim.campaign.isTargeted || !claim.campaign.isAvailable,
-              height: 50,
-              icon: const Icon(Icons.workspace_premium_rounded, size: 20),
-              label: _wearing
-                  ? AppStrings.t(AppStringKeys.communityPassportWearing)
-                  : AppStrings.t(AppStringKeys.communityPassportWearAction),
-            ),
-            if (_loadingWearState)
-              const Padding(
-                padding: EdgeInsets.all(12),
-                child: Center(child: NavoBusyIndicator()),
-              ),
-            for (final scope in CommunityBadgeWearScope.values)
-              if (_wearSlots.any((slot) => slot.scope == scope)) ...[
-                const SizedBox(height: 10),
-                NavoGlassButton(
-                  onPressed: _wearing ? null : () => _remove(scope),
-                  icon: const Icon(NavoGlyph.circleMinus, size: 20),
-                  label: AppStrings.t(
-                    scope == CommunityBadgeWearScope.featured
-                        ? AppStringKeys.communityPassportWearRemoveFeatured
-                        : AppStringKeys.communityPassportWearRemoveChat,
+            BadgeWearControl(
+              claim: claim,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  NavoGlassButton(
+                    onPressed: _wearing || _loadingWearState ? null : _wear,
+                    prominent:
+                        claim.campaign.isTargeted ||
+                        !claim.campaign.isAvailable,
+                    height: 50,
+                    icon: const Icon(Icons.workspace_premium_rounded, size: 20),
+                    label: _wearing
+                        ? AppStrings.t(AppStringKeys.communityPassportWearing)
+                        : AppStrings.t(
+                            AppStringKeys.communityPassportWearAction,
+                          ),
                   ),
-                ),
-              ],
+                  if (_loadingWearState)
+                    const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Center(child: NavoBusyIndicator()),
+                    ),
+                  for (final scope in CommunityBadgeWearScope.values)
+                    if (_wearSlots.any((slot) => slot.scope == scope)) ...[
+                      const SizedBox(height: 10),
+                      NavoGlassButton(
+                        onPressed: _wearing ? null : () => _remove(scope),
+                        icon: const Icon(NavoGlyph.circleMinus, size: 20),
+                        label: AppStrings.t(
+                          scope == CommunityBadgeWearScope.featured
+                              ? AppStringKeys
+                                    .communityPassportWearRemoveFeatured
+                              : AppStringKeys.communityPassportWearRemoveChat,
+                        ),
+                      ),
+                    ],
+                ],
+              ),
+            ),
             const SizedBox(height: 10),
-            _ClaimPropagationActions(account: widget.account, claim: claim),
+            if (!claim.received)
+              _ClaimPropagationActions(account: widget.account, claim: claim),
             const SizedBox(height: 10),
             NavoGlassButton(
               onPressed: () => openCommunityBadgeCommunity(
@@ -724,11 +746,13 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
             NavoGlassButton(
               onPressed: () => shareTextLink(
                 context,
-                badgeDistributionCaption(
-                  claim.campaign,
-                  personalUrl: claim.proofUrl,
-                  serial: claim.serialNumber,
-                ),
+                claim.received
+                    ? claim.proofUrl
+                    : badgeDistributionCaption(
+                        claim.campaign,
+                        personalUrl: claim.proofUrl,
+                        serial: claim.serialNumber,
+                      ),
               ),
               label: AppStrings.t(AppStringKeys.communityPassportShareMine),
             ),

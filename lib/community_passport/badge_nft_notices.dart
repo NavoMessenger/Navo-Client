@@ -8,6 +8,7 @@ import '../auth/account_store.dart';
 import '../resource/resource_api.dart';
 import 'badge_ton.dart';
 import 'community_badge_models.dart';
+import 'community_passport_api.dart';
 
 /// The server owns eligibility. Remember banner delivery separately from
 /// opening the collection so a missed banner leaves the drawer indicator.
@@ -41,7 +42,15 @@ class BadgeNftInbox extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       final seen = prefs.getStringList(_key(user, 'seen')) ?? const [];
       final shown = prefs.getStringList(_key(user, 'shown')) ?? const [];
-      final pending = ids.whereType<String>().toSet()
+      final gifts = <String>[];
+      if (load == null && badgeTestnetOrigin != null) {
+        try {
+          gifts.addAll(await CommunityPassportApi.giftNotices(user));
+        } catch (_) {
+          gifts.addAll(unread(user).where((id) => id.startsWith('gift:')));
+        }
+      }
+      final pending = {...ids.whereType<String>(), ...gifts}
         ..removeAll(seen)
         ..removeAll(_opened[user] ?? const {});
       _checked[user] = Stopwatch()..start();
@@ -187,7 +196,9 @@ class _UpgradeAlertState extends State<_UpgradeAlert> {
     return ListenableBuilder(
       listenable: inbox,
       builder: (context, _) {
-        final count = _ids.intersection(inbox.unread(widget.user)).length;
+        final visible = _ids.intersection(inbox.unread(widget.user));
+        final count = visible.length;
+        final gifts = visible.where((id) => id.startsWith('gift:')).length;
         if (count == 0) return const SizedBox.shrink();
         return SafeArea(
           bottom: false,
@@ -206,14 +217,19 @@ class _UpgradeAlertState extends State<_UpgradeAlert> {
                       color: Theme.of(context).colorScheme.primary,
                     ),
                     title: Text(
-                      badgeTonText(
-                        '有 $count 枚已领徽章可升级 NFT',
-                        'NFT upgrades available · $count',
-                      ),
+                      gifts > 0
+                          ? badgeTonText(
+                              '收到 $gifts 枚 NFT 徽章',
+                              'Received NFT badges · $gifts',
+                            )
+                          : badgeTonText(
+                              '有 $count 枚已领徽章可升级 NFT',
+                              'NFT upgrades available · $count',
+                            ),
                     ),
                     subtitle: Text(
                       badgeTonText(
-                        'TON 测试网 · 查看我领取的徽章',
+                        'TON 测试网 · 查看我的徽章',
                         'TON testnet · View my collection',
                       ),
                     ),

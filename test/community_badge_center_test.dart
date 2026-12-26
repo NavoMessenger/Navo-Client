@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/auth/account_store.dart';
 import 'package:navo/community_passport/badge_account.dart';
+import 'package:navo/community_passport/badge_ton.dart';
 import 'package:navo/community_passport/community_badge_collection_tile.dart';
 import 'package:navo/community_passport/community_badge_models.dart';
 import 'package:navo/community_passport/community_passport_api.dart';
@@ -147,13 +149,20 @@ PopupMenuButton<T> _menu<T>(WidgetTester tester) =>
     tester.widget<PopupMenuButton<T>>(find.byType(PopupMenuButton<T>));
 
 Future<void> _tab(WidgetTester tester, String name) async {
-  await tester.tap(find.text(AppStrings.t(name)));
+  await tester.tap(
+    find.text(
+      name == 'badgeReceived' && badgeTestnetOrigin != null
+          ? badgeTonText('我的徽章', 'My badges')
+          : AppStrings.t(name),
+    ),
+  );
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 450));
   await tester.pump();
 }
 
 void main() {
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   testWidgets(
     'notification opens received without loading issuer tools first',
     (tester) async {
