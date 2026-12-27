@@ -512,11 +512,29 @@ class CommunityPassportApi {
     )).where((item) => item.id == claim.id && item.canWear).firstOrNull;
   }
 
+  static Future<Map<String, dynamic>> earnings(
+    int user, {
+    String? before,
+    String? campaignId,
+  }) async {
+    if (badgeTestnetOrigin == null) {
+      throw const CommunityPassportException('testnet_disabled');
+    }
+    return _resultMap(
+      await _studioCall('ton-earnings', user, {
+        'tg_user_id': user,
+        'before': ?before,
+        'campaign_id': ?campaignId,
+      }),
+    );
+  }
+
   static Future<Uri> testnetLaunch({
     required String token,
     required int userId,
     required bool issue,
     int? existingChatId,
+    int? priceNano,
   }) async {
     final origin = badgeTestnetOrigin;
     if (origin == null || token.isEmpty) {
@@ -528,11 +546,13 @@ class CommunityPassportApi {
               'token': token,
               'owner_tg_user_id': userId,
               'chat_id': existingChatId,
+              'price_nano': ?priceNano?.toString(),
             })
           : await _studioCall('ton-launch', userId, {
               'token': token,
               'tg_user_id': userId,
               'issue': issue,
+              if (issue) 'price_nano': ?priceNano?.toString(),
             }),
     );
     final ticket = result['ticket'];

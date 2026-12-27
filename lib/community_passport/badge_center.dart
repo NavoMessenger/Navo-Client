@@ -153,7 +153,21 @@ class _BadgeCenterViewState extends State<BadgeCenterView> {
       body: ChatWallpaperLayer(
         child: Column(
           children: [
-            NavHeader(title: AppStrings.t('badgeCenter')),
+            NavHeader(
+              title: AppStrings.t('badgeCenter'),
+              trailing:
+                  badgeTestnetOrigin == null ||
+                      selected == null ||
+                      !selected.valid
+                  ? null
+                  : TextButton(
+                      onPressed: () => NavoRouter.pushPage<void>(
+                        context,
+                        _BadgeEarnings(account: selected),
+                      ),
+                      child: Text(badgeTonText('收益中心', 'Earnings')),
+                    ),
+            ),
             Expanded(
               child: Center(
                 child: ConstrainedBox(

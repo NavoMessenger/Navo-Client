@@ -204,12 +204,14 @@ void main() {
               Uri.parse(claim.proofUrl).origin,
               badgeTestnetOrigin!.origin,
             );
+            expect(claim.campaign.tonPriceNano, 100000000);
             token = claim.publicToken;
           }
           final url = await CommunityPassportApi.testnetLaunch(
             token: token,
             userId: id,
             issue: issuer,
+            priceNano: issuer ? (existing == null ? 100000000 : 0) : null,
             existingChatId: existing != null ? -100 : null,
           );
           expect(url.queryParameters, {issuer ? 'token' : 'claim': token});

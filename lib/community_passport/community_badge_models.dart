@@ -179,6 +179,8 @@ class CommunityBadgeCampaign {
     this.tonTestnet = false,
     this.tonExisting = false,
     this.tonCollection = '',
+    this.tonPriceNano,
+    this.tonLegacy = false,
     this.claimedByMe = false,
     this.seriesId = '',
     this.edition = 1,
@@ -219,6 +221,8 @@ class CommunityBadgeCampaign {
       isTargeted: json['distribution'] == 'targeted',
       tonTestnet: json['ton_testnet'] == true,
       tonExisting: json['ton_existing'] == true,
+      tonPriceNano: int.tryParse('${json['ton_price_nano']}'),
+      tonLegacy: json['ton_legacy'] == true,
       tonCollection: '${json['ton_collection'] ?? ''}',
       claimedByMe: json['claimed_by_me'] == true,
       seriesId: '${json['series_id'] ?? json['id'] ?? ''}',
@@ -253,6 +257,8 @@ class CommunityBadgeCampaign {
   final bool tonExisting;
   bool get pendingNftActivation => tonExisting && !tonTestnet;
   final String tonCollection;
+  final int? tonPriceNano;
+  final bool tonLegacy;
   bool get awaitingTestnetIssue => tonTestnet && tonCollection.isEmpty;
   String get _webOrigin => tonTestnet && badgeTestnetOrigin != null
       ? badgeTestnetOrigin!.origin

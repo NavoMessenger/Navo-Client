@@ -19,6 +19,8 @@ import 'community_badge_wear.dart';
 import 'community_passport_api.dart';
 import 'community_passport_views.dart' show openBadgeTransfers;
 
+part 'badge_pricing.dart';
+
 String badgeTonText(String zh, String en) =>
     AppStrings.currentLocaleKey.startsWith('zh') ? zh : en;
 
@@ -84,8 +86,9 @@ Future<CommunityBadgeCampaign?> completeTestnetIssue(
     return latest;
   }
 
+  var terms = campaign;
   if (existing) {
-    final latest = await refresh();
+    final latest = terms = await refresh();
     if (latest.tonTestnet) return latest;
     if (!context.mounted) return null;
     final proceed = await confirmDialog(
@@ -101,7 +104,7 @@ Future<CommunityBadgeCampaign?> completeTestnetIssue(
     );
     if (!proceed || !context.mounted || !account.valid) return null;
   } else if (resumed) {
-    final latest = await refresh();
+    final latest = terms = await refresh();
     if (!latest.awaitingTestnetIssue) return latest;
   }
   if (!context.mounted) return null;
@@ -109,7 +112,21 @@ Future<CommunityBadgeCampaign?> completeTestnetIssue(
     if (!context.mounted || await account.bind(context) != true) return null;
   }
   account.check();
+  if (!context.mounted) return null;
+  int? price;
+  if (!terms.tonLegacy) {
+    price = await showGlassSheet<int>(
+      context: context,
+      scrollMode: OverlayScrollMode.shell,
+      builder: (ctx) => BadgePriceSheet(
+        title: terms.badgeTitle,
+        lockedPrice: terms.tonPriceNano,
+      ),
+    );
+    if (price == null || !context.mounted || !account.valid) return null;
+  }
   final uri = await CommunityPassportApi.testnetLaunch(
+    priceNano: price,
     token: campaign.publicToken,
     userId: account.userId,
     issue: true,
@@ -498,10 +515,7 @@ class _BadgeTestnetButtonState extends State<BadgeTestnetButton> {
                           'Could not verify the chain. Refresh before proceeding.',
                         )
                       : canUpgrade
-                      ? badgeTonText(
-                          '徽章已免费收藏。升级保留原编号，需预付 0.11 测试币及网络费，余款退回。',
-                          'Saved for free. Keep your number when upgrading. Send 0.11 test coins plus fees. Excess is refunded.',
-                        )
+                      ? badgeUpgradeCost(claim.campaign.tonPriceNano)
                       : badgeTonText(
                           'NFT 已转出，保留历史记录，不能继续佩戴。',
                           'Transferred. History is preserved and wear is disabled.',

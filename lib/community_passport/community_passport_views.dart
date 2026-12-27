@@ -56,6 +56,7 @@ import 'community_badge_wear.dart';
 import 'community_passport_api.dart';
 
 part 'badge_center.dart';
+part 'badge_earnings.dart';
 part 'badge_transfers.dart';
 part 'badge_wallet_panel.dart';
 
@@ -1660,8 +1661,8 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
                       'Testnet is unavailable. Turn off to issue a regular badge.',
                     )
                   : badgeTonText(
-                      '发行发送 0.15 测试币，另付网络费。名称与图案将公开。领取免费，升级自选。',
-                      'Issuing sends 0.15 test coins plus network fees. Name and art become public. Free claim, optional upgrade.',
+                      '发行预付 0.15 测试 TON，另付网络费。名称与图案公开，领取免费。下一步设置升级价格，创建者分得 90%。',
+                      'Issuing sends 0.15 test coins plus network fees. Public name and art. Claims stay free. Set the upgrade price next and receive 90%.',
                     ),
             ),
             value: _tonTestnet,

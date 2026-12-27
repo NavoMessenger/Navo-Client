@@ -557,6 +557,10 @@ void main() {
         );
         await tester.pump();
         expect(find.text(AppStrings.t('badgeCenter')), findsOneWidget);
+        expect(
+          find.text(badgeTonText('收益中心', 'Earnings')),
+          badgeTestnetOrigin == null ? findsNothing : findsOneWidget,
+        );
         expect(sessions.single.userId, 100);
         await tester.tap(find.text('Alice'));
         await tester.pump(const Duration(milliseconds: 350));
