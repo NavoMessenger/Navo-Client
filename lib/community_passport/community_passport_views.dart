@@ -1661,8 +1661,8 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
                       'Testnet is unavailable. Turn off to issue a regular badge.',
                     )
                   : badgeTonText(
-                      '发行预付 0.15 测试 TON，另付网络费。名称与图案公开，领取免费。下一步设置升级价格，创建者分得 90%。',
-                      'Issuing sends 0.15 test coins plus network fees. Public name and art. Claims stay free. Set the upgrade price next and receive 90%.',
+                      '发行预付 0.15 测试 TON，另付网络费。名称与图案公开，领取免费。下一步设置升级价格，创建者分得 $badgeCreatorPercent%。',
+                      'Issuing sends 0.15 test coins plus network fees. Public name and art. Claims stay free. Set the upgrade price next and receive $badgeCreatorPercent%.',
                     ),
             ),
             value: _tonTestnet,

@@ -146,10 +146,12 @@ class _BadgePriceSheetState extends State<BadgePriceSheet> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        '${t('创建者', 'Creator')} 90%    ${badgeTonAmount(price ~/ 10 * 9)} TON',
+                        '${t('创建者', 'Creator')} $badgeCreatorPercent%    ${badgeTonAmount(price ~/ 10 * badgeCreatorTenths)} TON',
                         style: theme.textTheme.titleMedium,
                       ),
-                      Text('Navo 10%    ${badgeTonAmount(price ~/ 10)} TON'),
+                      Text(
+                        'Navo $badgeNavoPercent%    ${badgeTonAmount(price ~/ 10 * badgeNavoTenths)} TON',
+                      ),
                       const Divider(height: 20),
                       Text(badgeUpgradeCost(price)),
                     ],

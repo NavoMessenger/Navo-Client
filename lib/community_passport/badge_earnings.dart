@@ -152,7 +152,10 @@ class _BadgeEarningsState extends State<_BadgeEarnings> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        t('累计创建者分成 · 90%', 'Creator share · 90%'),
+                        t(
+                          '累计创建者分成 · $badgeCreatorPercent%',
+                          'Creator share · $badgeCreatorPercent%',
+                        ),
                         style: typography.titleMedium,
                       ),
                       SelectableText(
@@ -164,7 +167,7 @@ class _BadgeEarningsState extends State<_BadgeEarnings> {
                       ),
                       const Divider(height: 24),
                       Text(
-                        '${t('已确认升级', 'Confirmed upgrades')}  ${data['upgrades']}\n${t('升级定价合计', 'Total upgrade prices')}  ${badgeTonAmount(data['gross'])} TON\nNavo 10%  ${badgeTonAmount(data['platform'])} TON',
+                        '${t('已确认升级', 'Confirmed upgrades')}  ${data['upgrades']}\n${t('升级定价合计', 'Total upgrade prices')}  ${badgeTonAmount(data['gross'])} TON\nNavo $badgeNavoPercent%  ${badgeTonAmount(data['platform'])} TON',
                       ),
                       const SizedBox(height: 12),
                       Text(

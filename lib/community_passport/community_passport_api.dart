@@ -540,19 +540,25 @@ class CommunityPassportApi {
     if (origin == null || token.isEmpty) {
       throw const CommunityPassportException('testnet_disabled');
     }
+    final pricing = <String, dynamic>{
+      if (issue && priceNano != null) ...{
+        'price_nano': priceNano.toString(),
+        'creator_percent': badgeCreatorPercent,
+      },
+    };
     final result = _resultMap(
       issue && existingChatId != null
           ? await _studioCall('ton-enable', userId, {
               'token': token,
               'owner_tg_user_id': userId,
               'chat_id': existingChatId,
-              'price_nano': ?priceNano?.toString(),
+              ...pricing,
             })
           : await _studioCall('ton-launch', userId, {
               'token': token,
               'tg_user_id': userId,
               'issue': issue,
-              if (issue) 'price_nano': ?priceNano?.toString(),
+              ...pricing,
             }),
     );
     final ticket = result['ticket'];

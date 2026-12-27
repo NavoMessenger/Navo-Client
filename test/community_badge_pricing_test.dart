@@ -122,8 +122,10 @@ void main() {
       expect(tester.widget<TextField>(input).controller!.text, '0');
       await tester.tap(find.text('0.5'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('0.45 TON'), findsOneWidget);
-      expect(find.textContaining('0.05 TON'), findsOneWidget);
+      expect(find.textContaining('70%'), findsOneWidget);
+      expect(find.textContaining('Navo 30%'), findsOneWidget);
+      expect(find.textContaining('0.35 TON'), findsOneWidget);
+      expect(find.textContaining('0.15 TON'), findsOneWidget);
       expect(find.textContaining('0.6 '), findsOneWidget);
       await tester.enterText(input, '-1');
       await tester.pump();
@@ -133,8 +135,8 @@ void main() {
       );
       await tester.enterText(input, '0.00000001');
       await tester.pumpAndSettle();
-      expect(find.textContaining('0.000000009 TON'), findsOneWidget);
-      expect(find.textContaining('0.000000001 TON'), findsOneWidget);
+      expect(find.textContaining('0.000000007 TON'), findsOneWidget);
+      expect(find.textContaining('0.000000003 TON'), findsOneWidget);
       expect(
         tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNotNull,

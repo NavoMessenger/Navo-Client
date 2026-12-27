@@ -1,5 +1,11 @@
 // Only the test build supplies a wallet origin. Never derive it from a badge
 // or an inbound link. In particular, never send a ticket to the public site.
+// Priced collections use 10-nanoton units to split each mint exactly.
+const badgeCreatorTenths = 7;
+const badgeNavoTenths = 10 - badgeCreatorTenths;
+const badgeCreatorPercent = badgeCreatorTenths * 10;
+const badgeNavoPercent = badgeNavoTenths * 10;
+
 Uri? parseBadgeTestnetOrigin(String value) {
   final uri = Uri.tryParse(value);
   if (uri == null ||
