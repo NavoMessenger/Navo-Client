@@ -4,6 +4,8 @@ import 'package:navo/community_passport/badge_account.dart';
 import 'package:navo/community_passport/community_badge_models.dart';
 import 'package:navo/community_passport/community_passport_api.dart';
 import 'package:navo/community_passport/community_passport_views.dart';
+import 'package:navo/tdlib/td_client.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Sender extends BadgeAccount {
   _Sender()
@@ -14,6 +16,8 @@ class _Sender extends BadgeAccount {
   bool contact = true;
   String? shortName = 'nft';
   bool privateBot = true;
+  int? permissionError;
+  int grants = 0;
   final lookups = <Map<String, dynamic>>[];
   final messages = <Map<String, dynamic>>[];
   @override
@@ -21,6 +25,15 @@ class _Sender extends BadgeAccount {
   @override
   Future<Map<String, dynamic>> query(Map<String, dynamic> q) async {
     switch (q['@type']) {
+      case 'canBotSendMessages':
+        if (q['bot_user_id'] != 123) throw StateError('wrong bot');
+        if (permissionError != null) throw TdError({'code': permissionError});
+        return {'@type': 'ok'};
+      case 'allowBotToSendMessages':
+        if (q['bot_user_id'] != 123) throw StateError('wrong bot');
+        grants++;
+        permissionError = null;
+        return {'@type': 'ok'};
       case 'searchPublicChat':
         lookups.add(q);
         return {
@@ -63,6 +76,54 @@ class _Sender extends BadgeAccount {
 
 void main() {
   const id = '12345678-abcd-4234-8abc-123456789012';
+  test(
+    'Telegram notification consent is optional and account scoped',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final sender = _Sender();
+      int prompts = 0;
+      bool consent = false;
+      Future<bool> attempt({bool manual = false}) => enableGiftNotifications(
+        sender,
+        manual: manual,
+        ask: () async {
+          prompts++;
+          return consent;
+        },
+      );
+      expect(await attempt(), badgeTestnetOrigin != null);
+      if (badgeTestnetOrigin == null) {
+        expect(sender.lookups, isEmpty);
+        return;
+      }
+      sender.permissionError = 403;
+      expect(await attempt(), false);
+      expect(prompts, 0);
+      sender.permissionError = 404;
+      expect(await attempt(), false);
+      consent = true;
+      expect(await attempt(), false);
+      expect(prompts, 1);
+      expect(sender.grants, 0);
+      expect(await attempt(manual: true), true);
+      expect(await attempt(), true);
+      expect(sender.grants, 1);
+      expect(prompts, 2);
+      sender.permissionError = 404;
+      expect(
+        await enableGiftNotifications(
+          sender,
+          ask: () async {
+            sender.active = false;
+            return true;
+          },
+        ),
+        false,
+      );
+      expect(sender.grants, 1);
+      expect(sender.messages, isEmpty);
+    },
+  );
   test(
     'invitation never identifies a recipient or badge in the public URL',
     () {

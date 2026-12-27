@@ -17,6 +17,65 @@ Uri badgeInviteLink(String id) {
 const _giftBot = 'hisou_bot';
 const _giftApp = 'nft';
 
+Future<int?> _giftBotId(BadgeAccount account) async {
+  final chat = await account.query({
+    '@type': 'searchPublicChat',
+    'username': _giftBot,
+  });
+  final type = chat.obj('type');
+  final bot = type?.int64('user_id');
+  if (!account.valid ||
+      type?.type != 'chatTypePrivate' ||
+      bot == null ||
+      bot <= 0) {
+    return null;
+  }
+  return bot;
+}
+
+/// Telegram owns the permission. Only remember a decision to skip the
+/// prompt, by user ID (never by reusable slot), until explicitly retried.
+Future<bool> enableGiftNotifications(
+  BadgeAccount account, {
+  required Future<bool> Function() ask,
+  bool manual = false,
+}) async {
+  if (badgeTestnetOrigin == null || !account.valid) return false;
+  final key = 'navo.ton.testnet.skipBotPrompt.${account.userId}';
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    if (!manual && prefs.getBool(key) == true) return false;
+    final bot = await _giftBotId(account).timeout(const Duration(seconds: 4));
+    if (bot == null || !account.valid) return false;
+    Future<void> request(String method) async {
+      final result = await account
+          .query({'@type': method, 'bot_user_id': bot})
+          .timeout(const Duration(seconds: 4));
+      if (result.type != 'ok') throw StateError('Permission unavailable');
+    }
+
+    try {
+      await request('canBotSendMessages');
+    } on TdError catch (error) {
+      if (error.code != 404 || !account.valid) return false;
+      final granted = await ask();
+      if (!account.valid) return false;
+      if (!granted) {
+        await prefs.setBool(key, true);
+        return false;
+      }
+      await account.verify();
+      if (!account.valid) return false;
+      await request('allowBotToSendMessages');
+    }
+    if (prefs.containsKey(key)) await prefs.remove(key);
+    return account.valid;
+  } catch (_) {
+    // A blocked bot or a transient Telegram failure must not block a gift.
+    return false;
+  }
+}
+
 Uri badgeMiniAppLink(String id) {
   badgeInviteLink(id); // Enforce the same testnet gate and opaque ID format.
   return Uri.https('t.me', '/$_giftBot/$_giftApp', {'startapp': id});
@@ -27,18 +86,8 @@ Uri badgeMiniAppLink(String id) {
 Future<bool> badgeDirectInviteAvailable(BadgeAccount account) async {
   if (!account.valid || badgeTestnetOrigin == null) return false;
   Future<bool> lookup() async {
-    final chat = await account.query({
-      '@type': 'searchPublicChat',
-      'username': _giftBot,
-    });
-    final type = chat.obj('type');
-    final bot = type?.int64('user_id');
-    if (!account.valid ||
-        type?.type != 'chatTypePrivate' ||
-        bot == null ||
-        bot <= 0) {
-      return false;
-    }
+    final bot = await _giftBotId(account);
+    if (bot == null) return false;
     final found = await account.query({
       '@type': 'searchWebApp',
       'bot_user_id': bot,
@@ -522,6 +571,8 @@ class _TransfersState extends State<_Transfers> {
     }
     _RowData? ready, invited;
     await _run(() async {
+      await _offerNotifications();
+      if (!current) return;
       final user = await account.query({'@type': 'getUser', 'user_id': peer});
       if (user.int64('id') != peer ||
           user.obj('type')?.type != 'userTypeRegular' ||
@@ -807,6 +858,8 @@ class _TransfersState extends State<_Transfers> {
       return;
     }
     await _run(() async {
+      if (action == 'accept') await _offerNotifications();
+      if (!current) return;
       final data = await CommunityPassportApi.transfer(
         account.userId,
         action,
@@ -825,10 +878,54 @@ class _TransfersState extends State<_Transfers> {
     });
   }
 
+  Future<void> _offerNotifications({bool manual = false}) async {
+    final enabled = await enableGiftNotifications(
+      account,
+      manual: manual,
+      ask: () async {
+        if (!mounted || !current) return false;
+        return confirmDialog(
+          context,
+          title: badgeTonText('开启转赠通知？', 'Enable gift notifications?'),
+          message:
+              '${account.name}\n${badgeTonText("允许 @hisou_bot 在 Telegram 私聊你。对方确认接收后，点通知即可在小程序中连接钱包签名，也可接收到账提醒。", "Allow @hisou_bot to message you in Telegram. Open a notification to sign in your wallet once the recipient accepts, or see when a gift arrives.")}',
+          confirmText: badgeTonText('开启通知', 'Enable notifications'),
+          cancelText: badgeTonText('暂不开启', 'Not now'),
+        );
+      },
+    );
+    if (manual && mounted && current) {
+      showToast(
+        context,
+        enabled
+            ? badgeTonText('已开启转赠通知', 'Gift notifications enabled')
+            : badgeTonText(
+                '未开启，请检查机器人是否被屏蔽',
+                'Not enabled. Check whether the bot is blocked.',
+              ),
+      );
+    }
+  }
+
   Widget _privacy() {
     final closed = rules.any((r) => r['peer'] == 0);
     return Column(
       children: [
+        ListTile(
+          leading: const Icon(Icons.notifications_outlined),
+          title: Text(
+            badgeTonText('开启 Telegram 转赠通知', 'Enable Telegram gift alerts'),
+          ),
+          subtitle: Text(
+            badgeTonText(
+              '@hisou_bot · 待签名及到账提醒',
+              '@hisou_bot · Signature requests and receipts',
+            ),
+          ),
+          onTap: busy
+              ? null
+              : () => _run(() => _offerNotifications(manual: true)),
+        ),
         SwitchListTile(
           title: Text(badgeTonText('允许接收邀请', 'Receive invitations')),
           value: !closed,
