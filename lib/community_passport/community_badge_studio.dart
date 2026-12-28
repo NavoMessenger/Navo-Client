@@ -17,11 +17,21 @@ void listenForBadgeTextEdits(
   });
 }
 
-enum BadgeStudioField { title, tagline, brief, distribution }
+enum BadgeStudioField {
+  title,
+  tagline,
+  brief,
+  distribution,
+  supply,
+  expiry,
+  theme,
+}
 
 /// An old draft has no provenance. Treat every value as user input.
 class BadgeStudioEdits {
   final _edited = <BadgeStudioField>{};
+
+  bool edited(BadgeStudioField field) => _edited.contains(field);
 
   void mark(BadgeStudioField field) => _edited.add(field);
 

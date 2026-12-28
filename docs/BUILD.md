@@ -10,9 +10,9 @@ Run commands from the repository root. Install Git, Python 3 and the tools for y
 
 | Target | Host and tools |
 | --- | --- |
-| Android | Linux x86_64 / macOS arm64 · Flutter 3.44.5 · JDK 17 · Android SDK · NDK 28.2.13676358 · Bash · CMake · Ninja · gperf |
-| iOS | macOS · Flutter 3.44.5 · Xcode · CocoaPods · Ruby · CMake · gperf · OpenSSL 3 |
-| macOS | Apple Silicon · Flutter 3.44.5 · Xcode · CocoaPods · Ruby · CMake · gperf · OpenSSL 3 · Meson · Ninja |
+| Android | Linux x86_64 / macOS arm64 · Flutter 3.47.4 · Rust · JDK 17 · Android SDK · NDK 28.2.13676358 · Bash · CMake · Ninja · gperf |
+| iOS | macOS · Flutter 3.47.4 · Rust · Xcode · CocoaPods · Ruby · CMake · gperf · OpenSSL 3 |
+| macOS | Apple Silicon · Flutter 3.47.4 · Rust · Xcode · CocoaPods · Ruby · CMake · gperf · OpenSSL 3 · Meson · Ninja |
 | Windows | Windows x64 · [Flutter 3.47.9](../windows/flutter_sdk.version) · Visual Studio 2022 C++ · Git Bash · PowerShell · CMake · Ninja · OpenSSL · [Inno Setup 6](https://jrsoftware.org/isinfo.php) |
 
 ```sh
@@ -156,7 +156,7 @@ python3 scripts/release/credentials.py sync --platform android --repo OWNER/REPO
 python3 scripts/release/credentials.py client-env --repo OWNER/REPO
 ```
 
-Set the Mac store and upload secrets manually. The helper syncs only recognized settings and keeps `NAVO_NVIDIA_API_KEY` local. Official builds require a separate repository secret named `NAVO_NVIDIA_API_KEY`. Use a dedicated, quota-limited deployment key because it can be extracted from the binary. Rebuild after changing it.
+Set the Mac store and upload secrets manually. The app only accepts personal model credentials at runtime.
 
 | GitHub Actions | Purpose | Secrets |
 | --- | --- | --- |
@@ -366,7 +366,7 @@ The wrapper writes local platform configuration before running the Dart CLI.
 Running it can replace generated Firebase files, Android key properties and
 `lib/config/secrets.dart`. Keep your original inputs outside the checkout.
 
-The local wrapper reads `.env.release` and passes `NAVO_NVIDIA_API_KEY` as a client define when configured.
+The local wrapper excludes model credentials from client builds.
 
 For the phone portrait video-player Native Ad, configure a dedicated AdMob
 placement rather than the channel transcript placement:
@@ -403,13 +403,9 @@ Run `python3 scripts/release/credentials.py client-env` to fill in missing
 client settings from `.env.example` while preserving existing values. Add
 `--repo OWNER/REPO` to sync configured client settings as the repository
 Secret `NAVO_CLIENT_ENV_B64`. The command skips placeholders and only includes
-recognized client settings. `NAVO_NVIDIA_API_KEY` stays in the local environment.
+recognized client settings.
 Use the existing `sync` command for build credentials.
 
-- **NVIDIA** uses `NAVO_NVIDIA_API_KEY` to enable the built-in mode. The app
-  sends this key only to the default NVIDIA endpoint. This is a client-side
-  credential and can be extracted from a distributed binary. Use a key
-  intended for distribution, or leave it unset and use individual API keys.
 - **Sentry CLI** reads `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`,
   and optional `SENTRY_URL` from the environment. No token is placed in
   `sentry.properties` or in the app. Set the first three together to upload

@@ -1,3 +1,4 @@
+import '../telegram/settings.dart';
 //
 //  smart_reply_settings_view.dart
 //
@@ -35,6 +36,10 @@ class SmartReplySettingsView extends StatefulWidget {
 class _SmartReplySettingsViewState extends State<SmartReplySettingsView> {
   late final TextEditingController _tone;
   bool _importing = false;
+  late final _ownerRevision = context
+      .read<SmartReplyController>()
+      .accountScope
+      .revision;
 
   @override
   void initState() {
@@ -123,6 +128,8 @@ class _SmartReplySettingsViewState extends State<SmartReplySettingsView> {
     final c = context.colors;
     final smart = context.watch<SmartReplyController>();
     final aiReady = context.watch<SummaryController?>()?.isConfigured == true;
+    if (smart.accountScope.revision != _ownerRevision)
+      return const SizedBox.shrink();
     final kb = context.watch<KnowledgeBaseStore>();
 
     return Scaffold(
@@ -141,64 +148,81 @@ class _SmartReplySettingsViewState extends State<SmartReplySettingsView> {
                     24,
                   ),
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                      child: Text(
-                        AppStrings.t('aiReplyModeTitle'),
-                        style: AppTextStyle.footnote(c.textSecondary),
+                    if (smart.integrated)
+                      ListTile(
+                        title: Text(
+                          tgText(
+                            '在聊天详情中设置智能回复',
+                            'Choose a mode in chat details',
+                          ),
+                        ),
+                        subtitle: Text(
+                          tgText(
+                            '在聊天详情选择自动建议、自动发送或固定回复。固定回复不使用模型。',
+                            'Choose suggestions, auto-send or fixed replies in chat details. Fixed replies use no model.',
+                          ),
+                        ),
+                      )
+                    else ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                        child: Text(
+                          AppStrings.t('aiReplyModeTitle'),
+                          style: AppTextStyle.footnote(c.textSecondary),
+                        ),
                       ),
-                    ),
-                    RadioGroup<SmartReplyBehavior>(
-                      groupValue: smart.behavior,
-                      onChanged: (value) => unawaited(_selectBehavior(value)),
-                      child: SettingsCard.rows(
-                        children: [
-                          for (final (value, title, detail) in const [
-                            (
-                              SmartReplyBehavior.off,
-                              'aiReplyModeOff',
-                              'aiReplyModeOffDetail',
-                            ),
-                            (
-                              SmartReplyBehavior.suggest,
-                              'aiReplyModeSuggest',
-                              'aiReplyModeSuggestDetail',
-                            ),
-                            (
-                              SmartReplyBehavior.auto,
-                              'aiReplyModeAuto',
-                              'aiReplyModeAutoDetail',
-                            ),
-                          ])
-                            RadioListTile<SmartReplyBehavior>(
-                              value: value,
-                              selected: value == smart.behavior,
-                              title: Text(AppStrings.t(title)),
-                              subtitle: Text(AppStrings.t(detail)),
-                            ),
-                          if (!aiReady &&
-                              smart.behavior != SmartReplyBehavior.off) ...[
-                            const InsetDivider(leadingInset: 16),
-                            SettingsRow(
-                              title: AppStringKeys.summaryNeedSetup,
-                              onTap: () => NavoRouter.pushPage<void>(
-                                context,
-                                const SummarySettingsView(),
+                      RadioGroup<SmartReplyBehavior>(
+                        groupValue: smart.behavior,
+                        onChanged: (value) => unawaited(_selectBehavior(value)),
+                        child: SettingsCard.rows(
+                          children: [
+                            for (final (value, title, detail) in const [
+                              (
+                                SmartReplyBehavior.off,
+                                'aiReplyModeOff',
+                                'aiReplyModeOffDetail',
                               ),
-                            ),
+                              (
+                                SmartReplyBehavior.suggest,
+                                'aiReplyModeSuggest',
+                                'aiReplyModeSuggestDetail',
+                              ),
+                              (
+                                SmartReplyBehavior.auto,
+                                'aiReplyModeAuto',
+                                'aiReplyModeAutoDetail',
+                              ),
+                            ])
+                              RadioListTile<SmartReplyBehavior>(
+                                value: value,
+                                selected: value == smart.behavior,
+                                title: Text(AppStrings.t(title)),
+                                subtitle: Text(AppStrings.t(detail)),
+                              ),
+                            if (!aiReady &&
+                                smart.behavior != SmartReplyBehavior.off) ...[
+                              const InsetDivider(leadingInset: 16),
+                              SettingsRow(
+                                title: AppStringKeys.summaryNeedSetup,
+                                onTap: () => NavoRouter.pushPage<void>(
+                                  context,
+                                  const SummarySettingsView(),
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 8, 4, 14),
-                      child: Text(
-                        AppStrings.t('aiReplyModeScope'),
-                        style: AppTextStyle.caption(
-                          c.textTertiary,
-                        ).copyWith(height: 1.35),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 8, 4, 14),
+                        child: Text(
+                          AppStrings.t('aiReplyModeScope'),
+                          style: AppTextStyle.caption(
+                            c.textTertiary,
+                          ).copyWith(height: 1.35),
+                        ),
                       ),
-                    ),
+                    ],
                     SettingsCard(
                       children: [
                         Padding(
@@ -252,6 +276,49 @@ class _SmartReplySettingsViewState extends State<SmartReplySettingsView> {
                         ).copyWith(height: 1.35),
                       ),
                     ),
+                    if (kb.hasLegacy)
+                      ListTile(
+                        title: Text(
+                          tgText(
+                            '认领旧版知识库与语气',
+                            'Import previous documents and tone',
+                          ),
+                        ),
+                        onTap: () async {
+                          if (!await confirmDialog(
+                                context,
+                                title: tgText(
+                                  '将旧资料归入当前账号？',
+                                  'Assign previous documents to this account?',
+                                ),
+                                message: tgText(
+                                  '仅在本机迁移。每个聊天须单独选择可用资料。',
+                                  'Stored locally. Select allowed documents for each chat.',
+                                ),
+                              ) ||
+                              !mounted ||
+                              smart.accountScope.revision != _ownerRevision)
+                            return;
+                          try {
+                            final tone = await kb.claimLegacy();
+                            if (mounted &&
+                                tone != null &&
+                                smart.accountScope.revision == _ownerRevision) {
+                              smart.tone = tone;
+                              _tone.text = tone;
+                            }
+                          } catch (_) {
+                            if (mounted)
+                              showToast(
+                                context,
+                                tgText(
+                                  '未完成迁移，请检查原文件。',
+                                  'Migration incomplete. Check the original files.',
+                                ),
+                              );
+                          }
+                        },
+                      ),
                     if (kb.docs.isNotEmpty)
                       SettingsCard(
                         children: [

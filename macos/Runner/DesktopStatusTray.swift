@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import FlutterMacOS
 
 /// Menu-bar status item: unread badge, account switcher, Open / Quit.
@@ -6,11 +7,13 @@ import FlutterMacOS
 final class DesktopStatusTray: NSObject {
   static let shared = DesktopStatusTray()
 
+  private var toggleKey = NavoToggleKey()
   private var statusItem: NSStatusItem?
   private var channel: FlutterMethodChannel?
   private var accounts: [[String: Any]] = []
   private var unreadCount = 0
   private var lastDockBadgeCount: Int = -1
+  private var aiLabel = "Navo AI"
   private var openLabel = "打开 Navo"
   private var quitLabel = "退出"
   private var baseIcon: NSImage?
@@ -27,6 +30,11 @@ final class DesktopStatusTray: NSObject {
 
   private func handle(call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
+    case "setAIHotkey":
+      guard let args = call.arguments as? [Any], args.count == 3,
+        let owner = args[0] as? String, let code = args[1] as? Int,
+        let mask = args[2] as? Int else { result(false); return }
+      result(toggleKey.bind(owner, code, mask))
     case "update":
       guard let args = Self.asStringKeyedMap(call.arguments) else {
         result(nil)
@@ -43,6 +51,7 @@ final class DesktopStatusTray: NSObject {
       if let open = args["openLabel"] as? String, !open.isEmpty {
         openLabel = open
       }
+      if let ai = args["aiLabel"] as? String, !ai.isEmpty { aiLabel = ai }
       if let quit = args["quitLabel"] as? String, !quit.isEmpty {
         quitLabel = quit
       }
@@ -189,6 +198,10 @@ final class DesktopStatusTray: NSObject {
     openItem.target = self
     menu.addItem(openItem)
 
+    let ai = NSMenuItem(title: aiLabel, action: #selector(openAI(_:)), keyEquivalent: "")
+    ai.target = self
+    menu.addItem(ai)
+
     let quitItem = NSMenuItem(
       title: quitLabel,
       action: #selector(quitApp(_:)),
@@ -210,6 +223,11 @@ final class DesktopStatusTray: NSObject {
   @objc private func openApp(_ sender: Any?) {
     Self.activateMainWindow()
     channel?.invokeMethod("showApp", arguments: nil)
+  }
+
+  @objc private func openAI(_ sender: Any?) {
+    Self.activateMainWindow()
+    channel?.invokeMethod("openAI", arguments: nil)
   }
 
   @objc private func quitApp(_ sender: Any?) {
@@ -414,5 +432,74 @@ private final class DockBadgeContentView: NSView {
         y: badgeRect.midY - textSize.height / 2
       )
     )
+  }
+}
+
+// Carbon reports system conflicts synchronously. Keep the previous registration
+// until its replacement has succeeded, including during account transitions.
+private final class NavoToggleKey {
+  private var binding: EventHotKeyRef?
+  private var handler: EventHandlerRef?
+  private var owner = ""
+  private var code = -1
+  private var mask = 0
+  private var sequence: UInt32 = 0
+
+  func bind(_ token: String, _ key: Int, _ mods: Int) -> Bool {
+    if key < 0 {
+      if owner == token, let binding {
+        UnregisterEventHotKey(binding)
+        self.binding = nil
+        code = -1
+        owner = ""
+      }
+      return true
+    }
+    guard key < 256 && mods & 11 != 0 else { return false }
+    if code == key && mask == mods { owner = token; return true }
+    if handler == nil {
+      var event = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
+                                eventKind: UInt32(kEventHotKeyPressed))
+      let status = InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
+        guard let context else { return OSStatus(eventNotHandledErr) }
+        let target = Unmanaged<NavoToggleKey>.fromOpaque(context).takeUnretainedValue()
+        var id = EventHotKeyID()
+        guard GetEventParameter(event, EventParamName(kEventParamDirectObject),
+          EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size,
+          nil, &id) == noErr, id.signature == 0x4e41564f,
+          id.id == target.sequence, target.binding != nil else {
+          return OSStatus(eventNotHandledErr)
+        }
+        if NSApp.isActive, let window = NSApp.keyWindow as? MainFlutterWindow,
+           window.isVisible && !window.isMiniaturized {
+          window.performClose(nil)
+        } else {
+          DesktopStatusTray.activateMainWindow()
+        }
+        return noErr
+      }, 1, &event, Unmanaged.passUnretained(self).toOpaque(), &handler)
+      guard status == noErr else { return false }
+    }
+    var flags: UInt32 = 0
+    if mods & 1 != 0 { flags |= UInt32(optionKey) }
+    if mods & 2 != 0 { flags |= UInt32(controlKey) }
+    if mods & 4 != 0 { flags |= UInt32(shiftKey) }
+    if mods & 8 != 0 { flags |= UInt32(cmdKey) }
+    var next: EventHotKeyRef?
+    let id = EventHotKeyID(signature: 0x4e41564f, id: sequence &+ 1)
+    guard RegisterEventHotKey(UInt32(key), flags, id, GetApplicationEventTarget(),
+                              0, &next) == noErr, let next else { return false }
+    if let binding { UnregisterEventHotKey(binding) }
+    binding = next
+    sequence = id.id
+    owner = token
+    code = key
+    mask = mods
+    return true
+  }
+
+  deinit {
+    if let binding { UnregisterEventHotKey(binding) }
+    if let handler { RemoveEventHandler(handler) }
   }
 }

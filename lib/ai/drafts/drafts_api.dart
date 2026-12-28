@@ -4,6 +4,7 @@
 //  AI reply drafts in three tones — never auto-sends.
 //
 
+import 'package:navo/ai/telegram/preferences.dart';
 import '../../summary/summary_controller.dart';
 import '../completions_client.dart';
 import '../ai_gateway.dart';
@@ -83,6 +84,7 @@ Do not include quotes around replies. Do not @-mention unless the target already
     ].join('\n');
 
     return AiGateway.streamComplete(
+      task: TelegramTask.draft,
       controller: controller,
       system: system,
       user: user,

@@ -41,10 +41,6 @@ concurrency:
   group: signed-release-packages-${{ github.ref }}-${{ inputs.platform }}
   cancel-in-progress: false
 
-# Forks can continue to build with user-provided AI credentials only.
-env:
-  NAVO_REQUIRE_BUILTIN_AI: ${{ github.repository == 'NavoMessenger/Navo-Client' }}
-
 jobs:
   prepare:
     runs-on: ubuntu-24.04
@@ -196,7 +192,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.5'
+          flutter-version: '3.47.4'
           cache: true
 
       - name: Prepare Android NDK
@@ -236,7 +232,6 @@ jobs:
       - name: Build and verify signed APK
         if: '!matrix.bundle'
         env:
-          NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
           EXPECTED_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
         run: |
           dart pub get --directory buildscripts
@@ -256,7 +251,6 @@ jobs:
       - name: Build and verify signed AAB
         if: matrix.bundle
         env:
-          NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
           EXPECTED_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
         run: |
           bash scripts/check-tdjson-session-symbols.sh android/app/src/main/jniLibs/armeabi-v7a/libtdjson.so
@@ -367,7 +361,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.5'
+          flutter-version: '3.47.4'
           cache: true
 
       - name: Prepare shared packaging CLI
@@ -393,6 +387,10 @@ jobs:
             ios/tdjson/
             ios/Runner/ntgcalls/
           key: ${{ steps.native-key.outputs.key }}
+
+      - name: Prepare iOS AI workspace build tools
+        if: matrix.platform == 'ios'
+        run: brew install meson ninja llvm lld
 
       - name: Install native build tools
         if: matrix.platform != 'ios' || steps.ios-native.outputs.cache-hit != 'true'
@@ -513,8 +511,6 @@ jobs:
       - name: Build App Store Connect IPA
         if: matrix.platform == 'ios'
         working-directory: buildscripts
-        env:
-          NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
         run: |
           # Build Swift packages at Runner's deployment floor. The app already
           # selects a fallback widget view on iOS 15.
@@ -549,8 +545,6 @@ jobs:
       - name: Build, notarize and verify website DMG
         if: matrix.platform == 'macos'
         working-directory: buildscripts
-        env:
-          NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
         run: |
           # Resolve FlutterFire through the existing CocoaPods integration,
           # where the plugins share the Firebase SDK version from firebase_core.
@@ -596,8 +590,6 @@ jobs:
       - name: Build and verify Mac App Store package
         if: matrix.platform == 'macos-store'
         working-directory: buildscripts
-        env:
-          NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
         run: |
           flutter config --no-enable-swift-package-manager
           dart run setup.dart macos --arch=arm64 --skip-native --reuse-ntgcalls \

@@ -1,0 +1,11 @@
+--- a/fs/fake.c
++++ b/fs/fake.c
+@@ -547,7 +547,7 @@
+ 
+ static int fakefs_link(struct mount *mount, const char *src, const char *dst) {
+     struct fakefs_db *fs = &mount->fakefs;
+-    if (is_under_readonly_bind_mount(dst))
++    if (is_under_readonly_bind_mount(src) || is_under_readonly_bind_mount(dst))
+         return _EROFS;
+     /* Hook-routed paths can't share meta.db rows, so hard-linking them is
+      * not supported. Perform a host link() directly between translated host

@@ -132,6 +132,8 @@ class EmojiTextEditingController extends TextEditingController {
   final List<_ComposerTextEntity> _entities = [];
   int _next = 0xE000; // BMP Private Use Area (single UTF-16 unit each)
   String _lastText = '';
+  int _editRevision = 0;
+  int get editRevision => _editRevision;
 
   @override
   set value(TextEditingValue newValue) {
@@ -286,6 +288,21 @@ class EmojiTextEditingController extends TextEditingController {
     );
   }
 
+  /// Appending external plain text must not extend a trailing link, mention
+  /// or style. A normal keystroke at the same position inherits that style.
+  bool appendPlainSuffix(String suffix) {
+    if (suffix.isEmpty || suffix.codeUnits.any(_byCode.containsKey))
+      return false;
+    final updated = text + suffix;
+    _editRevision++;
+    _lastText = updated;
+    super.value = TextEditingValue(
+      text: updated,
+      selection: TextSelection.collapsed(offset: updated.length),
+    );
+    return true;
+  }
+
   /// Inserts plain text (e.g. a standard unicode emoji) at the selection.
   void insertText(String s) {
     insertFormattedText(s);
@@ -306,6 +323,7 @@ class EmojiTextEditingController extends TextEditingController {
     if (type == null) {
       value = nextValue;
     } else {
+      _editRevision++;
       _lastText = nextValue.text;
       super.value = nextValue;
     }
@@ -530,6 +548,7 @@ class EmojiTextEditingController extends TextEditingController {
   /// repaints. Collapses selection so decorations aren't hidden under the
   /// selection highlight; context-menu clicks often clear selection first.
   void _notifyFormatChanged(int start, int end) {
+    _editRevision++;
     final next = sanitizeTextEditingValue(
       value.copyWith(selection: TextSelection.collapsed(offset: end)),
     );
@@ -681,6 +700,7 @@ class EmojiTextEditingController extends TextEditingController {
   /// - 被删除的自定义表情占位同步从 `_byCode`/`_codeForId` 清理。
   void _applyEdit(String oldText, String newText) {
     if (oldText == newText) return;
+    _editRevision++;
     var prefix = 0;
     final shortest = oldText.length < newText.length
         ? oldText.length

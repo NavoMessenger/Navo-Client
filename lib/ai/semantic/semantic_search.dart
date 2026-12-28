@@ -11,9 +11,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../read_later/read_later_store.dart';
 import '../../auth/local_account_scope.dart';
 import '../../summary/summary_controller.dart';
-import '../../summary/summary_history.dart';
+
 import '../briefing/briefing_controller.dart';
-import '../completions_client.dart';
+
 import '../memory/memory_store.dart';
 
 enum WorkMemorySource { summary, briefing, memory, readLater }
@@ -67,6 +67,13 @@ class SemanticSearchController extends ChangeNotifier
 
   bool get isRunning => _running;
   List<SemanticHit> get lastHits => _lastHits;
+  void forget(int chat, int message) {
+    _lastHits = _lastHits
+        .where((h) => h.chatId != chat || h.messageId != message)
+        .toList();
+    notifyListeners();
+  }
+
   String get lastQuery => _lastQuery;
   int get corpusSize => _corpusSize;
 
@@ -129,7 +136,30 @@ class SemanticSearchController extends ChangeNotifier
       );
     }
 
+    final archived = <(int, int, WorkMemorySource)>{};
+    if (summary.integrated)
+      for (final r in summary.telegram.records) {
+        final kind = r['task'] == 'summary'
+            ? WorkMemorySource.summary
+            : WorkMemorySource.briefing;
+        archived.add((r['chat'], r['id'], kind));
+        corpus.add(
+          _CorpusItem(
+            chatId: r['chat'],
+            messageId: r['id'],
+            title: r['title'],
+            preview: r['text'],
+            source: kind,
+          ),
+        );
+      }
     for (final e in summary.workMemoryEntries) {
+      if (archived.contains((
+        e.chatId,
+        e.lastMessageId,
+        WorkMemorySource.summary,
+      )))
+        continue;
       final bits = <String>[
         if (e.result.title.trim().isNotEmpty) e.result.title.trim(),
         ...e.result.bullets,
@@ -151,6 +181,12 @@ class SemanticSearchController extends ChangeNotifier
     }
 
     for (final e in briefing.workMemoryEntries) {
+      if (archived.contains((
+        e.chatId,
+        e.lastUnreadId,
+        WorkMemorySource.briefing,
+      )))
+        continue;
       final bits = <String>[
         if (e.result.headline.trim().isNotEmpty) e.result.headline.trim(),
         ...e.result.forYou.where((x) => x.toLowerCase() != 'none'),
@@ -195,6 +231,7 @@ class SemanticSearchController extends ChangeNotifier
   }) async {
     final revision = ++_revision;
     bool current() => !_disposed && revision == _revision;
+    if (!current()) return const [];
     final q = query.trim();
     _lastQuery = q;
     if (q.isEmpty) {
@@ -241,79 +278,8 @@ class SemanticSearchController extends ChangeNotifier
     });
     final localTop = local.take(20).toList();
 
-    if (!summary.isConfigured ||
-        corpus.length < minCorpusForLlm ||
-        localTop.isEmpty) {
-      _lastHits = localTop;
-      notifyListeners();
-      return _lastHits;
-    }
-
-    _running = true;
+    _lastHits = localTop;
     notifyListeners();
-    try {
-      final clipped = localTop;
-      final buf = StringBuffer();
-      for (var i = 0; i < clipped.length; i++) {
-        final c = clipped[i];
-        buf.writeln(
-          '${i + 1}. chat=${c.chatId} msg=${c.messageId} '
-          'title=${c.title} text=${c.preview.replaceAll('\n', ' ')}',
-        );
-      }
-      final lang = AiCompletionsClient.languageHint(summaryUiLanguageCode());
-      final system =
-          '''
-You rank work-memory items for a messenger search.
-Reply in $lang only for the "why" text.
-Return up to 8 lines: chatId|messageId|short why
-The "why" must be a brief phrase in $lang (max 16 words).
-Only use ids from the corpus. No preamble.
-''';
-      final text = await AiCompletionsClient.complete(
-        controller: summary,
-        system: system,
-        user: 'Query: $q\nCorpus:\n$buf',
-        temperature: 0.1,
-      );
-      if (!current()) return const [];
-      final hits = <SemanticHit>[];
-      final byKey = {for (final c in clipped) '${c.chatId}:${c.messageId}': c};
-      for (final line in text.split(RegExp(r'\r?\n'))) {
-        final parts = line.trim().split('|');
-        if (parts.length < 2) continue;
-        final chatId = int.tryParse(
-          parts[0].replaceAll(RegExp(r'[^0-9-]'), ''),
-        );
-        final messageId =
-            int.tryParse(parts[1].replaceAll(RegExp(r'[^0-9-]'), '')) ?? 0;
-        if (chatId == null) continue;
-        final item =
-            byKey['$chatId:$messageId'] ??
-            clipped.where((c) => c.chatId == chatId).firstOrNull;
-        if (item == null) continue;
-        hits.add(
-          SemanticHit(
-            chatId: item.chatId,
-            messageId: item.messageId,
-            title: item.title,
-            preview: item.preview,
-            scoreHint: parts.length > 2 ? parts[2].trim() : 'ai',
-            source: item.source,
-          ),
-        );
-      }
-      _lastHits = hits.isNotEmpty ? hits : localTop;
-    } catch (e) {
-      if (!current()) return const [];
-      debugPrint('Work memory search failed: ${e.runtimeType}');
-      _lastHits = localTop;
-    } finally {
-      if (current()) {
-        _running = false;
-        notifyListeners();
-      }
-    }
     return _lastHits;
   }
 }

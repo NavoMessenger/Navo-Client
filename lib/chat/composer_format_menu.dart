@@ -60,6 +60,7 @@ ContextMenuButtonItem composerPasteItem(
 Widget mobileComposerContextMenu(
   EditableTextState editableTextState, {
   VoidCallback? onPaste,
+  ContextMenuButtonItem? extra,
   EmojiTextEditingController? controller,
   VoidCallback? onChanged,
 }) {
@@ -113,7 +114,7 @@ Widget mobileComposerContextMenu(
             context: editableTextState.context,
             editableTextState: editableTextState,
             controller: controller,
-            baseItems: stockToolbar.buttonItems!,
+            baseItems: [...stockToolbar.buttonItems!, ?extra],
             onChanged: onChanged,
             mobile: true,
           )

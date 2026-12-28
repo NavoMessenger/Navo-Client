@@ -7,6 +7,7 @@
 
 import '../summary/summary_controller.dart';
 import 'ai_gateway.dart';
+import 'telegram/preferences.dart';
 
 class AiCompletionsException implements Exception {
   AiCompletionsException(this.message);
@@ -55,6 +56,7 @@ class AiCompletionsClient {
   /// POST `{baseUrl}/chat/completions` and return the assistant message text.
   /// Delegates to the unified [AiGateway] (timeouts, retry, breaker, quota).
   static Future<String> complete({
+    TelegramTask task = TelegramTask.summary,
     required SummaryController controller,
     required String system,
     required String user,
@@ -63,6 +65,7 @@ class AiCompletionsClient {
   }) async {
     try {
       final text = await AiGateway.complete(
+        task: task,
         controller: controller,
         system: system,
         user: user,

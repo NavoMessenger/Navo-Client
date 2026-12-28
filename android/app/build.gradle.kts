@@ -140,6 +140,7 @@ flutter {
 }
 
 dependencies {
+    implementation("androidx.browser:browser:1.9.0")
     if (playBundle) implementation("com.google.android.play:app-update:2.1.0")
     implementation(project(":telegram-widget-sandbox"))
     implementation("androidx.webkit:webkit:1.14.0")

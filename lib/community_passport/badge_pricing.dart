@@ -168,7 +168,8 @@ class _BadgePriceSheetState extends State<BadgePriceSheet> {
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 14),
-            FilledButton(
+            NavoGlassButton(
+              prominent: true,
               onPressed: price == null
                   ? null
                   : () => Navigator.pop(context, price),

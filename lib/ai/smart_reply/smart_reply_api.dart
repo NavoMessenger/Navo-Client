@@ -4,6 +4,7 @@
 //  Generates a single auto-reply for private chats (never returns meta text).
 //
 
+import 'package:navo/ai/telegram/preferences.dart';
 import '../../summary/summary_controller.dart';
 import '../ai_safety.dart';
 import '../completions_client.dart';
@@ -54,6 +55,7 @@ If unsure, ask a short clarifying question.
     ].join('\n');
 
     final text = await AiCompletionsClient.complete(
+      task: TelegramTask.reply,
       controller: controller,
       system: system,
       user: user,

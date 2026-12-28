@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/app/os_deep_link_controller.dart';
 import 'package:navo/community_passport/badge_nft_notices.dart';
 import 'package:navo/community_passport/badge_ton.dart';
+import 'package:navo/components/navo_glass_components.dart';
 import 'package:navo/community_passport/community_badge_models.dart';
 import 'package:navo/community_passport/community_passport_views.dart';
 import 'package:navo/contacts/contact_picker_view.dart';
@@ -159,7 +160,7 @@ void main() {
       expect(find.text(badgeTonText('确认并签名', 'Review and sign')), findsNothing);
       for (final state in ['signing', 'submitted', 'moved', 'completed']) {
         await render(state, sent: true);
-        expect(find.byType(FilledButton), findsNothing);
+        expect(find.byType(NavoGlassButton), findsNothing);
         expect(find.byType(TextButton), findsNothing);
       }
       await render('completed', manual: true);

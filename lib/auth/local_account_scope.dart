@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../tdlib/td_client.dart';
+import '../ai/client/client_store.dart';
 
 /// Local account slots are persisted and monotonically allocated by TDLib.
 /// They survive restart and are never reused for a later login.
@@ -27,6 +29,7 @@ class LocalAccountScope extends ChangeNotifier {
   void initialize(SharedPreferences prefs) {
     if (identical(_prefs, prefs)) return;
     _prefs = prefs;
+    unawaited(AccountAiVault.retryCleanup(prefs));
     _slot = prefs.getInt('drachma.activeSlot') ?? TdClient.shared.activeSlot;
     _changes ??= TdClient.shared.onActiveClientChanged.listen((_) {
       activate(TdClient.shared.activeSlot);
@@ -77,6 +80,23 @@ class LocalAccountScope extends ChangeNotifier {
     'navo.readLater.items',
     'navo.joinRequests.dismissed',
     'ai.memory.v1',
+    'ai.smartReply.tone',
+    'ai.smartReply.kb.v1',
+    'ai.telegram.settings.v1',
+    'ai.telegram.records.v1',
+    'ai.smartReply.tone',
+    'ai.smartReply.kb.v1',
+    'chat.tools.v1',
+    'ai.personal.enabled',
+    'ai.personal.manual.v1',
+    'ai.personal.paused',
+    'ai.personal.limit',
+    'ai.personal.configured',
+    'ai.personal.reply',
+    'ai.personal.mode',
+    'ai.usage.date',
+    'ai.usage.chars',
+    'ai.usage.requests',
     'summary.cache.v2',
     'ai.briefing.cache.v1',
     'ai.semantic.indexedChats.v1',
@@ -86,6 +106,14 @@ class LocalAccountScope extends ChangeNotifier {
   Future<void> clearSlot(int slot) async {
     final prefs = _prefs;
     if (prefs == null) return;
+    if (identical(this, shared)) await AccountAiVault.removeSlot(slot, prefs);
+    if (prefs.containsKey('ai.personal.configured.account.$slot')) {
+      try {
+        await const FlutterSecureStorage().delete(
+          key: 'ai.personal.account.$slot',
+        );
+      } catch (_) {}
+    }
     for (final prefix in dataPrefixes) {
       await prefs.remove('$prefix.account.$slot');
     }

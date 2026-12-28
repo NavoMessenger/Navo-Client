@@ -1,0 +1,11 @@
+"saved" = "Saved to Navo AI";
+"savedMessage" = "Open Navo AI to review and send this draft.";
+"partialMessage" = "Some files could not be saved. Open Navo AI to review the content that was received.";
+"done" = "Done";
+"failed" = "Could not save";
+"failedMessage" = "Check that the files are available and there is enough storage, then try again. Up to 32 files are supported.";
+"importing" = "Importing";
+"cancel" = "Cancel";
+"opening" = "Opening Navo AI…";
+
+"tooLarge" = "Over 128 MiB. Use + in Navo AI to attach the files directly.";

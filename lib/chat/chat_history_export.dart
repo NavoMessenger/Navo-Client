@@ -86,7 +86,7 @@ Future<void> writeChatHistoryArchive(
     for (final entry in entries) {
       // Images, video and audio are already compressed. STORE streams the
       // source without creating an in-memory compressed copy of the file.
-      await archive.addFile(File(entry.path), entry.name, ZipFileEncoder.STORE);
+      await archive.addFile(File(entry.path), entry.name, ZipFileEncoder.store);
     }
   } finally {
     await archive.close();

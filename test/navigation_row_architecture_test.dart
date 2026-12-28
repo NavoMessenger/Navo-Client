@@ -3,9 +3,15 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('AI opens the shared shortcut sheet from the host page', () {
+    final host = File('lib/ai/ai_assistant_view.dart').readAsStringSync();
+    expect(host, contains('AiClientShortcuts('));
+    expect(host, isNot(contains('HeroAppIcons.chevronRight')));
+  });
+
   test('migrated navigation surfaces use the shared disclosure row', () {
     const paths = <String>[
-      'lib/ai/ai_assistant_view.dart',
+      'lib/ai/client/shortcuts.dart',
       'lib/boost/my_boosts_view.dart',
       'lib/bots/bot_edit_view.dart',
       'lib/chat/channel_management_view.dart',

@@ -12,6 +12,9 @@ dependencies:
   flutter_localizations:
     sdk: flutter
 
+  Kelivo:
+    path: packages/kelivo_client
+
   # iOS 26-style liquid glass surfaces / overlays / navigation chrome.
   liquid_glass_widgets: 1.26.1
   # Required directly by liquid_glass_widgets' Cupertino glyph controls.
@@ -38,7 +41,7 @@ dependencies:
 
   # Animated .tgs stickers (gzipped Lottie JSON).
   lottie: ^3.1.3
-  archive: ^3.6.1
+  archive: ^4.5.2
 
   # Voice notes: record + play Telegram's OGG/Opus (bundles libopus, so it works
   # on iOS where AVFoundation can't decode Opus). + mic permission.
@@ -139,6 +142,8 @@ dev_dependencies:
   analyzer: ^13.0.0
   build_runner: ^2.10.4
   go_router_builder: 4.5.0
+  # 1.4 redefines go_router_builder 4.5.0’s qualifiedName extension.
+  source_helper: ">=1.3.0 <1.4.0"
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
@@ -149,6 +154,12 @@ dev_dependencies:
   flutter_launcher_icons: ^0.14.4
 
 dependency_overrides:
+  # Keep the offline speech binaries aligned with the Dart binding.
+  sherpa_onnx_ios: 1.12.20
+  sherpa_onnx_macos: 1.12.20
+  sherpa_onnx_android: 1.12.20
+  sherpa_onnx_windows: 1.12.20
+  sherpa_onnx_linux: 1.12.20
   desktop_multi_window:
     path: packages/desktop_multi_window
   fvp:

@@ -1,3 +1,6 @@
+import '../components/app_icons.dart';
+import '../ai/ai_assistant_view.dart';
+import '../ai/telegram/settings.dart';
 //
 //  summary_settings_view.dart
 //
@@ -17,6 +20,7 @@ import 'package:provider/provider.dart';
 import '../ai/ai_gateway.dart';
 import '../ai/smart_reply/smart_reply_settings_view.dart';
 import '../components/ui_components.dart';
+import '../components/confirm_dialog.dart';
 import '../components/navo_glass_components.dart';
 import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
@@ -24,7 +28,8 @@ import 'summary_controller.dart';
 import 'package:navo/app/navo_router.dart';
 
 class SummarySettingsView extends StatefulWidget {
-  const SummarySettingsView({super.key});
+  const SummarySettingsView({super.key, this.legacy = false});
+  final bool legacy;
 
   @override
   State<SummarySettingsView> createState() => _SummarySettingsViewState();
@@ -37,12 +42,15 @@ class _SummarySettingsViewState extends State<SummarySettingsView> {
   bool _testing = false;
   String? _testResult;
   String? _formError;
+  late final int _scope;
   bool _editingCustom = false;
+  bool _enableOnSave = false;
 
   @override
   void initState() {
     super.initState();
     final c = context.read<SummaryController>();
+    _scope = c.accountScope.revision;
     _baseUrl = TextEditingController(text: c.customBaseUrl);
     _apiKey = TextEditingController(text: c.apiKey);
     _model = TextEditingController(text: c.customModel);
@@ -56,12 +64,18 @@ class _SummarySettingsViewState extends State<SummarySettingsView> {
     super.dispose();
   }
 
-  void _save(SummaryController summary) {
-    final saved = summary.saveCustomConfiguration(
+  Future<void> _save(SummaryController summary) async {
+    if (summary.busy || _scope != summary.accountScope.revision) return;
+    if (SummaryController.normalizedApiBaseUrl(_baseUrl.text) == null) {
+      setState(() => _formError = 'toolEndpoint');
+      return;
+    }
+    final saved = await summary.storePersonal(
       baseUrl: _baseUrl.text,
       model: _model.text,
       apiKey: _apiKey.text,
     );
+    if (!mounted) return;
     setState(() {
       _formError = saved ? null : 'aiCustomInvalid';
       if (saved) {
@@ -69,10 +83,15 @@ class _SummarySettingsViewState extends State<SummarySettingsView> {
         _testResult = null;
       }
     });
-    if (saved) FocusScope.of(context).unfocus();
+    if (saved) {
+      if (_enableOnSave) summary.enabled = true;
+      _apiKey.clear();
+      FocusScope.of(context).unfocus();
+    }
   }
 
   void _beginCustomConfig(SummaryController summary) {
+    _enableOnSave = false;
     _baseUrl.text = summary.customBaseUrl;
     _model.text = summary.customModel;
     _apiKey.text = summary.apiKey;
@@ -121,6 +140,10 @@ class _SummarySettingsViewState extends State<SummarySettingsView> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final summary = context.watch<SummaryController>();
+    if (_scope != summary.accountScope.revision)
+      return const Scaffold(appBar: NavoGlassAppBar(title: SizedBox.shrink()));
+    if (summary.integrated && !widget.legacy)
+      return const TelegramSettingsPage();
     final custom = summary.useCustomConfig;
     final provider = custom
         ? Uri.tryParse(summary.baseUrl)?.host ?? summary.baseUrl
@@ -142,6 +165,27 @@ class _SummarySettingsViewState extends State<SummarySettingsView> {
                     24,
                   ),
                   children: [
+                    SettingsCard.rows(
+                      children: [
+                        ListTile(
+                          leading: Icon(HeroAppIcons.wandMagicSparkles.data),
+                          title: Text(AppStrings.t('aiAssistantTitle')),
+                          subtitle: Text(AppStrings.t('aiClientLocal')),
+                          trailing: Icon(HeroAppIcons.next(context).data),
+                          onTap: () => NavoRouter.openSingletonPage(
+                            context,
+                            const AiAssistantView(),
+                            singletonKey: 'ai-client',
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      AppStrings.t('toolCost'),
+                      style: AppTextStyle.caption(c.textSecondary),
+                    ),
+                    const SizedBox(height: 12),
                     SettingsCard.rows(
                       children: [
                         Padding(
@@ -172,14 +216,12 @@ class _SummarySettingsViewState extends State<SummarySettingsView> {
                     SettingsCard.rows(
                       children: [
                         SettingsSwitchRow(
-                          title: AppStrings.t(
-                            AppStringKeys.summarySettingsEnable,
-                          ),
-                          value: summary.enabled,
+                          title: AppStrings.t('aiManualTelegram'),
+                          value: summary.manualEnabled,
                           onChanged: (v) {
                             if (v && !summary.hasConfiguration) {
                               _beginCustomConfig(summary);
-                              setState(() => _formError = 'aiCustomInvalid');
+                              _enableOnSave = true;
                               return;
                             }
                             summary.enabled = v;
@@ -207,8 +249,6 @@ class _SummarySettingsViewState extends State<SummarySettingsView> {
                                       AppStringKeys.aiUsageRequests,
                                       {
                                         'value1': '${summary.aiUsageRequests}',
-                                        'value2':
-                                            '${summary.aiUsageRequestLimit}',
                                       },
                                     ),
                                     style: AppTextStyle.caption(c.textTertiary),
@@ -216,26 +256,13 @@ class _SummarySettingsViewState extends State<SummarySettingsView> {
                                 ],
                               ),
                               const SizedBox(height: 8),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(4),
-                                child: LinearProgressIndicator(
-                                  value:
-                                      (summary.aiUsageRequests /
-                                              summary.aiUsageRequestLimit)
-                                          .clamp(0.0, 1.0)
-                                          .toDouble(),
-                                  minHeight: 6,
-                                  backgroundColor: c.divider,
-                                  valueColor: AlwaysStoppedAnimation(
-                                    context.colors.action,
-                                  ),
-                                ),
+                              Text(
+                                '${AppStrings.t("toolBudget")} · Tokens · ${summary.lastTokens ?? "—"}',
+                                style: AppTextStyle.caption(c.textTertiary),
                               ),
-                              const SizedBox(height: 6),
                               Text(
                                 AppStrings.t(AppStringKeys.aiUsageChars, {
                                   'value1': _compact(summary.aiUsageChars),
-                                  'value2': _compact(summary.aiUsageCharLimit),
                                 }),
                                 style: AppTextStyle.caption(c.textTertiary),
                               ),
@@ -282,17 +309,19 @@ class _SummarySettingsViewState extends State<SummarySettingsView> {
                             ],
                           ),
                         ),
-                        const InsetDivider(leadingInset: 16),
-                        SettingsRow(
-                          title: AppStringKeys.smartReplyTitle,
-                          onTap: () {
-                            NavoRouter.pushPage<void>(
-                              context,
-                              const SmartReplySettingsView(),
-                            );
-                          },
-                          height: 52,
-                        ),
+                        if (summary.automaticTelegramAllowed) ...[
+                          const InsetDivider(leadingInset: 16),
+                          SettingsRow(
+                            title: AppStringKeys.smartReplyTitle,
+                            onTap: () {
+                              NavoRouter.pushPage<void>(
+                                context,
+                                const SmartReplySettingsView(),
+                              );
+                            },
+                            height: 52,
+                          ),
+                        ],
                       ],
                     ),
                     Padding(
@@ -310,8 +339,6 @@ class _SummarySettingsViewState extends State<SummarySettingsView> {
                         AppStrings.t(
                           _editingCustom
                               ? AppStringKeys.summarySettingsCustomHint
-                              : summary.hasBuiltinCredential
-                              ? AppStringKeys.summarySettingsBuiltinHint
                               : AppStringKeys.summarySettingsHint,
                         ),
                         style: AppTextStyle.caption(
@@ -319,6 +346,35 @@ class _SummarySettingsViewState extends State<SummarySettingsView> {
                         ).copyWith(height: 1.35),
                       ),
                     ),
+                    if (summary.busy) const LinearProgressIndicator(),
+                    if (summary.hasLegacyKey && !custom)
+                      TextButton(
+                        onPressed: summary.busy
+                            ? null
+                            : () async {
+                                if (!await confirmDialog(
+                                      context,
+                                      title: 'toolClaim',
+                                      message: summary.legacyHost,
+                                    ) ||
+                                    !mounted ||
+                                    _scope != summary.accountScope.revision)
+                                  return;
+                                final ok = await summary.claimLegacy();
+                                if (!mounted ||
+                                    _scope != summary.accountScope.revision)
+                                  return;
+                                if (!ok) {
+                                  _beginCustomConfig(summary);
+                                  return;
+                                }
+                                if (_enableOnSave) summary.enabled = true;
+                                setState(() => _editingCustom = false);
+                              },
+                        child: Text(
+                          '${AppStrings.t("toolClaim")} · ${summary.legacyHost}',
+                        ),
+                      ),
                     if (!_editingCustom) ...[
                       SettingsCard.rows(
                         children: [
@@ -328,19 +384,28 @@ class _SummarySettingsViewState extends State<SummarySettingsView> {
                                   ? 'aiEditCustomProvider'
                                   : AppStringKeys.summarySettingsUseCustom,
                             ),
-                            onTap: _testing
+                            onTap: _testing || summary.busy
                                 ? null
                                 : () => _beginCustomConfig(summary),
                             height: 52,
                           ),
-                          if (custom && summary.hasBuiltinCredential)
+                          if (custom)
                             SettingsRow(
-                              title: AppStringKeys.aiUseNvidia,
-                              onTap: _testing
+                              title: AppStrings.t('toolDisconnect'),
+                              onTap: summary.busy
                                   ? null
-                                  : () {
-                                      summary.useCustomConfig = false;
-                                      setState(() => _testResult = null);
+                                  : () async {
+                                      if (await confirmDialog(
+                                            context,
+                                            title: 'toolDisconnect',
+                                            destructive: true,
+                                          ) &&
+                                          mounted &&
+                                          _scope ==
+                                              summary.accountScope.revision) {
+                                        _apiKey.clear();
+                                        summary.restoreDefaults();
+                                      }
                                     },
                             ),
                         ],
@@ -356,6 +421,7 @@ class _SummarySettingsViewState extends State<SummarySettingsView> {
                             controller: _baseUrl,
                             hint: SummaryController.defaultBaseUrl,
                             onChanged: (_) {
+                              _apiKey.clear();
                               if (_formError != null)
                                 setState(() => _formError = null);
                             },

@@ -10,9 +10,9 @@
 
 | 目标 | 主机与工具 |
 | --- | --- |
-| Android | Linux x86_64 / macOS arm64 · Flutter 3.44.5 · JDK 17 · Android SDK · NDK 28.2.13676358 · Bash · CMake · Ninja · gperf |
-| iOS | macOS · Flutter 3.44.5 · Xcode · CocoaPods · Ruby · CMake · gperf · OpenSSL 3 |
-| macOS | Apple Silicon · Flutter 3.44.5 · Xcode · CocoaPods · Ruby · CMake · gperf · OpenSSL 3 · Meson · Ninja |
+| Android | Linux x86_64 / macOS arm64 · Flutter 3.47.4 · Rust · JDK 17 · Android SDK · NDK 28.2.13676358 · Bash · CMake · Ninja · gperf |
+| iOS | macOS · Flutter 3.47.4 · Rust · Xcode · CocoaPods · Ruby · CMake · gperf · OpenSSL 3 |
+| macOS | Apple Silicon · Flutter 3.47.4 · Rust · Xcode · CocoaPods · Ruby · CMake · gperf · OpenSSL 3 · Meson · Ninja |
 | Windows | Windows x64 · [Flutter 3.47.9](../windows/flutter_sdk.version) · Visual Studio 2022 C++ · Git Bash · PowerShell · CMake · Ninja · OpenSSL · [Inno Setup 6](https://jrsoftware.org/isinfo.php) |
 
 ```sh
@@ -156,7 +156,7 @@ python3 scripts/release/credentials.py sync --platform android --repo OWNER/REPO
 python3 scripts/release/credentials.py client-env --repo OWNER/REPO
 ```
 
-Mac 商店签名和自动上传所需的 Secrets 要单独设置。同步脚本仅上传白名单内的配置，`NAVO_NVIDIA_API_KEY`保留在本机。 官方构建要求单独设置同名仓库 Secret。该值会编入安装包，可被提取。请使用专用、限额的部署密钥，修改后重新打包。
+Mac 商店签名和自动上传所需的 Secrets 要单独设置。客户端仅在运行时使用用户为当前账号配置的个人模型密钥，打包流程不注入模型凭据。
 
 | GitHub Actions | 用途 | Secrets |
 | --- | --- | --- |

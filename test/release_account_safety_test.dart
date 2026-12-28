@@ -39,6 +39,15 @@ class ResetAccounts extends AccountStore {
   }
 }
 
+// Exercise the dormant auto-reply implementation independently from Navo's
+// production policy. The first-phase denial is asserted separately below.
+class _OptedInReplySummary extends SummaryController {
+  _OptedInReplySummary(SharedPreferences prefs, LocalAccountScope scope)
+    : super(prefs, scope: scope);
+  @override
+  bool get automaticTelegramAllowed => true;
+}
+
 class ReplyRuntime implements SmartReplyRuntime {
   @override
   int slot = 0;
@@ -341,14 +350,18 @@ void main() {
     ReplyRuntime runtime,
     Future<String> Function(String, List<String>) generate, {
     void Function(SummaryController)? onSummary,
+    bool simulateConsent = true,
   }) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final scope = LocalAccountScope.forTesting(prefs, 0);
-    final summary = SummaryController(prefs, scope: scope)
-      ..apiKey = 'synthetic'
-      ..useCustomConfig = true
-      ..enabled = true;
+    final summary =
+        (simulateConsent
+              ? _OptedInReplySummary(prefs, scope)
+              : SummaryController(prefs, scope: scope))
+          ..apiKey = 'synthetic'
+          ..useCustomConfig = true
+          ..enabled = true;
     onSummary?.call(summary);
     final kb = KnowledgeBaseStore(prefs);
     final reply =
@@ -426,9 +439,26 @@ void main() {
       await tester.tap(find.text(label('aiReplyModeOff')));
       await tester.pumpAndSettle();
       expect(smart.behavior, SmartReplyBehavior.off);
-      expect(prefs.getBool('ai.smartReply.enabled'), false);
-      expect(prefs.getString('ai.smartReply.mode'), 'suggest');
+      expect(prefs.getBool('ai.personal.reply.account.0'), false);
+      expect(prefs.getString('ai.personal.mode.account.0'), 'suggest');
       await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  test(
+    'a personal key and old reply toggles never authorize Telegram updates',
+    () async {
+      final runtime = ReplyRuntime();
+      var generated = 0;
+      final reply = await makeReply(runtime, (_, __) async {
+        generated++;
+        return 'unexpected';
+      }, simulateConsent: false);
+      runtime.message(100, 20);
+      await settle();
+      expect(reply.available, isFalse);
+      expect(generated, 0);
+      expect(runtime.requests, isEmpty);
     },
   );
 

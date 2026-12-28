@@ -11,3 +11,4 @@
 "NSRemindersFullAccessUsageDescription" = "Navo 需要提醒事项权限，以便根据消息中的日期创建提醒。";
 "CFBundleDisplayName" = "Navo";
 "CFBundleName" = "Navo";
+"NSHealthShareUsageDescription" = "Navo 仅读取你选择的健康摘要。每次发送给当前 AI 模型服务商前，都会单独请你确认。";

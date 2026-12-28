@@ -1,0 +1,10 @@
+"saved" = "Guardado en Navo AI";
+"savedMessage" = "Abre Navo AI para revisar y enviar el borrador.";
+"partialMessage" = "No se han guardado algunos archivos. Abre Navo AI para revisar lo recibido.";
+"done" = "Listo";
+"failed" = "No se pudo guardar";
+"failedMessage" = "Comprueba el acceso a los archivos y el espacio disponible. Puedes compartir hasta 32 archivos a la vez.";
+"importing" = "Importando";
+"cancel" = "Cancelar";
+"opening" = "Abriendo Navo AI…";
+"tooLarge" = "Se superan los 128 MiB. Usa + en Navo AI para adjuntar los archivos directamente.";

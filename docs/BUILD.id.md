@@ -10,9 +10,9 @@ Jalankan perintah dari direktori utama repositori. Pasang Git, Python 3, dan ala
 
 | Platform | Sistem dan alat |
 | --- | --- |
-| Android | Linux x86_64 / macOS arm64 · Flutter 3.44.5 · JDK 17 · Android SDK · NDK 28.2.13676358 · Bash · CMake · Ninja · gperf |
-| iOS | macOS · Flutter 3.44.5 · Xcode · CocoaPods · Ruby · CMake · gperf · OpenSSL 3 |
-| macOS | Apple Silicon · Flutter 3.44.5 · Xcode · CocoaPods · Ruby · CMake · gperf · OpenSSL 3 · Meson · Ninja |
+| Android | Linux x86_64 / macOS arm64 · Flutter 3.47.4 · Rust · JDK 17 · Android SDK · NDK 28.2.13676358 · Bash · CMake · Ninja · gperf |
+| iOS | macOS · Flutter 3.47.4 · Rust · Xcode · CocoaPods · Ruby · CMake · gperf · OpenSSL 3 |
+| macOS | Apple Silicon · Flutter 3.47.4 · Rust · Xcode · CocoaPods · Ruby · CMake · gperf · OpenSSL 3 · Meson · Ninja |
 | Windows | Windows x64 · [Flutter 3.47.9](../windows/flutter_sdk.version) · Visual Studio 2022 C++ · Git Bash · PowerShell · CMake · Ninja · OpenSSL · [Inno Setup 6](https://jrsoftware.org/isinfo.php) |
 
 ```sh

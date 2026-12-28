@@ -6,6 +6,7 @@
 //  with secondary reveal-in-folder. Downloads continue when the row is disposed.
 //
 
+import '../chat_tools/tools_ui.dart' as ct;
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -95,6 +96,11 @@ Future<OpenLocalFileResult> openOrRevealDocument(
   String? fileName,
   String? mimeType,
 }) async {
+  if (ct.ToolFlags.skills &&
+      (fileName ?? path).toLowerCase().endsWith('.skill.json')) {
+    await ct.importSkill(context, path);
+    return const OpenLocalFileResult(OpenLocalFileStatus.opened);
+  }
   final result = await openLocalFile(
     path: path,
     fileName: fileName,

@@ -218,56 +218,36 @@ class CommunityPassportApi {
     return _campaign(raw);
   }
 
-  static Future<CommunityBadgeArtworkJob> generateArtwork({
+  static Future<void> checkArtwork(int chatId, int ownerId) async {
+    if (!await ResourceController.shared.ensureDevice())
+      throw const CommunityPassportException('device_registration_failed');
+    final result = _resultMap(
+      await _studioCall('artwork-check', ownerId, {
+        'chat_id': chatId,
+        'owner_tg_user_id': ownerId,
+        'client_owner_verified': true,
+      }),
+    );
+    if (result['artwork_version'] != 3)
+      throw const CommunityPassportException('artwork_unavailable');
+  }
+
+  static Future<CommunityBadgeArtworkJob> uploadArtwork({
     required int chatId,
     required int ownerTgUserId,
     required String idempotencyKey,
-    required String chatTitle,
-    required String brief,
-    required String mood,
-    required String material,
-    required String world,
-    String palette = 'auto',
-    String customMood = '',
-    String customMaterial = '',
-    String customWorld = '',
-    String? communityImage,
+    required String artwork,
   }) async {
-    try {
-      final accessToken = await OwnerSessionStore.token(ownerTgUserId);
-      if (accessToken == null || accessToken.isEmpty) {
-        throw const CommunityPassportException('identity_required');
-      }
-      if (!await ResourceController.shared.ensureDevice()) {
-        throw const CommunityPassportException('device_registration_failed');
-      }
-      final raw = await ResourceApi.callFunction(
-        'community-badge-ai/drafts-v2',
-        {
-          'chat_id': chatId,
-          'owner_tg_user_id': ownerTgUserId,
-          'client_owner_verified': true,
-          'idempotency_key': idempotencyKey,
-          'chat_title': chatTitle,
-          'community_image': ?communityImage,
-          'visual_spec': {
-            'brief': brief,
-            'mood': mood,
-            'material': material,
-            'world': world,
-            'palette': palette,
-            'custom_mood': customMood,
-            'custom_material': customMaterial,
-            'custom_world': customWorld,
-          },
-        },
-        accessToken: accessToken,
-      );
-      final map = _resultMap(raw);
-      return CommunityBadgeArtworkJob.fromJson(map);
-    } on StateError catch (error) {
-      throw CommunityPassportException(error.message);
-    }
+    if (!await ResourceController.shared.ensureDevice())
+      throw const CommunityPassportException('device_registration_failed');
+    final raw = await _studioCall('artwork-v3', ownerTgUserId, {
+      'chat_id': chatId,
+      'owner_tg_user_id': ownerTgUserId,
+      'client_owner_verified': true,
+      'idempotency_key': idempotencyKey,
+      'artwork': artwork,
+    });
+    return CommunityBadgeArtworkJob.fromJson(_resultMap(raw));
   }
 
   static Future<CommunityBadgeStudioDraft?> loadStudioDraft({

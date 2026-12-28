@@ -1,0 +1,10 @@
+"saved" = "Enregistré dans Navo AI";
+"savedMessage" = "Ouvrez Navo AI pour vérifier et envoyer ce brouillon.";
+"partialMessage" = "Certains fichiers n’ont pas pu être enregistrés. Ouvrez Navo AI pour vérifier les éléments reçus.";
+"done" = "Terminé";
+"failed" = "Échec de l’enregistrement";
+"failedMessage" = "Vérifiez l’accès aux fichiers et l’espace disponible. Vous pouvez partager jusqu’à 32 fichiers à la fois.";
+"importing" = "Importation en cours";
+"cancel" = "Annuler";
+"opening" = "Ouverture de Navo AI…";
+"tooLarge" = "Plus de 128 MiB. Utilisez + dans Navo AI pour joindre vos fichiers directement.";

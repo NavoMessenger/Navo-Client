@@ -31,6 +31,7 @@ using flutter::MethodChannel;
 constexpr UINT kTrayIconId = 1;
 constexpr UINT kTrayCallback = WM_APP + 42;
 constexpr UINT kCmdOpen = 1001;
+constexpr UINT kCmdAi = 1003;
 constexpr UINT kCmdQuit = 1002;
 constexpr UINT kCmdAccountBase = 2000;
 constexpr UINT_PTR kOverlayRetryTimer = 55;
@@ -84,6 +85,7 @@ std::vector<TrayAccount> g_accounts;
 int g_unread = 0;
 int g_overlay_retries = 0;
 std::wstring g_open_label = L"Open Navo";
+std::wstring g_ai_label = L"Navo AI";
 std::wstring g_quit_label = L"Quit";
 std::unique_ptr<MethodChannel<EncodableValue>> g_channel;
 HICON g_base_icon = nullptr;
@@ -268,6 +270,7 @@ void ShowContextMenu() {
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   }
   AppendMenuW(menu, MF_STRING, kCmdOpen, g_open_label.c_str());
+  AppendMenuW(menu, MF_STRING, kCmdAi, g_ai_label.c_str());
   AppendMenuW(menu, MF_STRING, kCmdQuit, g_quit_label.c_str());
 
   SetForegroundWindow(g_tray_hwnd);
@@ -279,6 +282,9 @@ void ShowContextMenu() {
   if (cmd == kCmdOpen) {
     ShowAppWindow();
     if (g_channel) g_channel->InvokeMethod("showApp", nullptr);
+  } else if (cmd == kCmdAi) {
+    ShowAppWindow();
+    if (g_channel) g_channel->InvokeMethod("openAI", nullptr);
   } else if (cmd == kCmdQuit) {
     if (g_quit_finishing) return;
     g_quit_finishing = true;
@@ -309,8 +315,21 @@ void ShowContextMenu() {
   }
 }
 
+int toggle_id = 0;
+int toggle_code = -1;
+int toggle_mask = 0;
+std::string toggle_owner;
+
 LRESULT CALLBACK TrayWndProc(HWND hwnd, UINT message, WPARAM wparam,
                              LPARAM lparam) {
+  if (message == WM_HOTKEY && toggle_id && wparam == static_cast<WPARAM>(toggle_id)) {
+    HWND app = FindAppWindow();
+    if (app && app == GetForegroundWindow() && !IsIconic(app))
+      ShowWindow(app, SW_HIDE);
+    else
+      ShowAppWindow();
+    return 0;
+  }
   if (message == kTrayCallback) {
     if (LOWORD(lparam) == WM_RBUTTONUP || LOWORD(lparam) == WM_CONTEXTMENU) {
       ShowContextMenu();
@@ -363,6 +382,36 @@ int ReadInt(const EncodableValue& value) {
   return 0;
 }
 
+bool BindToggle(const EncodableValue* args) {
+  if (!g_tray_hwnd || !args || !std::holds_alternative<EncodableList>(*args)) return false;
+  const auto& data = std::get<EncodableList>(*args);
+  if (data.size() != 3 || !std::holds_alternative<std::string>(data[0])) return false;
+  const auto& owner = std::get<std::string>(data[0]);
+  int key = ReadInt(data[1]);
+  int mask = ReadInt(data[2]);
+  if (key < 0) {
+    if (toggle_id && toggle_owner == owner) {
+      UnregisterHotKey(g_tray_hwnd, toggle_id);
+      toggle_id = 0;
+      toggle_code = -1;
+      toggle_owner.clear();
+    }
+    return true;
+  }
+  if (key > 255 || !(mask & 11)) return false;
+  if (toggle_code != key || toggle_mask != mask) {
+    int next = toggle_id == 21 ? 22 : 21;
+    if (!RegisterHotKey(g_tray_hwnd, next, static_cast<UINT>(mask) | MOD_NOREPEAT,
+                        static_cast<UINT>(key))) return false;
+    if (toggle_id) UnregisterHotKey(g_tray_hwnd, toggle_id);
+    toggle_id = next;
+    toggle_code = key;
+    toggle_mask = mask;
+  }
+  toggle_owner = owner;
+  return true;
+}
+
 void HandleUpdate(const EncodableValue* args) {
   if (!args || !std::holds_alternative<EncodableMap>(*args)) return;
   const auto& map = std::get<EncodableMap>(*args);
@@ -375,6 +424,11 @@ void HandleUpdate(const EncodableValue* args) {
   if (auto it = map.find(EncodableValue("openLabel")); it != map.end()) {
     if (std::holds_alternative<std::string>(it->second)) {
       g_open_label = Utf8ToWide(std::get<std::string>(it->second));
+    }
+  }
+  if (auto it = map.find(EncodableValue("aiLabel")); it != map.end()) {
+    if (std::holds_alternative<std::string>(it->second)) {
+      g_ai_label = Utf8ToWide(std::get<std::string>(it->second));
     }
   }
   if (auto it = map.find(EncodableValue("quitLabel")); it != map.end()) {
@@ -436,6 +490,10 @@ void RegisterDesktopStatusTray(flutter::FlutterEngine* engine) {
   g_channel = std::make_unique<MethodChannel<EncodableValue>>(
       messenger, "navo/desktop_tray", &codec);
   g_channel->SetMethodCallHandler([](const auto& call, auto result) {
+    if (call.method_name() == "setAIHotkey") {
+      result->Success(EncodableValue(BindToggle(call.arguments())));
+      return;
+    }
     if (call.method_name() == "update") {
       HandleUpdate(call.arguments());
       result->Success();

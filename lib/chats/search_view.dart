@@ -18,7 +18,9 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:navo/l10n/app_localizations.dart';
 import 'package:provider/provider.dart';
 
-import '../ai/completions_client.dart';
+import '../ai/telegram/records.dart';
+import '../ai/telegram/sources.dart';
+import '../ai/telegram/settings.dart';
 import '../app/bounded_lru_map.dart';
 import '../app/chat_open_request.dart';
 import '../app/navo_router.dart';
@@ -40,8 +42,7 @@ import '../theme/glass_surface_style.dart';
 import '../settings/app_lock_controller.dart';
 import '../settings/download_list_tiles.dart';
 import '../settings/download_manager_controller.dart';
-import '../summary/summary_controller.dart';
-import '../summary/summary_history.dart';
+
 import '../chat/chat_picker_search.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
@@ -120,7 +121,6 @@ class _SearchViewState extends State<SearchView> {
     _tab = _searchTabFromPublic(widget.initialTab);
     _downloads.initialize();
     _downloads.addListener(_onDownloadsChanged);
-    _vm.smartEnricher = _enrichSmartHits;
     final initial = widget.initialQuery?.trim() ?? '';
     if (initial.isNotEmpty) {
       _query = initial;
@@ -155,81 +155,9 @@ class _SearchViewState extends State<SearchView> {
     if (mounted && _tab == _SearchTab.downloads) _resultsRevision.value++;
   }
 
-  Future<List<_SearchHit>> _enrichSmartHits(
-    String query,
-    List<_SearchHit> hits,
-  ) async {
-    if (!mounted) return hits;
-    final summary = context.read<SummaryController>();
-    if (!summary.isConfigured) return hits;
-    final buf = StringBuffer();
-    for (var i = 0; i < hits.length; i++) {
-      final h = hits[i];
-      buf.writeln(
-        '${i + 1}. chat=${h.chatId ?? 0} msg=${h.message?.id ?? 0} '
-        'title=${h.title} text=${h.subtitle.replaceAll('\n', ' ')}',
-      );
-    }
-    try {
-      final lang = AiCompletionsClient.languageHint(summaryUiLanguageCode());
-      final text = await AiCompletionsClient.complete(
-        controller: summary,
-        system:
-            '''
-You rerank messenger search hits for relevance to the query.
-Reply in $lang only for the "why" text.
-Return up to 8 lines: chatId|messageId|short why
-The "why" must be a brief phrase in $lang (max 16 words), no English labels like "Mention:" or "Chat with user" unless the UI language is English.
-Only use ids from the corpus. No preamble.
-''',
-        user: 'Query: $query\nHits:\n$buf',
-        temperature: 0.1,
-      );
-      final byKey = {
-        for (final h in hits) '${h.chatId ?? 0}:${h.message?.id ?? 0}': h,
-      };
-      final ranked = <_SearchHit>[];
-      final seen = <String>{};
-      for (final line in text.split(RegExp(r'\r?\n'))) {
-        final parts = line.trim().split('|');
-        if (parts.length < 2) continue;
-        final chatId =
-            int.tryParse(parts[0].replaceAll(RegExp(r'[^0-9-]'), '')) ?? 0;
-        final messageId =
-            int.tryParse(parts[1].replaceAll(RegExp(r'[^0-9-]'), '')) ?? 0;
-        final key = '$chatId:$messageId';
-        final hit =
-            byKey[key] ?? hits.where((h) => h.chatId == chatId).firstOrNull;
-        if (hit == null || !seen.add('${hit.chatId}:${hit.message?.id}')) {
-          continue;
-        }
-        final why = parts.length > 2 ? parts.sublist(2).join('|').trim() : '';
-        ranked.add(
-          why.isEmpty
-              ? hit
-              : hit.withSubtitle(
-                  why.length > 80 ? '${why.substring(0, 80)}…' : why,
-                ),
-        );
-      }
-      if (ranked.isEmpty) return hits;
-      // Append leftovers so nothing disappears.
-      for (final h in hits) {
-        final key = '${h.chatId}:${h.message?.id}';
-        if (seen.add(key)) ranked.add(h);
-      }
-      return ranked;
-    } on AiCompletionsException {
-      return hits;
-    } catch (_) {
-      return hits;
-    }
-  }
-
   @override
   void dispose() {
     _searchDebounce?.cancel();
-    _vm.smartEnricher = null;
     _downloads.removeListener(_onDownloadsChanged);
     _controller.dispose();
     _focus.dispose();
@@ -450,9 +378,13 @@ Only use ids from the corpus. No preamble.
     }
 
     final hitRows = rows.whereType<_SearchHitRow>().toList();
+    final analyze =
+        !emptyQuery &&
+        (_tab == _SearchTab.smart || _tab == _SearchTab.chats) &&
+        hitRows.any((row) => row.hit.message != null && row.hit.chatId != null);
     final list = ListView.builder(
       controller: _scrollController,
-      padding: padding,
+      padding: analyze ? padding.copyWith(top: 0) : padding,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       itemCount:
           rows.length +
@@ -510,7 +442,7 @@ Only use ids from the corpus. No preamble.
         return const SizedBox.shrink();
       },
     );
-    return Container(
+    final results = Container(
       color: c.background,
       child: Scrollbar(
         controller: _scrollController,
@@ -522,6 +454,25 @@ Only use ids from the corpus. No preamble.
           child: list,
         ),
       ),
+    );
+    if (!analyze) return results;
+    return Column(
+      children: [
+        SizedBox(height: padding.top),
+        TextButton.icon(
+          icon: const Icon(Icons.auto_awesome_outlined),
+          onPressed: () => NavoRouter.pushPage<void>(
+            context,
+            AnalysisPage([
+              for (final h in hitRows.map((r) => r.hit))
+                if (h.message != null && h.chatId != null)
+                  Evidence.live(h.chatId!, null, h.sourceTitle, h.message!),
+            ], question: _vm.currentQuery),
+          ),
+          label: Text(tgText('选择消息进行 AI 分析', 'Select messages to analyze')),
+        ),
+        Expanded(child: results),
+      ],
     );
   }
 
@@ -1185,10 +1136,6 @@ class _SearchViewModel extends ChangeNotifier {
   }
 
   bool _disposed = false;
-
-  /// Optional AI rerank for the Smart tab (wired from SearchView).
-  Future<List<_SearchHit>> Function(String query, List<_SearchHit> hits)?
-  smartEnricher;
 
   bool isLoading(_SearchTab tab) => _loading.contains(tab);
   String get currentQuery => _currentQuery;
@@ -2180,20 +2127,7 @@ class _SearchViewModel extends ChangeNotifier {
         out.add(_SearchHit.message(message, chatId: chatId, source: source));
       }
       out.sort((a, b) => b.date.compareTo(a.date));
-      var results = out;
-      if (tab == _SearchTab.smart &&
-          smartEnricher != null &&
-          out.isNotEmpty &&
-          trimmed.isNotEmpty) {
-        try {
-          results = [
-            ...await smartEnricher!(trimmed, out.take(20).toList()),
-            ...out.skip(20),
-          ];
-        } catch (_) {
-          results = out;
-        }
-      }
+      final results = out;
       if (_isStale(tab, runId, trimmed)) return;
       _messageOffsets[tab] = (
         main: main.nextOffset,

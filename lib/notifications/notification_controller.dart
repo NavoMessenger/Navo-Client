@@ -9,6 +9,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../ads/ads_bootstrap.dart';
+import '../ai/client/notification_inbox.dart';
 import '../app/navo_router.dart';
 import '../app/resource_recovery_coordinator.dart';
 import '../settings/app_lock_controller.dart';
@@ -2212,6 +2213,11 @@ class NotificationController with WidgetsBindingObserver {
 
   Future<void> _openNotification(NotificationResponse? response) async {
     if (response == null || response.payload == null) return;
+    if (response.notificationResponseType ==
+            NotificationResponseType.selectedNotification &&
+        AiNotificationInbox.instance.handle(response.payload!)) {
+      return;
+    }
     if (Platform.isWindows) {
       try {
         final handled = await handleWindowsMessageAction(

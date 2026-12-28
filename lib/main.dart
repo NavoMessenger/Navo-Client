@@ -1,3 +1,4 @@
+import 'chat_tools/tools_store.dart';
 import 'tdlib/td_presence_reporter.dart';
 import 'chat/outgoing_media_files.dart';
 import 'dart:async';
@@ -199,6 +200,7 @@ Future<void> _bootstrapAndRunApp() async {
   KeywordBlocker.shared.initialize(prefs);
   MusicPlayerController.shared.initialize(prefs);
   ReadLaterStore.shared.initialize(prefs);
+  ToolsStore.shared.initialize(prefs);
   BroadcastRuntime.shared.startMainOwner();
   DownloadManagerController.shared.initialize();
   unawaited(DownloadCoordinator.shared.initialize());
@@ -369,7 +371,10 @@ class _NavoAppState extends State<NavoApp> {
   late final TranslationController _translation = TranslationController(
     widget.prefs,
   );
-  late final SummaryController _summary = SummaryController(widget.prefs);
+  late final SummaryController _summary = SummaryController(
+    widget.prefs,
+    integrated: true,
+  );
   late final BriefingController _briefing = BriefingController(widget.prefs);
   late final KnowledgeBaseStore _smartReplyKb = KnowledgeBaseStore(
     widget.prefs,

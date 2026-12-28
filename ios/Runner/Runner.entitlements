@@ -4,9 +4,18 @@
 <dict>
 	<key>aps-environment</key>
 	<string>development</string>
+	<key>com.apple.developer.healthkit</key>
+	<true/>
+	<key>com.apple.developer.weatherkit</key>
+	<true/>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.im.navo.app.ai</string>
+	</array>
 	<key>keychain-access-groups</key>
 	<array>
 		<string>$(AppIdentifierPrefix)im.navo.app</string>
+		<string>$(AppIdentifierPrefix)im.navo.app.aiInbox</string>
 	</array>
 </dict>
 </plist>

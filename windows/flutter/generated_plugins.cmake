@@ -4,21 +4,35 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   app_links
+  audioplayers_windows
+  bitsdojo_window_windows
   camera_desktop
   connectivity_plus
   desktop_drop
   desktop_multi_window
+  dynamic_color
+  fc_native_video_thumbnail
   ffmpeg_kit_flutter_new_min_gpl
   file_selector_windows
   firebase_core
+  flutter_inappwebview_windows
   flutter_secure_storage_windows
+  flutter_tts
   fvp
   gal
   geolocator_windows
+  hotkey_manager_windows
+  irondash_engine_context
   permission_handler_windows
+  record_windows
+  restart_app
   screen_retriever_windows
   share_plus
+  speech_to_text_windows
+  super_native_extensions
+  tray_manager
   url_launcher_windows
+  video_player_win
   webview_windows
   window_manager
 )
@@ -26,6 +40,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
 list(APPEND FLUTTER_FFI_PLUGIN_LIST
   flutter_local_notifications_windows
   jni
+  sherpa_onnx_windows
 )
 
 set(PLUGIN_BUNDLED_LIBRARIES)

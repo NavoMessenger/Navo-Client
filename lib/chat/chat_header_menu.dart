@@ -1,8 +1,11 @@
 part of 'chat_view.dart';
 
 enum _ChatHeaderAction {
+  watch,
+  notes,
   summary,
   briefing,
+  replyMode,
   forumMode,
   translate,
   edit,
@@ -173,17 +176,44 @@ extension _ChatHeaderMenu on _ChatViewState {
           (_vm.canManageGroupCall ||
               (snapshot.obj('video_chat')?.integer('group_call_id') ?? 0) > 0);
       final action = await _showHeaderPopup<_ChatHeaderAction>(anchor, [
-        if (includeHeaderExtras) ...[
-          _chatMenuItem(
-            _ChatHeaderAction.summary,
-            AppStringKeys.summarySheetTitle,
-            HeroAppIcons.wandMagicSparkles,
-          ),
+        if (!_vm.isSecretChat && !_vm.hasProtectedContent) ...[
+          if (ct.ToolFlags.radar && wholeChat && (_vm.isGroup || _vm.isChannel))
+            _chatMenuItem(
+              _ChatHeaderAction.watch,
+              'toolWatch',
+              HeroAppIcons.hashtag,
+            ),
+          if (ct.ToolFlags.memory)
+            _chatMenuItem(
+              _ChatHeaderAction.notes,
+              'toolPending',
+              HeroAppIcons.clock,
+            ),
+          if (includeHeaderExtras)
+            _chatMenuItem(
+              _ChatHeaderAction.summary,
+              AppStringKeys.summarySheetTitle,
+              HeroAppIcons.wandMagicSparkles,
+            ),
           _chatMenuItem(
             _ChatHeaderAction.briefing,
             AppStringKeys.briefingSheetTitle,
             HeroAppIcons.file,
           ),
+          if (!_vm.isChannel &&
+              !_vm.isSavedMessages &&
+              !_vm.peerIsBot &&
+              !_vm.isPeerDeleted &&
+              !_vm.isDirectMessagesGroup &&
+              _vm.canSendBasicMessages &&
+              context.read<SmartReplyController?>()?.integrated == true)
+            _chatMenuItem(
+              _ChatHeaderAction.replyMode,
+              AppStringKeys.smartReplyChatToggle,
+              HeroAppIcons.message,
+            ),
+        ],
+        if (includeHeaderExtras) ...[
           if (_vm.isForum)
             _chatMenuItem(
               _ChatHeaderAction.forumMode,
@@ -304,8 +334,18 @@ extension _ChatHeaderMenu on _ChatViewState {
       if (!mounted || !isCurrent() || !anchor.mounted || action == null) return;
 
       switch (action) {
+        case _ChatHeaderAction.watch:
+          await ct.watchTopic(context, widget.chatId, _vm.peerTitle);
+        case _ChatHeaderAction.notes:
+          await ct.showNotes(
+            context,
+            widget.chatId,
+            topic: _vm.messageThreadId,
+          );
         case _ChatHeaderAction.summary:
           await _onSummaryButtonTap();
+        case _ChatHeaderAction.replyMode:
+          await chooseReplyMode(context, widget.chatId);
         case _ChatHeaderAction.briefing:
           await _onBriefingButtonTap();
         case _ChatHeaderAction.forumMode:

@@ -478,6 +478,23 @@ RouteBase get $appShellRouteData => StatefulShellRouteData.$route(
         ),
       ],
     ),
+    StatefulShellBranchData.$branch(
+      observers: AiClientBranchData.$observers,
+      routes: [
+        GoRouteData.$route(
+          path: '/app/ai',
+          hasOverriddenOnExit: false,
+          factory: $AiClientRouteData._fromState,
+          routes: [
+            GoRouteData.$route(
+              path: 'page/:entryId',
+              hasOverriddenOnExit: false,
+              factory: $AiClientPageRouteData._fromState,
+            ),
+          ],
+        ),
+      ],
+    ),
   ],
 );
 
@@ -1222,6 +1239,52 @@ mixin $SavedPageRouteData on GoRouteData {
   @override
   String get location => GoRouteData.$location(
     '/app/saved/page/${Uri.encodeComponent(_self.entryId)}',
+  );
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) =>
+      context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
+
+mixin $AiClientRouteData on GoRouteData {
+  static AiClientRouteData _fromState(GoRouterState state) =>
+      const AiClientRouteData();
+
+  @override
+  String get location => GoRouteData.$location('/app/ai');
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) =>
+      context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
+
+mixin $AiClientPageRouteData on GoRouteData {
+  static AiClientPageRouteData _fromState(GoRouterState state) =>
+      AiClientPageRouteData(entryId: state.pathParameters['entryId']!);
+
+  AiClientPageRouteData get _self => this as AiClientPageRouteData;
+
+  @override
+  String get location => GoRouteData.$location(
+    '/app/ai/page/${Uri.encodeComponent(_self.entryId)}',
   );
 
   @override

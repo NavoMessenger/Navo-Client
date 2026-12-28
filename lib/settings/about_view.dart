@@ -167,6 +167,17 @@ class _AboutViewState extends State<AboutView> {
                               openLink(context, LegalUrls.termsOfService),
                         ),
                         _AboutLinkRow(
+                          icon: HeroAppIcons.code.data,
+                          title: MaterialLocalizations.of(
+                            context,
+                          ).licensesPageTitle,
+                          value: '',
+                          onTap: () => showLicensePage(
+                            context: context,
+                            applicationName: 'Navo',
+                          ),
+                        ),
+                        _AboutLinkRow(
                           icon: HeroAppIcons.at.data,
                           title: AppStrings.t(AppStringKeys.aboutContact),
                           value: 'support@navo.im',

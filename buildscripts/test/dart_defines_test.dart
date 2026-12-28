@@ -10,8 +10,8 @@ void main(List<String> args) {
   if (args.contains('--probe-ci')) {
     final flags = Build.dartDefines(gitCommit: 'test', stamp: '1', dotEnv: {});
     check(
-      flags.contains('--dart-define=NAVO_NVIDIA_API_KEY=synthetic-ci-key'),
-      'Repository secret did not reach the compiler',
+      !flags.contains('--dart-define=NAVO_NVIDIA_API_KEY=synthetic-ci-key'),
+      'Repository secret reached the compiler',
     );
     return;
   }
@@ -24,15 +24,7 @@ void main(List<String> args) {
         'NAVO_NVIDIA_API_KEY': key,
       },
     );
-    check(
-      key.trim().isEmpty
-          ? result.exitCode != 0 &&
-                result.stderr.toString().contains(
-                  'NAVO_NVIDIA_API_KEY repository secret',
-                )
-          : result.exitCode == 0,
-      'Unexpected result for required CI credential',
-    );
+    check(result.exitCode == 0, 'Unexpected result for required CI credential');
     check(
       !'${result.stdout}${result.stderr}'.contains('synthetic-ci-key'),
       'The compiler log included the credential value',
@@ -86,8 +78,8 @@ void main(List<String> args) {
   );
 
   check(
-    play.contains('--dart-define=NAVO_NVIDIA_API_KEY=synthetic-nvidia-key'),
-    'NVIDIA preset input is missing',
+    !play.contains('--dart-define=NAVO_NVIDIA_API_KEY=synthetic-nvidia-key'),
+    'NVIDIA key leaked',
   );
   check(
     !play.any(

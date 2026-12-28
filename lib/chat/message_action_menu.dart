@@ -12,6 +12,7 @@ import 'package:navo/l10n/app_localizations.dart';
 import 'package:navo/theme/glass_surface_style.dart';
 import 'package:provider/provider.dart';
 
+import '../chat_tools/tools_store.dart' show ToolFlags;
 import '../components/app_icons.dart';
 import '../components/desktop.dart';
 import '../l10n/telegram_language_controller.dart';
@@ -39,6 +40,8 @@ enum MessageAction {
   multiSelect(HeroAppIcons.circleCheck, AppStringKeys.messageActionMultiSelect),
   pinTodo(HeroAppIcons.thumbtack, AppStringKeys.messageActionSetTodo),
   unpinTodo(HeroAppIcons.thumbtack, AppStringKeys.messageActionUnsetTodo),
+  organize(HeroAppIcons.tableCells, 'toolOrganize'),
+  remember(HeroAppIcons.thumbtack, 'toolRemember'),
   readLater(HeroAppIcons.clock, AppStringKeys.readLaterAction),
   save(HeroAppIcons.thumbtack, AppStringKeys.messageActionFavorite),
   saveToDevice(
@@ -281,6 +284,14 @@ class MessageActionMenu extends StatelessWidget {
     result.add(MessageAction.multiSelect);
     if (canPinMessages && permissions.canPin) {
       result.add(isPinned ? MessageAction.unpinTodo : MessageAction.pinTodo);
+    }
+    if (allowReadLater &&
+        permissions.canCopy &&
+        !message.restrictedForTools &&
+        !message.isOneTimeNote &&
+        _hasCopyableText) {
+      if (ToolFlags.organize) result.add(MessageAction.organize);
+      if (ToolFlags.memory) result.add(MessageAction.remember);
     }
     if (allowReadLater) result.add(MessageAction.readLater);
     if (!inSavedMessages && permissions.canForward) {

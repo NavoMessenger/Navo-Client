@@ -4,7 +4,6 @@ import 'package:navo/summary/summary_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  const deploymentKey = String.fromEnvironment('NAVO_NVIDIA_API_KEY');
   test(
     'invalid edits leave active provider intact; saving does not enable AI',
     () async {
@@ -109,8 +108,8 @@ void main() {
         expect(controller.useCustomConfig, false);
         expect(controller.baseUrl, SummaryController.defaultBaseUrl);
         expect(controller.model, SummaryController.defaultModel);
-        expect(controller.isConfigured, deploymentKey.trim().isNotEmpty);
-        expect(controller.effectiveApiKey, deploymentKey.trim());
+        expect(controller.isConfigured, false);
+        expect(controller.effectiveApiKey, '');
         controller.dispose();
       }
     },
@@ -127,6 +126,13 @@ void main() {
         await SharedPreferences.getInstance(),
       );
       addTearDown(controller.dispose);
+      expect(controller.effectiveApiKey, isEmpty);
+      expect(controller.hasLegacyKey, isTrue);
+      controller.saveCustomConfiguration(
+        baseUrl: 'https://example.com/v1',
+        model: 'custom-model',
+        apiKey: 'synthetic-custom-key',
+      );
       expect(controller.useCustomConfig, true);
       expect(controller.baseUrl, 'https://example.com/v1');
       expect(controller.effectiveApiKey, 'synthetic-custom-key');
@@ -142,7 +148,7 @@ void main() {
       expect(controller.hasConfiguration, false);
     },
   );
-  test('the NVIDIA preset uses its deployment key or a user key', () async {
+  test('the NVIDIA preset requires a user key', () async {
     SharedPreferences.setMockInitialValues({});
     final controller = SummaryController(await SharedPreferences.getInstance());
     addTearDown(controller.dispose);
@@ -153,10 +159,10 @@ void main() {
         model: SummaryController.defaultModel,
         apiKey: '',
       ),
-      deploymentKey.trim().isNotEmpty,
+      false,
     );
-    expect(controller.hasConfiguration, deploymentKey.trim().isNotEmpty);
-    expect(controller.effectiveApiKey, deploymentKey.trim());
+    expect(controller.hasConfiguration, false);
+    expect(controller.effectiveApiKey, '');
     expect(
       controller.saveCustomConfiguration(
         baseUrl: SummaryController.defaultBaseUrl,
@@ -182,6 +188,30 @@ void main() {
 
     expect(controller.enabled, isTrue);
   });
+
+  test(
+    'legacy global toggle cannot grant manual or automatic Telegram access',
+    () async {
+      SharedPreferences.setMockInitialValues({'summary.enabled': true});
+      final c = SummaryController(await SharedPreferences.getInstance());
+      addTearDown(c.dispose);
+      c.saveCustomConfiguration(
+        baseUrl: 'https://fixture.invalid/v1',
+        model: 'test',
+        apiKey: 'synthetic',
+      );
+      expect(c.hasConfiguration, isTrue);
+      expect(c.isConfigured, isFalse);
+      expect(c.automaticTelegramAllowed, isFalse);
+      c.enabled = true;
+      expect(c.isConfigured, isTrue);
+      expect(c.automaticTelegramAllowed, isFalse);
+      c.aiRequestsPaused = true;
+      expect(c.tryReserveAiRequest(), isFalse);
+      expect(c.aiUsageRequests, 0);
+      expect(c.isConfigured, isFalse);
+    },
+  );
 
   test('restoring defaults disables the AI assistant', () async {
     SharedPreferences.setMockInitialValues({'summary.enabled': true});

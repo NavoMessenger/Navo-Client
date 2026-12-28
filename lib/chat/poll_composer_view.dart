@@ -17,7 +17,13 @@ import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
 
 class PollComposerView extends StatefulWidget {
-  const PollComposerView({super.key});
+  const PollComposerView({
+    super.key,
+    this.question = "",
+    this.choices = const [],
+  });
+  final String question;
+  final List<String> choices;
 
   @override
   State<PollComposerView> createState() => _PollComposerViewState();
@@ -33,6 +39,11 @@ class _PollComposerViewState extends State<PollComposerView> {
   @override
   void initState() {
     super.initState();
+    _question.text = widget.question;
+    for (final (index, value) in widget.choices.take(10).indexed) {
+      if (index >= _options.length) _options.add(TextEditingController());
+      _options[index].text = value;
+    }
     _question.addListener(_refresh);
     for (final o in _options) {
       o.addListener(_refresh);
@@ -111,36 +122,36 @@ class _PollComposerViewState extends State<PollComposerView> {
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 children: [
-                _card([
-                  _field(
-                    _question,
-                    AppStrings.t(AppStringKeys.pollComposerQuestionRequired),
-                    autofocus: true,
-                    multiline: true,
-                  ),
-                ]),
-                const SizedBox(height: 14),
-                _card([
-                  for (var i = 0; i < _options.length; i++) ...[
-                    if (i > 0) const InsetDivider(leadingInset: 16),
-                    _optionRow(i),
-                  ],
-                  const InsetDivider(leadingInset: 16),
-                  _addRow(),
-                ]),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Text(
+                  _card([
+                    _field(
+                      _question,
+                      AppStrings.t(AppStringKeys.pollComposerQuestionRequired),
+                      autofocus: true,
+                      multiline: true,
+                    ),
+                  ]),
+                  const SizedBox(height: 14),
+                  _card([
+                    for (var i = 0; i < _options.length; i++) ...[
+                      if (i > 0) const InsetDivider(leadingInset: 16),
+                      _optionRow(i),
+                    ],
+                    const InsetDivider(leadingInset: 16),
+                    _addRow(),
+                  ]),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: Text(
                       AppStrings.t(
                         AppStringKeys.pollComposerSingleChoiceLimitHint,
                       ),
                       style: AppTextStyle.footnote(c.textSecondary),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
         ),
       ),
     );

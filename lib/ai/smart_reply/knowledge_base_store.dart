@@ -1,3 +1,5 @@
+import '../../auth/local_account_scope.dart';
+import '../client/client_store.dart';
 //
 //  knowledge_base_store.dart
 //
@@ -51,8 +53,13 @@ class KnowledgeDoc {
   }
 }
 
-class KnowledgeBaseStore extends ChangeNotifier {
+class KnowledgeBaseStore extends ChangeNotifier with AccountScopedLocalData {
   KnowledgeBaseStore(this._prefs) {
+    bindAccountScope(_prefs, () {
+      _docs.clear();
+      _load();
+      notifyListeners();
+    });
     _load();
   }
 
@@ -66,10 +73,101 @@ class KnowledgeBaseStore extends ChangeNotifier {
 
   List<KnowledgeDoc> get docs => List.unmodifiable(_docs);
 
+  bool get hasLegacy =>
+      _prefs.containsKey(_metaKey) || _prefs.containsKey('ai.smartReply.tone');
+  bool _claiming = false;
+  Future<String?> claimLegacy() async {
+    if (_claiming) return null;
+    _claiming = true;
+    final revision = accountScope.revision;
+    final key = accountScope.key(_metaKey);
+    final toneKey = accountScope.key('ai.smartReply.tone');
+    void check() {
+      if (revision != accountScope.revision)
+        throw StateError('account_changed');
+    }
+
+    try {
+      final raw = _prefs.getString(_metaKey);
+      final tone = _prefs.getString('ai.smartReply.tone');
+      final support = await getApplicationSupportDirectory();
+      final folder = await _dir();
+      check();
+      final added = <KnowledgeDoc>[], originals = <File>[];
+      if (raw != null)
+        for (final item in jsonDecode(raw) as List) {
+          final doc = KnowledgeDoc.fromJson(Map<String, dynamic>.from(item));
+          if (doc == null || !RegExp(r'^\d+$').hasMatch(doc.id))
+            throw StateError('legacy_file');
+          final name = File(doc.path).uri.pathSegments.last;
+          if (!name.startsWith('${doc.id}_') ||
+              name.contains('/') ||
+              name.contains('\\'))
+            throw StateError('legacy_file');
+          final old = File('${support.path}/smart_reply_kb/$name');
+          if (await FileSystemEntity.type(old.path, followLinks: false) !=
+                  FileSystemEntityType.file ||
+              await old.length() != doc.size ||
+              doc.size > maxFileBytes)
+            throw StateError('legacy_file');
+          check();
+          final id = 'legacy_${doc.id}';
+          if (!_docs.any((d) => d.id == id)) {
+            if (totalBytes +
+                    added.fold<int>(0, (n, d) => n + d.size) +
+                    doc.size >
+                maxTotalBytes)
+              throw StateError('total_limit');
+            final newFile = await old.copy('${folder.path}/$id.txt');
+            if (await newFile.readAsString() != await old.readAsString())
+              throw StateError('legacy_copy');
+            check();
+            added.add(
+              KnowledgeDoc(
+                id: id,
+                name: doc.name,
+                path: newFile.path,
+                size: doc.size,
+                updatedAt: doc.updatedAt,
+              ),
+            );
+          }
+          originals.add(old);
+        }
+      check();
+      final encoded = jsonEncode(
+        [..._docs, ...added].map((d) => d.toJson()).toList(),
+      );
+      if (!await _prefs.setString(key, encoded) ||
+          _prefs.getString(key) != encoded)
+        throw StateError('legacy_save');
+      if (tone != null &&
+          !_prefs.containsKey(toneKey) &&
+          !await _prefs.setString(toneKey, tone))
+        throw StateError('legacy_save');
+      if (raw != null) await _prefs.remove(_metaKey);
+      if (tone != null) await _prefs.remove('ai.smartReply.tone');
+      for (final f in originals) {
+        try {
+          await f.delete();
+        } on FileSystemException {
+          /* Already migrated. */
+        }
+      }
+      check();
+      _docs.clear();
+      _load();
+      notifyListeners();
+      return _prefs.getString(toneKey);
+    } finally {
+      _claiming = false;
+    }
+  }
+
   int get totalBytes => _docs.fold(0, (sum, d) => sum + d.size);
 
   void _load() {
-    final raw = _prefs.getString(_metaKey);
+    final raw = _prefs.getString(accountScope.key(_metaKey));
     if (raw == null || raw.isEmpty) return;
     try {
       final decoded = jsonDecode(raw);
@@ -86,14 +184,16 @@ class KnowledgeBaseStore extends ChangeNotifier {
 
   void _save() {
     _prefs.setString(
-      _metaKey,
+      accountScope.key(_metaKey),
       jsonEncode(_docs.map((d) => d.toJson()).toList()),
     );
   }
 
   Future<Directory> _dir() async {
     final support = await getApplicationSupportDirectory();
-    final dir = Directory('${support.path}/smart_reply_kb');
+    final dir = Directory(
+      '${AccountAiVault(support, accountScope.slot).directory.path}/knowledge',
+    );
     if (!await dir.exists()) {
       await dir.create(recursive: true);
     }
@@ -106,6 +206,7 @@ class KnowledgeBaseStore extends ChangeNotifier {
     required String sourcePath,
     required String displayName,
   }) async {
+    final rev = accountScope.revision;
     final lower = displayName.toLowerCase();
     if (!lower.endsWith('.txt') && !lower.endsWith('.md')) {
       throw StateError('unsupported');
@@ -122,12 +223,18 @@ class KnowledgeBaseStore extends ChangeNotifier {
     final text = await source.readAsString();
     if (text.trim().isEmpty) throw StateError('empty');
 
+    if (rev != accountScope.revision) throw StateError('account_changed');
     final dir = await _dir();
+    if (rev != accountScope.revision) throw StateError('account_changed');
     final id = DateTime.now().millisecondsSinceEpoch.toString();
     final safeName = displayName.replaceAll(RegExp(r'[^\w.\-]+'), '_');
     final destPath = '${dir.path}/${id}_$safeName';
     await File(destPath).writeAsString(text);
 
+    if (rev != accountScope.revision) {
+      await File(destPath).delete();
+      throw StateError('account_changed');
+    }
     final doc = KnowledgeDoc(
       id: id,
       name: displayName,
@@ -156,7 +263,10 @@ class KnowledgeBaseStore extends ChangeNotifier {
   }
 
   /// Builds a clipped knowledge snippet for LLM prompts.
-  Future<String> buildContextSnippet(String query) async {
+  Future<String> buildContextSnippet(
+    String query, {
+    Set<String>? include,
+  }) async {
     if (_docs.isEmpty) return '';
     final qTokens = query
         .toLowerCase()
@@ -165,7 +275,10 @@ class KnowledgeBaseStore extends ChangeNotifier {
         .toSet();
 
     final scored = <({String name, String text, int score})>[];
-    for (final doc in _docs) {
+    final directory = await _dir();
+    for (final doc in _docs.toList()) {
+      if (include != null && !include.contains(doc.id)) continue;
+      if (File(doc.path).parent.path != directory.path) continue;
       try {
         final file = File(doc.path);
         if (!await file.exists()) continue;

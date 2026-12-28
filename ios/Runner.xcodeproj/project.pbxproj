@@ -7,34 +7,66 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		8A566B44ABFF4B7F9A9D5CB8 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = C1EB4D384F2240AD937A6273 /* Localizable.strings */; };
+		047D087F5AC77853C83CF076 /* DeviceToolsSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFBC8BB861C2FE60D5DEB401 /* DeviceToolsSupport.swift */; };
+		08859F3552485D83C6D48B9A /* KelivoISHExecutor.m in Sources */ = {isa = PBXBuildFile; fileRef = AD78FD52C99CDFF9AD915A4A /* KelivoISHExecutor.m */; settings = {COMPILER_FLAGS = "-DISH_INTERNAL=1 -DGUEST_ARM64=1"; }; };
 		0D8D02528B716EBC91E1C961 /* CallMediaPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDAB6EC5D1E9F33A64D364B9 /* CallMediaPlugin.swift */; };
 		1298AA69797AAACA0DF1E098 /* tdjson.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7AF24ACBEB1466595B72E2DD /* tdjson.xcframework */; };
 		1374A719C0E360DC512969C2 /* TelegramWidgetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 496F80788063D31900EC91D8 /* TelegramWidgetPlugin.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
+		1A8B9077496811CC7954CC3C /* Generation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E277ECB7D462BA235EF30279 /* Generation.swift */; };
 		1E0380BE718A337ABF60C994 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4722587BC4AC3EEC7575A44C /* Pods_Runner.framework */; };
+		22505C404211FF06136ABF6C /* KelivoISHKernel.m in Sources */ = {isa = PBXBuildFile; fileRef = 36EE69D014D4D56F3A123F76 /* KelivoISHKernel.m */; settings = {COMPILER_FLAGS = "-DISH_INTERNAL=1 -DGUEST_ARM64=1"; }; };
+		28131E82B8FE8ACCF18B2C53 /* IncomingShareInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36CB216C8D4DEB6E5728BEFB /* IncomingShareInbox.swift */; };
 		2903418373718966156EBE68 /* DesktopAudioIO.mm in Sources */ = {isa = PBXBuildFile; fileRef = 0802E11ABBF3509B418245A0 /* DesktopAudioIO.mm */; };
+		2A03F23C9E036FBBD548C328 /* libvdso.so.elf in Resources */ = {isa = PBXBuildFile; fileRef = 83E3006888C4262C7A818547 /* libvdso.so.elf */; };
+		2AFC4B9D17B210DEFCE68D3A /* NavoActivity.appex in Embed NavoActivity Extension */ = {isa = PBXBuildFile; fileRef = 69AAAD502F6DDDCFF0FC6F84 /* NavoActivity.appex */; };
+		2E0CB9CC55E88DB57ED2582F /* IncomingShareInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3567820F36D544FA836F6174 /* IncomingShareInbox.swift */; };
+		324264785DF789DFCC6DCD77 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 52A009A067E9DA34DF0021A0 /* Foundation.framework */; };
+		32F1DDFCA920AA8723EDE230 /* ScheduledTaskNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = D22E48831436F109DF4CC50A /* ScheduledTaskNotifications.swift */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		3710E08FDCA600E100CD4F88 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 52A009A067E9DA34DF0021A0 /* Foundation.framework */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
+		3C5329FC2A3E1AE2458B7C2D /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 52A009A067E9DA34DF0021A0 /* Foundation.framework */; };
+		3D943D2D7116E141B4BD3155 /* Generation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E277ECB7D462BA235EF30279 /* Generation.swift */; };
+		3DB6D35906035BF0941931AF /* KelivoISHFilesystem.m in Sources */ = {isa = PBXBuildFile; fileRef = FF7EFE4D7A99303FE1FDB8B0 /* KelivoISHFilesystem.m */; settings = {COMPILER_FLAGS = "-DISH_INTERNAL=1 -DGUEST_ARM64=1"; }; };
+		4472B4042C66E93C88D7E910 /* DeviceLocalToolsHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2082388F46850EAD718EFA0 /* DeviceLocalToolsHandler.swift */; };
+		4A3C22305F50E0F335BCE96B /* LocationToolHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9B49EF7226B300426147B10 /* LocationToolHandler.swift */; };
+		55F1AA6F748B75C6EEAF9103 /* IosIncomingShareHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = F43F250FFD9BE9958AF5F06C /* IosIncomingShareHandler.swift */; };
 		56461556E6B04081CB084252 /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 175A52FD9B996D21E7E5A1EC /* Pods_RunnerTests.framework */; };
+		5A822897EC68FC50D512D0B3 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 8D97E62C460C4D0C2145D35B /* Localizable.strings */; };
 		5F21B8A82FEE7A5800F10001 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 5F21B8A72FEE7A5800F10001 /* GoogleService-Info.plist */; };
+		6886333015E8A7977481CE9D /* alpine-rootfs.zip in Resources */ = {isa = PBXBuildFile; fileRef = CBF7DD53E81AC04A10D7CD74 /* alpine-rootfs.zip */; };
 		6A4C3E2B4AFE58B955F3F917 /* CallVideoTexture.mm in Sources */ = {isa = PBXBuildFile; fileRef = 07FFEFEF15F84C9D09ED68A9 /* CallVideoTexture.mm */; };
+		710C8D7F88425AE6A5B9BF95 /* RootfsInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16EC1E0CC2F94DA71B429F2D /* RootfsInstaller.swift */; };
+		73BE45C2DC0E07A8DA2105D1 /* CalendarEventEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ABE39CAF01F20AC6D18AB46 /* CalendarEventEditor.swift */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
+		77346E930C7A41025F4C9645 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11E4DF81C2EFA59AED2EA94F /* ShareViewController.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
+		7C20C27DC7C101F7F6ACAF5A /* KelivoISHMountTarget.m in Sources */ = {isa = PBXBuildFile; fileRef = 805B0CD31D83B6279A806429 /* KelivoISHMountTarget.m */; settings = {COMPILER_FLAGS = "-DISH_INTERNAL=1 -DGUEST_ARM64=1"; }; };
+		854C316BEB6DCCE26292BD5D /* WorkspaceDirectoryAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07A114BC2828640BD5361D1E /* WorkspaceDirectoryAccess.swift */; };
+		8A566B44ABFF4B7F9A9D5CB8 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = C1EB4D384F2240AD937A6273 /* Localizable.strings */; };
 		97A16B06F3B5BB4F8743CC54 /* CallMediaPlugin.mm in Sources */ = {isa = PBXBuildFile; fileRef = 71F8D13C11D1DBC1127BCB3D /* CallMediaPlugin.mm */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		A2658D286B4D2F4489D8E9D3 /* WidgetSandbox in Frameworks */ = {isa = PBXBuildFile; productRef = 0857302E93A0D18EC0A33014 /* WidgetSandbox */; };
+		A36BB89D1FCFDAC4D1AC77A7 /* WeatherToolHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1280839791516AB11E89DE /* WeatherToolHandler.swift */; };
 		A685F7A8DE8A8339A7CFE48A /* RunnerUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8FADD48E0FE94429FDE1912 /* RunnerUITests.swift */; };
 		A71000000000000000000001 /* WebProxyPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71000000000000000000002 /* WebProxyPlugin.swift */; };
 		BD06D3B4F53874C98C6D9618 /* tdjson.xcframework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 7AF24ACBEB1466595B72E2DD /* tdjson.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		C0CCC6A1960C583585100437 /* VERSION in Resources */ = {isa = PBXBuildFile; fileRef = F8D054DA47C11A2145E4D2FD /* VERSION */; };
 		C17B0A942026101600000001 /* NavoClipboardFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = C17B0A942026101600000002 /* NavoClipboardFiles.swift */; };
 		C4A1E9D82B7F4E1A9C305F62 /* CalendarChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5B2F0E93C8A5F2B0D416073 /* CalendarChannel.swift */; };
+		C514F2CAB6B6AFC2EE96157C /* RemindersToolHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 403341B6083D3D4B50BA1BD8 /* RemindersToolHandler.swift */; };
+		C697CC844AA001B7023761AE /* KelivoISHCrashGuards.c in Sources */ = {isa = PBXBuildFile; fileRef = 11F04E4660C5782C760BF4BA /* KelivoISHCrashGuards.c */; settings = {COMPILER_FLAGS = "-DISH_INTERNAL=1 -DGUEST_ARM64=1"; }; };
+		CE1261A58A9F1842DD0970B9 /* HealthToolHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16A890CD78AF55506392D505 /* HealthToolHandler.swift */; };
+		D6107B8AED9397F93E08FE91 /* KelivoISHEnvironment.m in Sources */ = {isa = PBXBuildFile; fileRef = 13E84766DA78A7716906667A /* KelivoISHEnvironment.m */; settings = {COMPILER_FLAGS = "-DISH_INTERNAL=1 -DGUEST_ARM64=1"; }; };
 		D907E7F496ED439BBC888E1D /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 52BC63221F064879B89C2065 /* InfoPlist.strings */; };
 		E4DF07FD97E232A223E36888 /* CallScreenCapture.mm in Sources */ = {isa = PBXBuildFile; fileRef = B1C2A19747C549A38B04BA5B /* CallScreenCapture.mm */; };
+		EA65C9C1E5765CB7E5DB0F89 /* WorkspacePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2981ED32C68C6688CA760955 /* WorkspacePlugin.swift */; };
 		F34D7D16F7EBFB67EAA51E84 /* DesktopCameraCapture.mm in Sources */ = {isa = PBXBuildFile; fileRef = A3392D5DDA2FBAD408CE5488 /* DesktopCameraCapture.mm */; };
+		F5B97945B6D70A4A2C81E5D6 /* NavoAIShare.appex in Embed NavoAIShare Extension */ = {isa = PBXBuildFile; fileRef = B18E1A1C72898642E3C88591 /* NavoAIShare.appex */; };
+		FD0D16C5506AD7F95B8033E4 /* RootfsPatch.bundle in Resources */ = {isa = PBXBuildFile; fileRef = E0E027173CBA32685B3C3681 /* RootfsPatch.bundle */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -52,6 +84,20 @@
 			remoteGlobalIDString = 97C146ED1CF9000F007C117D;
 			remoteInfo = Runner;
 		};
+		E739D3E1A2A00E310C95B81D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7A44FC9232F79740387CD31A;
+			remoteInfo = NavoAIShare;
+		};
+		FD8C0A41178AC1F10EFE4375 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 41193304D11E66038522C117;
+			remoteInfo = NavoActivity;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -66,37 +112,82 @@
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A45EFC4AC63A608EAE6E24A6 /* Embed NavoAIShare Extension */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				F5B97945B6D70A4A2C81E5D6 /* NavoAIShare.appex in Embed NavoAIShare Extension */,
+			);
+			name = "Embed NavoAIShare Extension";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CA72C43F43EAA76E92480E83 /* Embed NavoActivity Extension */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				2AFC4B9D17B210DEFCE68D3A /* NavoActivity.appex in Embed NavoActivity Extension */,
+			);
+			name = "Embed NavoActivity Extension";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		F92CE1048C494A738193E83E /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "en"; path = "en.lproj/Localizable.strings"; sourceTree = "<group>"; };
-		677AECBF339B4383866FA7B8 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
-		CBFFF50832C14570B43F6516 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		0134525862AEC608BEE7AF16 /* ko */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ko; path = ko.lproj/Localizable.strings; sourceTree = "<group>"; };
+		053320D97A345FD75EE8626B /* tr */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/Localizable.strings; sourceTree = "<group>"; };
+		07A114BC2828640BD5361D1E /* WorkspaceDirectoryAccess.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WorkspaceDirectoryAccess.swift; sourceTree = "<group>"; };
 		07FFEFEF15F84C9D09ED68A9 /* CallVideoTexture.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = CallVideoTexture.mm; sourceTree = "<group>"; };
 		0802E11ABBF3509B418245A0 /* DesktopAudioIO.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = DesktopAudioIO.mm; sourceTree = "<group>"; };
 		0E3F52A0460A41EA828842F6 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		11E4DF81C2EFA59AED2EA94F /* ShareViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		11F04E4660C5782C760BF4BA /* KelivoISHCrashGuards.c */ = {isa = PBXFileReference; includeInIndex = 1; path = KelivoISHCrashGuards.c; sourceTree = "<group>"; };
+		13E84766DA78A7716906667A /* KelivoISHEnvironment.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = KelivoISHEnvironment.m; sourceTree = "<group>"; };
+		148472FE0EED3162CFF5B1CC /* KelivoISHStdin.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = KelivoISHStdin.h; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
+		16A890CD78AF55506392D505 /* HealthToolHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = HealthToolHandler.swift; path = AiTools/HealthToolHandler.swift; sourceTree = "<group>"; };
+		16EC1E0CC2F94DA71B429F2D /* RootfsInstaller.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RootfsInstaller.swift; sourceTree = "<group>"; };
 		175A52FD9B996D21E7E5A1EC /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		194307DFE3B89C5DC87514E7 /* DesktopAudioIO.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = DesktopAudioIO.h; sourceTree = "<group>"; };
 		2132F63843F6171FFA515800 /* CallVideoTexture.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = CallVideoTexture.h; sourceTree = "<group>"; };
+		2981ED32C68C6688CA760955 /* WorkspacePlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WorkspacePlugin.swift; sourceTree = "<group>"; };
 		2DC6AA611D5B8296E49BFFC0 /* Pods-RunnerTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug.xcconfig"; sourceTree = "<group>"; };
 		331C807B294A618700263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		331C8081294A63A400263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		3567820F36D544FA836F6174 /* IncomingShareInbox.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = IncomingShareInbox.swift; path = ../IncomingShare/IncomingShareInbox.swift; sourceTree = "<group>"; };
+		36CB216C8D4DEB6E5728BEFB /* IncomingShareInbox.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ../IncomingShare/IncomingShareInbox.swift; sourceTree = "<group>"; };
+		36EE69D014D4D56F3A123F76 /* KelivoISHKernel.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = KelivoISHKernel.m; sourceTree = "<group>"; };
+		386D32D8B80273C19AA666E7 /* KelivoISHCompat.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = KelivoISHCompat.h; sourceTree = "<group>"; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
 		3EFAF6984BDA5E58E57DCF83 /* CallScreenCapture.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = CallScreenCapture.h; sourceTree = "<group>"; };
+		403341B6083D3D4B50BA1BD8 /* RemindersToolHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AiTools/RemindersToolHandler.swift; sourceTree = "<group>"; };
 		451351DAB06C8F6C965F1B9C /* DesktopCameraCapture.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = DesktopCameraCapture.h; sourceTree = "<group>"; };
 		4722587BC4AC3EEC7575A44C /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		496F80788063D31900EC91D8 /* TelegramWidgetPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = TelegramWidgetPlugin.swift; path = ../native/widget/TelegramWidgetPlugin.swift; sourceTree = "<group>"; };
+		4ABE39CAF01F20AC6D18AB46 /* CalendarEventEditor.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AiTools/CalendarEventEditor.swift; sourceTree = "<group>"; };
 		52A009A067E9DA34DF0021A0 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		566B614CCD657168A16122DD /* KelivoISHEnvironment.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = KelivoISHEnvironment.h; sourceTree = "<group>"; };
+		57D2D586A645C5323E7DA793 /* zh-Hans */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		5CAFA423F70F40AC7DF9DA33 /* ru */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
+		5E22547543A6C23A8AE1A36F /* KelivoISHCrashGuards.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = KelivoISHCrashGuards.h; sourceTree = "<group>"; };
 		5F21B8A72FEE7A5800F10001 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
+		677AECBF339B4383866FA7B8 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		69AAAD502F6DDDCFF0FC6F84 /* NavoActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NavoActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		6D9D5A9A2C128EE5009B90FA /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
+		70D918C862E558D482228400 /* KelivoISHMountTarget.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = KelivoISHMountTarget.h; sourceTree = "<group>"; };
 		71F8D13C11D1DBC1127BCB3D /* CallMediaPlugin.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = CallMediaPlugin.mm; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		7AF24ACBEB1466595B72E2DD /* tdjson.xcframework */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = wrapper.xcframework; name = tdjson.xcframework; path = tdjson/tdjson.xcframework; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
+		7C6A1EBE3CDA4297F5AA2FC2 /* WorkspaceBridging.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = WorkspaceBridging.h; sourceTree = "<group>"; };
+		805B0CD31D83B6279A806429 /* KelivoISHMountTarget.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = KelivoISHMountTarget.m; sourceTree = "<group>"; };
+		83E3006888C4262C7A818547 /* libvdso.so.elf */ = {isa = PBXFileReference; includeInIndex = 1; name = libvdso.so.elf; path = resources/libvdso.so.elf; sourceTree = "<group>"; };
 		8500ADD9C7504B16B5BA538D /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Debug.xcconfig; path = Flutter/Debug.xcconfig; sourceTree = "<group>"; };
 		9740EEB31CF90195004384FC /* Generated.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Generated.xcconfig; path = Flutter/Generated.xcconfig; sourceTree = "<group>"; };
@@ -106,23 +197,55 @@
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		9AE1F80607B45379F5468F27 /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
-		B1C2A19747C549A38B04BA5B /* CallScreenCapture.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = CallScreenCapture.mm; sourceTree = "<group>"; };
 		A3392D5DDA2FBAD408CE5488 /* DesktopCameraCapture.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = DesktopCameraCapture.mm; sourceTree = "<group>"; };
 		A71000000000000000000002 /* WebProxyPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../darwin/WebProxyPlugin.swift; sourceTree = "<group>"; };
+		AC1280839791516AB11E89DE /* WeatherToolHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WeatherToolHandler.swift; path = AiTools/WeatherToolHandler.swift; sourceTree = "<group>"; };
+		AD78FD52C99CDFF9AD915A4A /* KelivoISHExecutor.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = KelivoISHExecutor.m; sourceTree = "<group>"; };
+		ADE02A627ACA08ACF061C76A /* es */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/Localizable.strings; sourceTree = "<group>"; };
+		B18E1A1C72898642E3C88591 /* NavoAIShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NavoAIShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1C2A19747C549A38B04BA5B /* CallScreenCapture.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = CallScreenCapture.mm; sourceTree = "<group>"; };
+		B21D5F6539885B31CAA900F7 /* KelivoISHExecutor.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = KelivoISHExecutor.h; sourceTree = "<group>"; };
+		B7606BD52B2672D8760C3D78 /* de */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/Localizable.strings; sourceTree = "<group>"; };
 		B85226D67B1C49A7833FA6C2 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		BDAB6EC5D1E9F33A64D364B9 /* CallMediaPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CallMediaPlugin.swift; sourceTree = "<group>"; };
 		C17B0A942026101600000002 /* NavoClipboardFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavoClipboardFiles.swift; sourceTree = "<group>"; };
+		C644DC0F04C4FD81E089DD2D /* KelivoISHFilesystem.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = KelivoISHFilesystem.h; sourceTree = "<group>"; };
+		CBF7DD53E81AC04A10D7CD74 /* alpine-rootfs.zip */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = archive.zip; name = "alpine-rootfs.zip"; path = "resources/alpine-rootfs.zip"; sourceTree = "<group>"; };
+		CBFFF50832C14570B43F6516 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		CD1FAF85CBF835CB10AD32D6 /* zh-Hant */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		D2082388F46850EAD718EFA0 /* DeviceLocalToolsHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AiTools/DeviceLocalToolsHandler.swift; sourceTree = "<group>"; };
+		D22E48831436F109DF4CC50A /* ScheduledTaskNotifications.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AiTools/ScheduledTaskNotifications.swift; sourceTree = "<group>"; };
 		D5B2F0E93C8A5F2B0D416073 /* CalendarChannel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CalendarChannel.swift; sourceTree = "<group>"; };
 		D63327C430C801C0174C8CDD /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
+		D7ECC8CF2B120A25B4724D51 /* fr */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/Localizable.strings; sourceTree = "<group>"; };
+		DD2613EC8D3EB82664585A50 /* ja */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
+		E0E027173CBA32685B3C3681 /* RootfsPatch.bundle */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = "wrapper.plug-in"; name = RootfsPatch.bundle; path = resources/RootfsPatch.bundle; sourceTree = "<group>"; };
+		E277ECB7D462BA235EF30279 /* Generation.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Generation.swift; sourceTree = "<group>"; };
 		ED8D718BAAB68DA0BBCAA176 /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
 		EE10E6CFEEFDE38592ABA806 /* Pods-RunnerTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.release.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.release.xcconfig"; sourceTree = "<group>"; };
+		EFBC8BB861C2FE60D5DEB401 /* DeviceToolsSupport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AiTools/DeviceToolsSupport.swift; sourceTree = "<group>"; };
 		EFF89E330D2D2A54C6DE0C80 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
+		F27DC05EEA0F1CF503B05957 /* en */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		F43F250FFD9BE9958AF5F06C /* IosIncomingShareHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ../IncomingShare/IosIncomingShareHandler.swift; sourceTree = "<group>"; };
 		F4C386C258DAFED2D9C5A120 /* RunnerUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F80A6AE3611F738C08CB0227 /* KelivoISHKernel.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = KelivoISHKernel.h; sourceTree = "<group>"; };
+		F8D054DA47C11A2145E4D2FD /* VERSION */ = {isa = PBXFileReference; includeInIndex = 1; name = VERSION; path = resources/VERSION; sourceTree = "<group>"; };
 		F8FADD48E0FE94429FDE1912 /* RunnerUITests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RunnerUITests.swift; sourceTree = "<group>"; };
+		F92CE1048C494A738193E83E /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		F9B49EF7226B300426147B10 /* LocationToolHandler.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AiTools/LocationToolHandler.swift; sourceTree = "<group>"; };
 		FA2DFBEF7DF10F2F619CCB52 /* CallMediaPluginObjC.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = CallMediaPluginObjC.h; sourceTree = "<group>"; };
+		FF7EFE4D7A99303FE1FDB8B0 /* KelivoISHFilesystem.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = KelivoISHFilesystem.m; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		2500D5434A687BFC3EC30340 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				324264785DF789DFCC6DCD77 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		39844E4A361E9D56B36A6E4E /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -149,15 +272,69 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F9B1963C8C73A2A451B5F35A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3C5329FC2A3E1AE2458B7C2D /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		18365BD16C13C30069A51D0C /* Workspace */ = {
+			isa = PBXGroup;
+			children = (
+				386D32D8B80273C19AA666E7 /* KelivoISHCompat.h */,
+				11F04E4660C5782C760BF4BA /* KelivoISHCrashGuards.c */,
+				5E22547543A6C23A8AE1A36F /* KelivoISHCrashGuards.h */,
+				566B614CCD657168A16122DD /* KelivoISHEnvironment.h */,
+				13E84766DA78A7716906667A /* KelivoISHEnvironment.m */,
+				B21D5F6539885B31CAA900F7 /* KelivoISHExecutor.h */,
+				AD78FD52C99CDFF9AD915A4A /* KelivoISHExecutor.m */,
+				C644DC0F04C4FD81E089DD2D /* KelivoISHFilesystem.h */,
+				FF7EFE4D7A99303FE1FDB8B0 /* KelivoISHFilesystem.m */,
+				F80A6AE3611F738C08CB0227 /* KelivoISHKernel.h */,
+				36EE69D014D4D56F3A123F76 /* KelivoISHKernel.m */,
+				70D918C862E558D482228400 /* KelivoISHMountTarget.h */,
+				805B0CD31D83B6279A806429 /* KelivoISHMountTarget.m */,
+				148472FE0EED3162CFF5B1CC /* KelivoISHStdin.h */,
+				16EC1E0CC2F94DA71B429F2D /* RootfsInstaller.swift */,
+				7C6A1EBE3CDA4297F5AA2FC2 /* WorkspaceBridging.h */,
+				07A114BC2828640BD5361D1E /* WorkspaceDirectoryAccess.swift */,
+				2981ED32C68C6688CA760955 /* WorkspacePlugin.swift */,
+			);
+			name = Workspace;
+			path = Workspace;
+			sourceTree = "<group>";
+		};
+		1B2ECBA46FCB3AED32029D16 /* AiActivity */ = {
+			isa = PBXGroup;
+			children = (
+				E277ECB7D462BA235EF30279 /* Generation.swift */,
+			);
+			name = AiActivity;
+			path = AiActivity;
+			sourceTree = "<group>";
+		};
 		331C8082294A63A400263BE5 /* RunnerTests */ = {
 			isa = PBXGroup;
 			children = (
 				331C807B294A618700263BE5 /* RunnerTests.swift */,
 			);
 			path = RunnerTests;
+			sourceTree = "<group>";
+		};
+		55655FC09CD0E5492329670F /* AiShare */ = {
+			isa = PBXGroup;
+			children = (
+				11E4DF81C2EFA59AED2EA94F /* ShareViewController.swift */,
+				3567820F36D544FA836F6174 /* IncomingShareInbox.swift */,
+				8D97E62C460C4D0C2145D35B /* Localizable.strings */,
+			);
+			name = AiShare;
+			path = AiShare;
 			sourceTree = "<group>";
 		};
 		58A8BF37A222A722C6007F34 /* RunnerUITests */ = {
@@ -172,7 +349,6 @@
 			isa = PBXGroup;
 			children = (
 				3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */,
-				52BC63221F064879B89C2065 /* InfoPlist.strings */,
 				9740EEB21CF90195004384FC /* Debug.xcconfig */,
 				7AFA3C8E1D35360C0083082E /* Release.xcconfig */,
 				9740EEB31CF90195004384FC /* Generated.xcconfig */,
@@ -191,6 +367,9 @@
 				E0A445C3AA6A613EA2B5CBF2 /* Pods */,
 				58A8BF37A222A722C6007F34 /* RunnerUITests */,
 				496F80788063D31900EC91D8 /* TelegramWidgetPlugin.swift */,
+				F501D4BF3AE7750FB982325F /* AI Linux */,
+				1B2ECBA46FCB3AED32029D16 /* AiActivity */,
+				55655FC09CD0E5492329670F /* AiShare */,
 			);
 			sourceTree = "<group>";
 		};
@@ -200,6 +379,8 @@
 				97C146EE1CF9000F007C117D /* Runner.app */,
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
 				F4C386C258DAFED2D9C5A120 /* RunnerUITests.xctest */,
+				B18E1A1C72898642E3C88591 /* NavoAIShare.appex */,
+				69AAAD502F6DDDCFF0FC6F84 /* NavoActivity.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -212,6 +393,7 @@
 				97C146FD1CF9000F007C117D /* Assets.xcassets */,
 				97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */,
 				97C147021CF9000F007C117D /* Info.plist */,
+				52BC63221F064879B89C2065 /* InfoPlist.strings */,
 				6D9D5A9A2C128EE5009B90FA /* Runner.entitlements */,
 				5F21B8A72FEE7A5800F10001 /* GoogleService-Info.plist */,
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
@@ -223,6 +405,14 @@
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				BDAB6EC5D1E9F33A64D364B9 /* CallMediaPlugin.swift */,
 				D5B2F0E93C8A5F2B0D416073 /* CalendarChannel.swift */,
+				D22E48831436F109DF4CC50A /* ScheduledTaskNotifications.swift */,
+				F43F250FFD9BE9958AF5F06C /* IosIncomingShareHandler.swift */,
+				36CB216C8D4DEB6E5728BEFB /* IncomingShareInbox.swift */,
+				403341B6083D3D4B50BA1BD8 /* RemindersToolHandler.swift */,
+				D2082388F46850EAD718EFA0 /* DeviceLocalToolsHandler.swift */,
+				EFBC8BB861C2FE60D5DEB401 /* DeviceToolsSupport.swift */,
+				4ABE39CAF01F20AC6D18AB46 /* CalendarEventEditor.swift */,
+				F9B49EF7226B300426147B10 /* LocationToolHandler.swift */,
 				71F8D13C11D1DBC1127BCB3D /* CallMediaPlugin.mm */,
 				FA2DFBEF7DF10F2F619CCB52 /* CallMediaPluginObjC.h */,
 				2132F63843F6171FFA515800 /* CallVideoTexture.h */,
@@ -233,6 +423,9 @@
 				A3392D5DDA2FBAD408CE5488 /* DesktopCameraCapture.mm */,
 				194307DFE3B89C5DC87514E7 /* DesktopAudioIO.h */,
 				0802E11ABBF3509B418245A0 /* DesktopAudioIO.mm */,
+				18365BD16C13C30069A51D0C /* Workspace */,
+				16A890CD78AF55506392D505 /* HealthToolHandler.swift */,
+				AC1280839791516AB11E89DE /* WeatherToolHandler.swift */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -269,6 +462,18 @@
 			path = Pods;
 			sourceTree = "<group>";
 		};
+		F501D4BF3AE7750FB982325F /* AI Linux */ = {
+			isa = PBXGroup;
+			children = (
+				CBF7DD53E81AC04A10D7CD74 /* alpine-rootfs.zip */,
+				F8D054DA47C11A2145E4D2FD /* VERSION */,
+				83E3006888C4262C7A818547 /* libvdso.so.elf */,
+				E0E027173CBA32685B3C3681 /* RootfsPatch.bundle */,
+			);
+			name = "AI Linux";
+			path = sandbox;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -290,6 +495,40 @@
 			productName = RunnerTests;
 			productReference = 331C8081294A63A400263BE5 /* RunnerTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		41193304D11E66038522C117 /* NavoActivity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E2ED823FA7E8FEB193F22FB6 /* Build configuration list for PBXNativeTarget "NavoActivity" */;
+			buildPhases = (
+				54D1C094FA82062A926A0944 /* Sources */,
+				2500D5434A687BFC3EC30340 /* Frameworks */,
+				6F2FA05C9FBD7FF28CFFBA4F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = NavoActivity;
+			productName = NavoActivity;
+			productReference = 69AAAD502F6DDDCFF0FC6F84 /* NavoActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		7A44FC9232F79740387CD31A /* NavoAIShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 033322A4D7155C37C084CB3C /* Build configuration list for PBXNativeTarget "NavoAIShare" */;
+			buildPhases = (
+				5562A3C1053E9C781D593D95 /* Sources */,
+				F9B1963C8C73A2A451B5F35A /* Frameworks */,
+				94B6D0656B1D18F229BFB7B3 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = NavoAIShare;
+			productName = NavoAIShare;
+			productReference = B18E1A1C72898642E3C88591 /* NavoAIShare.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 		7E185FF3DAB034683BE5749C /* RunnerUITests */ = {
 			isa = PBXNativeTarget;
@@ -314,6 +553,9 @@
 			buildConfigurationList = 97C147051CF9000F007C117D /* Build configuration list for PBXNativeTarget "Runner" */;
 			buildPhases = (
 				2A76A17885FC9BA30164573F /* [CP] Check Pods Manifest.lock */,
+				CA72C43F43EAA76E92480E83 /* Embed NavoActivity Extension */,
+				A45EFC4AC63A608EAE6E24A6 /* Embed NavoAIShare Extension */,
+				6BC39E78BDBCCF1E739AD8CF /* Prepare Navo AI workspace */,
 				9740EEB61CF901F6004384FC /* Run Script */,
 				97C146EA1CF9000F007C117D /* Sources */,
 				97C146EB1CF9000F007C117D /* Frameworks */,
@@ -327,6 +569,8 @@
 			buildRules = (
 			);
 			dependencies = (
+				0B04312A6205EA5712565BC5 /* PBXTargetDependency */,
+				9A322FDA334E92C30A8D5E04 /* PBXTargetDependency */,
 			);
 			name = Runner;
 			packageProductDependencies = (
@@ -385,6 +629,8 @@
 				97C146ED1CF9000F007C117D /* Runner */,
 				331C8080294A63A400263BE5 /* RunnerTests */,
 				7E185FF3DAB034683BE5749C /* RunnerUITests */,
+				7A44FC9232F79740387CD31A /* NavoAIShare */,
+				41193304D11E66038522C117 /* NavoActivity */,
 			);
 		};
 /* End PBXProject section */
@@ -394,7 +640,13 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D907E7F496ED439BBC888E1D /* InfoPlist.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6F2FA05C9FBD7FF28CFFBA4F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -405,16 +657,29 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		94B6D0656B1D18F229BFB7B3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5A822897EC68FC50D512D0B3 /* Localizable.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		97C146EC1CF9000F007C117D /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 				8A566B44ABFF4B7F9A9D5CB8 /* Localizable.strings in Resources */,
+				D907E7F496ED439BBC888E1D /* InfoPlist.strings in Resources */,
 				5F21B8A82FEE7A5800F10001 /* GoogleService-Info.plist in Resources */,
 				97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */,
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
+				6886333015E8A7977481CE9D /* alpine-rootfs.zip in Resources */,
+				C0CCC6A1960C583585100437 /* VERSION in Resources */,
+				2A03F23C9E036FBBD548C328 /* libvdso.so.elf in Resources */,
+				FD0D16C5506AD7F95B8033E4 /* RootfsPatch.bundle in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -516,6 +781,25 @@
 			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
 			showEnvVarsInLog = 0;
 		};
+		6BC39E78BDBCCF1E739AD8CF /* Prepare Navo AI workspace */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Prepare Navo AI workspace";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${SRCROOT}/sandbox/ensure_artifacts.sh\"";
+		};
 		9740EEB61CF901F6004384FC /* Run Script */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -559,6 +843,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		54D1C094FA82062A926A0944 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1A8B9077496811CC7954CC3C /* Generation.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5562A3C1053E9C781D593D95 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				77346E930C7A41025F4C9645 /* ShareViewController.swift in Sources */,
+				2E0CB9CC55E88DB57ED2582F /* IncomingShareInbox.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		97C146EA1CF9000F007C117D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -570,12 +871,32 @@
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				0D8D02528B716EBC91E1C961 /* CallMediaPlugin.swift in Sources */,
 				C4A1E9D82B7F4E1A9C305F62 /* CalendarChannel.swift in Sources */,
+				32F1DDFCA920AA8723EDE230 /* ScheduledTaskNotifications.swift in Sources */,
+				55F1AA6F748B75C6EEAF9103 /* IosIncomingShareHandler.swift in Sources */,
+				28131E82B8FE8ACCF18B2C53 /* IncomingShareInbox.swift in Sources */,
+				C514F2CAB6B6AFC2EE96157C /* RemindersToolHandler.swift in Sources */,
+				4472B4042C66E93C88D7E910 /* DeviceLocalToolsHandler.swift in Sources */,
+				047D087F5AC77853C83CF076 /* DeviceToolsSupport.swift in Sources */,
+				73BE45C2DC0E07A8DA2105D1 /* CalendarEventEditor.swift in Sources */,
+				4A3C22305F50E0F335BCE96B /* LocationToolHandler.swift in Sources */,
 				97A16B06F3B5BB4F8743CC54 /* CallMediaPlugin.mm in Sources */,
 				6A4C3E2B4AFE58B955F3F917 /* CallVideoTexture.mm in Sources */,
 				E4DF07FD97E232A223E36888 /* CallScreenCapture.mm in Sources */,
 				F34D7D16F7EBFB67EAA51E84 /* DesktopCameraCapture.mm in Sources */,
 				2903418373718966156EBE68 /* DesktopAudioIO.mm in Sources */,
 				1374A719C0E360DC512969C2 /* TelegramWidgetPlugin.swift in Sources */,
+				C697CC844AA001B7023761AE /* KelivoISHCrashGuards.c in Sources */,
+				D6107B8AED9397F93E08FE91 /* KelivoISHEnvironment.m in Sources */,
+				08859F3552485D83C6D48B9A /* KelivoISHExecutor.m in Sources */,
+				3DB6D35906035BF0941931AF /* KelivoISHFilesystem.m in Sources */,
+				22505C404211FF06136ABF6C /* KelivoISHKernel.m in Sources */,
+				7C20C27DC7C101F7F6ACAF5A /* KelivoISHMountTarget.m in Sources */,
+				710C8D7F88425AE6A5B9BF95 /* RootfsInstaller.swift in Sources */,
+				854C316BEB6DCCE26292BD5D /* WorkspaceDirectoryAccess.swift in Sources */,
+				EA65C9C1E5765CB7E5DB0F89 /* WorkspacePlugin.swift in Sources */,
+				3D943D2D7116E141B4BD3155 /* Generation.swift in Sources */,
+				CE1261A58A9F1842DD0970B9 /* HealthToolHandler.swift in Sources */,
+				A36BB89D1FCFDAC4D1AC77A7 /* WeatherToolHandler.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -590,6 +911,12 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		0B04312A6205EA5712565BC5 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = NavoAIShare;
+			target = 7A44FC9232F79740387CD31A /* NavoAIShare */;
+			targetProxy = E739D3E1A2A00E310C95B81D /* PBXContainerItemProxy */;
+		};
 		331C8086294A63A400263BE5 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 97C146ED1CF9000F007C117D /* Runner */;
@@ -601,19 +928,15 @@
 			target = 97C146ED1CF9000F007C117D /* Runner */;
 			targetProxy = E2D68C5593A8C49A7C6CE6AB /* PBXContainerItemProxy */;
 		};
+		9A322FDA334E92C30A8D5E04 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = NavoActivity;
+			target = 41193304D11E66038522C117 /* NavoActivity */;
+			targetProxy = FD8C0A41178AC1F10EFE4375 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
-		C1EB4D384F2240AD937A6273 /* Localizable.strings */ = {
-			isa = PBXVariantGroup;
-			children = (
-				F92CE1048C494A738193E83E /* en */,
-				677AECBF339B4383866FA7B8 /* zh-Hans */,
-				CBFFF50832C14570B43F6516 /* zh-Hant */,
-			);
-			name = Localizable.strings;
-			sourceTree = "<group>";
-		};
 		52BC63221F064879B89C2065 /* InfoPlist.strings */ = {
 			isa = PBXVariantGroup;
 			children = (
@@ -622,6 +945,23 @@
 				0E3F52A0460A41EA828842F6 /* zh-Hant */,
 			);
 			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
+		8D97E62C460C4D0C2145D35B /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				B7606BD52B2672D8760C3D78 /* de */,
+				F27DC05EEA0F1CF503B05957 /* en */,
+				ADE02A627ACA08ACF061C76A /* es */,
+				D7ECC8CF2B120A25B4724D51 /* fr */,
+				DD2613EC8D3EB82664585A50 /* ja */,
+				0134525862AEC608BEE7AF16 /* ko */,
+				5CAFA423F70F40AC7DF9DA33 /* ru */,
+				053320D97A345FD75EE8626B /* tr */,
+				57D2D586A645C5323E7DA793 /* zh-Hans */,
+				CD1FAF85CBF835CB10AD32D6 /* zh-Hant */,
+			);
+			name = Localizable.strings;
 			sourceTree = "<group>";
 		};
 		97C146FA1CF9000F007C117D /* Main.storyboard */ = {
@@ -640,9 +980,41 @@
 			name = LaunchScreen.storyboard;
 			sourceTree = "<group>";
 		};
+		C1EB4D384F2240AD937A6273 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				F92CE1048C494A738193E83E /* en */,
+				677AECBF339B4383866FA7B8 /* zh-Hans */,
+				CBFFF50832C14570B43F6516 /* zh-Hant */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		0CD6BD0E37012A848F39F3B7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = AiShare/ShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4CBQ2935LX;
+				INFOPLIST_FILE = AiShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				OTHER_LDFLAGS = "";
+				PRODUCT_BUNDLE_IDENTIFIER = im.navo.app.aiShare;
+				PRODUCT_NAME = NavoAIShare;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 		249021D3217E4FDB00AE95B9 /* Profile */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -793,6 +1165,8 @@
 					"$(PROJECT_DIR)/Runner",
 					"$(PROJECT_DIR)/Runner/ntgcalls",
 					"$(PROJECT_DIR)/Runner/ntgcalls/include",
+					"$(SRCROOT)/sandbox/build/include",
+					"$(SRCROOT)/sandbox/build/include/ish",
 				);
 				INFOPLIST_FILE = Runner/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Navo;
@@ -805,6 +1179,7 @@
 				LIBRARY_SEARCH_PATHS = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Runner/ntgcalls/lib",
+					"$(SRCROOT)/sandbox/build/$(PLATFORM_NAME)",
 				);
 				NTGCALLS_LDFLAGS = "-force_load $(PROJECT_DIR)/Runner/ntgcalls/lib/libntgcalls.a";
 				"NTGCALLS_LDFLAGS[sdk=iphonesimulator*]" = "";
@@ -861,14 +1236,42 @@
 					QuartzCore,
 					"-framework",
 					VideoToolbox,
+					"-lish_emu",
+					"-lish",
+					"-lfakefs",
+					"-lsqlite3",
+					"-weak_framework",
+					WeatherKit,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = im.navo.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) NAVO_HEALTH NAVO_WEATHER";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				VERSIONING_SYSTEM = "apple-generic";
 			};
 			name = Profile;
+		};
+		2558460C5D152CC4BF60B441 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4CBQ2935LX;
+				INFOPLIST_FILE = AiActivity/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				OTHER_LDFLAGS = "";
+				PRODUCT_BUNDLE_IDENTIFIER = im.navo.app.aiActivity;
+				PRODUCT_NAME = NavoActivity;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) NAVO_ACTIVITY_WIDGET";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
 		};
 		331C8088294A63A400263BE5 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -1271,6 +1674,8 @@
 					"$(PROJECT_DIR)/Runner",
 					"$(PROJECT_DIR)/Runner/ntgcalls",
 					"$(PROJECT_DIR)/Runner/ntgcalls/include",
+					"$(SRCROOT)/sandbox/build/include",
+					"$(SRCROOT)/sandbox/build/include/ish",
 				);
 				INFOPLIST_FILE = Runner/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Navo;
@@ -1283,6 +1688,7 @@
 				LIBRARY_SEARCH_PATHS = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Runner/ntgcalls/lib",
+					"$(SRCROOT)/sandbox/build/$(PLATFORM_NAME)",
 				);
 				NTGCALLS_LDFLAGS = "-force_load $(PROJECT_DIR)/Runner/ntgcalls/lib/libntgcalls.a";
 				"NTGCALLS_LDFLAGS[sdk=iphonesimulator*]" = "";
@@ -1339,9 +1745,16 @@
 					QuartzCore,
 					"-framework",
 					VideoToolbox,
+					"-lish_emu",
+					"-lish",
+					"-lfakefs",
+					"-lsqlite3",
+					"-weak_framework",
+					WeatherKit,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = im.navo.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) NAVO_HEALTH NAVO_WEATHER";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -1373,6 +1786,8 @@
 					"$(PROJECT_DIR)/Runner",
 					"$(PROJECT_DIR)/Runner/ntgcalls",
 					"$(PROJECT_DIR)/Runner/ntgcalls/include",
+					"$(SRCROOT)/sandbox/build/include",
+					"$(SRCROOT)/sandbox/build/include/ish",
 				);
 				INFOPLIST_FILE = Runner/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Navo;
@@ -1385,6 +1800,7 @@
 				LIBRARY_SEARCH_PATHS = (
 					"$(inherited)",
 					"$(PROJECT_DIR)/Runner/ntgcalls/lib",
+					"$(SRCROOT)/sandbox/build/$(PLATFORM_NAME)",
 				);
 				NTGCALLS_LDFLAGS = "-force_load $(PROJECT_DIR)/Runner/ntgcalls/lib/libntgcalls.a";
 				"NTGCALLS_LDFLAGS[sdk=iphonesimulator*]" = "";
@@ -1441,18 +1857,122 @@
 					QuartzCore,
 					"-framework",
 					VideoToolbox,
+					"-lish_emu",
+					"-lish",
+					"-lfakefs",
+					"-lsqlite3",
+					"-weak_framework",
+					WeatherKit,
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = im.navo.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) NAVO_HEALTH NAVO_WEATHER";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				VERSIONING_SYSTEM = "apple-generic";
 			};
 			name = Release;
 		};
+		AA85F30F97A5BD63324D69F9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4CBQ2935LX;
+				INFOPLIST_FILE = AiActivity/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				OTHER_LDFLAGS = "";
+				PRODUCT_BUNDLE_IDENTIFIER = im.navo.app.aiActivity;
+				PRODUCT_NAME = NavoActivity;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) NAVO_ACTIVITY_WIDGET";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		BE1126AE0B22F09C223EB289 /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4CBQ2935LX;
+				INFOPLIST_FILE = AiActivity/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				OTHER_LDFLAGS = "";
+				PRODUCT_BUNDLE_IDENTIFIER = im.navo.app.aiActivity;
+				PRODUCT_NAME = NavoActivity;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) NAVO_ACTIVITY_WIDGET";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Profile;
+		};
+		C427DD9E5EB0BFF46EBA17FE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = AiShare/ShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4CBQ2935LX;
+				INFOPLIST_FILE = AiShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				OTHER_LDFLAGS = "";
+				PRODUCT_BUNDLE_IDENTIFIER = im.navo.app.aiShare;
+				PRODUCT_NAME = NavoAIShare;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		CA6907A0F8E6692558D5019F /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = AiShare/ShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4CBQ2935LX;
+				INFOPLIST_FILE = AiShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				OTHER_LDFLAGS = "";
+				PRODUCT_BUNDLE_IDENTIFIER = im.navo.app.aiShare;
+				PRODUCT_NAME = NavoAIShare;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Profile;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		033322A4D7155C37C084CB3C /* Build configuration list for PBXNativeTarget "NavoAIShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0CD6BD0E37012A848F39F3B7 /* Release */,
+				C427DD9E5EB0BFF46EBA17FE /* Debug */,
+				CA6907A0F8E6692558D5019F /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		2CC36BAA76E2E9418DB23939 /* Build configuration list for PBXNativeTarget "RunnerUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -1493,10 +2013,17 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		E2ED823FA7E8FEB193F22FB6 /* Build configuration list for PBXNativeTarget "NavoActivity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA85F30F97A5BD63324D69F9 /* Release */,
+				2558460C5D152CC4BF60B441 /* Debug */,
+				BE1126AE0B22F09C223EB289 /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
-
-/* Begin XCLocalSwiftPackageReference section */
-/* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
 		5D7DB8C7E251792208BF2625 /* XCRemoteSwiftPackageReference "widget-sandbox" */ = {

@@ -1,3 +1,9 @@
+import '../telegram/coordination.dart';
+import '../telegram/sources.dart';
+
+import '../../chat_tools/tools_store.dart' show topicOf, bodyOf;
+import '../ai_safety.dart';
+import '../completions_client.dart';
 //
 //  smart_reply_controller.dart
 //
@@ -50,14 +56,32 @@ class _TdSmartReplyRuntime implements SmartReplyRuntime {
   Future<Map<String, dynamic>> query(
     Map<String, dynamic> request,
     int clientId,
-  ) => _td.queryTo(request, clientId);
+  ) => _td.queryTo(
+    request,
+    clientId,
+    refresh: const {
+      'getMessage',
+      'getMessageProperties',
+      'getChat',
+    }.contains(request['@type']),
+  );
 }
 
 typedef _ReplyOwner = ({int slot, int clientId, int generation});
 
 enum SmartReplyMode { suggest, auto }
 
-enum SmartReplyBehavior { off, suggest, auto }
+enum SmartReplyBehavior { off, fixed, suggest, auto }
+
+typedef ReplyCoordinator =
+    Future<Map<String, dynamic>> Function(
+      String action, {
+      int? chat,
+      int? topic,
+      int? message,
+      String? purpose,
+      int? version,
+    });
 
 class SmartReplySuggestion {
   SmartReplySuggestion({
@@ -67,6 +91,8 @@ class SmartReplySuggestion {
     required this.at,
     required this.accountSlot,
     required this.clientId,
+    this.topic,
+    this.source,
     required this.generation,
   });
 
@@ -76,6 +102,8 @@ class SmartReplySuggestion {
   final DateTime at;
   final int accountSlot;
   final int clientId;
+  final int? topic;
+  final Evidence? source;
   final int generation;
 }
 
@@ -87,27 +115,39 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
     SmartReplyRuntime? runtime,
     LocalAccountScope? scope,
     this.replyGenerator,
+    this.coordinate = ExecutionDevice.request,
   }) : _prefs = prefs,
        _summary = summary,
        _knowledgeBase = knowledgeBase,
        _runtime = runtime ?? _TdSmartReplyRuntime() {
     bindAccountScope(prefs, () {
       _invalidateWork();
+      _enabled = _prefs.getBool(accountScope.key(_enabledKey)) ?? false;
+      _mode =
+          _prefs.getString(accountScope.key(_modeKey)) ==
+              SmartReplyMode.auto.name
+          ? SmartReplyMode.auto
+          : SmartReplyMode.suggest;
+      _loadedSlot = accountScope.slot;
+      _tone = _prefs.getString(accountScope.key(_toneKey)) ?? '';
       _loadChatPrefs();
     }, scope: scope);
-    _enabled = _prefs.getBool(_enabledKey) ?? false;
-    _tone = _prefs.getString(_toneKey) ?? '';
-    _mode = _prefs.getString(_modeKey) == SmartReplyMode.auto.name
+    _enabled = _prefs.getBool(accountScope.key(_enabledKey)) ?? false;
+    _tone = _prefs.getString(accountScope.key(_toneKey)) ?? '';
+    _mode =
+        _prefs.getString(accountScope.key(_modeKey)) == SmartReplyMode.auto.name
         ? SmartReplyMode.auto
         : SmartReplyMode.suggest;
+    _loadedSlot = accountScope.slot;
     _loadChatPrefs();
     _lastAiConfiguration = _aiConfiguration;
+    _knowledgeBase.addListener(_invalidateWork);
     _summary.addListener(_onAiConfigurationChanged);
   }
 
-  static const _enabledKey = 'ai.smartReply.enabled';
+  static const _enabledKey = 'ai.personal.reply';
   static const _toneKey = 'ai.smartReply.tone';
-  static const _modeKey = 'ai.smartReply.mode';
+  static const _modeKey = 'ai.personal.mode';
   static const _chatPrefsKey = 'ai.smartReply.chatPrefs.v1';
   static const cooldown = Duration(seconds: 45);
   static const maxInFlight = 2;
@@ -118,11 +158,56 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
   final SmartReplyRuntime _runtime;
   final Future<String> Function(String target, List<String> context)?
   replyGenerator;
+  final ReplyCoordinator coordinate;
+  Future<bool> _verifyTarget(Evidence source, int client) async {
+    final args = {'chat_id': source.chat, 'message_id': source.id};
+    final raw = await _runtime.query({'@type': 'getMessage', ...args}, client);
+    final message = TDParse.message(raw);
+    if (message == null ||
+        source.check(raw, message) != null ||
+        raw.int64('chat_id') != source.chat ||
+        raw.obj('sender_id')?.int64('user_id') != source.author ||
+        message.isOutgoing ||
+        !fresh(message.date) ||
+        (topicOf(raw) ?? 0) != (source.topic ?? 0))
+      return false;
+    final props = await _runtime.query({
+      '@type': 'getMessageProperties',
+      ...args,
+    }, client);
+    return props.boolean('can_be_copied') == true;
+  }
+
+  Future<bool> suggestionCurrent(
+    SmartReplySuggestion suggestion,
+    ChatMessage message,
+  ) async {
+    final source = suggestion.source;
+    bool current() =>
+        !_disposed &&
+        _generation == suggestion.generation &&
+        _runtime.owns(suggestion.accountSlot, suggestion.clientId) &&
+        suggestionsFor(suggestion.chatId).contains(suggestion) &&
+        fresh(message.date);
+    if (source == null || !current() || sourceDigest(message) != source.digest)
+      return false;
+    try {
+      if (!await _verifyTarget(source, suggestion.clientId) || !current())
+        return false;
+
+      return current();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  final _pending = <int, Timer>{};
   int _generation = 0;
   bool _disposed = false;
   StreamSubscription<int>? _accountChanges;
 
   late bool _enabled;
+  late int _loadedSlot;
   late String _tone;
   late SmartReplyMode _mode;
 
@@ -138,11 +223,34 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
   final Map<int, Object> _busyChats = {};
   int _inFlight = 0;
   final Map<int, List<SmartReplySuggestion>> _suggestions = {};
+  final _expiry = <SmartReplySuggestion, Timer>{};
+  final _issues = <int, String>{};
+  String? issueFor(int chat) => _issues[chat];
+  bool generatingFor(int chat) => _issues[chat] == 'generating';
+  void _setIssue(int chat, String? value) {
+    if (!integrated || _disposed || _issues[chat] == value) return;
+    if (value == null) {
+      _issues.remove(chat);
+    } else {
+      _issues[chat] = value;
+    }
+    notifyListeners();
+  }
+
+  void dismissSuggestion(SmartReplySuggestion suggestion) {
+    _expiry.remove(suggestion)?.cancel();
+    final rows = _suggestions[suggestion.chatId];
+    if (rows == null || !rows.remove(suggestion)) return;
+    if (rows.isEmpty) _suggestions.remove(suggestion.chatId);
+    notifyListeners();
+  }
 
   late (bool, String, String, String) _lastAiConfiguration;
   (bool, String, String, String) get _aiConfiguration => (
-    _summary.isConfigured,
-    _summary.baseUrl,
+    integrated ? _summary.aiRequestsPaused : _summary.isConfigured,
+    integrated
+        ? '${_summary.telegram.revision}:${_summary.manualEnabled}'
+        : _summary.baseUrl,
     _summary.model,
     _summary.effectiveApiKey,
   );
@@ -150,11 +258,113 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
   void _onAiConfigurationChanged() {
     final next = _aiConfiguration;
     if (next == _lastAiConfiguration) return;
+    if (_enabled &&
+        _lastAiConfiguration.$4.isNotEmpty &&
+        (next.$2 != _lastAiConfiguration.$2 ||
+            next.$3 != _lastAiConfiguration.$3 ||
+            next.$4 != _lastAiConfiguration.$4) &&
+        _loadedSlot == accountScope.slot) {
+      _enabled = false;
+      _prefs.setBool(accountScope.key(_enabledKey), false);
+    }
     _lastAiConfiguration = next;
     _invalidateWork();
   }
 
-  bool get enabled => _enabled;
+  bool get available => _summary.automaticTelegramAllowed;
+
+  bool get integrated => _summary.integrated;
+  bool get enabled => available && (integrated || _enabled);
+  SmartReplyBehavior behaviorFor(int chat) {
+    if (!integrated)
+      return isChatEnabled(chat) ? behavior : SmartReplyBehavior.off;
+    final data = _summary.telegram.values;
+    final legacy = data['replyRevisions'];
+    if (legacy is Map && legacy.containsKey('$chat'))
+      return SmartReplyBehavior.off;
+    final rules = data['rules'];
+    if (rules is! Map) return SmartReplyBehavior.off;
+    return SmartReplyBehavior.values
+            .where((e) => e.name == rules['$chat'])
+            .firstOrNull ??
+        SmartReplyBehavior.off;
+  }
+
+  String fixedText(int chat) {
+    final map = _summary.telegram.values['fixedTexts'];
+    return map is Map && map['$chat'] is String ? map['$chat'] as String : '';
+  }
+
+  bool _runs(int chat) {
+    if (integrated &&
+        behaviorFor(chat) == SmartReplyBehavior.auto &&
+        _summary.telegram.deviceVersion == null)
+      return false;
+    if (integrated && behaviorFor(chat) == SmartReplyBehavior.fixed) {
+      return !_summary.aiRequestsPaused &&
+          _summary.telegram.deviceVersion != null &&
+          fixedText(chat).isNotEmpty;
+    }
+    return enabled && _summary.isConfigured && isChatEnabled(chat);
+  }
+
+  Set<String> documentsFor(int chat) {
+    final docs = _summary.telegram.values['knowledge'];
+    final list = docs is Map ? docs['$chat'] : null;
+    return list is List ? list.whereType<String>().toSet() : <String>{};
+  }
+
+  Future<void> setBehavior(
+    int chat,
+    SmartReplyBehavior mode, {
+    Set<String> documents = const {},
+    String fixed = "",
+  }) async {
+    final t = _summary.telegram;
+    final rules = Map<String, dynamic>.from(t.values['rules'] as Map? ?? {});
+    if (mode == SmartReplyBehavior.off) {
+      rules.remove('$chat');
+    } else {
+      rules['$chat'] = mode.name;
+    }
+    final knowledge = Map<String, dynamic>.from(
+      t.values['knowledge'] as Map? ?? {},
+    );
+    if (mode == SmartReplyBehavior.off) {
+      knowledge.remove('$chat');
+    } else {
+      knowledge['$chat'] = documents.toList();
+    }
+    final texts = Map<String, dynamic>.from(
+      t.values['fixedTexts'] as Map? ?? {},
+    );
+    if (mode == SmartReplyBehavior.fixed) {
+      final text = fixed.trim();
+      if (text.isEmpty ||
+          text.length > 500 ||
+          AiSafety.isSensitive(text) ||
+          KeywordBlocker.shared.matches(text))
+        throw ArgumentError('invalid_fixed_text');
+      texts['$chat'] = text;
+      knowledge.remove('$chat');
+    } else {
+      texts.remove('$chat');
+    }
+    // Previous versions bound model rules to an expiring group of authors.
+    // A broader mode must be chosen in this chat before sending anything.
+    final legacy = Map<String, dynamic>.from(
+      t.values['replyRevisions'] as Map? ?? {},
+    )..remove('$chat');
+    await t.write({
+      'replyRevisions': legacy.isEmpty ? null : legacy,
+      'rules': rules,
+      'knowledge': knowledge,
+      'fixedTexts': texts,
+      if (mode == SmartReplyBehavior.auto || mode == SmartReplyBehavior.suggest)
+        'auto': true,
+    });
+  }
+
   String get tone => _tone;
   SmartReplyMode get mode => _mode;
   KnowledgeBaseStore get knowledgeBase => _knowledgeBase;
@@ -172,8 +382,8 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
     _mode = value == SmartReplyBehavior.auto
         ? SmartReplyMode.auto
         : SmartReplyMode.suggest;
-    _prefs.setBool(_enabledKey, _enabled);
-    _prefs.setString(_modeKey, _mode.name);
+    _prefs.setBool(accountScope.key(_enabledKey), _enabled);
+    _prefs.setString(accountScope.key(_modeKey), _mode.name);
     _invalidateWork();
   }
 
@@ -181,14 +391,15 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
     if (_enabled == value) return;
     _enabled = value;
     _invalidateWork();
-    _prefs.setBool(_enabledKey, value);
+    _prefs.setBool(accountScope.key(_enabledKey), value);
     notifyListeners();
   }
 
   set tone(String value) {
     if (_tone == value) return;
     _tone = value;
-    _prefs.setString(_toneKey, value);
+    _prefs.setString(accountScope.key(_toneKey), value);
+    _invalidateWork();
     notifyListeners();
   }
 
@@ -196,7 +407,7 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
     if (_mode == value) return;
     _mode = value;
     _invalidateWork();
-    _prefs.setString(_modeKey, value.name);
+    _prefs.setString(accountScope.key(_modeKey), value.name);
     notifyListeners();
   }
 
@@ -204,7 +415,11 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
       _suggestions[chatId] ?? const [];
 
   void clearSuggestions(int chatId) {
-    if (_suggestions.remove(chatId) == null) return;
+    final removed = _suggestions.remove(chatId);
+    if (removed == null) return;
+    for (final row in removed) {
+      _expiry.remove(row)?.cancel();
+    }
     notifyListeners();
   }
 
@@ -215,7 +430,7 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
       clientId: suggestion.clientId,
       generation: suggestion.generation,
     );
-    if (!_owns(owner) || !_enabled) return false;
+    if (integrated || !_owns(owner) || !enabled) return false;
     try {
       await _runtime.query({
         '@type': 'sendMessage',
@@ -248,7 +463,9 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
   bool? preferenceFor(int chatId) => _chatPrefs[chatId];
 
   /// Defaults to ON for all private chats unless the user opted out.
-  bool isChatEnabled(int chatId) => _chatPrefs[chatId] != false;
+  bool isChatEnabled(int chatId) => integrated
+      ? behaviorFor(chatId) != SmartReplyBehavior.off
+      : _chatPrefs[chatId] != false;
 
   bool hasPreference(int chatId) => _chatPrefs.containsKey(chatId);
 
@@ -316,6 +533,7 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
   @override
   void dispose() {
     _disposed = true;
+    _knowledgeBase.removeListener(_invalidateWork);
     _summary.removeListener(_onAiConfigurationChanged);
     stop();
     super.dispose();
@@ -323,10 +541,19 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
 
   void _invalidateWork() {
     _generation++;
+    for (final timer in _expiry.values) {
+      timer.cancel();
+    }
+    _expiry.clear();
+    _issues.clear();
     _suggestions.clear();
     _gateCache.clear();
     _handledMessageIds.clear();
     _lastReplyAt.clear();
+    for (final timer in _pending.values) {
+      timer.cancel();
+    }
+    _pending.clear();
     _busyChats.clear();
     if (!_disposed) notifyListeners();
   }
@@ -345,16 +572,44 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
 
   void _onUpdate(Map<String, dynamic> update) {
     if (update.type != 'updateNewMessage') return;
-    if (!_enabled || !_summary.isConfigured) return;
     final raw = update.obj('message');
     if (raw == null) return;
     final chatId = raw.int64('chat_id');
-    if (chatId != null) {
-      final message = TDParse.message(raw);
-      if (message != null && message.isOutgoing) {
-        // User sent their own message — dismiss any pending suggestion.
-        clearSuggestions(chatId);
+    if (chatId == null || !_runs(chatId)) return;
+    if (raw.boolean('is_outgoing') == true) {
+      if (integrated) {
+        _pending.remove(chatId)?.cancel();
+        _busyChats.remove(chatId);
+        _setIssue(chatId, null);
+        _lastReplyAt[chatId] = DateTime.now();
       }
+      clearSuggestions(chatId);
+      return;
+    }
+    if (integrated) {
+      if (!fresh(raw.integer('date') ?? 0)) return;
+      // Plain group chatter must never displace a pending mention.
+      if (chatId < 0 && raw.obj('reply_to') == null) {
+        final content = raw.obj('content');
+        final text = content?.obj('text') ?? content?.obj('caption');
+        if (text
+                ?.objects('entities')
+                ?.any(
+                  (e) => const {
+                    'textEntityTypeMention',
+                    'textEntityTypeMentionName',
+                  }.contains(e.obj('type')?.type),
+                ) !=
+            true)
+          return;
+      }
+      // Coalesce bursts. An outgoing message during the delay cancels the reply.
+      _pending.remove(chatId)?.cancel();
+      _pending[chatId] = Timer(const Duration(milliseconds: 850), () {
+        _pending.remove(chatId);
+        if (_runs(chatId)) unawaited(_handleNewMessage(raw));
+      });
+      return;
     }
     unawaited(_handleNewMessage(raw));
   }
@@ -376,9 +631,30 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
     final key = '$chatId:${message.id}';
     if (_handledMessageIds.contains(key) || !isChatEnabled(chatId)) return;
     final last = _lastReplyAt[chatId];
-    if (last != null && DateTime.now().difference(last) < cooldown) return;
-    if (_busyChats.containsKey(chatId) || _inFlight >= maxInFlight) return;
-    final target = summaryLineForMessage(message).trim();
+    final fixed = integrated && behaviorFor(chatId) == SmartReplyBehavior.fixed;
+    final suggestOnly =
+        integrated && behaviorFor(chatId) == SmartReplyBehavior.suggest;
+    final purpose = fixed ? 'fixed' : 'chat_reply';
+    final interval = fixed ? const Duration(minutes: 10) : cooldown;
+    if (last != null && DateTime.now().difference(last) < interval) return;
+    if (_busyChats.containsKey(chatId)) {
+      return;
+    }
+    if (_inFlight >= maxInFlight) return;
+    final topic = topicOf(raw);
+    final source = Evidence.live(chatId, topic, '', message);
+    if (integrated &&
+        (!liveAiEligible(message) ||
+            !fresh(message.date) ||
+            raw['forward_info'] != null ||
+            (raw.int64('via_bot_user_id') ?? 0) != 0 ||
+            AiSafety.isSensitive(bodyOf(message)))) {
+      _setIssue(chatId, 'excluded');
+      return;
+    }
+    final target = integrated
+        ? bodyOf(message)
+        : summaryLineForMessage(message).trim();
     if (target.isEmpty ||
         target.startsWith('[') ||
         KeywordBlocker.shared.matches(target))
@@ -391,40 +667,117 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
     _handledMessageIds.add(key);
     if (_handledMessageIds.length > 400)
       _handledMessageIds.remove(_handledMessageIds.first);
+    var stage = 'device';
     try {
-      final gate = await _resolveGate(chatId, owner);
-      if (!_owns(owner) || !gate.eligible) return;
-      final contextLines = await _recentContext(
-        chatId,
-        excludeId: message.id,
-        owner: owner,
-      );
-      if (!_owns(owner)) return;
-      final kb = await _knowledgeBase.buildContextSnippet(target);
-      if (!_owns(owner)) return;
-      final reply = replyGenerator != null
-          ? await replyGenerator!(target, contextLines)
-          : await SmartReplyApi.generate(
-              controller: _summary,
-              languageCode: summaryUiLanguageCode(),
-              targetMessage: target,
-              contextLines: contextLines,
-              chatTitle: gate.title,
-              senderName: message.senderName,
-              customTone: _tone,
-              knowledgeSnippet: kb,
-            );
-      if (!_owns(owner) || !_enabled || !isChatEnabled(chatId)) return;
+      bool valid() =>
+          _owns(owner) &&
+          _runs(chatId) &&
+          identical(_busyChats[chatId], token) &&
+          (!integrated ||
+              (fresh(message.date) &&
+                  source.autoDeleteAt?.isAfter(DateTime.now()) != false));
+      int? version;
+      if (integrated) {
+        if (!await _directed(raw, owner, chatId) || !valid()) return;
+        _setIssue(chatId, 'checking');
+        if (!suggestOnly) {
+          final claim = await coordinate(
+            'claim',
+            chat: chatId,
+            topic: topic,
+            message: message.id,
+            purpose: purpose,
+            version: _summary.telegram.deviceVersion,
+          );
+          version = claim['version'] as int;
+          if (version != _summary.telegram.deviceVersion || !valid()) return;
+        }
+        if (!fixed &&
+            (!await _verifyTarget(source, owner.clientId) || !valid())) {
+          if (valid()) _setIssue(chatId, 'source');
+          return;
+        }
+      }
+      stage = 'model';
+      String reply;
+      if (fixed) {
+        reply = fixedText(chatId);
+      } else {
+        final gate = integrated
+            ? _ChatGateCache(eligible: true, title: '', at: DateTime.now())
+            : await _resolveGate(chatId, owner);
+        if (!_owns(owner) || !gate.eligible) return;
+        final contextLines = integrated
+            ? <String>[]
+            : await _recentContext(chatId, excludeId: message.id, owner: owner);
+        if (!_owns(owner)) return;
+        final kb = await _knowledgeBase.buildContextSnippet(
+          target,
+          include: integrated ? documentsFor(chatId) : null,
+        );
+        if (!valid() || AiSafety.isSensitive(kb) || AiSafety.isSensitive(_tone))
+          return;
+
+        _setIssue(chatId, 'generating');
+        reply = replyGenerator != null
+            ? await replyGenerator!(target, contextLines)
+            : await SmartReplyApi.generate(
+                controller: _summary,
+                languageCode: summaryUiLanguageCode(),
+                targetMessage: target,
+                contextLines: contextLines,
+                chatTitle: gate.title,
+                senderName: integrated ? '' : message.senderName,
+                customTone: _tone,
+                knowledgeSnippet: kb,
+              );
+      }
+      if (!valid() || !isChatEnabled(chatId)) return;
+      if (fixed) {
+        final current = await _query(owner, {
+          '@type': 'getMessage',
+          'chat_id': chatId,
+          'message_id': message.id,
+        });
+        final latest = TDParse.message(current);
+        if (!valid() ||
+            latest == null ||
+            !liveAiEligible(latest) ||
+            current.int64('chat_id') != chatId ||
+            latest.isOutgoing ||
+            sourceDigest(latest) != source.digest ||
+            topicOf(current) != topic ||
+            current['forward_info'] != null ||
+            current.obj('sender_id')?.int64('user_id') !=
+                raw.obj('sender_id')?.int64('user_id') ||
+            !await _directed(current, owner, chatId) ||
+            !valid())
+          return;
+      }
+      if (integrated &&
+          !fixed &&
+          (!await _verifyTarget(source, owner.clientId) ||
+              !valid() ||
+              !await _directed(raw, owner, chatId) ||
+              !valid()))
+        return;
       final text = reply.trim();
       if (text.isEmpty) return;
-      if (_mode == SmartReplyMode.suggest) {
+      if (integrated &&
+          (text.length > 3000 ||
+              AiSafety.isSensitive(text) ||
+              KeywordBlocker.shared.matches(text)))
+        return;
+      if (behaviorFor(chatId) == SmartReplyBehavior.suggest) {
         final list = [
           ..._suggestions[chatId] ?? const <SmartReplySuggestion>[],
         ];
         list.add(
           SmartReplySuggestion(
             chatId: chatId,
+            topic: topic,
             replyText: text,
+            source: source,
             replyToMessageId: message.id,
             at: DateTime.now(),
             accountSlot: owner.slot,
@@ -432,13 +785,52 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
             generation: owner.generation,
           ),
         );
-        if (list.length > 3) list.removeAt(0);
+        if (integrated) {
+          // A new suggestion supersedes only the same topic. Expiry matches
+          // the source freshness check used by the composer.
+          final suggestion = list.last;
+          list.removeWhere((old) {
+            if (old == suggestion || old.topic != topic) return false;
+            _expiry.remove(old)?.cancel();
+            return true;
+          });
+          final freshness = DateTime.fromMillisecondsSinceEpoch(
+            (message.date + 120) * 1000,
+          );
+          final expiry = source.autoDeleteAt;
+          final until = expiry != null && expiry.isBefore(freshness)
+              ? expiry
+              : freshness;
+          _expiry[suggestion] = Timer(
+            until.difference(DateTime.now()),
+            () => dismissSuggestion(suggestion),
+          );
+          _lastReplyAt[chatId] = DateTime.now();
+          _issues.remove(chatId);
+        }
+        if (list.length > 3) _expiry.remove(list.removeAt(0))?.cancel();
         _suggestions[chatId] = list;
         notifyListeners();
         return;
       }
-      await _query(owner, {
+      if (integrated) {
+        stage = 'device';
+        await coordinate(
+          'send',
+          chat: chatId,
+          topic: topic,
+          message: message.id,
+          purpose: purpose,
+          version: version,
+        );
+        if (!valid()) return;
+      }
+      _setIssue(chatId, 'sending');
+      stage = 'delivery';
+      final sent = await _query(owner, {
         '@type': 'sendMessage',
+        if (integrated && raw.obj('topic_id') != null)
+          'topic_id': raw.obj('topic_id'),
         'chat_id': chatId,
         'input_message_content': {
           '@type': 'inputMessageText',
@@ -453,14 +845,106 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
           'message_id': message.id,
         },
       });
-      if (_owns(owner)) _lastReplyAt[chatId] = DateTime.now();
+      if (sent.type == 'error') throw StateError('delivery_failed');
+      if (_owns(owner)) {
+        _lastReplyAt[chatId] = DateTime.now();
+        if (_issues.remove(chatId) != null) notifyListeners();
+      }
     } catch (e) {
-      if (_owns(owner)) _handledMessageIds.remove(key);
+      if (_owns(owner)) {
+        _handledMessageIds.remove(key);
+        if (integrated && identical(_busyChats[chatId], token)) {
+          // Never persist or display upstream exception text or chat content.
+          _issues[chatId] = e is AiCompletionsException ? e.message : stage;
+          notifyListeners();
+        }
+      }
       debugPrint('SmartReply failed: ${e.runtimeType}');
     } finally {
-      if (identical(_busyChats[chatId], token)) _busyChats.remove(chatId);
+      if (identical(_busyChats[chatId], token)) {
+        _busyChats.remove(chatId);
+        if (const {
+          'checking',
+          'generating',
+          'sending',
+        }.contains(issueFor(chatId))) {
+          _setIssue(chatId, 'excluded');
+        }
+      }
       _inFlight--;
     }
+  }
+
+  static bool fresh(int date) {
+    final age = DateTime.now().millisecondsSinceEpoch ~/ 1000 - date;
+    return age >= -5 && age < 120;
+  }
+
+  static bool mentioned(
+    Map<String, dynamic> formatted,
+    int me,
+    Set<String> handles,
+  ) {
+    final text = formatted.str('text') ?? '';
+    for (final entity
+        in formatted.objects('entities') ?? <Map<String, dynamic>>[]) {
+      final type = entity.obj('type');
+      final start = entity.integer('offset') ?? -1,
+          length = entity.integer('length') ?? 0;
+      if (start < 0 || length < 1 || start + length > text.length) continue;
+      if (type?.type == 'textEntityTypeMentionName' &&
+          type?.int64('user_id') == me)
+        return true;
+      if (type?.type == 'textEntityTypeMention' &&
+          handles.contains(text.substring(start, start + length).toLowerCase()))
+        return true;
+    }
+    return false;
+  }
+
+  Future<bool> _directed(
+    Map<String, dynamic> raw,
+    _ReplyOwner owner,
+    int chatId,
+  ) async {
+    final sender = raw.obj('sender_id')?.int64('user_id');
+    if (sender == null || sender <= 0) return false;
+    final chat = await _query(owner, {'@type': 'getChat', 'chat_id': chatId});
+    final type = chat.obj('type');
+    if (chat.boolean('has_protected_content') == true || type == null)
+      return false;
+    final self = await _query(owner, {'@type': 'getMe'});
+    final me = self.int64('id');
+    if (me == null || sender == me) return false;
+    final user = await _query(owner, {'@type': 'getUser', 'user_id': sender});
+    if (user.obj('type')?.type != 'userTypeRegular') return false;
+    if (type.type == 'chatTypePrivate') return type.int64('user_id') == sender;
+    if (type.type != 'chatTypeBasicGroup' &&
+        !(type.type == 'chatTypeSupergroup' &&
+            type.boolean('is_channel') == false))
+      return false;
+    final names = self.obj('usernames')?['active_usernames'];
+    final content = raw.obj('content');
+    final text = content?.obj('text') ?? content?.obj('caption');
+    if (text != null &&
+        mentioned(text, me, {
+          if (names is List)
+            for (final n in names) '@$n'.toLowerCase(),
+        }))
+      return true;
+    final reply = raw.obj('reply_to');
+    if (reply == null ||
+        reply.type != 'messageReplyToMessage' ||
+        ![0, chatId].contains(reply.int64('chat_id') ?? 0))
+      return false;
+    final original = await _query(owner, {
+      '@type': 'getMessage',
+      'chat_id': chatId,
+      'message_id': reply.int64('message_id'),
+    });
+    return original.int64('chat_id') == chatId &&
+        original.obj('sender_id')?.int64('user_id') == me &&
+        topicOf(original) == topicOf(raw);
   }
 
   Future<_ChatGateCache> _resolveGate(int chatId, _ReplyOwner owner) async {

@@ -85,6 +85,7 @@ void main() {
     expect(const SettingsRouteData().location, '/app/settings');
     expect(const ArchivedRouteData().location, '/app/archived');
     expect(const SavedRouteData().location, '/app/saved');
+    expect(const AiClientRouteData().location, '/app/ai');
   });
 
   test('static router branch order is independent from visible shortcuts', () {
@@ -98,6 +99,7 @@ void main() {
       BottomTabIds.settings,
       BottomTabIds.archived,
       BottomTabIds.saved,
+      BottomTabIds.aiClient,
     ]);
     for (var index = 0; index < BottomTabIds.branchOrder.length; index++) {
       final id = BottomTabIds.branchOrder[index];
@@ -134,6 +136,7 @@ void main() {
       BottomTabIds.settings: const SettingsRouteData().location,
       BottomTabIds.archived: const ArchivedRouteData().location,
       BottomTabIds.saved: const SavedRouteData().location,
+      BottomTabIds.aiClient: const AiClientRouteData().location,
     };
     expect(locations.keys, orderedEquals(BottomTabIds.branchOrder));
     expect(locations[BottomTabIds.settings], '/app/settings');
@@ -538,6 +541,7 @@ void main() {
       BottomTabIds.settings: const SettingsRouteData().location,
       BottomTabIds.archived: const ArchivedRouteData().location,
       BottomTabIds.saved: const SavedRouteData().location,
+      BottomTabIds.aiClient: const AiClientRouteData().location,
     };
     for (final entry in roots.entries) {
       expect(NavoRouter.pageScopeForPath(entry.value), entry.key);

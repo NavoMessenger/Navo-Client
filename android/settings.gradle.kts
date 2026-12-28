@@ -78,3 +78,62 @@ dependencyResolutionManagement {
         }
     }
 }
+
+// flutter_inappwebview_android 1.1.3 still references an R8 template removed
+// in AGP 9. Stage only this module in the project cache. Shared pub packages
+// must stay untouched for other Flutter projects.
+findProject(":flutter_inappwebview_android")?.let { plugin ->
+    val source = plugin.projectDir
+    val script = File(source, "build.gradle")
+    if (script.isFile && script.readText().contains("proguard-android.txt")) {
+        val local = file("../.dart_tool/navo-android-plugins/${plugin.name}")
+        local.mkdirs()
+        val target = File(local, "build.gradle")
+        val updated = script.readText().replace("proguard-android.txt", "proguard-android-optimize.txt")
+        if (!target.isFile || target.readText() != updated) target.writeText(updated)
+        val files = (File(source, "src").walkTopDown().filter { it.isFile } +
+            File(source, "proguard-rules.pro")).associateBy { it.relativeTo(source) }
+        File(local, "src").walkBottomUp().filter { it.isFile && it.relativeTo(local) !in files }
+            .forEach { it.delete() }
+        for ((relative, input) in files) {
+            val copy = File(local, relative.path)
+            if (!copy.isFile || java.nio.file.Files.mismatch(input.toPath(), copy.toPath()) != -1L) {
+                input.copyTo(copy, overwrite = true)
+            }
+        }
+        plugin.projectDir = local
+    }
+}
+
+// CargoKit in these pinned plugins uses Project.exec, removed by Gradle 9.
+// Stage the native source together with its relative toolchain paths.
+for (name in listOf("irondash_engine_context", "super_native_extensions")) {
+    val plugin = findProject(":$name") ?: continue
+    val origin = plugin.projectDir.parentFile
+    val script = File(origin, "cargokit/gradle/plugin.gradle")
+    if (!script.isFile || !script.readText().contains("project.exec {")) continue
+    val local = file("../.dart_tool/navo-android-plugins/$name")
+    val roots = listOf("android", "rust", "cargokit")
+    val sources = roots.asSequence().flatMap { folder ->
+        File(origin, folder).walkTopDown().onEnter {
+            it.name !in listOf("build", ".dart_tool", ".gradle", "target", ".cxx")
+        }.filter { it.isFile }
+    }.associateBy { it.relativeTo(origin) }
+    for ((relative, input) in sources) {
+        val target = File(local, relative.path)
+        if (input == script) {
+            val updated = input.readText().replace(
+                "abstract class CargoKitBuildTask extends DefaultTask {",
+                "abstract class CargoKitBuildTask extends DefaultTask {\n" +
+                    "    @javax.inject.Inject abstract org.gradle.process.ExecOperations getExecOperations()"
+            ).replace("project.exec {", "execOperations.exec {")
+            if (!target.isFile || target.readText() != updated) {
+                target.parentFile.mkdirs()
+                target.writeText(updated)
+            }
+        } else if (!target.isFile || java.nio.file.Files.mismatch(input.toPath(), target.toPath()) != -1L) {
+            input.copyTo(target, overwrite = true)
+        }
+    }
+    plugin.projectDir = File(local, "android")
+}

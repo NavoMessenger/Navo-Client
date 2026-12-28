@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:Kelivo/core/models/media_creation.dart'
+    show RecentImageSource, CreationModelSlot;
+import 'package:Kelivo/utils/sandbox_path_resolver.dart';
 import 'package:crypto/crypto.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart';
@@ -11,6 +14,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../ai/ai_gateway.dart';
+import '../ai/telegram/preferences.dart';
+import '../ai/telegram/runtime.dart';
+import '../ai/telegram/settings.dart';
 import '../app/navo_router.dart';
 import '../auth/account_store.dart';
 import '../chat/link_handler.dart';
@@ -30,6 +37,7 @@ import '../profile/peer_profile/profile_collectible_grid.dart';
 import '../resource/owner_binding_sheet.dart';
 import '../resource/owner_session_store.dart';
 import '../resource/resource_controller.dart';
+import '../summary/summary_controller.dart';
 import '../summary/summary_share_card.dart';
 import '../tdlib/chat_membership.dart';
 import '../tdlib/json_helpers.dart';
@@ -39,6 +47,8 @@ import '../theme/app_theme.dart';
 import '../theme/chat_wallpaper.dart';
 import '../theme/glass_surface_style.dart';
 import 'badge_account.dart';
+import 'badge_ai_session.dart';
+import 'badge_creation.dart';
 import 'badge_nft_notices.dart';
 import 'badge_ton.dart';
 import 'community_badge_card.dart';
@@ -58,12 +68,14 @@ import 'community_passport_api.dart';
 part 'badge_center.dart';
 part 'badge_earnings.dart';
 part 'badge_transfers.dart';
+part 'badge_studio_services.dart';
 part 'badge_wallet_panel.dart';
 
 class CommunityBadgeStudioView extends StatefulWidget {
   const CommunityBadgeStudioView({
     super.key,
     required this.account,
+    this.services = const BadgeStudioServices(),
     this.nextEdition,
     this.onDraftChanged,
     this.onReloadRequired,
@@ -73,6 +85,7 @@ class CommunityBadgeStudioView extends StatefulWidget {
     required this.isChannel,
   });
 
+  final BadgeStudioServices services;
   final BadgeAccount account;
   final CommunityBadgeCampaign? nextEdition;
   final ValueChanged<DateTime?>? onDraftChanged;
@@ -155,6 +168,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         utf8.encode(
           jsonEncode([
             _generationBrief,
+            _communityElements.text.trim(),
             _communityImage?.digest,
             _mood,
             _material,
@@ -211,7 +225,10 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _setPurposeTemplate(CommunityBadgePurpose.event);
+    _ai = widget.services.assistant(
+      widget.account,
+      context.read<SummaryController>(),
+    );
     for (final controller in [
       _title,
       _tagline,
@@ -235,6 +252,8 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
   void dispose() {
     _operation++;
     WidgetsBinding.instance.removeObserver(this);
+    _ai.dispose();
+    _instruction.dispose();
     _previewText.dispose();
     _title.dispose();
     _tagline.dispose();
@@ -257,16 +276,515 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
     }
   }
 
-  Future<void> _generateArtwork() async {
+  late final BadgeAiSession _ai;
+  BadgeModels? _models;
+  final _instruction = TextEditingController();
+  BadgeChangeHistory _history = BadgeChangeHistory();
+  bool _editing = false, _reviewAudience = false, _restored = false;
+  String? _aiError;
+  String? _designPrompt, _designInput;
+  String? _pendingSignature;
+  CommunityBadgeReference? _pendingArt;
+  bool _pendingReplacement = false;
+
+  BadgeFields get _values => {
+    BadgeStudioField.title: _title.text,
+    BadgeStudioField.tagline: _tagline.text,
+    BadgeStudioField.supply: _supply,
+    BadgeStudioField.expiry: _expiresDays,
+    BadgeStudioField.distribution: _isTargeted,
+    BadgeStudioField.theme: _theme,
+  };
+
+  bool _current(int operation) =>
+      mounted &&
+      operation == _operation &&
+      widget.account.valid &&
+      !_draftSaveBlocked &&
+      !_pendingIssue &&
+      !_leaving;
+
+  String _fieldLabel(BadgeStudioField field) => switch (field) {
+    BadgeStudioField.title => AppStrings.t(
+      AppStringKeys.communityPassportBadgeName,
+    ),
+    BadgeStudioField.tagline => AppStrings.t(
+      AppStringKeys.communityPassportTagline,
+    ),
+    BadgeStudioField.supply => AppStrings.t(
+      AppStringKeys.communityPassportSupply,
+    ),
+    BadgeStudioField.expiry => AppStrings.t(
+      AppStringKeys.communityPassportExpiry,
+    ),
+    BadgeStudioField.distribution => tgText('领取方式', 'Claim method'),
+    BadgeStudioField.theme => AppStrings.t(
+      AppStringKeys.communityPassportStyle,
+    ),
+    BadgeStudioField.brief => tgText('设计描述', 'Design'),
+  };
+
+  void _manual(BadgeStudioField field) {
+    _edits.mark(field);
+    _history.manual(field);
+    if (field == BadgeStudioField.distribution) _reviewAudience = false;
+  }
+
+  void _write(BadgeFields fields) {
+    for (final entry in fields.entries) {
+      final value = entry.value;
+      switch (entry.key) {
+        case BadgeStudioField.title:
+          _title.text = value as String;
+        case BadgeStudioField.tagline:
+          _tagline.text = value as String;
+        case BadgeStudioField.supply:
+          _supply = value as int;
+        case BadgeStudioField.expiry:
+          _expiresDays = value as int;
+        case BadgeStudioField.distribution:
+          _isTargeted = value as bool;
+          if (_isTargeted) _promote = false;
+          _reviewAudience = false;
+        case BadgeStudioField.theme:
+          _theme = value as CommunityBadgeTheme;
+        case BadgeStudioField.brief:
+          break;
+      }
+    }
+    _scheduleDraftSave();
+  }
+
+  String _explain(Object e) {
+    if (e is CommunityPassportException) return _friendlyError(e);
+    if (e is FormatException) {
+      return switch (e.message) {
+        'supply' => tgText(
+          '请把发行数量设为 10 到 100000 枚。',
+          'Choose a supply of 10 to 100,000.',
+        ),
+        'expiry' || 'expires_days' => tgText(
+          '请填写有效天数或选择不限期。',
+          'Choose valid days or no expiry.',
+        ),
+        'empty_edit' => tgText(
+          '请说明要改的内容，例如「简介再短一点」。',
+          'Specify a change, such as “Shorten the description”.',
+        ),
+        _ => tgText(
+          'AI 返回的内容不完整，请调整描述或重试。',
+          'Incomplete AI response. Rephrase or retry.',
+        ),
+      };
+    }
+    if (e is StateError) {
+      if (e.message == 'ai_paused') {
+        return tgText(
+          'AI 请求已暂停。请在 AI 助手中恢复，或使用已有图片。',
+          'AI is paused. Resume in the assistant or use existing artwork.',
+        );
+      }
+      if (e.message == 'model_changed') {
+        return tgText(
+          '模型已变化，请核对后重试。',
+          'Model changed. Check your selection and retry.',
+        );
+      }
+      if ([
+        'ai_in_use',
+        'stale_ai_session',
+        'ai_locked',
+        'ai_not_ready',
+      ].contains(e.message)) {
+        return tgText(
+          '当前账号的 AI 会话不可用，请稍后重试或手动编辑。',
+          'AI session unavailable for this account. Retry or edit manually.',
+        );
+      }
+    }
+    if (e is AiGatewayException &&
+        [AiErrorKind.auth, AiErrorKind.quota].contains(e.kind)) {
+      return tgText(
+        '请检查 AI 助手中的模型授权和可用额度。',
+        'Check model access and quota in the assistant.',
+      );
+    }
+    return tgText(
+      '请求未完成，已保留当前内容。请检查模型或网络后重试。',
+      'Request failed. Your work is kept. Check the model or connection.',
+    );
+  }
+
+  Future<void> _refreshModels() async {
+    final op = _operation;
+    try {
+      final models = await _ai.models();
+      if (_current(op)) setState(() => _models = models);
+    } catch (_) {
+      // Manual imports and draft recovery must work without a model.
+      if (_current(op)) setState(() => _models = null);
+    }
+  }
+
+  Future<void> _configure(bool image) async {
+    final op = _operation;
+    try {
+      final openProviders = await _ai.use((session, settings, s) async {
+        final texts = TelegramRuntime.choices(settings);
+        final pictures = BadgeAiSession.images(settings);
+        if (!_current(op)) return false;
+        final index = await showGlassSheet<int>(
+          context: context,
+          useSafeArea: true,
+          showDragHandle: true,
+          builder: (ctx) => ListView(
+            shrinkWrap: true,
+            children: [
+              ListTile(
+                title: Text(
+                  image
+                      ? tgText('选择图像模型', 'Choose image model')
+                      : tgText('选择徽章文字模型', 'Choose badge text model'),
+                ),
+                subtitle: Text(
+                  '${widget.account.name} · ${image ? tgText("AI 助手默认生图模型", "Assistant image default") : tgText("选择后启用 AI 文字助手", "Choosing enables text assistance")}',
+                ),
+              ),
+              if (image)
+                for (final (i, m) in pictures.indexed)
+                  ListTile(
+                    title: Text(m.spec.id),
+                    subtitle: Text(m.provider.name),
+                    onTap: () => Navigator.pop(ctx, i),
+                  )
+              else
+                for (final (i, m) in texts.indexed)
+                  ListTile(
+                    title: Text(m.id),
+                    subtitle: Text(m.label),
+                    onTap: () => Navigator.pop(ctx, i),
+                  ),
+              ListTile(
+                leading: const Icon(Icons.settings_outlined),
+                title: Text(tgText('配置 AI 服务商', 'Configure AI providers')),
+                onTap: () => Navigator.pop(ctx, -1),
+              ),
+            ],
+          ),
+        );
+        if (index == null || !_current(op)) return false;
+        session.access.check();
+        if (index < 0) return true;
+        if (image) {
+          final m = pictures[index];
+          await settings.setCreationModel(CreationModelSlot.image, (
+            providerKey: m.provider.id,
+            modelId: m.spec.id,
+          ));
+        } else {
+          final m = texts[index];
+          if (s.telegram.defaultModel == null) await s.telegram.select(m);
+          session.access.check();
+          if (!_current(op)) return false;
+          await s.telegram.select(m, task: TelegramTask.badge);
+          session.access.check();
+          if (_current(op)) s.enabled = true;
+        }
+        return false;
+      });
+      if (!_current(op)) return;
+      if (openProviders) {
+        final owner = await _ai.owner();
+        if (!mounted || !_current(op)) return;
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) =>
+                BadgeProviderPage(owner: owner, account: widget.account),
+          ),
+        );
+        if (!_current(op)) return;
+        await _configure(image);
+        return;
+      }
+      await _refreshModels();
+      if (_current(op)) setState(() => _aiError = null);
+    } catch (e) {
+      if (_current(op)) setState(() => _aiError = _explain(e));
+    }
+  }
+
+  Future<BadgeModels?> _checkedModels({
+    required bool text,
+    required bool image,
+  }) async {
+    final op = _operation;
+    final shown = _models;
+    final now = await _ai.models();
+    if (!_current(op)) return null;
+    setState(() => _models = now);
+    if (image && now.image == null || text && now.text == null) {
+      await _configure(image && now.image == null);
+      return null;
+    }
+    if (shown == null || !now.sameAs(shown)) throw StateError('model_changed');
+    return now;
+  }
+
+  Future<bool> _confirmPublic() => confirmDialog(
+    context,
+    title: tgText('改为公开领取？', 'Allow all members to claim?'),
+    message: tgText(
+      '包括新加入的成员都可以领取，不再限于指定账号。',
+      'All community members, including new members, will be eligible.',
+    ),
+    confirmText: AppStrings.t('badgeDistribution_public'),
+  );
+
+  Future<void> _editWithAi() async {
+    final request = _instruction.text.trim();
+    if (_busy ||
+        _editing ||
+        request.isEmpty ||
+        !_ready ||
+        _draftSaveBlocked ||
+        _pendingIssue) {
+      return;
+    }
+    final op = ++_operation;
+    final versions = _history.snapshot();
+    final artAtStart = _selectedArtwork;
+    final designAtStart = _artworkSignature;
+    final initial = _values;
+    setState(() {
+      _editing = true;
+      _aiError = null;
+    });
+    String? redraw;
+    try {
+      await _verifyCurrentOwner(_ownerId);
+      if (!_current(op)) return;
+      final models = await _checkedModels(text: true, image: false);
+      if (models == null || !_current(op)) return;
+      final proposal = await _ai.propose(
+        model: models.text!,
+        request: request,
+        create: false,
+        context: {
+          'current': {
+            for (final e in BadgeProposal.fieldNames.entries)
+              e.key: switch (e.value) {
+                BadgeStudioField.distribution =>
+                  initial[e.value] == true ? 'targeted' : 'public',
+                BadgeStudioField.theme =>
+                  (initial[e.value] as CommunityBadgeTheme).presetId,
+                _ => initial[e.value],
+              },
+          },
+        },
+      );
+      if (!_current(op)) return;
+      final fields = Map.of(proposal.fields);
+      if (_isTargeted &&
+          fields[BadgeStudioField.distribution] == false &&
+          _history.unchanged(versions, BadgeStudioField.distribution) &&
+          !await _confirmPublic()) {
+        fields.remove(BadgeStudioField.distribution);
+      }
+      if (!_current(op)) return;
+      final review =
+          proposal.reviewAudience &&
+          _history.unchanged(versions, BadgeStudioField.distribution);
+      final patch = _history.apply(_values, fields, versions);
+      if (proposal.art != null &&
+          identical(_selectedArtwork, artAtStart) &&
+          designAtStart == _artworkSignature) {
+        if (_seriesSource == null) {
+          redraw = proposal.art;
+        } else {
+          _aiError = tgText(
+            '续发沿用原图。请新建徽章来修改图案。',
+            'Editions reuse the original artwork. Start a new badge to redesign it.',
+          );
+        }
+      }
+      setState(() {
+        if (patch.isNotEmpty) _write(patch);
+        if (review) {
+          _reviewAudience = true;
+          _scheduleDraftSave();
+        }
+        if (patch.isEmpty && redraw == null) {
+          _aiError ??= tgText(
+            '没有可应用的修改，已保留手动编辑。',
+            'No applicable changes. Manual edits were kept.',
+          );
+        }
+        if (redraw == null &&
+            patch.isNotEmpty &&
+            _instruction.text.trim() == request) {
+          _instruction.clear();
+        }
+      });
+    } catch (e) {
+      if (_current(op)) setState(() => _aiError = _explain(e));
+    } finally {
+      if (mounted && op == _operation) setState(() => _editing = false);
+    }
+    if (redraw != null && _current(op)) {
+      await _generateArtwork(redraw: redraw);
+      if (mounted &&
+          _selectedArtwork != artAtStart &&
+          _instruction.text.trim() == request) {
+        _instruction.clear();
+      }
+    }
+  }
+
+  Future<CommunityBadgeReference?> _personalImage(
+    bool Function() current, {
+    String? redraw,
+  }) async {
+    final creating = !_ready && !_restored && _designInput != _artworkSignature;
+    final models = await _checkedModels(text: creating, image: true);
+    if (!current() || models == null) return null;
+    CommunityBadgeReference? reference = _communityImage;
+    if (redraw != null) {
+      final url = _selectedArtwork!.url;
+      final uri = Uri.parse(url);
+      if (uri.scheme != 'https') throw const FormatException('artwork');
+      final data = await NetworkAssetBundle(uri).load(url);
+      if (!current()) return null;
+      reference = await CommunityBadgeReference.prepare(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      );
+    }
+    if (!current()) return null;
+    if (!models.supports(reference == null ? 0 : 1)) {
+      if (!mounted) return null;
+      final choice = await showNavoGlassActionSheet<int>(
+        context: context,
+        title: tgText('模型不支持当前参考图设置', 'Incompatible reference settings'),
+        actions: [
+          NavoGlassAction(
+            label: tgText('切换图像模型', 'Switch image model'),
+            value: 0,
+          ),
+          if (reference != null && models.supports(0))
+            NavoGlassAction(
+              label: tgText('不发送图片，重新创作', 'Recreate without sending the image'),
+              value: 1,
+            ),
+        ],
+      );
+      if (!current() || choice == null) return null;
+      if (choice == 0) {
+        await _configure(true);
+        return null;
+      }
+      reference = null;
+    }
+    if (_ready) {
+      if (!mounted) return null;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          scrollable: true,
+          title: Text(tgText('重新设计图案', 'Redesign artwork')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (reference != null)
+                Image.memory(reference.bytes, width: 112, height: 112),
+              Text(
+                '${models.image}\n${redraw ?? _generationBrief}\n${reference == null ? tgText("仅发送描述，使用个人额度。", "Send the description using your quota.") : tgText("将发送上图和描述，使用个人额度。", "Send this image and description using your quota.")}',
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(MaterialLocalizations.of(ctx).cancelButtonLabel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(
+                reference == null
+                    ? tgText('重新创作', 'Redraw')
+                    : tgText('用此图修改', 'Edit with this image'),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !current()) return null;
+    }
+    if (creating) {
+      final proposal = await _ai.propose(
+        model: models.text!,
+        request: _creativeBrief.text.trim(),
+        create: true,
+        context: {'community': widget.title, 'purpose': _purpose.name},
+      );
+      if (!current()) return null;
+      final fields = Map.of(proposal.fields);
+      if (_isTargeted &&
+          fields[BadgeStudioField.distribution] == false &&
+          !await _confirmPublic()) {
+        fields.remove(BadgeStudioField.distribution);
+      }
+      if (!current()) return null;
+      setState(() {
+        _designInput = _artworkSignature;
+        _designPrompt = proposal.art;
+        _purpose = proposal.purpose!;
+        _history.recommended
+          ..clear()
+          ..addAll(proposal.recommended.where(fields.containsKey));
+        _write(fields);
+        _reviewAudience = proposal.reviewAudience;
+      });
+    }
+    final design =
+        redraw ??
+        (_designInput == _artworkSignature ? _designPrompt : null) ??
+        _generationBrief;
+    final prompt =
+        'Create one square collectible badge, centered, no lettering. $design. ${_communityElements.text.trim()}. ${_mood == "custom" ? _customMood.text : _mood}, ${_material == "custom" ? _customMaterial.text : _material}, ${_world == "custom" ? _customWorld.text : _world}.';
+    try {
+      return await _ai.draw(models.imageId!, prompt, reference);
+    } catch (e) {
+      if (current()) {
+        setState(
+          () => _aiError = tgText(
+            '图像请求未完成，可能已消耗额度。已保留文案，可以重试或使用已有图片。',
+            'Image request incomplete. Quota may have been used. Retry or use existing artwork.',
+          ),
+        );
+      }
+      return null;
+    }
+  }
+
+  Future<void> _generateArtwork({
+    CommunityBadgeReference? upload,
+    String? redraw,
+    bool retry = false,
+  }) async {
     final ownerId = _ownerId;
     if (_busy ||
-        _title.text.trim().isEmpty ||
+        _editing ||
+        _pendingIssue ||
+        _draftSaveBlocked ||
         ownerId == null ||
-        !_isCreativeBriefValid) {
+        retry && _pendingArt == null ||
+        !retry && upload == null && redraw == null && !_isCreativeBriefValid) {
       return;
     }
     FocusScope.of(context).unfocus();
-    setState(() => _generatingArtwork = true);
+    setState(() {
+      _generatingArtwork = true;
+      _aiError = null;
+    });
     final operation = ++_operation;
     final slot = widget.account.slot;
     final clientId = widget.account.client;
@@ -286,32 +804,104 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
           !badgeAccountCurrent(widget.account, slot, clientId)) {
         return;
       }
-      final signature = _artworkSignature;
+      final signature = retry ? _pendingSignature! : _artworkSignature;
+      bool current() =>
+          mounted &&
+          operation == _operation &&
+          badgeAccountCurrent(widget.account, slot, clientId) &&
+          _current(operation) &&
+          (retry || signature == _artworkSignature);
+      if (!mounted || !current()) return;
+      if (upload == null && !retry) {
+        try {
+          await widget.services.check(widget.chatId, ownerId);
+        } on CommunityPassportException catch (error) {
+          if (mounted && current()) showToast(context, _friendlyError(error));
+          return;
+        } catch (_) {
+          if (mounted && current()) {
+            showToast(
+              context,
+              tgText(
+                '未能验证社群所有权或上传服务，未调用图像模型。',
+                'Could not verify ownership or upload service. No image request was made.',
+              ),
+            );
+          }
+          return;
+        }
+        if (!current()) return;
+      }
+      final art = retry
+          ? _pendingArt
+          : upload ?? await _personalImage(current, redraw: redraw);
+      if (art == null || !current()) return;
+      if (!retry && _ready) {
+        if (!mounted) return;
+        final use = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            scrollable: true,
+            title: Text(tgText('选用新图案？', 'Use the new artwork?')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Image.network(
+                        _selectedArtwork!.url,
+                        height: 116,
+                        errorBuilder: (_, _, _) =>
+                            const Icon(Icons.broken_image_outlined),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(child: Image.memory(art.bytes, height: 116)),
+                  ],
+                ),
+                Text(
+                  tgText(
+                    '选用后保存到私有草稿。',
+                    'Your selection will be saved in the private draft.',
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(tgText('保留原图', 'Keep original')),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(tgText('使用新图', 'Use new artwork')),
+              ),
+            ],
+          ),
+        );
+        if (use != true || !current()) return;
+      }
+      if (art.digest != _pendingArt?.digest) _generationId = null;
+      _pendingArt = art;
+      _pendingSignature = signature;
+      _pendingReplacement = _ready;
       if (_generationSignature != signature) {
         _generationSignature = signature;
         _generationId = null;
       }
-      final job = await CommunityPassportApi.generateArtwork(
-        chatId: widget.chatId,
-        ownerTgUserId: ownerId,
-        idempotencyKey: _generationId ??= _newUuid(),
-        chatTitle: widget.title,
-        brief: _generationBrief,
-        communityImage: _communityImage?.dataUrl,
-        mood: _mood,
-        material: _material,
-        world: _world,
-        customMood: _mood == 'custom' ? _customMood.text.trim() : '',
-        customMaterial: _material == 'custom'
-            ? _customMaterial.text.trim()
-            : '',
-        customWorld: _world == 'custom' ? _customWorld.text.trim() : '',
+      final job = await widget.services.upload(
+        widget.chatId,
+        ownerId,
+        _generationId ??= _newUuid(),
+        art.dataUrl,
       );
       if (!mounted ||
           operation != _operation ||
           !badgeAccountCurrent(widget.account, slot, clientId)) {
         return;
       }
+      if (!current()) return;
       final result = BadgeArtworkSelection.fromJob(job, signature);
       if (result == null) {
         if (job.status == 'generating' || job.status == 'pending') {
@@ -321,7 +911,10 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       }
       setState(() {
         _generationId = null;
+        _pendingArt = null;
+        _pendingSignature = null;
         _selection = result;
+        _showArtEditorPanel = false;
         _showCreativeControls = false;
         _showArtworkOptions = false;
         _showIssueOptions = false;
@@ -333,7 +926,16 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
           error.code == 'generation_failed') {
         _generationId = null;
       }
-      if (mounted) showToast(context, _friendlyError(error));
+      if (_current(operation)) {
+        setState(
+          () => _aiError = _pendingArt != null
+              ? tgText(
+                  '图片上传未完成。可直接重试上传，无需重新生成。',
+                  'Upload incomplete. Retry without regenerating.',
+                )
+              : _explain(error),
+        );
+      }
     } finally {
       if (mounted && operation == _operation) {
         setState(() => _generatingArtwork = false);
@@ -375,10 +977,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         });
         return;
       }
-      final draft = await CommunityPassportApi.loadStudioDraft(
-        chatId: widget.chatId,
-        ownerTgUserId: ownerId,
-      );
+      final draft = await widget.services.load(widget.chatId, ownerId);
       final campaigns = draft?.payload['series_source_id'] == null
           ? const <CommunityBadgeCampaign>[]
           : await CommunityPassportApi.owned(
@@ -400,6 +999,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         _loadError = null;
         _loading = false;
       });
+      unawaited(_refreshModels());
       if (widget.nextEdition != null) {
         await _nextEdition(widget.nextEdition!);
       }
@@ -459,6 +1059,23 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
   void _restoreDraft(CommunityBadgeStudioDraft draft) {
     final value = draft.payload;
     _draftRevision = draft.revision;
+    _history = BadgeChangeHistory();
+    _restored =
+        value['assistant_version'] != 1 || value['preserve_settings'] == true;
+    _allowJoin = false;
+    _promote = false;
+    _joinLink = '';
+    _requestId = null;
+    _selection = null;
+    _reviewAudience = value['review_audience'] == true;
+    _designInput = value['design_input'] as String?;
+    _designPrompt = value['design_prompt'] as String?;
+    final recommendations = value['recommended'];
+    if (recommendations is List) {
+      _history.recommended.addAll(
+        BadgeStudioField.values.where((f) => recommendations.contains(f.name)),
+      );
+    }
     _edits.restore(value['edited_fields']);
     _creativeBrief.text = '${value['brief'] ?? ''}';
     _purpose = CommunityBadgePurpose.values.firstWhere(
@@ -511,10 +1128,17 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         );
       }
     }
-    _showArtworkOptions = !_isCreativeBriefValid;
+    _showArtworkOptions =
+        _communityImage != null || _communityElements.text.isNotEmpty;
   }
 
   Map<String, dynamic> _draftPayload() => {
+    'assistant_version': 1,
+    if (_restored) 'preserve_settings': true,
+    if (_designInput != null) 'design_input': _designInput,
+    if (_designPrompt != null) 'design_prompt': _designPrompt,
+    if (_reviewAudience) 'review_audience': true,
+    'recommended': _history.recommended.map((e) => e.name).toList(),
     'edited_fields': _edits.toJson(),
     if (_tonTestnet) 'ton_testnet': true,
     'artwork_signature': _selection?.signature,
@@ -570,12 +1194,12 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
     _savingDraft = true;
     _draftIdle = Completer<void>();
     try {
-      final saved = await CommunityPassportApi.saveStudioDraft(
-        chatId: widget.chatId,
-        ownerTgUserId: ownerId,
-        expectedRevision: _draftRevision,
-        step: _ready ? 1 : 0, // Older clients still display two steps.
-        payload: _draftPayload(),
+      final saved = await widget.services.save(
+        widget.chatId,
+        ownerId,
+        _draftRevision,
+        _ready ? 1 : 0,
+        _draftPayload(),
       );
       if (mounted) {
         widget.onDraftChanged?.call(saved.updatedAt.toLocal());
@@ -586,7 +1210,9 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       if (error.code == 'draft_conflict' && mounted) {
         widget.onReloadRequired?.call();
         if (_draftSaveBlocked) return;
-        _draftSaveBlocked = true;
+        setState(() {
+          _draftSaveBlocked = true;
+        });
         _saveDraftAgain = false;
         _saveTimer?.cancel();
         showToast(
@@ -607,6 +1233,18 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
 
   Future<void> _leave() async {
     if (_busy || _leaving) return;
+    if (_pendingArt != null &&
+        !await confirmDialog(
+          context,
+          title: AppStrings.t('badgeUnsaved'),
+          message: tgText(
+            '图片尚未上传，离开后需要重新选择或生成。',
+            'The image is not uploaded. Leaving discards this image.',
+          ),
+        )) {
+      return;
+    }
+    if (!mounted) return;
     if (!widget.account.valid) {
       if (!_dirty ||
           await confirmDialog(
@@ -650,6 +1288,51 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       if (mounted) showToast(context, _friendlyError(error));
     } finally {
       if (mounted) setState(() => _leaving = false);
+    }
+  }
+
+  Future<void> _reloadConflict() async {
+    if (_editing || _busy || _pendingIssue) return;
+    try {
+      final remote = await widget.services.load(
+        widget.chatId,
+        widget.account.userId,
+      );
+      if (!mounted || !widget.account.valid) return;
+      if (remote == null) {
+        showToast(context, tgText('远端草稿已删除', 'Remote draft removed'));
+        return;
+      }
+      if (!await confirmDialog(
+        context,
+        title: tgText('载入远端草稿？', 'Load remote draft?'),
+        message:
+            "${remote.payload['badge_title']} · ${remote.payload['supply']}\n${remote.payload['tagline']}\n${tgText('未保存的本地编辑将被替换。', 'Unsaved local edits will be replaced.')}",
+        confirmText: tgText('载入', 'Load'),
+      )) {
+        return;
+      }
+      if (!mounted) return;
+      final campaigns = remote.payload['series_source_id'] == null
+          ? const <CommunityBadgeCampaign>[]
+          : await CommunityPassportApi.owned(
+              chatId: widget.chatId,
+              ownerTgUserId: widget.account.userId,
+            );
+      if (!mounted || !widget.account.valid) return;
+      setState(() {
+        _loading = true;
+        _campaigns = campaigns;
+        _dirty = false;
+        _pendingArt = null;
+        _aiError = null;
+        _instruction.clear();
+        _restoreDraft(remote);
+        _draftSaveBlocked = false;
+        _loading = false;
+      });
+    } catch (e) {
+      if (mounted) showToast(context, _friendlyError(e));
     }
   }
 
@@ -697,6 +1380,9 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
   Future<void> _create() async {
     final ownerId = _ownerId;
     if (_busy ||
+        _editing ||
+        _reviewAudience ||
+        _pendingArt != null ||
         _leaving ||
         ownerId == null ||
         _title.text.trim().isEmpty ||
@@ -876,6 +1562,12 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       _creating = false;
       _selection = null;
       _seriesSource = null;
+      _history = BadgeChangeHistory();
+      _designInput = null;
+      _designPrompt = null;
+      _restored = false;
+      _reviewAudience = false;
+      _instruction.clear();
       _showIssueOptions = false;
     });
     if (campaign.awaitingTestnetIssue) {
@@ -896,16 +1588,19 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
     await _distribute(campaign, justPublished: true);
   }
 
-  String get _generationBrief {
-    final base = _creativeBrief.text.trim();
-    if (_communityElements.text.trim().isEmpty) return base;
-    final elements = _communityElements.text.trim();
-    return '${base.characters.take(270)}. Community: ${widget.title.characters.take(40)}. Visual motifs: $elements';
-  }
+  String get _generationBrief => _creativeBrief.text.trim();
 
   void _applyPurpose(CommunityBadgePurpose purpose) {
-    if (purpose == _purpose) return;
-    setState(() => _setPurposeTemplate(purpose));
+    if (purpose == _purpose && _creativeBrief.text.trim().isNotEmpty) return;
+    setState(() {
+      _designInput = null;
+      _designPrompt = null;
+      _aiError = null;
+      _setPurposeTemplate(purpose);
+      if (_creativeBrief.text.trim().isEmpty) {
+        _creativeBrief.text = badgePurposeTemplate(purpose, widget.title).brief;
+      }
+    });
     _scheduleDraftSave();
   }
 
@@ -919,9 +1614,12 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
     if (template.title != null) _title.text = template.title!;
     if (template.tagline != null) _tagline.text = template.tagline!;
     if (template.brief != null) _creativeBrief.text = template.brief!;
-    _isTargeted = template.targeted;
+    _isTargeted = _edits.edited(BadgeStudioField.distribution)
+        ? template.targeted
+        : purpose == CommunityBadgePurpose.contribution;
     if (_isTargeted) _promote = false;
-    _showArtworkOptions = !_isCreativeBriefValid;
+    _showArtworkOptions =
+        _communityImage != null || _communityElements.text.isNotEmpty;
   }
 
   Future<void> _nextEdition(CommunityBadgeCampaign source) async {
@@ -937,6 +1635,12 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       setState(() {
         _allowJoin = false;
         _promote = false;
+        _history = BadgeChangeHistory();
+        _restored = true;
+        _designPrompt = null;
+        _designInput = null;
+        _instruction.clear();
+        _reviewAudience = false;
         _seriesSource = source;
         _purpose = source.purpose;
         _isTargeted = source.isTargeted;
@@ -990,8 +1694,14 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
     }
   }
 
-  Future<void> _pickCommunityImage() async {
-    if (_pickingCommunityImage || _generatingArtwork || _creating) return;
+  Future<void> _pickCommunityImage({bool finished = false}) async {
+    if (_busy ||
+        _editing ||
+        _pendingIssue ||
+        _draftSaveBlocked ||
+        _pendingArt != null) {
+      return;
+    }
     setState(() => _pickingCommunityImage = true);
     final slot = widget.account.slot;
     final client = widget.account.client;
@@ -1001,33 +1711,53 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         operation == _operation &&
         badgeAccountCurrent(widget.account, slot, client);
     try {
-      XFile? file;
-      if (isDesktopPlatform) {
-        final result = await FilePicker.platform.pickFiles(
-          type: FileType.custom,
-          allowedExtensions: ['png', 'jpg', 'jpeg', 'webp'],
-        );
-        final path = result?.files.single.path;
-        if (path != null) file = XFile(path);
-      } else {
-        file = await ImagePicker().pickImage(source: ImageSource.gallery);
-      }
-      if (file == null || !current()) return;
-      if (await file.length() > CommunityBadgeReference.maxSourceBytes) {
-        if (mounted && current()) {
-          showToast(context, AppStrings.t('badgeCommunityImageTooLarge'));
-        }
+      final source = finished
+          ? await showNavoGlassActionSheet<BadgeImageSource>(
+              context: context,
+              title: tgText('使用已有图片', 'Use existing artwork'),
+              message: tgText(
+                '选择后保存到私有草稿，无需生图。不会发送给 AI。',
+                'Save to your private draft without sending the image to AI.',
+              ),
+              actions: [
+                if (!isDesktopPlatform)
+                  NavoGlassAction(
+                    label: tgText('从相册选择', 'Photo library'),
+                    value: BadgeImageSource.gallery,
+                  ),
+                NavoGlassAction(
+                  label: tgText('从文件选择', 'Files'),
+                  value: BadgeImageSource.file,
+                ),
+                NavoGlassAction(
+                  label: tgText('AI 助手素材库', 'AI creations'),
+                  value: BadgeImageSource.library,
+                ),
+              ],
+            )
+          : isDesktopPlatform
+          ? BadgeImageSource.file
+          : BadgeImageSource.gallery;
+      if (source == null || !current()) return;
+      if (!mounted) return;
+      final image = await widget.services.choose(context, source, _ai, current);
+      if (image == null) return;
+      if (!current()) return;
+      if (finished) {
+        setState(() => _pickingCommunityImage = false);
+        await _generateArtwork(upload: image);
         return;
       }
-      final image = await CommunityBadgeReference.prepare(
-        await file.readAsBytes(),
-      );
-      if (!current()) return;
       setState(() => _communityImage = image);
       _scheduleDraftSave();
-    } catch (_) {
+    } catch (e) {
       if (mounted && current()) {
-        showToast(context, AppStrings.t('badgeCommunityImageInvalid'));
+        showToast(
+          context,
+          e is StateError
+              ? _explain(e)
+              : AppStrings.t('badgeCommunityImageInvalid'),
+        );
       }
     } finally {
       if (mounted) setState(() => _pickingCommunityImage = false);
@@ -1098,7 +1828,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
   Widget _purposeControls() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      _label(AppStrings.t('badgePurposeTitle')),
+      _label(tgText("快捷用途", "Quick starts")),
       const SizedBox(height: 10),
       Wrap(
         spacing: 8,
@@ -1109,7 +1839,6 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
             CommunityBadgePurpose.founding,
             CommunityBadgePurpose.anniversary,
             CommunityBadgePurpose.contribution,
-            CommunityBadgePurpose.custom,
           ])
             ChoiceChip(
               avatar: Icon(switch (purpose) {
@@ -1146,9 +1875,12 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
                 ),
               ),
               selected: _isTargeted == targeted,
-              onSelected: (_) {
-                _edits.mark(BadgeStudioField.distribution);
+              onSelected: (_) async {
+                if (!targeted && _isTargeted && !await _confirmPublic()) return;
+                if (!mounted || _pendingIssue || _creating) return;
+                _manual(BadgeStudioField.distribution);
                 setState(() {
+                  _expandedSetting = null;
                   _isTargeted = targeted;
                   if (targeted) _promote = false;
                 });
@@ -1239,6 +1971,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       return _hexFromColor(color);
     });
     setState(() {
+      _manual(BadgeStudioField.theme);
       _theme = _withReadableForeground(
         CommunityBadgeTheme(
           presetId: 'custom',
@@ -1276,6 +2009,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
     );
     if (result == null || !mounted) return;
     setState(() {
+      _manual(BadgeStudioField.theme);
       _theme = _withReadableForeground(
         _theme.copyWith(
           presetId: 'custom',
@@ -1300,6 +2034,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       if (!mounted || !identical(_selectedArtwork, artwork)) return;
       if (colors == null) throw StateError('palette');
       setState(() {
+        _manual(BadgeStudioField.theme);
         _theme = _withReadableForeground(
           _theme.copyWith(presetId: 'artwork', colors: colors),
         );
@@ -1342,76 +2077,280 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
         : DateTime.now().add(Duration(days: _expiresDays)),
   );
 
-  Widget _generationButton() => SizedBox(
-    width: double.infinity,
-    child: NavoGlassButton(
-      onPressed: _busy || _title.text.trim().isEmpty || !_isCreativeBriefValid
-          ? null
-          : _generateArtwork,
-      prominent: !_ready,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
-          AppStrings.t(
-            _generatingArtwork
-                ? AppStringKeys.communityPassportAiGenerating
-                : _ready
-                ? 'badgeRetryCost'
-                : 'badgeGenerateCost',
-          ),
+  Widget _modelRow(bool image) {
+    final m = _models;
+    final label = image
+        ? m?.image
+        : m?.text == null
+        ? null
+        : displayModel(m!.text);
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppRadius.control),
+      onTap: _busy || _editing ? null : () => _configure(image),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            Icon(
+              image ? Icons.image_outlined : Icons.auto_awesome_outlined,
+              size: 18,
+              color: context.colors.action,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                label ??
+                    (image
+                        ? tgText('配置图像模型', 'Configure image model')
+                        : tgText('配置文字助手', 'Configure text assistant')),
+                style: AppTextStyle.footnote(context.colors.textSecondary),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const Icon(Icons.expand_more, size: 18),
+          ],
         ),
       ),
-    ),
-  );
+    );
+  }
+
+  Widget _status() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_aiError != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              _aiError!,
+              style: AppTextStyle.footnote(context.colors.danger),
+            ),
+          ),
+        if (_pendingArt != null && !_generatingArtwork) ...[
+          Center(child: Image.memory(_pendingArt!.bytes, height: 100)),
+          NavoGlassButton(
+            prominent: true,
+            onPressed: () => _generateArtwork(retry: true),
+            label: tgText('重试上传', 'Retry upload'),
+          ),
+          TextButton(
+            onPressed: () => setState(() {
+              _pendingArt = null;
+              _generationId = null;
+              _aiError = null;
+            }),
+            child: Text(
+              _pendingReplacement
+                  ? tgText('保留原图', 'Keep original')
+                  : tgText('放弃这张图片', 'Discard image'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _generationButton() {
+    final blocked = _busy || _editing || _pendingArt != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!_ready) ...[
+          _status(),
+          if (!_restored && _designInput != _artworkSignature) _modelRow(false),
+          _modelRow(true),
+          Text(
+            _communityImage == null
+                ? tgText(
+                    '使用个人额度，发送社群名称和创作描述。生成的图案将保存到私有草稿。',
+                    'Uses your quota and sends the community name and description. Artwork is saved privately.',
+                  )
+                : tgText(
+                    '使用个人额度，发送社群名称、描述和参考图。生成的图案将保存到私有草稿。',
+                    'Uses your quota and sends the community name, description and reference image. Artwork is saved privately.',
+                  ),
+            style: AppTextStyle.caption(context.colors.textSecondary),
+          ),
+        ],
+        const SizedBox(height: 12),
+        NavoGlassButton(
+          onPressed: blocked || !_isCreativeBriefValid
+              ? null
+              : _generateArtwork,
+          prominent: !_ready,
+          icon: const Icon(Icons.auto_awesome, size: 18),
+          label: _generatingArtwork
+              ? tgText('处理中…', 'Working…')
+              : _ready
+              ? tgText('按描述重新创作', 'Redraw from description')
+              : _designInput == _artworkSignature
+              ? tgText('继续生成图案', 'Resume artwork')
+              : tgText('AI 生成徽章', 'Generate badge'),
+        ),
+        if (!_ready)
+          TextButton.icon(
+            onPressed: blocked
+                ? null
+                : () => _pickCommunityImage(finished: true),
+            icon: const Icon(Icons.photo_outlined),
+            label: Text(tgText('使用已有图片', 'Use existing artwork')),
+          ),
+      ],
+    );
+  }
+
+  Widget _editBar() {
+    final changed = _history.undoable;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _status(),
+        if (changed.isNotEmpty)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${tgText("已修改", "Updated")} ${changed.map(_fieldLabel).join(" · ")}',
+                  style: AppTextStyle.footnote(context.colors.textSecondary),
+                ),
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.undo, size: 16),
+                onPressed: _editing
+                    ? null
+                    : () => setState(() => _write(_history.undo())),
+                label: Text(tgText('撤销', 'Undo')),
+              ),
+            ],
+          ),
+        _modelRow(false),
+        TextField(
+          controller: _instruction,
+          minLines: 1,
+          maxLines: 4,
+          maxLength: 400,
+          decoration: _inputDecoration(context).copyWith(
+            hintText: tgText('告诉 AI 你想修改什么…', 'Ask AI for a change…'),
+            suffixIcon: _editing
+                ? const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                : IconButton(
+                    tooltip: tgText('应用修改', 'Apply changes'),
+                    onPressed: _pendingArt == null ? _editWithAi : null,
+                    icon: Icon(
+                      Icons.arrow_circle_up_rounded,
+                      color: context.colors.action,
+                      size: 30,
+                    ),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          tgText(
+            '将发送指令和当前文案、发行设置，使用个人额度。改图前会另行确认。',
+            'Sends the instruction, current text and settings using your quota. Image edits require confirmation.',
+          ),
+          style: AppTextStyle.caption(context.colors.textSecondary),
+        ),
+      ],
+    );
+  }
 
   bool get _artworkChanged =>
       _selection != null && _selection!.signature != _artworkSignature;
 
+  Widget _copyFields() {
+    final empty = _title.text.trim().isEmpty;
+    return Column(
+      children: [
+        TextField(
+          controller: _title,
+          onChanged: (value) {
+            final undo = _history.undoable.contains(BadgeStudioField.title);
+            _manual(BadgeStudioField.title);
+            if (undo || empty != value.trim().isEmpty) setState(() {});
+          },
+          maxLength: 32,
+          decoration: _inputDecoration(context).copyWith(
+            labelText: _fieldLabel(BadgeStudioField.title),
+            errorText: empty ? AppStrings.t('badgeNameRequired') : null,
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _tagline,
+          onChanged: (_) {
+            final undo = _history.undoable.contains(BadgeStudioField.tagline);
+            _manual(BadgeStudioField.tagline);
+            if (undo) setState(() {});
+          },
+          minLines: 1,
+          maxLines: 3,
+          maxLength: 80,
+          decoration: _inputDecoration(
+            context,
+          ).copyWith(labelText: _fieldLabel(BadgeStudioField.tagline)),
+        ),
+      ],
+    );
+  }
+
   Widget _designControls(BuildContext context, bool changed) {
-    final c = context.colors;
-    final titleEmpty = _title.text.trim().isEmpty;
-    final briefValid = _isCreativeBriefValid;
+    final valid = _isCreativeBriefValid;
     void updateBrief() {
-      if (briefValid != _isCreativeBriefValid || changed != _artworkChanged) {
+      if (valid != _isCreativeBriefValid ||
+          changed != _artworkChanged ||
+          _designInput != null) {
         setState(() {});
       }
     }
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_seriesSource == null) ...[
-          _purposeControls(),
-          const SizedBox(height: 16),
+        if (!_ready) ...[
+          _label(tgText('想制作什么样的徽章？', 'Describe your badge')),
+          const SizedBox(height: 12),
         ],
-        _label(AppStrings.t(AppStringKeys.communityPassportBadgeName)),
-        const SizedBox(height: 8),
         TextField(
-          controller: _title,
-          onChanged: (value) {
-            _edits.mark(BadgeStudioField.title);
-            if (titleEmpty != value.trim().isEmpty) setState(() {});
+          controller: _creativeBrief,
+          minLines: 3,
+          maxLines: 6,
+          maxLength: 400,
+          onChanged: (_) {
+            _manual(BadgeStudioField.brief);
+            updateBrief();
           },
-          maxLength: 32,
           decoration: _inputDecoration(context).copyWith(
-            errorText: titleEmpty ? AppStrings.t('badgeNameRequired') : null,
+            hintText: tgText(
+              '例如，给群成立一周年做一枚金色徽章，限量 500 枚。',
+              'A gold first anniversary badge for our group, limited to 500.',
+            ),
+            errorText: !valid && _creativeBrief.text.trim().isNotEmpty
+                ? AppStrings.t(AppStringKeys.communityPassportAiBriefRequired)
+                : null,
           ),
         ),
-
-        if (_ready) ...[
-          const SizedBox(height: 12),
-          _label(AppStrings.t(AppStringKeys.communityPassportTagline)),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _tagline,
-            onChanged: (_) => _edits.mark(BadgeStudioField.tagline),
-            maxLength: 80,
-            decoration: _inputDecoration(context),
+        if (!_ready) ...[const SizedBox(height: 16), _purposeControls()],
+        NavigationRow(
+          showChevron: false,
+          padding: EdgeInsets.zero,
+          leading: const Icon(NavoGlyph.sliders),
+          title: Text(AppStrings.t('badgeArtworkOptions')),
+          trailing: Icon(
+            _showArtworkOptions ? NavoGlyph.chevronUp : NavoGlyph.chevronDown,
           ),
-        ],
-
-        if (_seriesSource == null) ...[
-          const SizedBox(height: 14),
+          onTap: () =>
+              setState(() => _showArtworkOptions = !_showArtworkOptions),
+        ),
+        if (_showArtworkOptions) ...[
           TextField(
             controller: _communityElements,
             maxLength: 60,
@@ -1421,356 +2360,394 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
               hintText: AppStrings.t('badgeDetailsHint'),
             ),
           ),
+          const SizedBox(height: 12),
+          _communityImageControls(),
+          const SizedBox(height: 14),
           NavigationRow(
             showChevron: false,
             padding: EdgeInsets.zero,
+            minHeight: 64,
             leading: const Icon(NavoGlyph.sliders),
-            title: Text(AppStrings.t('badgeArtworkOptions')),
+            title: Text(AppStrings.t(AppStringKeys.communityPassportAiArtwork)),
+            subtitle: Text(
+              AppStrings.t(AppStringKeys.communityPassportAiSummary, {
+                'value1': _mood == 'custom'
+                    ? _customMood.text
+                    : _aiOptionLabel(_mood),
+                'value2': _material == 'custom'
+                    ? _customMaterial.text
+                    : _aiOptionLabel(_material),
+                'value3': _world == 'custom'
+                    ? _customWorld.text
+                    : _aiOptionLabel(_world),
+              }),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
             trailing: Icon(
-              _showArtworkOptions || _purpose == CommunityBadgePurpose.custom
+              _showCreativeControls
                   ? NavoGlyph.chevronUp
                   : NavoGlyph.chevronDown,
             ),
-            onTap:
-                !_isCreativeBriefValid ||
-                    _purpose == CommunityBadgePurpose.custom
-                ? null
-                : () => setState(
-                    () => _showArtworkOptions = !_showArtworkOptions,
-                  ),
+            onTap: () =>
+                setState(() => _showCreativeControls = !_showCreativeControls),
           ),
-          if (_showArtworkOptions ||
-              !_isCreativeBriefValid ||
-              _purpose == CommunityBadgePurpose.custom) ...[
-            _communityImageControls(),
-            const SizedBox(height: 16),
-            _label(AppStrings.t(AppStringKeys.communityPassportAiPromptTitle)),
-            const SizedBox(height: 6),
-            Text(
-              AppStrings.t(AppStringKeys.communityPassportAiPromptHelp),
-              style: AppTextStyle.footnote(c.textSecondary),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _creativeBrief,
-              minLines: 2,
-              maxLines: 4,
-              maxLength: 400,
-              onChanged: (_) {
-                _edits.mark(BadgeStudioField.brief);
-                updateBrief();
-              },
-              decoration: _inputDecoration(context).copyWith(
-                hintText: AppStrings.t(AppStringKeys.communityPassportAiHint),
-              ),
-            ),
-            if (!_isCreativeBriefValid) ...[
-              const SizedBox(height: 6),
-              Text(
-                AppStrings.t(AppStringKeys.communityPassportAiBriefRequired),
-                style: AppTextStyle.caption(context.colors.danger),
-              ),
-            ],
-            const SizedBox(height: 10),
-            Text(
-              AppStrings.t(AppStringKeys.communityPassportAiInspiration),
-              style: AppTextStyle.caption(c.textSecondary),
-            ),
-            const SizedBox(height: 7),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final key in const [
-                  AppStringKeys.communityPassportAiIdeaGuardian,
-                  AppStringKeys.communityPassportAiIdeaConnection,
-                  AppStringKeys.communityPassportAiIdeaGrowth,
-                  AppStringKeys.communityPassportAiIdeaKnowledge,
-                ])
-                  ActionChip(
-                    avatar: const Icon(NavoGlyph.wandMagicSparkles, size: 16),
-                    label: Text(AppStrings.t(key)),
-                    onPressed: () {
-                      _edits.mark(BadgeStudioField.brief);
-                      _creativeBrief.text = AppStrings.t('${key}Prompt');
-                      setState(() {});
-                    },
-                  ),
-              ],
-            ),
+          if (_showCreativeControls) ...[
             const SizedBox(height: 14),
-            NavigationRow(
-              showChevron: false,
-              padding: EdgeInsets.zero,
-              minHeight: 64,
-              leading: const Icon(NavoGlyph.sliders),
-              title: Text(
-                AppStrings.t(AppStringKeys.communityPassportAiArtwork),
-              ),
-              subtitle: Text(
-                AppStrings.t(AppStringKeys.communityPassportAiSummary, {
-                  'value1': _mood == 'custom'
-                      ? _customMood.text
-                      : _aiOptionLabel(_mood),
-                  'value2': _material == 'custom'
-                      ? _customMaterial.text
-                      : _aiOptionLabel(_material),
-                  'value3': _world == 'custom'
-                      ? _customWorld.text
-                      : _aiOptionLabel(_world),
-                }),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: Icon(
-                _showCreativeControls
-                    ? NavoGlyph.chevronUp
-                    : NavoGlyph.chevronDown,
-              ),
-              onTap: () => setState(
-                () => _showCreativeControls = !_showCreativeControls,
+            _aiSectionHeader(
+              context,
+              AppStrings.t(AppStringKeys.communityPassportAiMoodTitle),
+              AppStrings.t(AppStringKeys.communityPassportAiMoodHelp),
+            ),
+            _CreativeChoiceGroup(
+              values: const [
+                'mysterious',
+                'bold',
+                'friendly',
+                'calm',
+                'elegant',
+                'playful',
+                'solemn',
+                'futuristic',
+                'nostalgic',
+              ],
+              selected: _mood,
+              customValue: _customMood.text,
+              expanded: _showMoreMood,
+              label: _aiOptionLabel,
+              onSelected: (value) {
+                setState(() => _mood = value);
+                _scheduleDraftSave();
+              },
+              onMore: () => setState(() => _showMoreMood = !_showMoreMood),
+              onCustom: () =>
+                  _editCustomDimension(_customMood, (value) => _mood = value),
+            ),
+            const SizedBox(height: 8),
+            _aiSectionHeader(
+              context,
+              AppStrings.t(AppStringKeys.communityPassportAiMaterialTitle),
+              AppStrings.t(AppStringKeys.communityPassportAiMaterialHelp),
+            ),
+            _CreativeChoiceGroup(
+              values: const [
+                'enamel',
+                'metal',
+                'glass',
+                'ceramic',
+                'jade',
+                'woodcut',
+                'paper-cut',
+                'holographic',
+                'pixel',
+              ],
+              selected: _material,
+              customValue: _customMaterial.text,
+              expanded: _showMoreMaterial,
+              label: _aiOptionLabel,
+              onSelected: (value) {
+                setState(() => _material = value);
+                _scheduleDraftSave();
+              },
+              onMore: () =>
+                  setState(() => _showMoreMaterial = !_showMoreMaterial),
+              onCustom: () => _editCustomDimension(
+                _customMaterial,
+                (value) => _material = value,
               ),
             ),
-            if (_showCreativeControls) ...[
-              const SizedBox(height: 14),
-              _aiSectionHeader(
-                context,
-                AppStrings.t(AppStringKeys.communityPassportAiMoodTitle),
-                AppStrings.t(AppStringKeys.communityPassportAiMoodHelp),
-              ),
-              _CreativeChoiceGroup(
-                values: const [
-                  'mysterious',
-                  'bold',
-                  'friendly',
-                  'calm',
-                  'elegant',
-                  'playful',
-                  'solemn',
-                  'futuristic',
-                  'nostalgic',
-                ],
-                selected: _mood,
-                customValue: _customMood.text,
-                expanded: _showMoreMood,
-                label: _aiOptionLabel,
-                onSelected: (value) {
-                  setState(() => _mood = value);
-                  _scheduleDraftSave();
-                },
-                onMore: () => setState(() => _showMoreMood = !_showMoreMood),
-                onCustom: () =>
-                    _editCustomDimension(_customMood, (value) => _mood = value),
-              ),
-              const SizedBox(height: 8),
-              _aiSectionHeader(
-                context,
-                AppStrings.t(AppStringKeys.communityPassportAiMaterialTitle),
-                AppStrings.t(AppStringKeys.communityPassportAiMaterialHelp),
-              ),
-              _CreativeChoiceGroup(
-                values: const [
-                  'enamel',
-                  'metal',
-                  'glass',
-                  'ceramic',
-                  'jade',
-                  'woodcut',
-                  'paper-cut',
-                  'holographic',
-                  'pixel',
-                ],
-                selected: _material,
-                customValue: _customMaterial.text,
-                expanded: _showMoreMaterial,
-                label: _aiOptionLabel,
-                onSelected: (value) {
-                  setState(() => _material = value);
-                  _scheduleDraftSave();
-                },
-                onMore: () =>
-                    setState(() => _showMoreMaterial = !_showMoreMaterial),
-                onCustom: () => _editCustomDimension(
-                  _customMaterial,
-                  (value) => _material = value,
-                ),
-              ),
-              const SizedBox(height: 8),
-              _aiSectionHeader(
-                context,
-                AppStrings.t(AppStringKeys.communityPassportAiWorldTitle),
-                AppStrings.t(AppStringKeys.communityPassportAiWorldHelp),
-              ),
-              _CreativeChoiceGroup(
-                values: const [
-                  'space',
-                  'eastern-fantasy',
-                  'nature',
-                  'cyberpunk',
-                  'retro-web',
-                  'ocean',
-                  'ancient-myth',
-                  'urban-night',
-                  'academy-library',
-                  'steampunk',
-                  'dreamscape',
-                  'arena',
-                ],
-                selected: _world,
-                customValue: _customWorld.text,
-                expanded: _showMoreWorld,
-                label: _aiOptionLabel,
-                onSelected: (value) {
-                  setState(() => _world = value);
-                  _scheduleDraftSave();
-                },
-                onMore: () => setState(() => _showMoreWorld = !_showMoreWorld),
-                onCustom: () => _editCustomDimension(
-                  _customWorld,
-                  (value) => _world = value,
-                ),
-              ),
-            ],
-          ],
-
-          if (!_ready || changed) ...[
-            const SizedBox(height: 12),
-            _generationButton(),
+            const SizedBox(height: 8),
+            _aiSectionHeader(
+              context,
+              AppStrings.t(AppStringKeys.communityPassportAiWorldTitle),
+              AppStrings.t(AppStringKeys.communityPassportAiWorldHelp),
+            ),
+            _CreativeChoiceGroup(
+              values: const [
+                'space',
+                'eastern-fantasy',
+                'nature',
+                'cyberpunk',
+                'retro-web',
+                'ocean',
+                'ancient-myth',
+                'urban-night',
+                'academy-library',
+                'steampunk',
+                'dreamscape',
+                'arena',
+              ],
+              selected: _world,
+              customValue: _customWorld.text,
+              expanded: _showMoreWorld,
+              label: _aiOptionLabel,
+              onSelected: (value) {
+                setState(() => _world = value);
+                _scheduleDraftSave();
+              },
+              onMore: () => setState(() => _showMoreWorld = !_showMoreWorld),
+              onCustom: () =>
+                  _editCustomDimension(_customWorld, (value) => _world = value),
+            ),
           ],
         ],
+
+        _generationButton(),
       ],
     );
   }
 
+  Future<void> _number(BadgeStudioField field) async {
+    final supply = field == BadgeStudioField.supply;
+    final bound = supply ? '10 – 100000' : '1 – 36500';
+    final result = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(_fieldLabel(field)),
+        scrollable: true,
+        content: Form(
+          child: Builder(
+            builder: (inner) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(6),
+                  ],
+                  decoration: _inputDecoration(context).copyWith(
+                    hintText: bound,
+                    suffixText: supply
+                        ? tgText('枚', 'badges')
+                        : tgText('天', 'days'),
+                  ),
+                  validator: (v) {
+                    final n = int.tryParse(v ?? '');
+                    return n != null &&
+                            n > 0 &&
+                            BadgeProposal.validNumber(field, n)
+                        ? null
+                        : bound;
+                  },
+                  onSaved: (v) => Navigator.pop(ctx, int.parse(v!)),
+                  onFieldSubmitted: (_) {
+                    if (Form.of(inner).validate()) Form.of(inner).save();
+                  },
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(
+                        MaterialLocalizations.of(ctx).cancelButtonLabel,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        if (Form.of(inner).validate()) Form.of(inner).save();
+                      },
+                      child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (mounted && result != null && !_pendingIssue && !_creating) {
+      _chooseNumber(field, result);
+    }
+  }
+
+  void _chooseNumber(BadgeStudioField field, int value) {
+    setState(() {
+      _manual(field);
+      _expandedSetting = null;
+      _write({field: value});
+    });
+  }
+
+  BadgeStudioField? _expandedSetting;
+
+  Widget _settingRow(BadgeStudioField field) {
+    final supply = field == BadgeStudioField.supply;
+    final audience = field == BadgeStudioField.distribution;
+    final current = supply ? _supply : _expiresDays;
+    final presets = supply ? const [100, 500, 1000, 5000] : const [7, 30, 0];
+    String label(int n) => supply
+        ? '$n'
+        : n == 0
+        ? AppStrings.t(AppStringKeys.communityPassportNever)
+        : AppStrings.t(AppStringKeys.communityPassportDays, {'value1': n});
+    final value = audience
+        ? AppStrings.t(
+            _isTargeted
+                ? 'badgeDistribution_targeted'
+                : 'badgeDistribution_public',
+          )
+        : supply
+        ? tgText('$current 枚', '$current badges')
+        : label(current);
+    final open = _expandedSetting == field || audience && _reviewAudience;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkWell(
+          key: ValueKey('badge-setting-${field.name}'),
+          onTap: () => setState(() => _expandedSetting = open ? null : field),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              children: [
+                Expanded(child: _settingTitle(field)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    value,
+                    style: AppTextStyle.body(context.colors.action),
+                    textAlign: TextAlign.end,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(
+                  open ? NavoGlyph.chevronUp : NavoGlyph.chevronDown,
+                  size: 16,
+                  color: context.colors.textSecondary,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (open)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: audience
+                ? _distributionControls()
+                : Wrap(
+                    spacing: 7,
+                    runSpacing: 4,
+                    children: [
+                      for (final n in presets)
+                        ChoiceChip(
+                          label: Text(label(n)),
+                          selected: current == n,
+                          onSelected: (_) => _chooseNumber(field, n),
+                        ),
+                      ChoiceChip(
+                        avatar: const Icon(Icons.edit_outlined, size: 15),
+                        label: Text(tgText('自定义', 'Custom')),
+                        selected: !presets.contains(current),
+                        onSelected: (_) => _number(field),
+                      ),
+                    ],
+                  ),
+          ),
+        Divider(height: 1, color: context.colors.divider),
+      ],
+    );
+  }
+
+  Widget _settingTitle(BadgeStudioField field) => Wrap(
+    spacing: 8,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      _label(_fieldLabel(field)),
+      if (_history.recommended.contains(field))
+        Text(
+          tgText('AI 推荐', 'Suggested'),
+          style: AppTextStyle.caption(context.colors.action),
+        ),
+    ],
+  );
   Widget _issueControls(BuildContext context) {
     final c = context.colors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _distributionControls(),
-        if (badgeTestnetOrigin != null || _tonTestnet)
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              badgeTonText('可升级为 NFT · TON 测试网', 'Optional NFT · TON testnet'),
+        _settingRow(BadgeStudioField.supply),
+        _settingRow(BadgeStudioField.expiry),
+        _settingRow(BadgeStudioField.distribution),
+        if (_reviewAudience)
+          Text(
+            tgText(
+              '请点选领取方式。系统不能按入群顺序或活跃度自动选人。',
+              'Choose a claim method. Join order and activity cannot be filtered automatically.',
             ),
-            subtitle: Text(
-              badgeTestnetOrigin == null
-                  ? badgeTonText(
-                      '此版本未启用测试网。请关闭此选项后发行普通徽章。',
-                      'Testnet is unavailable. Turn off to issue a regular badge.',
-                    )
-                  : badgeTonText(
-                      '发行预付 0.15 测试 TON，另付网络费。名称与图案公开，领取免费。下一步设置升级价格，创建者分得 $badgeCreatorPercent%。',
-                      'Issuing sends 0.15 test coins plus network fees. Public name and art. Claims stay free. Set the upgrade price next and receive $badgeCreatorPercent%.',
-                    ),
-            ),
-            value: _tonTestnet,
-            onChanged: _creating
-                ? null
-                : (v) {
-                    setState(() {
-                      _tonTestnet = v;
-                      if (v) _promote = false;
-                    });
-                    _scheduleDraftSave();
-                  },
+            style: AppTextStyle.footnote(c.danger),
           ),
-        if (widget.username.isEmpty) ...[
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: Text(AppStrings.t('badgeJoin')),
-            subtitle: Text(AppStrings.t('badgeJoinHint')),
-            value: _allowJoin,
-            onChanged: (v) {
-              setState(() {
-                _allowJoin = v;
-                if (!v) _promote = false;
-              });
-              _scheduleDraftSave();
-            },
-          ),
-          if (_allowJoin && !_isTargeted && !_tonTestnet)
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              title: Text(AppStrings.t('badgePromote')),
-              subtitle: Text(AppStrings.t('badgePromoteHint')),
-              value: _promote,
-              onChanged: (v) {
-                setState(() => _promote = v);
-                _scheduleDraftSave();
-              },
-            ),
-        ],
         NavigationRow(
           showChevron: false,
           padding: EdgeInsets.zero,
           leading: const Icon(NavoGlyph.sliders),
-          title: Text(AppStrings.t('badgeIssueOptions')),
-          subtitle: Text(
-            AppStrings.t('badgeIssueSummary', {
-              'distribution': AppStrings.t(
-                _isTargeted
-                    ? 'badgeDistribution_targeted'
-                    : 'badgeDistribution_public',
-              ),
-              'supply': _supply,
-              'expiry': _expiresDays == 0
-                  ? AppStrings.t(AppStringKeys.communityPassportNever)
-                  : AppStrings.t(AppStringKeys.communityPassportDays, {
-                      'value1': _expiresDays,
-                    }),
-            }),
-          ),
+          title: Text(tgText('更多设置', 'More settings')),
           trailing: Icon(
             _showIssueOptions ? NavoGlyph.chevronUp : NavoGlyph.chevronDown,
           ),
           onTap: () => setState(() => _showIssueOptions = !_showIssueOptions),
         ),
         if (_showIssueOptions) ...[
-          const SizedBox(height: 18),
-          _label(AppStrings.t(AppStringKeys.communityPassportSupply)),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final value in const [100, 500, 1000, 5000])
-                ChoiceChip(
-                  label: Text('$value'),
-                  selected: _supply == value,
-                  onSelected: (_) {
-                    setState(() => _supply = value);
-                    _scheduleDraftSave();
-                  },
+          if (badgeTestnetOrigin != null || _tonTestnet)
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                badgeTonText(
+                  '可升级为 NFT · TON 测试网',
+                  'Optional NFT · TON testnet',
                 ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          _label(AppStrings.t(AppStringKeys.communityPassportExpiry)),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final option in const [7, 30, 0])
-                ChoiceChip(
-                  label: Text(
-                    option == 0
-                        ? AppStrings.t(AppStringKeys.communityPassportNever)
-                        : AppStrings.t(AppStringKeys.communityPassportDays, {
-                            'value1': option,
-                          }),
-                  ),
-                  selected: _expiresDays == option,
-                  onSelected: (_) {
-                    setState(() => _expiresDays = option);
-                    _scheduleDraftSave();
-                  },
-                ),
-            ],
-          ),
-          const SizedBox(height: 18),
+              ),
+              subtitle: Text(
+                badgeTestnetOrigin == null
+                    ? badgeTonText(
+                        '此版本未启用测试网。请关闭此选项后发行普通徽章。',
+                        'Testnet is unavailable. Turn off to issue a regular badge.',
+                      )
+                    : badgeTonText(
+                        '发行预付 0.15 测试 TON，另付网络费。名称与图案公开，领取免费。下一步设置升级价格，创建者分得 $badgeCreatorPercent%。',
+                        'Issuing sends 0.15 test coins plus network fees. Public name and art. Claims stay free. Set the upgrade price next and receive $badgeCreatorPercent%.',
+                      ),
+              ),
+              value: _tonTestnet,
+              onChanged: _creating
+                  ? null
+                  : (v) {
+                      setState(() {
+                        _tonTestnet = v;
+                        if (v) _promote = false;
+                      });
+                      _scheduleDraftSave();
+                    },
+            ),
+          if (widget.username.isEmpty) ...[
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: Text(AppStrings.t('badgeJoin')),
+              subtitle: Text(AppStrings.t('badgeJoinHint')),
+              value: _allowJoin,
+              onChanged: (v) {
+                setState(() {
+                  _allowJoin = v;
+                  if (!v) _promote = false;
+                });
+                _scheduleDraftSave();
+              },
+            ),
+            if (_allowJoin && !_isTargeted && !_tonTestnet)
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: Text(AppStrings.t('badgePromote')),
+                subtitle: Text(AppStrings.t('badgePromoteHint')),
+                value: _promote,
+                onChanged: (v) {
+                  setState(() => _promote = v);
+                  _scheduleDraftSave();
+                },
+              ),
+          ],
           _label(AppStrings.t(AppStringKeys.communityPassportStyle)),
           const SizedBox(height: 4),
           Text(
@@ -1781,7 +2758,10 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
           _ThemePresetGrid(
             selected: _theme.presetId,
             onSelected: (theme) {
-              setState(() => _theme = theme);
+              setState(() {
+                _manual(BadgeStudioField.theme);
+                _theme = theme;
+              });
               _scheduleDraftSave();
             },
           ),
@@ -1844,6 +2824,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
                     divisions: 24,
                     label: '${_theme.angle.round()}°',
                     onChanged: (value) => setState(() {
+                      _manual(BadgeStudioField.theme);
                       _theme = _theme.copyWith(
                         presetId: 'custom',
                         angle: value,
@@ -1866,6 +2847,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
                     label: Text(_patternLabel(pattern)),
                     selected: _theme.pattern == pattern,
                     onSelected: (_) {
+                      _manual(BadgeStudioField.theme);
                       setState(
                         () => _theme = _theme.copyWith(
                           presetId: 'custom',
@@ -1889,6 +2871,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
                     max: .35,
                     divisions: 7,
                     onChanged: (value) => setState(() {
+                      _manual(BadgeStudioField.theme);
                       _theme = _theme.copyWith(
                         presetId: 'custom',
                         intensity: value,
@@ -1905,6 +2888,10 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
     );
   }
 
+  bool _showArtEditorPanel = false;
+  void _showArtEditor() =>
+      setState(() => _showArtEditorPanel = !_showArtEditorPanel);
+
   Widget _result(BuildContext context, bool changed) {
     final c = context.colors;
     final selection = _selection;
@@ -1913,7 +2900,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
       children: [
         Center(
           child: SizedBox(
-            width: 248,
+            width: MediaQuery.sizeOf(context).width < 600 ? 200 : 248,
             child: FittedBox(
               child: ListenableBuilder(
                 listenable: _previewText,
@@ -1923,7 +2910,7 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
             ),
           ),
         ),
-        if (selection != null) ...[
+        if (selection != null && selection.job.drafts.length > 1) ...[
           const SizedBox(height: 16),
           Center(
             child: ConstrainedBox(
@@ -1937,18 +2924,63 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
               ),
             ),
           ),
-          const SizedBox(height: 8),
+        ],
+        if (selection != null) ...[
+          Center(
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                TextButton.icon(
+                  icon: const Icon(Icons.auto_awesome_outlined, size: 17),
+                  label: Text(tgText('修改图案', 'Edit artwork')),
+                  onPressed: _editing || _pendingArt != null
+                      ? null
+                      : _showArtEditor,
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.photo_outlined, size: 17),
+                  label: Text(tgText('更换图片', 'Replace image')),
+                  onPressed: _editing || _pendingArt != null
+                      ? null
+                      : () => _pickCommunityImage(finished: true),
+                ),
+              ],
+            ),
+          ),
           if (changed)
             Text(
               AppStrings.t('badgeUnapplied'),
               style: AppTextStyle.footnote(c.textSecondary),
-            )
-          else
-            _generationButton(),
+            ),
+          if (_showArtEditorPanel) ...[
+            _modelRow(true),
+            _designControls(context, changed),
+            const SizedBox(height: 16),
+          ],
         ],
         const SizedBox(height: 12),
+        _copyFields(),
+        const SizedBox(height: 18),
         _issueControls(context),
         const SizedBox(height: 12),
+        _editBar(),
+        const SizedBox(height: 16),
+        Text(
+          '${widget.account.name} · ${widget.title}',
+          textAlign: TextAlign.center,
+          style: AppTextStyle.footnote(c.textPrimary),
+        ),
+        if (_tonTestnet || _allowJoin || _promote)
+          Text(
+            [
+              if (_tonTestnet) 'TON Testnet',
+              if (_allowJoin) AppStrings.t('badgeJoin'),
+              if (_promote) tgText('免费推广', 'Promotion'),
+            ].join(' · '),
+            textAlign: TextAlign.center,
+            style: AppTextStyle.footnote(c.textSecondary),
+          ),
+        const SizedBox(height: 6),
         Text(
           AppStrings.t(
             _isTargeted
@@ -1966,6 +2998,10 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
           prominent: true,
           onPressed:
               (_tonTestnet && badgeTestnetOrigin == null) ||
+                  _editing ||
+                  _pendingArt != null ||
+                  _reviewAudience ||
+                  _draftSaveBlocked ||
                   _creating ||
                   _generatingArtwork ||
                   _title.text.trim().isEmpty
@@ -1996,6 +3032,19 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
 
   @override
   Widget build(BuildContext context) {
+    final activeSlot = context.select<SummaryController, int>(
+      (s) => s.accountScope.slot,
+    );
+    if (activeSlot != widget.account.slot || !widget.account.valid) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: Center(
+          child: Text(
+            AppStrings.t(AppStringKeys.communityPassportAccountChanged),
+          ),
+        ),
+      );
+    }
     final changed = _artworkChanged;
     final c = context.colors;
     return PopScope(
@@ -2051,85 +3100,107 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
                         ).refreshIndicatorSemanticLabel,
                         onAction: _load,
                       )
-                    : ScrollConfiguration(
-                        behavior: const DesktopScrollBehavior(),
-                        child: ListView(
-                          controller: _studioScroll,
-                          padding: const EdgeInsets.fromLTRB(16, 18, 16, 32),
-                          children: [
-                            _BadgeSteps(
-                              step: _ready ? 3 : 2,
-                              subtitle:
-                                  '${widget.account.name} · ${widget.title}',
-                            ),
-                            SettingsCard(
+                    : Align(
+                        alignment: Alignment.topCenter,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 720),
+                          child: ScrollConfiguration(
+                            behavior: const DesktopScrollBehavior(),
+                            child: ListView(
+                              controller: _studioScroll,
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                18,
+                                16,
+                                32,
+                              ),
                               children: [
-                                Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: AbsorbPointer(
-                                    absorbing: _busy || _leaving,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        if (_pendingIssue) ...[
-                                          Text(AppStrings.t('badgePending')),
-                                          const SizedBox(height: 12),
-                                          NavoGlassButton(
-                                            onPressed: _create,
-                                            label: AppStrings.t(
-                                              'badgeRetryIssue',
-                                            ),
-                                            prominent: true,
-                                          ),
-                                        ] else ...[
-                                          if (_ready) _result(context, changed),
-                                          if (!_ready)
-                                            _designControls(context, changed)
-                                          else
-                                            ExpansionTile(
-                                              tilePadding: EdgeInsets.zero,
-                                              initiallyExpanded: changed,
-                                              title: Text(
-                                                AppStrings.t('badgeDesign'),
+                                _BadgeSteps(
+                                  step: _ready ? 3 : 2,
+                                  subtitle:
+                                      '${widget.account.name} · ${widget.title}',
+                                ),
+                                SettingsCard(
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.all(16),
+                                      child: AbsorbPointer(
+                                        absorbing: _busy || _leaving,
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            if (_draftSaveBlocked) ...[
+                                              Text(
+                                                AppStrings.t(
+                                                  AppStringKeys
+                                                      .communityPassportDraftConflict,
+                                                ),
                                               ),
-                                              children: [
+                                              TextButton(
+                                                onPressed: _reloadConflict,
+                                                child: Text(
+                                                  tgText(
+                                                    '查看远端草稿',
+                                                    'View remote draft',
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                            if (_pendingIssue) ...[
+                                              Text(
+                                                AppStrings.t('badgePending'),
+                                              ),
+                                              const SizedBox(height: 12),
+                                              NavoGlassButton(
+                                                onPressed: _create,
+                                                label: AppStrings.t(
+                                                  'badgeRetryIssue',
+                                                ),
+                                                prominent: true,
+                                              ),
+                                            ] else ...[
+                                              if (_ready)
+                                                _result(context, changed),
+                                              if (!_ready)
                                                 _designControls(
                                                   context,
                                                   changed,
                                                 ),
-                                              ],
-                                            ),
-                                          if (_ready) ...[
-                                            const SizedBox(height: 16),
-                                            Text(
-                                              AppStrings.t('badgePrivacy'),
-                                              textAlign: TextAlign.center,
-                                              style: AppTextStyle.footnote(
-                                                c.textTertiary,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 8),
-                                            Center(
-                                              child: TextButton(
-                                                onPressed: _discardDraft,
-                                                child: Text(
-                                                  AppStrings.t(
-                                                    AppStringKeys
-                                                        .communityPassportDiscardDraft,
+                                              if (_ready) ...[
+                                                const SizedBox(height: 16),
+                                                Text(
+                                                  AppStrings.t('badgePrivacy'),
+                                                  textAlign: TextAlign.center,
+                                                  style: AppTextStyle.footnote(
+                                                    c.textTertiary,
                                                   ),
                                                 ),
-                                              ),
-                                            ),
+                                                const SizedBox(height: 8),
+                                                Center(
+                                                  child: TextButton(
+                                                    onPressed: _editing
+                                                        ? null
+                                                        : _discardDraft,
+                                                    child: Text(
+                                                      AppStrings.t(
+                                                        AppStringKeys
+                                                            .communityPassportDiscardDraft,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
                                           ],
-                                        ],
-                                      ],
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                  ],
                                 ),
                               ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
               ),
@@ -2146,12 +3217,25 @@ class _CommunityBadgeStudioViewState extends State<CommunityBadgeStudioView>
   bool get _isCreativeBriefValid {
     final brief = _creativeBrief.text.trim();
     final title = widget.title.trim();
-    return brief.characters.length >= 8 &&
+    return brief.characters.length >= 2 &&
         brief.toLowerCase() != title.toLowerCase();
   }
 
-  InputDecoration _inputDecoration(BuildContext context) =>
-      const InputDecoration(filled: true, counterText: '');
+  InputDecoration _inputDecoration(BuildContext context) => InputDecoration(
+    filled: true,
+    fillColor: context.colors.searchFill,
+    counterText: '',
+    hintStyle: AppTextStyle.body(context.colors.textSecondary),
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadius.control),
+      borderSide: BorderSide.none,
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadius.control),
+      borderSide: BorderSide(color: context.colors.action),
+    ),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+  );
 }
 
 class _CreativeChoiceGroup extends StatelessWidget {
@@ -4443,7 +5527,11 @@ String _friendlyError(Object error) {
     'owner_required' => AppStrings.t(
       AppStringKeys.communityPassportOwnerRequired,
     ),
-    'owner_check_failed' || 'owner_verification_required' => AppStrings.t(
+    'owner_verification_required' => tgText(
+      '请确认当前账号是社群创建者，且 Navo 验证机器人有权限查看成员。',
+      'Check that you created this community and that the Navo verification bot can see members.',
+    ),
+    'owner_check_failed' => AppStrings.t(
       AppStringKeys.communityPassportOwnerCheckFailed,
     ),
     'membership_required' => AppStrings.t(

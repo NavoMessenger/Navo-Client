@@ -30,6 +30,12 @@ Future<void> endpoint(
     prefs,
     scope: LocalAccountScope.forTesting(prefs, 0),
   );
+  controller.saveCustomConfiguration(
+    baseUrl: 'http://127.0.0.1:${server.port}/v1',
+    model: 'original-model',
+    apiKey: 'synthetic-test-key',
+  );
+  controller.enabled = true;
   final subscription = server.listen((request) {
     unawaited(() async {
       try {
@@ -56,7 +62,7 @@ void main() {
   setUp(AiGateway.resetCircuitForTesting);
 
   test(
-    'connection probe works with AI disabled and does not consume quota',
+    'connection probe works with AI disabled and counts against quota',
     () async {
       await endpoint(
         (request, _) async {
@@ -67,64 +73,61 @@ void main() {
             (body['messages'] as List).last['content'],
             'Connection test.',
           );
-          request.response.write('{"choices":[{"message":{"content":"ok"}}]}');
+          request.response.write(
+            '{"choices":[{"message":{"content":"ok"}}],"usage":{"total_tokens":12}}',
+          );
           await request.response.close();
         },
         (controller) async {
-          expect(controller.enabled, false);
+          controller.enabled = false;
           final used = controller.aiUsageRequests;
           await AiGateway.testConnection(controller);
-          expect(controller.aiUsageRequests, used);
+          expect(controller.aiUsageRequests, used + 1);
+          expect(controller.lastTokens, 12);
           expect(controller.enabled, false);
         },
       );
     },
   );
 
-  test(
-    'a retry keeps the original endpoint/model despite settings edits',
-    () async {
-      final seen = <(String, String)>[];
-      await endpoint(
-        (request, controller) async {
-          final body =
-              jsonDecode(await utf8.decoder.bind(request).join()) as Map;
-          seen.add((request.uri.path, body['model'] as String));
-          if (seen.length == 1) {
-            controller.baseUrl = 'http://127.0.0.1:1/changed';
-            controller.model = 'changed-model';
-            request.response.statusCode = 503;
-            request.response.write('{}');
-          } else {
-            request.response.write(
-              jsonEncode({
-                'choices': [
-                  {
-                    'message': {'content': 'ok'},
-                  },
-                ],
-              }),
-            );
-          }
-          await request.response.close();
-        },
-        (controller) async {
-          expect(
-            await AiGateway.complete(
-              controller: controller,
-              system: 'synthetic',
-              user: 'synthetic',
-            ),
-            'ok',
+  test('a retry is cancelled on settings edits', () async {
+    final seen = <(String, String)>[];
+    await endpoint(
+      (request, controller) async {
+        final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
+        seen.add((request.uri.path, body['model'] as String));
+        if (seen.length == 1) {
+          controller.baseUrl = 'http://127.0.0.1:1/changed';
+          controller.model = 'changed-model';
+          request.response.statusCode = 503;
+          request.response.write('{}');
+        } else {
+          request.response.write(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {'content': 'ok'},
+                },
+              ],
+            }),
           );
-        },
-      );
-      expect(seen, [
-        ('/v1/chat/completions', 'original-model'),
-        ('/v1/chat/completions', 'original-model'),
-      ]);
-    },
-  );
+        }
+        await request.response.close();
+      },
+      (controller) async {
+        await expectLater(
+          AiGateway.complete(
+            controller: controller,
+            system: 'synthetic',
+            user: 'synthetic',
+            allowRetry: true,
+          ),
+          throwsA(isA<AiGatewayException>()),
+        );
+      },
+    );
+    expect(seen, [('/v1/chat/completions', 'original-model')]);
+  });
 
   test('oversized non-streaming responses stop without retrying', () async {
     var requests = 0;

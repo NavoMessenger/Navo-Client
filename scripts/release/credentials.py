@@ -22,7 +22,6 @@ SHARED = (
     "TELEGRAM_API_ID", "TELEGRAM_API_HASH",
     "SENTRY_AUTH_TOKEN", "SENTRY_ORG", "SENTRY_PROJECT", "SENTRY_URL",
 )
-LOCAL_ONLY = ("NAVO_NVIDIA_API_KEY",)
 SCOPES = {
     "android": (
         "FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_B64", "ANDROID_KEYSTORE_BASE64",
@@ -54,7 +53,7 @@ GITHUB_NAMES = {
     "MACOS_CERTIFICATE_B64": "APPLE_CERTIFICATE_B64",
     "MACOS_CERTIFICATE_PASSWORD": "APPLE_CERTIFICATE_PASSWORD",
 }
-KEYS = set(SHARED).union(LOCAL_ONLY, *SCOPES.values())
+KEYS = set(SHARED).union(*SCOPES.values())
 CLIENT_KEYS = {
     "ENABLE_ADS", "ENABLE_ANALYTICS", "STORE_CHANNEL",
     "NAVO_PLUS_SALES_ENABLED", "NAVO_PLUS_PLAY_BILLING", "NAVO_PLUS_ENVIRONMENT",
@@ -160,7 +159,7 @@ def read_file(path):
 
 def init(platforms):
     values = load()
-    for key in (*SHARED, *LOCAL_ONLY, *(key for p in platforms for key in SCOPES[p])):
+    for key in (*SHARED, *(key for p in platforms for key in SCOPES[p])):
         if key.endswith(("_B64", "_BASE64")):
             default = ROOT / FILES[key] if key in FILES else None
             hint = "configured; Enter keeps it" if key in values else (
@@ -207,13 +206,13 @@ def command(args, env, **kwargs):
 def packaging_environment(env):
     return {
         key: value for key, value in env.items()
-        if key not in KEYS or key in LOCAL_ONLY
+        if key not in KEYS and key != "NAVO_NVIDIA_API_KEY"
         if key not in GITHUB_NAMES.values()
     }
 
 
 def build(platform, args, values):
-    platform_keys = (*SHARED, *LOCAL_ONLY, *SCOPES[platform])
+    platform_keys = (*SHARED, *SCOPES[platform])
     env = dict(os.environ, **{key: values[key] for key in platform_keys if key in values})
     for key in SCOPES[platform]:
         if key not in values:

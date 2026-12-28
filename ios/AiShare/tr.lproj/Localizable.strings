@@ -1,0 +1,11 @@
+"saved" = "Navo AI'ya kaydedildi";
+"savedMessage" = "Bu taslağı incelemek ve göndermek için Navo AI'yu açın.";
+"partialMessage" = "Bazı dosyalar kaydedilemedi. Alınan içeriği incelemek için Navo AI'yu açın.";
+"done" = "Bitti";
+"failed" = "Kaydedilemedi";
+"failedMessage" = "Dosyaların kullanılabilir olduğunu ve yeterli depolama alanı bulunduğunu kontrol edip tekrar deneyin. En fazla 32 dosya desteklenir.";
+"importing" = "İçe aktarılıyor";
+"cancel" = "İptal";
+"opening" = "Navo AI açılıyor…";
+
+"tooLarge" = "128 MiB sınırı aşıldı. Navo AI içindeki + ile dosya ekleyin.";

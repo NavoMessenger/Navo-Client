@@ -15,7 +15,7 @@ import '../tdlib/td_models.dart';
 import 'community_badge_models.dart';
 import 'community_passport_api.dart';
 
-/// Bound to a live TDLib instance, not just a reusable numeric account slot.
+/// Bound to the app’s active TDLib instance for this account.
 /// The center owns this object. Closing it invalidates outstanding operations.
 class BadgeAccount {
   BadgeAccount(AccountSummary account)
@@ -36,7 +36,7 @@ class BadgeAccount {
       !_closed &&
       userId > 0 &&
       client != 0 &&
-      TdClient.shared.clientId(slot) == client &&
+      TdClient.shared.isClientActiveForSlot(slot, client) &&
       TdClient.shared.isClientReady(client);
 
   void close() {

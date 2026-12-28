@@ -4,6 +4,7 @@
 //  Unread-range briefing via shared completions client.
 //
 
+import 'package:navo/ai/telegram/preferences.dart';
 import 'dart:math' as math;
 
 import '../../summary/summary_controller.dart';
@@ -127,6 +128,7 @@ No headings, no markdown fences.
     required String languageCode,
   }) async {
     return AiCompletionsClient.complete(
+      task: TelegramTask.briefing,
       controller: controller,
       system: _condenseSystem(languageCode),
       user: 'Messages (oldest → newest):\n${lines.join('\n')}',
@@ -139,6 +141,7 @@ No headings, no markdown fences.
     required String languageCode,
   }) async {
     return AiCompletionsClient.complete(
+      task: TelegramTask.briefing,
       controller: controller,
       system: _mergeSystem(languageCode),
       user: [
@@ -196,6 +199,7 @@ No headings, no markdown fences.
     );
 
     final text = await AiCompletionsClient.complete(
+      task: TelegramTask.briefing,
       controller: controller,
       system: _system(languageCode),
       user: user,
@@ -228,6 +232,7 @@ No headings, no markdown fences.
       rangeHint: rangeHint,
     );
     return AiGateway.streamComplete(
+      task: TelegramTask.briefing,
       controller: controller,
       system: _system(languageCode),
       user: user,
@@ -267,6 +272,7 @@ No headings, no markdown fences.
       onProgress: onProgress,
     );
     final text = await AiCompletionsClient.complete(
+      task: TelegramTask.briefing,
       controller: controller,
       system: _system(languageCode),
       user: _mergeUser(
@@ -290,6 +296,7 @@ No headings, no markdown fences.
     String? rangeHint,
     void Function(int done, int total)? onProgress,
     bool Function()? isCurrent,
+    Future<void> Function()? recheck,
   }) async* {
     if (!controller.isConfigured) {
       throw AiGatewayException(AiErrorKind.notConfigured, 'not_configured');
@@ -315,9 +322,12 @@ No headings, no markdown fences.
       languageCode: languageCode,
       onProgress: onProgress,
       isCurrent: isCurrent,
+      recheck: recheck,
     );
     if (isCurrent?.call() == false) return;
+    await recheck?.call();
     yield* AiGateway.streamComplete(
+      task: TelegramTask.briefing,
       controller: controller,
       system: _system(languageCode),
       user: _mergeUser(
@@ -335,6 +345,7 @@ No headings, no markdown fences.
     required String languageCode,
     void Function(int done, int total)? onProgress,
     bool Function()? isCurrent,
+    Future<void> Function()? recheck,
   }) async {
     final chunks = _chunks(lines);
     final total = math.min(chunks.length, maxCondenseChunks);
@@ -345,6 +356,7 @@ No headings, no markdown fences.
       while (isCurrent?.call() != false) {
         final index = next++;
         if (index >= total) return;
+        await recheck?.call();
         parts[index] = await _condenseChunk(
           controller: controller,
           lines: chunks[index],
@@ -373,6 +385,7 @@ No headings, no markdown fences.
       final next = <String>[];
       for (var i = 0; i < resolved.length; i += mergeGroupSize) {
         if (isCurrent?.call() == false) return const [];
+        await recheck?.call();
         next.add(
           await _mergeBullets(
             controller: controller,

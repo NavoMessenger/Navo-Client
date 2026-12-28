@@ -23,6 +23,7 @@ class DesktopStatusTray {
   DesktopStatusTray._();
   static final DesktopStatusTray shared = DesktopStatusTray._();
 
+  void Function()? openAssistant;
   static const _channel = MethodChannel('navo/desktop_tray');
 
   AccountStore? _accounts;
@@ -72,6 +73,8 @@ class DesktopStatusTray {
     switch (call.method) {
       case 'showApp':
         break;
+      case 'openAI':
+        openAssistant?.call();
       case 'quitApp':
         await AppShutdown.shared.prepare();
       case 'switchAccount':
@@ -100,6 +103,7 @@ class DesktopStatusTray {
 
     final payload = <String, dynamic>{
       'unreadCount': unreadCount,
+      'aiLabel': AppStrings.t(AppStringKeys.aiAssistantTitle),
       'openLabel': AppStrings.t(AppStringKeys.trayOpenNavo),
       'quitLabel': AppStrings.t(AppStringKeys.trayQuit),
       'accounts': [

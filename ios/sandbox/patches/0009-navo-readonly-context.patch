@@ -1,0 +1,29 @@
+--- a/fs/fake.c
++++ b/fs/fake.c
+@@ -115,6 +115,15 @@
+  * can consult them). */
+ static _Atomic(fakefs_path_translate_hook_t) g_path_translate_hook = NULL;
+ static _Atomic(fakefs_path_reverse_hook_t) g_path_reverse_hook = NULL;
++
++// Per-process mounts live outside the global bind table. Apply the same
++// read-only policy to every fakefs mutator, even for guest root.
++typedef bool (*fakefs_readonly_hook_t)(const char *, uint64_t);
++static _Atomic(fakefs_readonly_hook_t) g_readonly_hook = NULL;
++
++void fakefs_set_readonly_hook(fakefs_readonly_hook_t hook) {
++    atomic_store_explicit(&g_readonly_hook, hook, memory_order_release);
++}
+ 
+ void fakefs_set_path_translate_hook(fakefs_path_translate_hook_t hook) {
+     atomic_store_explicit(&g_path_translate_hook, hook, memory_order_release);
+@@ -327,6 +336,10 @@
+         snprintf(normalized, sizeof(normalized), "/%s", path);
+         cmp_path = normalized;
+     }
++    fakefs_readonly_hook_t hook =
++        atomic_load_explicit(&g_readonly_hook, memory_order_acquire);
++    if (hook && current && current->group && hook(cmp_path, current->group->fs_context))
++        return true;
+     for (int i = 0; i < FAKEFS_MAX_BIND_MOUNTS; i++) {
+         if (!g_bind_mounts[i].active || !g_bind_mounts[i].read_only)
+             continue;

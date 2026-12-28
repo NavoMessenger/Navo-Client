@@ -1,0 +1,10 @@
+"saved" = "In Navo AI gespeichert";
+"savedMessage" = "Öffne Navo AI, um den Entwurf zu prüfen und zu senden.";
+"partialMessage" = "Einige Dateien konnten nicht gesichert werden. Öffne Navo AI, um die empfangenen Inhalte zu prüfen.";
+"done" = "Fertig";
+"failed" = "Speichern fehlgeschlagen";
+"failedMessage" = "Prüfe den Speicherplatz und den Zugriff auf die Dateien. Du kannst bis zu 32 Dateien auf einmal teilen.";
+"importing" = "Import läuft";
+"cancel" = "Abbrechen";
+"opening" = "Navo AI wird geöffnet…";
+"tooLarge" = "Mehr als 128 MiB. Hänge die Dateien über + direkt in Navo AI an.";

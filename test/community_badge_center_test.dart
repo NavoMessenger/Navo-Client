@@ -24,7 +24,15 @@ class _Accounts extends ChangeNotifier implements AccountStore {
   }
 
   @override
-  int get activeSlot => 10;
+  int activeSlot = 10;
+  @override
+  AccountSummary? get activeSummary =>
+      summaries.where((s) => s.slot == activeSlot).firstOrNull;
+  void activate(int slot) {
+    activeSlot = slot;
+    notifyListeners();
+  }
+
   @override
   List<AccountSummary> get summaries => [
     AccountSummary(
@@ -182,15 +190,14 @@ void main() {
     },
   );
   testWidgets(
-    'unread changes, repeat selections and complete-list filters reuse the page',
+    'unread changes and complete-list filters reuse the active account page',
     (tester) async {
       final (accounts, session) = await _mount(tester, _page('Original'));
-      final menu = _menu<AccountSummary>(tester);
+      final menu = _menu<int>(tester);
       accounts.receiveMessage();
       await tester.pump();
-      expect(_menu<AccountSummary>(tester), same(menu));
-      menu.onSelected!(accounts.summaries.first);
-      await tester.pump();
+      expect(_menu<int>(tester), same(menu));
+      expect(find.byType(PopupMenuButton<AccountSummary>), findsNothing);
       expect(session.valid, isTrue);
       _menu<int>(tester).onSelected!(0);
       _menu<String>(tester).onSelected!('all');
@@ -522,7 +529,7 @@ void main() {
   );
   for (final width in [320.0, 360.0, 960.0]) {
     testWidgets(
-      'center ignores delayed A response after switching to B, width $width',
+      'center ignores delayed A response after global switch to B, width $width',
       (tester) async {
         await tester.binding.setSurfaceSize(Size(width, 780));
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -562,16 +569,13 @@ void main() {
           badgeTestnetOrigin == null ? findsNothing : findsOneWidget,
         );
         expect(sessions.single.userId, 100);
-        await tester.tap(find.text('Alice'));
-        await tester.pump(const Duration(milliseconds: 350));
-        await tester.pump(const Duration(milliseconds: 350));
-        await tester.tap(
-          find.widgetWithText(CheckedPopupMenuItem<AccountSummary>, 'Bao'),
-        );
+        expect(find.byType(PopupMenuButton<AccountSummary>), findsNothing);
+        expect(find.text('Alice'), findsNothing);
+        expect(find.text('Bao'), findsNothing);
+        accounts.activate(20);
         await tester.pump();
-        await tester.pump(const Duration(milliseconds: 450));
         await tester.pump();
-        expect(accounts.activeSlot, 10);
+        expect(accounts.activeSlot, 20);
         expect(sessions.first.valid, isFalse);
         expect(sessions.last.userId, 200);
         expect(badgeAccountCurrent(sessions.last, 20, 21), isTrue);

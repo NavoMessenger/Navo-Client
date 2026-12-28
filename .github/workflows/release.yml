@@ -25,10 +25,6 @@ on:
 permissions:
   contents: read
 
-# Forks can continue to build with user-provided AI credentials only.
-env:
-  NAVO_REQUIRE_BUILTIN_AI: ${{ github.repository == 'NavoMessenger/Navo-Client' }}
-
 jobs:
   validate:
     name: Release source and visual gate
@@ -42,7 +38,7 @@ jobs:
           submodules: recursive
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.5'
+          flutter-version: '3.47.4'
           channel: stable
           cache: true
       - name: Supply non-network test configuration
@@ -145,7 +141,7 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.5'
+          flutter-version: '3.47.4'
           channel: stable
           cache: true
 
@@ -227,8 +223,6 @@ jobs:
         run: python3 scripts/release/configure.py android
 
       - name: Build ${{ matrix.abi }} release APK
-        env:
-          NAVO_NVIDIA_API_KEY: ${{ secrets.NAVO_NVIDIA_API_KEY }}
         run: |
           dart pub get --directory buildscripts
           dart buildscripts/setup.dart android --arch="${{ matrix.arch }}" --skip-native \

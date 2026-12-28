@@ -4,6 +4,7 @@ import webview_flutter_wkwebview
 import AVFoundation
 import AVKit
 import Darwin
+import AuthenticationServices
 import CryptoKit
 import Flutter
 import LocalAuthentication
@@ -173,6 +174,9 @@ class NavoFlutterViewController: FlutterViewController {
   private var nativeTranslationBridge: AnyObject?
   private var pushChannel: FlutterMethodChannel?
   private var apnsDeviceToken: String?
+  private var aiWorkspace: WorkspacePlugin?
+  private let aiOAuth = IosOAuthHandler()
+  private let aiNotifications = ScheduledTaskNotifications()
   private var didRegisterFlutterPlugins = false
   private var systemPictureInPictureBridge: SystemPictureInPictureBridge?
   private var documentExportResult: FlutterResult?
@@ -475,6 +479,22 @@ class NavoFlutterViewController: FlutterViewController {
       forPlugin: "CallMediaPlugin"
     ) {
       CallMediaPlugin.register(with: registrar)
+    }
+    IosIncomingShareHandler().register(messenger: engineBridge.applicationRegistrar.messenger())
+    aiWorkspace = WorkspacePlugin.register(
+      messenger: engineBridge.applicationRegistrar.messenger(), presenter: window?.rootViewController)
+    FlutterMethodChannel(name: "app.oauth", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+      .setMethodCallHandler { [aiOAuth] call, result in
+        aiOAuth.handle(call: call, result: result)
+      }
+    aiNotifications.configure(messenger: engineBridge.applicationRegistrar.messenger())
+    let aiDeviceTools = DeviceLocalToolsHandler()
+    let aiChannel = FlutterMethodChannel(
+      name: "app.device_tools",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    aiChannel.setMethodCallHandler { call, result in
+      aiDeviceTools.handle(call: call, result: result)
     }
     let calendarChannel = FlutterMethodChannel(
       name: "navo/calendar",
@@ -2552,4 +2572,89 @@ private struct NativeTranslationRequest {
   let sourceLanguageCode: String?
   let targetLanguageCode: String
   let result: FlutterResult
+}
+
+// Adapted from Kelivo 2c9c19d (AGPL-3.0).
+private final class IosOAuthHandler: NSObject, ASWebAuthenticationPresentationContextProviding {
+  weak var presentationAnchor: UIWindow?
+  private var session: ASWebAuthenticationSession?
+  private var sessionId: String?
+
+  func handle(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "authenticate":
+      guard session == nil else {
+        result(FlutterError(code: "authorization_in_progress", message: "An authorization session is already in progress.", details: nil))
+        return
+      }
+      let arguments = call.arguments as? [String: Any]
+      guard
+        let urlString = arguments?["url"] as? String,
+        let url = URL(string: urlString),
+        let callbackScheme = arguments?["callbackScheme"] as? String,
+        callbackScheme == "im.navo.app.oauth",
+        url.scheme == "https", url.host != nil, url.user == nil, url.password == nil,
+        let requestId = arguments?["sessionId"] as? String,
+        !requestId.isEmpty
+      else {
+        result(FlutterError(code: "invalid_arguments", message: "A valid authorization URL and callback scheme are required.", details: nil))
+        return
+      }
+
+      let authenticationSession = ASWebAuthenticationSession(
+        url: url,
+        callbackURLScheme: callbackScheme
+      ) { [weak self] callbackURL, error in
+        if self?.sessionId == requestId {
+          self?.session = nil
+          self?.sessionId = nil
+        }
+        if let callbackURL {
+          result(callbackURL.absoluteString)
+          return
+        }
+        let nsError = error as NSError?
+        let cancelled = nsError?.domain == ASWebAuthenticationSessionErrorDomain && nsError?.code == 1
+        result(
+          FlutterError(
+            code: cancelled ? "authorization_cancelled" : "authorization_failed",
+            message: error?.localizedDescription ?? "Authorization did not return a callback URL.",
+            details: nil
+          )
+        )
+      }
+      authenticationSession.presentationContextProvider = self
+      authenticationSession.prefersEphemeralWebBrowserSession = false
+      session = authenticationSession
+      sessionId = requestId
+      if !authenticationSession.start() {
+        session = nil
+        sessionId = nil
+        result(FlutterError(code: "authorization_failed", message: "Could not start the authorization session.", details: nil))
+      }
+    case "cancel":
+      let arguments = call.arguments as? [String: Any]
+      if let requestId = arguments?["sessionId"] as? String, requestId == sessionId {
+        let previous = session
+        session = nil
+        sessionId = nil
+        previous?.cancel()
+      }
+      result(nil)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+    if let presentationAnchor {
+      return presentationAnchor
+    }
+    for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+      if let window = scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first {
+        return window
+      }
+    }
+    return UIWindow()
+  }
 }

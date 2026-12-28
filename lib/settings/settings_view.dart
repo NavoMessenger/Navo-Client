@@ -223,7 +223,7 @@ class _SettingsViewState extends State<SettingsView> {
                     context,
                     'summary',
                     HeroAppIcons.wandMagicSparkles.data,
-                    AppStrings.t(AppStringKeys.summarySettingsTitle),
+                    AppStrings.t('aiAssistantTitle') + ' · Telegram',
                     () => const SummarySettingsView(),
                   ),
                   _divider(context),

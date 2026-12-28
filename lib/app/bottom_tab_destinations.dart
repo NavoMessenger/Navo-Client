@@ -4,8 +4,10 @@
 //  Catalog of bottom-bar shortcut destinations (messages is fixed separately).
 //
 
+import 'package:Kelivo/navo/features.dart';
 import 'package:flutter/widgets.dart';
 
+import '../ai/ai_assistant_view.dart';
 import '../ai/semantic/semantic_search_view.dart';
 import '../channels/topic_channels_view.dart';
 import '../chats/archived_chats_tab_root.dart';
@@ -24,6 +26,7 @@ abstract final class BottomTabIds {
   static const contacts = 'contacts';
   static const moments = 'moments';
   static const readLater = 'read_later';
+  static const aiClient = 'ai_client';
   static const workMemory = 'work_memory';
 
   /// Legacy id kept for persisted shortcuts; resolves to [workMemory].
@@ -49,6 +52,7 @@ abstract final class BottomTabIds {
     settings,
     archived,
     saved,
+    aiClient,
   ];
 
   static int branchIndexOf(String id) {
@@ -81,6 +85,7 @@ abstract final class BottomTabIds {
     settings,
     archived,
     saved,
+    if (ClientFeatures.enabled) aiClient,
   ];
 }
 
@@ -148,10 +153,19 @@ abstract final class BottomTabCatalog {
         onOpenDetail: onOpenDetail,
       ),
     ),
+    if (ClientFeatures.enabled)
+      BottomTabDestination(
+        id: BottomTabIds.aiClient,
+        labelKey: AppStringKeys.aiAssistantTitle,
+        icon: HeroAppIcons.wandMagicSparkles,
+        group: BottomTabDestinationGroup.tools,
+        rootBuilder: ({onOpenDetail, onBackToMessages}) =>
+            AiAssistantView(onBack: onBackToMessages),
+      ),
     BottomTabDestination(
       id: BottomTabIds.workMemory,
       labelKey: AppStringKeys.semanticSearchTitle,
-      icon: HeroAppIcons.wandMagicSparkles,
+      icon: HeroAppIcons.flash,
       group: BottomTabDestinationGroup.tools,
       rootBuilder: ({onOpenDetail, onBackToMessages}) => SemanticSearchView(
         showBackButton: onBackToMessages != null,

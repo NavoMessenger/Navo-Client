@@ -66,6 +66,11 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/verify_flutter_toolchain.cmake")
 
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
+add_executable(navo_workspace "runner/navo_workspace.cpp")
+target_compile_features(navo_workspace PRIVATE cxx_std_17)
+target_compile_definitions(navo_workspace PRIVATE _WIN32_WINNT=0x0A00)
+target_link_libraries(navo_workspace PRIVATE advapi32 userenv ole32)
+add_dependencies(${BINARY_NAME} navo_workspace)
 
 
 # Generated plugin build rules, which manage building the plugins and adding
@@ -88,7 +93,7 @@ set(CMAKE_INSTALL_PREFIX "${BUILD_BUNDLE_DIR}" CACHE PATH "..." FORCE)
 set(INSTALL_BUNDLE_DATA_DIR "${CMAKE_INSTALL_PREFIX}/data")
 set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}")
 
-install(TARGETS ${BINARY_NAME} RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
+install(TARGETS ${BINARY_NAME} navo_workspace RUNTIME DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
 
 install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"

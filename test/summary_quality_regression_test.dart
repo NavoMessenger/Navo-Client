@@ -1,3 +1,4 @@
+import 'package:navo/ai/telegram/sources.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -6,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:navo/summary/summary_api.dart';
 import 'package:navo/summary/summary_controller.dart';
 import 'package:navo/summary/summary_history.dart';
+import 'package:navo/tdlib/td_models.dart';
+import 'package:navo/chat_tools/tools_store.dart' show eligible;
 import 'package:navo/summary/summary_result.dart';
 import 'package:navo/ai/ai_gateway.dart';
 
@@ -162,6 +165,205 @@ void main() {
     },
   );
   test(
+    'Telegram inputs stay inside the topic and omit unsafe sources and identifiers',
+    () async {
+      final refs = <Evidence>[];
+      Future<String> collect(String text) async {
+        refs.clear();
+        final bundle = await fetchHistoryLines(
+          chatId: 42,
+          topic: 77,
+          evidence: refs,
+          title: 'not for the model',
+          minUnix: null,
+          afterMessageId: 20,
+          includeBotReplies: false,
+          botCache: {7: false},
+          query: (q) async => {
+            'messages': [
+              {...message(26, 'wrong topic'), 'message_thread_id': 78},
+              {...message(25, 'login code 000000'), 'message_thread_id': 77},
+              {
+                ...message(24, 'restricted'),
+                'message_thread_id': 77,
+                'has_protected_content': true,
+              },
+              {
+                ...message(23, 'ephemeral'),
+                'message_thread_id': 77,
+                'auto_delete_in': 4,
+              },
+              {
+                ...message(22, 'forwarded'),
+                'message_thread_id': 77,
+                'forward_info': {},
+              },
+              {...message(21, text), 'message_thread_id': 77},
+              {...message(20, 'already read'), 'message_thread_id': 77},
+            ],
+          },
+        );
+        expect(bundle.lastMessageId, 21);
+        expect(bundle.lines, hasLength(1));
+        expect(bundle.lines.single, endsWith(text));
+        expect(bundle.lines.single, isNot(contains('id=')));
+        expect(bundle.lines.single, isNot(contains('not for the model')));
+        expect(refs.single.topic, 77);
+        expect(refs.single.encode().toString(), isNot(contains(text)));
+        return refs.single.digest;
+      }
+
+      final first = await collect('sample only');
+      expect(await collect('edited sample'), isNot(first));
+    },
+  );
+  test(
+    'opening unread window excludes earlier, later, outgoing and unrelated topic messages',
+    () async {
+      final history = await fetchHistoryLines(
+        chatId: 42,
+        minUnix: null,
+        afterMessageId: 2,
+        throughMessageId: 6,
+        topic: 8,
+        incomingOnly: true,
+        includeBotReplies: false,
+        botCache: {},
+        query: (q) async {
+          if (q['@type'] == 'getUser')
+            return {
+              'type': {'@type': 'userTypeRegular'},
+            };
+          expect(q['from_message_id'], 6);
+          return {
+            'messages': [
+              for (var i = 7; i >= 1; i--)
+                {
+                  ...message(i, 'row-$i'),
+                  'is_outgoing': i == 4,
+                  'topic_id': {
+                    '@type': 'messageTopicForum',
+                    'forum_topic_id': i == 5 ? 7 : 8,
+                  },
+                },
+            ],
+          };
+        },
+      );
+      expect(history.lines.map((s) => s.split(' ').last), ['row-3', 'row-6']);
+      expect(history.lastMessageId, 6);
+    },
+  );
+
+  test(
+    'briefing cancelled during pagination does not hydrate users or fetch another page',
+    () async {
+      int calls = 0;
+      await expectLater(
+        fetchHistoryLines(
+          chatId: 42,
+          minUnix: null,
+          afterMessageId: 1,
+          includeBotReplies: false,
+          botCache: {},
+          query: (q) async {
+            calls++;
+            return {
+              'messages': [message(9, 'row')],
+            };
+          },
+          assertCurrent: () {
+            if (calls > 0) throw StateError('cancelled');
+          },
+        ),
+        throwsStateError,
+      );
+      expect(calls, 1);
+    },
+  );
+
+  test(
+    'timed chat text remains available to live AI but not durable tools',
+    () async {
+      final rows = <Evidence>[];
+      final timed = {
+        ...message(25, 'ordinary text'),
+        'auto_delete_in': 604800.0,
+      };
+      final original = TDParse.message(timed)!;
+      expect(eligible(original), isFalse);
+      expect(liveAiEligible(original), isTrue);
+      final history = await fetchHistoryLines(
+        evidence: rows,
+        chatId: 42,
+        minUnix: null,
+        afterMessageId: 20,
+        includeBotReplies: false,
+        botCache: {7: false},
+        query: (q) async => {
+          'messages': [
+            {...timed, 'id': 27, 'is_content_secret': true},
+            {...timed, 'id': 26, 'has_protected_content': true},
+            timed,
+            {
+              ...timed,
+              'id': 24,
+              'self_destruct_type': {
+                '@type': 'messageSelfDestructTypeTimer',
+                'self_destruct_time': 60,
+              },
+            },
+            message(20, 'read'),
+          ],
+        },
+      );
+      expect(history.lines.single, endsWith('ordinary text'));
+      final evidence = rows.single;
+      expect(evidence.autoDeleteAt, isNotNull);
+      final current = {...timed, 'auto_delete_in': 604789.2};
+      expect(evidence.check(current, TDParse.message(current)), isNull);
+      final stale = Evidence(
+        42,
+        25,
+        null,
+        evidence.digest,
+        '',
+        'ordinary text',
+        7,
+        original.date,
+        DateTime(2000),
+      );
+      expect(
+        stale.check(current, TDParse.message(current)),
+        SourceIssue.ephemeral,
+      );
+      final old = Evidence(42, 25, null, evidence.digest, '');
+      expect(
+        old.check(current, TDParse.message(current)),
+        SourceIssue.ephemeral,
+      );
+    },
+  );
+  test('a final repeated cursor is not a truncated conversation', () async {
+    final page = await fetchHistoryLines(
+      chatId: 42,
+      minUnix: 1,
+      afterMessageId: null,
+      includeBotReplies: true,
+      botCache: {},
+      query: (q) async => q['@type'] == 'getUser'
+          ? {}
+          : {
+              'messages': [
+                if (q['from_message_id'] == 0) message(6, 'newer'),
+                message(5, 'oldest'),
+              ],
+            },
+    );
+    expect(page.truncated, isFalse);
+    expect(page.lines, hasLength(2));
+  });
+  test(
     'history deduplicates cursor records and preserves attribution/time/replies',
     () async {
       final cursors = <int>[];
@@ -238,6 +440,7 @@ void main() {
     c.useCustomConfig = true;
     c.baseUrl = 'http://127.0.0.1:${server.port}/v1';
     c.apiKey = 'synthetic-test-key';
+    c.enabled = true;
     server.listen((request) async {
       request.response.headers.contentType = ContentType(
         'text',
@@ -344,6 +547,7 @@ void main() {
         c.useCustomConfig = true;
         c.baseUrl = 'http://127.0.0.1:${server.port}/v1';
         c.apiKey = 'synthetic-test-key';
+        c.enabled = true;
         final sub = AiGateway.streamComplete(
           controller: c,
           system: 'test',

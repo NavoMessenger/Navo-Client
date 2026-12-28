@@ -5,6 +5,7 @@
 //
 
 import 'package:flutter/material.dart';
+import '../../chat_tools/tools_ui.dart' as ct;
 import 'package:navo/components/app_icons.dart';
 import '../../auth/local_account_scope.dart';
 import 'package:navo/l10n/app_localizations.dart';
@@ -25,9 +26,11 @@ class ChatMemoryCard extends StatelessWidget {
     required this.chatId,
     required this.chatTitle,
     this.onAddToReadLater,
+    this.topic,
   });
 
   final int chatId;
+  final int? topic;
   final String chatTitle;
   final VoidCallback? onAddToReadLater;
 
@@ -73,11 +76,31 @@ class ChatMemoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: ct.tools,
+      builder: (ctx, _) => _content(ctx),
+    );
+  }
+
+  Widget _content(BuildContext context) {
+    final pinned = !ct.ToolFlags.memory
+        ? null
+        : ct.tools.notes.values
+              .where(
+                (n) =>
+                    n['chat'] == chatId &&
+                    (n['topic'] ?? 0) == (topic ?? 0) &&
+                    n['pinned'] == true &&
+                    n['done'] != true &&
+                    n['archived'] != true &&
+                    n['lost'] != true,
+              )
+              .firstOrNull;
     final store = context.watch<ChatMemoryStore>();
     final note = store.noteFor(chatId);
     final c = context.colors;
     final brand = context.colors.action;
-    final text = note?.text.trim() ?? '';
+    final String text = pinned?['note'] ?? note?.text.trim() ?? '';
 
     if (text.isEmpty) {
       return const SizedBox.shrink();
@@ -88,8 +111,14 @@ class ChatMemoryCard extends StatelessWidget {
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
-          onTap: () => _edit(context),
+          onTap: () =>
+              pinned == null ? _edit(context) : ct.editNote(context, pinned),
           onLongPress: () async {
+            if (pinned != null) {
+              pinned.remove('pinned');
+              ct.tools.save();
+              return;
+            }
             await store.clear(chatId);
           },
           child: Padding(
@@ -122,41 +151,45 @@ class ChatMemoryCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                NavoGlassIconButton(
-                  tooltip: AppStrings.t(AppStringKeys.memoryIndexChat),
-                  visualDensity: VisualDensity.compact,
-                  iconSize: 18,
-                  onPressed: () async {
-                    final semantic = context.read<SemanticSearchController>();
-                    final on = !semantic.isIndexed(chatId);
-                    await semantic.setIndexed(chatId, on);
-                  },
-                  icon: Icon(
-                    context.watch<SemanticSearchController>().isIndexed(chatId)
-                        ? Icons.travel_explore
-                        : Icons.travel_explore_outlined,
-                    color: c.textSecondary,
+                if (pinned == null)
+                  NavoGlassIconButton(
+                    tooltip: AppStrings.t(AppStringKeys.memoryIndexChat),
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 18,
+                    onPressed: () async {
+                      final semantic = context.read<SemanticSearchController>();
+                      final on = !semantic.isIndexed(chatId);
+                      await semantic.setIndexed(chatId, on);
+                    },
+                    icon: Icon(
+                      context.watch<SemanticSearchController>().isIndexed(
+                            chatId,
+                          )
+                          ? Icons.travel_explore
+                          : Icons.travel_explore_outlined,
+                      color: c.textSecondary,
+                    ),
                   ),
-                ),
-                NavoGlassIconButton(
-                  tooltip: AppStrings.t(AppStringKeys.readLaterAction),
-                  visualDensity: VisualDensity.compact,
-                  iconSize: 18,
-                  onPressed: () async {
-                    await ReadLaterStore.shared.add(
-                      ReadLaterItem(
-                        chatId: chatId,
-                        messageId: DateTime.now().millisecondsSinceEpoch,
-                        chatTitle: chatTitle,
-                        preview: text,
-                        date: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-                        addedAt: DateTime.now().millisecondsSinceEpoch,
-                      ),
-                    );
-                    onAddToReadLater?.call();
-                  },
-                  icon: Icon(NavoGlyph.clock, color: c.textSecondary),
-                ),
+                if (pinned == null)
+                  NavoGlassIconButton(
+                    tooltip: AppStrings.t(AppStringKeys.readLaterAction),
+                    visualDensity: VisualDensity.compact,
+                    iconSize: 18,
+                    onPressed: () async {
+                      await ReadLaterStore.shared.add(
+                        ReadLaterItem(
+                          chatId: chatId,
+                          messageId: DateTime.now().millisecondsSinceEpoch,
+                          chatTitle: chatTitle,
+                          preview: text,
+                          date: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+                          addedAt: DateTime.now().millisecondsSinceEpoch,
+                        ),
+                      );
+                      onAddToReadLater?.call();
+                    },
+                    icon: Icon(NavoGlyph.clock, color: c.textSecondary),
+                  ),
               ],
             ),
           ),

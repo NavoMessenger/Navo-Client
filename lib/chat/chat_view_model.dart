@@ -772,6 +772,7 @@ class ChatViewModel extends ChangeNotifier {
     initialLoaded = false;
     forumTopicsLoading = false;
     dmTopicsLoading = false;
+    _entryBriefing = null;
     _initialOpenModeResolved = false;
     _initialOpenMode = ChatInitialOpenMode.latest;
     unreadDividerAfterMessageId = null;
@@ -1301,6 +1302,24 @@ class ChatViewModel extends ChangeNotifier {
 
   int get activeLastReadInboxId =>
       _usesTopicReadScope ? _topicLastReadInboxId : lastReadInboxId;
+
+  // A visible read receipt can clear the unread count before the user
+  // gets a chance to open the briefing. Keep only the entry cursors,
+  // independent of the divider and never across topic changes.
+  ({int count, int after, int through})? _entryBriefing;
+
+  ({int count, int after, int? through}) get briefingWindow {
+    final entry = _entryBriefing;
+    if (entry != null &&
+        (activeUnreadCount == 0 || activeLastReadInboxId < entry.through)) {
+      return entry;
+    }
+    return (
+      count: activeUnreadCount,
+      after: activeLastReadInboxId,
+      through: null,
+    );
+  }
 
   bool get activeIsMarkedUnread =>
       _usesTopicReadScope ? _topicMarkedAsUnread : isMarkedUnread;
@@ -8325,6 +8344,14 @@ class ChatViewModel extends ChangeNotifier {
     if (_initialOpenModeResolved) return;
     _initialOpenModeResolved = true;
     _refreshTopicReadScope();
+    final tip = _confirmedChatTipId;
+    if (activeUnreadCount > 0 && tip != null && tip > activeLastReadInboxId) {
+      _entryBriefing = (
+        count: activeUnreadCount,
+        after: activeLastReadInboxId,
+        through: tip,
+      );
+    }
     _initialOpenMode = resolveChatInitialOpenMode(
       openAtLatest: markReadOnOpen,
       isThread: isThreadMode,

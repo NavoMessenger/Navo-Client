@@ -16,16 +16,19 @@ void main() {
   test(
     'NVIDIA completion and SSE both return final answer',
     () async {
-      SharedPreferences.setMockInitialValues({
-        'summary.enabled': true,
-        'summary.apiKey': Platform.environment['NAVO_NVIDIA_API_KEY'] ?? '',
-      });
+      SharedPreferences.setMockInitialValues({'summary.enabled': true});
       final controller = SummaryController(
         await SharedPreferences.getInstance(),
       );
+      controller.saveCustomConfiguration(
+        baseUrl: SummaryController.defaultBaseUrl,
+        model: SummaryController.defaultModel,
+        apiKey: Platform.environment['NAVO_TEST_PERSONAL_API_KEY'] ?? '',
+      );
+      controller.enabled = true;
       addTearDown(controller.dispose);
       if (!controller.hasConfiguration) {
-        throw StateError('Set NAVO_NVIDIA_API_KEY for the live test.');
+        throw StateError('Set NAVO_TEST_PERSONAL_API_KEY for the live test.');
       }
       await HttpOverrides.runWithHttpOverrides(() async {
         final answer = await AiGateway.complete(

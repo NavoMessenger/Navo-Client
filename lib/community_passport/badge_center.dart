@@ -94,60 +94,43 @@ class BadgeCenterView extends StatefulWidget {
 
 class _BadgeCenterViewState extends State<BadgeCenterView> {
   BadgeAccount? _account;
-  late final int _initial = context.read<AccountStore>().activeSlot;
   @override
   void dispose() {
     _account?.close();
     super.dispose();
   }
 
-  void _select(AccountSummary summary) {
-    final selected = _account;
-    if (selected != null &&
-        selected.valid &&
-        selected.slot == summary.slot &&
-        selected.userId == summary.userId) {
-      return;
-    }
-    setState(() {
-      _account?.close();
-      _account = widget.accountFactory(summary);
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
-    // Unread counters and avatar downloads do not change the center. Keep
-    // the client identity in the selection so a recycled slot is detected.
-    context.select<AccountStore, List<(int, int, String, int?, bool)>>(
-      (store) => [
-        for (final a in store.summaries)
-          if (a.userId > 0)
-            (
-              a.slot,
-              a.userId,
-              a.name,
-              TdClient.shared.clientId(a.slot),
-              TdClient.shared.isClientReady(
-                TdClient.shared.clientId(a.slot) ?? 0,
-              ),
-            ),
-      ],
-    );
-    final accounts = context
-        .read<AccountStore>()
-        .summaries
-        .where((a) => a.userId > 0)
-        .toList();
-    final first = accounts.where((a) => a.slot == _initial).firstOrNull;
-    if (_account == null && first != null) {
-      _account = widget.accountFactory(first);
+    // Ignore unread counts, avatar changes and all inactive accounts.
+    final identity = context.select<AccountStore, (int, int?, int?, bool)>((
+      store,
+    ) {
+      final slot = store.activeSlot;
+      final client = TdClient.shared.clientId(slot);
+      return (
+        slot,
+        store.activeSummary?.userId,
+        client,
+        TdClient.shared.isClientReady(client ?? 0),
+      );
+    });
+    final previous = _account;
+    if (previous != null &&
+        (!previous.valid ||
+            previous.slot != identity.$1 ||
+            previous.userId != identity.$2 ||
+            identity.$3 != null && identity.$3 != previous.client)) {
+      previous.close();
+      _account = null;
+    }
+    if (_account == null) {
+      final active = context.read<AccountStore>().activeSummary;
+      if (active != null && active.slot == identity.$1 && active.userId > 0) {
+        _account = widget.accountFactory(active);
+      }
     }
     final selected = _account;
-    final summary = accounts
-        .where((a) => a.slot == selected?.slot && a.userId == selected?.userId)
-        .firstOrNull;
-    if (summary == null) selected?.close();
     return Scaffold(
       backgroundColor: opaqueSurfaceColor(context),
       body: ChatWallpaperLayer(
@@ -172,86 +155,20 @@ class _BadgeCenterViewState extends State<BadgeCenterView> {
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 720),
-                  child: Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                        child: SettingsCard(
-                          children: [
-                            PopupMenuButton<AccountSummary>(
-                              tooltip: AppStrings.t('badgeSwitch'),
-                              onSelected: _select,
-                              itemBuilder: (_) => [
-                                if (_compactCenter(context))
-                                  PopupMenuItem(
-                                    enabled: false,
-                                    child: Text(AppStrings.t('badgeLocal')),
-                                  ),
-                                for (final a in accounts)
-                                  CheckedPopupMenuItem(
-                                    value: a,
-                                    checked: a.slot == selected?.slot,
-                                    child: Text(
-                                      a.name,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                              ],
-                              child: NavigationRow(
-                                leading: Icon(
-                                  Icons.account_circle_outlined,
-                                  color: context.colors.action,
-                                ),
-                                title: Text(
-                                  summary?.name ?? AppStrings.t('badgeSwitch'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                subtitle: _compactCenter(context)
-                                    ? null
-                                    : Text(
-                                        AppStrings.t('badgeLocal'),
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                showChevron: false,
-                                trailing: const Icon(Icons.unfold_more_rounded),
-                              ),
-                            ),
-                          ],
+                  child: selected == null || !selected.valid
+                      ? _CenteredMessage(
+                          icon: Icons.person_outline,
+                          message: AppStrings.t(
+                            AppStringKeys.communityPassportAccountChanged,
+                          ),
+                          actionLabel: AppStrings.t('badgeCatalogRetry'),
+                          onAction: () => setState(() {}),
+                        )
+                      : _BadgeHome(
+                          key: ObjectKey(selected),
+                          showReceived: widget.showReceived,
+                          account: selected,
                         ),
-                      ),
-                      Expanded(
-                        child: selected == null || !selected.valid
-                            ? _CenteredMessage(
-                                icon: Icons.person_outline,
-                                message: AppStrings.t(
-                                  AppStringKeys.communityPassportAccountChanged,
-                                ),
-                                actionLabel: AppStrings.t('badgeCatalogRetry'),
-                                onAction: () {
-                                  final a = accounts
-                                      .where(
-                                        (e) =>
-                                            e.slot ==
-                                                (selected?.slot ?? _initial) &&
-                                            (selected == null ||
-                                                e.userId == selected.userId),
-                                      )
-                                      .firstOrNull;
-                                  if (a != null) _select(a);
-                                },
-                              )
-                            : _BadgeHome(
-                                key: ObjectKey(selected),
-                                showReceived:
-                                    widget.showReceived &&
-                                    selected.slot == _initial,
-                                account: selected,
-                              ),
-                      ),
-                    ],
-                  ),
                 ),
               ),
             ),
@@ -1095,11 +1012,6 @@ class _CommunityPickerState extends State<_CommunityPicker> {
                           ),
                           actionLabel: AppStrings.t('badgeCatalogRetry'),
                           onAction: _scan,
-                        ),
-                      if (!_loading && _chats.isEmpty)
-                        TextButton(
-                          onPressed: () => Navigator.pop(context),
-                          child: Text(AppStrings.t('badgeSwitch')),
                         ),
                       if (results.isNotEmpty)
                         SettingsCard(

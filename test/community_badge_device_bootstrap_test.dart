@@ -195,20 +195,16 @@ void main() {
           await request.response.close();
         });
         try {
-          final job = await CommunityPassportApi.generateArtwork(
+          final job = await CommunityPassportApi.uploadArtwork(
             chatId: -1001,
             ownerTgUserId: 42,
             idempotencyKey: '11111111-1111-4111-8111-111111111111',
-            chatTitle: 'Test community',
-            brief: 'A silver owl holding a book',
-            mood: 'auto',
-            material: 'auto',
-            world: 'auto',
+            artwork: 'data:image/png;base64,fixture',
           );
           expect(job.id, 'test-job');
           expect(paths, [
             '/functions/v1/device/register',
-            '/functions/v1/community-badge-ai/drafts-v2',
+            '/functions/v1/community-badge-ai/artwork-v3',
           ]);
         } finally {
           FlutterSecureStorage.setMockInitialValues({});

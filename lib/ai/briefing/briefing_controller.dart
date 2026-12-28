@@ -26,9 +26,13 @@ class BriefingController extends ChangeNotifier with AccountScopedLocalData {
 
   String _key(int chatId, int lastUnreadId) => '$chatId:$lastUnreadId';
 
-  BriefingResult? cached({required int chatId, required int lastUnreadId}) {
+  BriefingResult? cached({
+    required int chatId,
+    required int lastUnreadId,
+    String? fingerprint,
+  }) {
     final entry = _cache[_key(chatId, lastUnreadId)];
-    if (entry == null) return null;
+    if (entry == null || entry.fingerprint != fingerprint) return null;
     if (DateTime.now().difference(entry.at) > cacheTtl) {
       _cache.remove(_key(chatId, lastUnreadId));
       _save();
@@ -41,9 +45,11 @@ class BriefingController extends ChangeNotifier with AccountScopedLocalData {
     required int chatId,
     required int lastUnreadId,
     required BriefingResult result,
+    String? fingerprint,
   }) {
     _cache[_key(chatId, lastUnreadId)] = _CachedBriefing(
       result: result,
+      fingerprint: fingerprint,
       at: DateTime.now(),
     );
     if (_cache.length > 40) {
@@ -53,6 +59,12 @@ class BriefingController extends ChangeNotifier with AccountScopedLocalData {
         _cache.remove(e.key);
       }
     }
+    _save();
+    notifyListeners();
+  }
+
+  void forgetResult(int chat, int id) {
+    _cache.remove(_key(chat, id));
     _save();
     notifyListeners();
   }
@@ -96,6 +108,7 @@ class BriefingController extends ChangeNotifier with AccountScopedLocalData {
         final resultRaw = value['result'];
         if (atMs == null || resultRaw is! Map) continue;
         _cache['${entry.key}'] = _CachedBriefing(
+          fingerprint: value['fingerprint'] as String?,
           result: BriefingResult.fromJson(Map<String, dynamic>.from(resultRaw)),
           at: DateTime.fromMillisecondsSinceEpoch(atMs),
         );
@@ -110,6 +123,7 @@ class BriefingController extends ChangeNotifier with AccountScopedLocalData {
     for (final e in _cache.entries) {
       map[e.key] = {
         'result': e.value.result.toJson(),
+        'fingerprint': e.value.fingerprint,
         'at': e.value.at.millisecondsSinceEpoch,
       };
     }
@@ -118,7 +132,12 @@ class BriefingController extends ChangeNotifier with AccountScopedLocalData {
 }
 
 class _CachedBriefing {
-  const _CachedBriefing({required this.result, required this.at});
+  const _CachedBriefing({
+    required this.result,
+    required this.at,
+    this.fingerprint,
+  });
+  final String? fingerprint;
   final BriefingResult result;
   final DateTime at;
 }

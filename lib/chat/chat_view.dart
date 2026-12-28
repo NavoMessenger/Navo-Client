@@ -1,3 +1,10 @@
+import '../ai/telegram/sources.dart';
+import '../ai/telegram/reply_editor.dart';
+import '../ai/telegram/settings.dart';
+import '../ai/telegram/rules.dart';
+import '../ai/telegram/preferences.dart';
+import '../chat_tools/tools_ui.dart' as ct;
+import 'poll_composer_view.dart';
 import '../miniapp/telegram_invoice_checkout.dart';
 import '../boost/chat_boost_view.dart';
 import '../app/transition_idle_work.dart';
@@ -2409,6 +2416,9 @@ class _ChatViewState extends State<ChatView>
             AppStrings.t(AppStringKeys.chatTodoUnsetFailed, {'value1': e}),
           );
         }
+      case MessageAction.organize:
+      case MessageAction.remember:
+        await _organize([message], remember: action == MessageAction.remember);
       case MessageAction.readLater:
         final added = await ReadLaterStore.shared.add(
           ReadLaterItem.fromMessage(
@@ -4636,13 +4646,42 @@ class _ChatViewState extends State<ChatView>
       return const SizedBox.shrink();
     }
     if (!smart.enabled ||
-        smart.mode != SmartReplyMode.suggest ||
+        smart.behaviorFor(widget.chatId) != SmartReplyBehavior.suggest ||
         !(context.watch<SummaryController?>()?.isConfigured ?? false)) {
       return const SizedBox.shrink();
     }
     final suggestions = smart.suggestionsFor(widget.chatId);
+    if (suggestions.isEmpty &&
+        smart.generatingFor(widget.chatId) &&
+        !_vm.isThreadMode) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+        child: glassSurface(
+          semantic: GlassSemantic.notice,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              const SizedBox.square(
+                dimension: 14,
+                child: CircularProgressIndicator(strokeWidth: 1.6),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  tgText('正在生成回复建议…', 'Generating a suggestion…'),
+                  style: AppTextStyle.footnote(context.colors.textSecondary),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     if (suggestions.isEmpty) return const SizedBox.shrink();
-    final suggestion = suggestions.last;
+    final suggestion = suggestions
+        .where((s) => (s.topic ?? 0) == (_vm.messageThreadId ?? 0))
+        .lastOrNull;
+    if (suggestion == null) return const SizedBox.shrink();
     final c = context.colors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
@@ -4687,19 +4726,30 @@ class _ChatViewState extends State<ChatView>
             TextButton(
               onPressed: () async {
                 final target = _vm.messageById(suggestion.replyToMessageId);
+                if (smart.integrated &&
+                    (target == null ||
+                        !await smart.suggestionCurrent(suggestion, target))) {
+                  if (!mounted) return;
+                  smart.dismissSuggestion(suggestion);
+                  showToast(context, unavailableSource);
+                  return;
+                }
+                if (!mounted ||
+                    !smart.suggestionsFor(widget.chatId).contains(suggestion))
+                  return;
                 if (await _placeAiDraft(suggestion.replyText, target) &&
                     mounted &&
                     smart.suggestionsFor(widget.chatId).contains(suggestion)) {
-                  smart.clearSuggestions(widget.chatId);
+                  smart.dismissSuggestion(suggestion);
                 }
               },
               child: Text(AppStrings.t(AppStringKeys.draftsUse)),
             ),
             DesktopClickable(
-              onTap: () => smart.clearSuggestions(widget.chatId),
+              onTap: () => smart.dismissSuggestion(suggestion),
               borderRadius: BorderRadius.circular(AppRadius.small),
               child: Padding(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(13),
                 child: AppIcon(
                   HeroAppIcons.xmark,
                   size: 18,
@@ -5022,7 +5072,9 @@ class _ChatViewState extends State<ChatView>
                               AppStringKeys.chatSearchHistoryTitle,
                             ),
                           ),
-                          if (showExtras)
+                          if (showExtras &&
+                              !_vm.isSecretChat &&
+                              !_vm.hasProtectedContent)
                             _headerGlassButton(
                               icon: HeroAppIcons.wandMagicSparkles,
                               onTap: () => unawaited(_onSummaryButtonTap()),
@@ -5329,7 +5381,59 @@ class _ChatViewState extends State<ChatView>
     return true;
   }
 
+  Future<void> _organize(
+    List<ChatMessage> messages, {
+    bool remember = false,
+  }) async {
+    final owner = _vm,
+        scope = owner.composerScopeVersion,
+        thread = owner.messageThreadId;
+    bool active() =>
+        mounted &&
+        identical(owner, _vm) &&
+        scope == owner.composerScopeVersion &&
+        thread == owner.messageThreadId &&
+        !owner.isSecretChat &&
+        !owner.hasProtectedContent;
+    if (!active()) return;
+    await ct.organize(
+      context,
+      messages,
+      owner.chatId,
+      widget.title,
+      thread,
+      current: active,
+      remember: remember,
+      jump: _scrollToMessage,
+      poll: !owner.canSendPolls
+          ? null
+          : (question, options, valid) async {
+              final draft = await NavoRouter.pushPage<(String, List<String>)>(
+                context,
+                PollComposerView(question: question, choices: options),
+                pageKey: 'composer-poll',
+              );
+              if (draft == null || !active()) return false;
+              if (!await valid() || !active() || !owner.canSendPolls) {
+                if (mounted) showToast(context, 'toolLost');
+                return false;
+              }
+              try {
+                await owner.sendPoll(draft.$1, draft.$2);
+                if (active() && _isSelecting) _exitSelection();
+                return true;
+              } catch (_) {
+                if (mounted) showToast(context, 'toolFailed');
+                return false;
+              }
+            },
+    );
+  }
+
   Future<void> _openChatSearch() async {
+    final version = _vm.composerScopeVersion;
+    final previous = _session.exposure?.messageIds.firstOrNull;
+    bool mapJump = false;
     final messageId =
         await (ChatWorkspace.show(
               context,
@@ -5339,6 +5443,8 @@ class _ChatViewState extends State<ChatView>
                 chatId: widget.chatId,
                 title: _vm.peerTitle,
                 secret: _vm.isSecretChat,
+                loaded: _vm.hasProtectedContent ? const [] : _vm.messages,
+                onMapJump: () => mapJump = true,
                 topic: _vm.messageTopic,
                 onInspectorClose: close,
               ),
@@ -5349,11 +5455,33 @@ class _ChatViewState extends State<ChatView>
                 chatId: widget.chatId,
                 title: _vm.peerTitle,
                 secret: _vm.isSecretChat,
+                loaded: _vm.hasProtectedContent ? const [] : _vm.messages,
+                onMapJump: () => mapJump = true,
                 topic: _vm.messageTopic,
               ),
             ));
     if (!mounted || messageId == null || messageId == 0) return;
-    await _scrollToMessage(messageId);
+    if (version != _vm.composerScopeVersion) return;
+    final landed = await _locateMessage(messageId);
+    if (landed &&
+        mounted &&
+        mapJump &&
+        previous != null &&
+        previous != messageId &&
+        version == _vm.composerScopeVersion) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(ct.tr('Map')),
+          action: SnackBarAction(
+            label: ct.tr('Back'),
+            onPressed: () {
+              if (mounted && version == _vm.composerScopeVersion)
+                _scrollToMessage(previous);
+            },
+          ),
+        ),
+      );
+    }
   }
 
   ChatSummary _topicChatSummary() => ChatSummary(
@@ -5387,7 +5515,10 @@ class _ChatViewState extends State<ChatView>
     } on ProviderNotFoundException {
       return;
     }
-    if (!smart.enabled || smart.hasPreference(widget.chatId)) return;
+    if (smart.integrated ||
+        !smart.enabled ||
+        smart.hasPreference(widget.chatId))
+      return;
 
     _smartReplyPromptScheduled = true;
     final eligible = await smart.isEligiblePrivateChat(widget.chatId);
@@ -5415,20 +5546,32 @@ class _ChatViewState extends State<ChatView>
   }
 
   Future<void> _onSummaryButtonTap() async {
+    if (_vm.isSecretChat || _vm.hasProtectedContent) {
+      showToast(context, unavailableSource);
+      return;
+    }
     await showChatSummarySheet(
       context,
+      topic: _vm.messageThreadId,
       chatId: widget.chatId,
       chatTitle: widget.title,
     );
   }
 
   Future<void> _onBriefingButtonTap() async {
+    if (_vm.isSecretChat || _vm.hasProtectedContent) {
+      showToast(context, unavailableSource);
+      return;
+    }
+    final window = _vm.briefingWindow;
     await showChatBriefingSheet(
       context,
+      topic: _vm.messageThreadId,
       chatId: widget.chatId,
       chatTitle: widget.title,
-      unreadCount: _vm.activeUnreadCount,
-      lastReadInboxId: _vm.activeLastReadInboxId,
+      unreadCount: window.count,
+      lastReadInboxId: window.after,
+      throughMessageId: window.through,
     );
   }
 
@@ -5448,7 +5591,11 @@ class _ChatViewState extends State<ChatView>
       );
     }
     children.add(
-      ChatMemoryCard(chatId: widget.chatId, chatTitle: widget.title),
+      ChatMemoryCard(
+        chatId: widget.chatId,
+        chatTitle: widget.title,
+        topic: _vm.messageThreadId,
+      ),
     );
     // Index toggle row when memory exists or user wants semantic index.
     final semantic = context.watch<SemanticSearchController>();
@@ -5489,36 +5636,59 @@ class _ChatViewState extends State<ChatView>
   }
 
   Future<void> _aiDraftReply(ChatMessage message) async {
-    if (!context.read<SummaryController>().enabled) return;
-    final contextLines = _vm.messages
-        .where((m) => !m.isService && !m.isCall)
-        .map((m) {
-          final t = m.text.trim();
-          if (t.isNotEmpty) return t;
-          return '';
-        })
-        .where((t) => t.isNotEmpty)
-        .toList();
-    // Prefer messages around the target.
-    final idx = _vm.messages.indexWhere((m) => m.id == message.id);
-    List<String> window = contextLines;
-    if (idx >= 0) {
-      final start = (idx - 8).clamp(0, _vm.messages.length);
-      final end = (idx + 1).clamp(0, _vm.messages.length);
-      window = _vm.messages
-          .sublist(start, end)
-          .where((m) => !m.isService && !m.isCall)
-          .map((m) => m.text.trim())
-          .where((t) => t.isNotEmpty)
-          .toList();
-    }
+    if (!context.read<SummaryController>().enabled &&
+        !context.read<SummaryController>().integrated)
+      return;
     final vm = _vm;
     final scopeVersion = vm.composerScopeVersion;
+    final s = context.read<SummaryController>();
+    final evidence = Evidence.live(
+      widget.chatId,
+      vm.messageThreadId,
+      widget.title,
+      message,
+    );
+    bool valid() =>
+        mounted &&
+        identical(vm, _vm) &&
+        vm.composerScopeVersion == scopeVersion;
+    if (s.integrated) {
+      if (!await prepareOwnWriting(context, s, valid) || !valid()) return;
+      final generation = s.generation;
+      final revision = s.telegram.revision;
+      var issue = SourceIssue.changed;
+      final available =
+          await verifiedSources(
+            [evidence],
+            TelegramTask.draft,
+            valid,
+            onIssue: (value) => issue = value,
+          ) !=
+          null;
+      if (!valid() ||
+          generation != s.generation ||
+          revision != s.telegram.revision)
+        return;
+      if (!available) {
+        final draft = await editOwnReply(
+          context,
+          s,
+          reason: sourceIssueText(issue),
+        );
+        if (draft != null &&
+            valid() &&
+            generation == s.generation &&
+            revision == s.telegram.revision)
+          await _placeAiDraft(draft, message);
+        return;
+      }
+    }
     final draft = await showAiDraftsSheet(
       context,
+      evidence: evidence,
       message: message,
-      chatTitle: widget.title,
-      contextLines: window,
+      chatTitle: '',
+      contextLines: const [],
     );
     if (!mounted ||
         draft == null ||
@@ -5526,7 +5696,12 @@ class _ChatViewState extends State<ChatView>
         !identical(vm, _vm) ||
         vm.composerScopeVersion != scopeVersion)
       return;
-    await _placeAiDraft(draft, message);
+    if (s.integrated &&
+        await verifiedSources([evidence], TelegramTask.draft, valid) == null) {
+      if (valid()) showToast(context, unavailableSource);
+      return;
+    }
+    if (valid()) await _placeAiDraft(draft, message);
   }
 
   Future<void> _openTopicMode([int? threadId]) async {
@@ -6122,29 +6297,84 @@ class _ChatViewState extends State<ChatView>
       );
     }
     final color = enabled ? c.textPrimary : c.textTertiary;
-    Widget button(IconData icon, VoidCallback onTap) => GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: enabled ? onTap : null,
-      child: SizedBox(
-        width: 58,
-        height: 52,
-        child: Icon(icon, size: 26, color: color),
-      ),
-    );
+    final actions = <(IconData, String, VoidCallback)>[
+      if (_vm.canForwardFromChat)
+        (
+          HeroAppIcons.share.data,
+          AppStrings.t('messageActionForward'),
+          _forwardSelected,
+        ),
+      if (_vm.canForwardFromChat && !_vm.isSavedMessages)
+        (
+          HeroAppIcons.star.data,
+          AppStrings.t('messageActionFavorite'),
+          _saveSelected,
+        ),
+      (HeroAppIcons.trash.data, AppStrings.t('chatDelete'), _deleteSelected),
+      if (!_vm.hasProtectedContent)
+        (Icons.copy_rounded, AppStrings.t('messageActionCopy'), _copySelection),
+      if (ct.ToolFlags.organize &&
+          !_vm.hasProtectedContent &&
+          !_vm.isSecretChat)
+        (
+          HeroAppIcons.tableCells.data,
+          ct.tr('Organize'),
+          () => _organize(
+            _vm.messages.where((m) => _selection.isSelected(m.id)).toList(),
+          ),
+        ),
+    ];
     return _floatingSelectionBar(
       SizedBox(
         height: 58,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            if (_vm.canForwardFromChat)
-              button(HeroAppIcons.share.data, _forwardSelected),
-            if (_vm.canForwardFromChat && !_vm.isSavedMessages)
-              button(HeroAppIcons.star.data, _saveSelected),
-            button(HeroAppIcons.trash.data, _deleteSelected),
-            if (!_vm.hasProtectedContent)
-              button(Icons.copy_rounded, _copySelection),
-          ],
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final slots = (box.maxWidth / 48).floor().clamp(1, actions.length);
+            final count = slots < actions.length ? slots - 1 : slots;
+            return Row(
+              children: [
+                for (final (icon, label, run) in actions.take(count))
+                  Expanded(
+                    child: SizedBox(
+                      height: 52,
+                      child: IconButton(
+                        tooltip: label,
+                        onPressed: enabled ? run : null,
+                        icon: Icon(icon, size: 25, color: color),
+                      ),
+                    ),
+                  ),
+                if (count < actions.length)
+                  Expanded(
+                    child: PopupMenuButton<int>(
+                      enabled: enabled,
+                      tooltip: AppStrings.t(
+                        AppStringKeys.peerProfileActionMore,
+                      ),
+                      icon: Icon(Icons.more_horiz, color: color),
+                      onSelected: (index) {
+                        if (mounted && _isSelecting && !_selection.isEmpty) {
+                          actions[index].$3();
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        for (int i = count; i < actions.length; i++)
+                          PopupMenuItem(
+                            value: i,
+                            child: Row(
+                              children: [
+                                Icon(actions[i].$1, size: 20),
+                                const SizedBox(width: 10),
+                                Expanded(child: Text(actions[i].$2)),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -8673,7 +8903,9 @@ class _ChatViewState extends State<ChatView>
           final showActionMenu = !_reactionExpanded;
           final target = _actionTarget!;
           final isCall = target.isCall;
-          final aiAssistantEnabled = context.watch<SummaryController>().enabled;
+          final aiAssistantEnabled =
+              context.watch<SummaryController>().enabled ||
+              context.read<SummaryController>().integrated;
           final repeatEnabled = context.watch<RepeatController>().enabled;
           final actionMenu = MessageActionMenu(
             message: target,

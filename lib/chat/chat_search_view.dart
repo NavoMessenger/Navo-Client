@@ -6,6 +6,7 @@
 //  the chat-info screen.
 //
 
+import '../chat_tools/tools_ui.dart' as ct;
 import '../components/app_icons.dart';
 import '../components/navo_feedback.dart';
 import '../tdlib/chat_search_cursor.dart';
@@ -67,6 +68,8 @@ class ChatSearchView extends StatefulWidget {
     required this.title,
     this.initialQuery,
     this.secret = false,
+    this.loaded = const [],
+    this.onMapJump,
     this.topic,
     this.onInspectorClose,
   });
@@ -74,6 +77,8 @@ class ChatSearchView extends StatefulWidget {
   final String title;
   final String? initialQuery;
   final bool secret;
+  final List<ChatMessage> loaded;
+  final VoidCallback? onMapJump;
   final Map<String, dynamic>? topic;
   final void Function([int?])? onInspectorClose;
 
@@ -329,6 +334,22 @@ class ChatSearchViewState extends State<ChatSearchView> {
         padding: const EdgeInsets.symmetric(horizontal: 18),
         child: Row(
           children: [
+            if (ct.ToolFlags.map && !widget.secret && widget.loaded.isNotEmpty)
+              TextButton.icon(
+                icon: const Icon(Icons.bar_chart_rounded,size:18),
+                onPressed: () async {
+                  _focus.unfocus();
+                  final id = await ct.timeMap(context, widget.loaded);
+                  if (!_current || id == null) return;
+                  widget.onMapJump?.call();
+                  if (widget.onInspectorClose != null) {
+                    widget.onInspectorClose!(id);
+                  } else if (mounted) {
+                    Navigator.pop(context, id);
+                  }
+                },
+                label: Text(ct.tr('Map')),
+              ),
             for (final tab in _ChatSearchFilter.values) _tabButton(tab),
           ],
         ),

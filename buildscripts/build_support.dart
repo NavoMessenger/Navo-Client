@@ -320,7 +320,11 @@ class Build {
     };
     // Every key present in .env is injected (shell overrides file).
     // New keys added to .env are picked up automatically.
-    final keys = {...configured.keys, 'NAVO_NVIDIA_API_KEY'}.toList()..sort();
+    final keys =
+        {...configured.keys, 'NAVO_GROK_CLIENT_ID', 'NAVO_KIMI_CLIENT_ID'}
+            .where((k) => k != 'NAVO_NVIDIA_API_KEY' && k != 'NAVO_CODEX_CLIENT_ID' &&
+                !k.endsWith('_CLIENT_SECRET')).toList()
+          ..sort();
     final injected = <String>[];
     for (final key in keys) {
       if (dartDefineDenylist.contains(key) ||
@@ -350,12 +354,7 @@ class Build {
       print('dart-define: no injectable keys in .env');
     }
     defines.addAll(overrides);
-    if (Platform.environment['NAVO_REQUIRE_BUILTIN_AI'] == 'true' &&
-        (defines['NAVO_NVIDIA_API_KEY'] ?? '').trim().isEmpty) {
-      throw StateError(
-        'Set the NAVO_NVIDIA_API_KEY repository secret for built-in AI.',
-      );
-    }
+    defines.remove('NAVO_NVIDIA_API_KEY');
     return [
       for (final entry in defines.entries)
         '--dart-define=${entry.key}=${entry.value}',

@@ -117,16 +117,35 @@ class MainActivity : FlutterActivity() {
         private const val BADGE_NOTIFICATION_ID = 71001
     }
 
+    private var linuxTerminal: LinuxTerminalBridge? = null
+    private var aiInbox: IncomingShareHandler? = null
+    private var aiTools: DeviceLocalToolsHandler? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        aiInbox?.receive(intent)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (aiTools?.onRequestPermissionsResult(requestCode, grantResults) != true) {
+            super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        }
+    }
+
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         // Re-apply before ads init in case properties were cleared.
         NavoApplication.suppressGoogleAdsLogNoise()
         android.util.Log.i("NavoStartup", "activity_create pid=${android.os.Process.myPid()} task=$taskId root=$isTaskRoot restored=${savedInstanceState != null}")
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+            aiInbox?.receive(intent)
+        }
         clearLegacyLauncherBadgeNotification()
     }
 
     override fun onResume() {
         super.onResume()
+        AiGenerationService.setHostVisible(true)
         if (!entryTasksChecked) {
             entryTasksChecked = true
             LauncherTaskCleanup.removeObsoleteTasks(this)
@@ -135,11 +154,17 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onPause() {
+        AiGenerationService.setHostVisible(false)
         refreshRateBridge?.pause()
         super.onPause()
     }
 
     override fun onDestroy() {
+        aiInbox?.dispose()
+        aiInbox = null
+        aiTools?.detachActivity(this)
+        aiTools?.dispose()
+        aiTools = null
         refreshRateBridge?.dispose()
         refreshRateBridge = null
         webProxyPlugin?.dispose()
@@ -214,6 +239,16 @@ class MainActivity : FlutterActivity() {
     private var updates: AppUpdates? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        val aiMessenger = flutterEngine.dartExecutor.binaryMessenger
+        AiGenerationService.configure(applicationContext, MethodChannel(aiMessenger, "app.mobile_background"))
+        linuxTerminal = LinuxTerminalBridge(applicationContext, aiMessenger)
+        ScheduledTaskAlarms(applicationContext).register(aiMessenger)
+        OAuthHandler.configure(this, aiMessenger)
+        aiInbox = IncomingShareHandler(this, aiMessenger)
+        aiTools = DeviceLocalToolsHandler(applicationContext).also {
+            it.attachActivity(this)
+            it.configure(aiMessenger)
+        }
         UpdateInstallSource.register(this, activityChannel(flutterEngine.dartExecutor.binaryMessenger, "navo/install_source"))
         updates = AppUpdates(this, activityChannel(flutterEngine.dartExecutor.binaryMessenger, "navo/update"))
         activityChannel(flutterEngine.dartExecutor.binaryMessenger, "navo/mini_app_bridge")
@@ -1247,6 +1282,9 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        linuxTerminal?.dispose()
+        linuxTerminal = null
+        OAuthHandler.detachActivity(this)
         updates?.dispose()
         updates = null
         // Eviction runs before the replacement Activity installs its channels.

@@ -2,12 +2,14 @@
 //  ai_gateway.dart
 //
 //  Single hardened gateway for every Navo AI feature: layered timeouts,
-//  retry with backoff, a session circuit breaker, daily usage quota, and
+//  retry with backoff, a session circuit breaker, daily usage tracking, and
 //  SSE streaming with classified errors. Feature APIs keep their prompts and
 //  call [complete] / [streamComplete] instead of talking to HTTP directly.
 //
 
 import 'dart:async';
+import 'telegram/runtime.dart';
+import 'telegram/preferences.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -117,11 +119,11 @@ class AiGateway {
 
   /// A manual probe uses synthetic text even while the assistant is off.
   static Future<void> testConnection(SummaryController controller) async {
-    if (!controller.hasConfiguration) {
-      throw AiGatewayException(AiErrorKind.notConfigured, 'not_configured');
-    }
-    final config = _AiRequestConfig(controller);
+    _assertCanRun(controller, probe: true);
+    final config = _AiRequestConfig(controller, maxTokens: 128);
     await _post(
+      controller: controller,
+      probe: true,
       config: config,
       system: 'Reply with the single word OK.',
       user: 'Connection test.',
@@ -130,20 +132,39 @@ class AiGateway {
           ? const Duration(seconds: 60)
           : totalTimeout,
     );
+    config.verify(controller, probe: true);
+    controller.recordAiUsage(
+      inputChars: 0,
+      outputChars: 0,
+      tokens: config.tokens,
+    );
     _noteSuccess();
   }
 
-  /// One-shot completion with retry + breaker + quota. Errors are classified.
+  /// One-shot completion with retry + breaker + usage tracking. Errors are classified.
   static Future<String> complete({
+    TelegramTask task = TelegramTask.summary,
     required SummaryController controller,
     required String system,
     required String user,
     double temperature = 0.2,
-    bool allowRetry = true,
+    bool allowRetry = false,
+    int? maxTokens,
     Duration? timeout,
   }) async {
+    if (controller.integrated) {
+      return TelegramRuntime.stream(
+        controller,
+        task,
+        system,
+        user,
+        temperature,
+        timeout,
+        maxTokens,
+      ).join();
+    }
     _assertCanRun(controller);
-    final config = _AiRequestConfig(controller);
+    final config = _AiRequestConfig(controller, maxTokens: maxTokens);
     final budget =
         timeout ??
         (config.isNvidiaReasoning
@@ -152,18 +173,25 @@ class AiGateway {
     final elapsed = Stopwatch()..start();
     var attempts = 0;
     while (true) {
+      if (attempts > 0) {
+        config.verify(controller);
+        _assertCanRun(controller);
+      }
       attempts += 1;
       try {
         final text = await _post(
+          controller: controller,
           config: config,
           system: system,
           user: user,
           temperature: temperature,
           timeout: budget - elapsed.elapsed,
         );
+        config.verify(controller);
         controller.recordAiUsage(
           inputChars: user.length,
           outputChars: text.length,
+          tokens: config.tokens,
         );
         _noteSuccess();
         return text;
@@ -186,12 +214,24 @@ class AiGateway {
   /// SSE streaming completion. Never retries mid-stream; the caller can
   /// cancel the subscription (the underlying HTTP request is closed).
   static Stream<String> streamComplete({
+    TelegramTask task = TelegramTask.summary,
     required SummaryController controller,
     required String system,
     required String user,
     double temperature = 0.2,
     Duration? timeout,
   }) {
+    if (controller.integrated) {
+      return TelegramRuntime.stream(
+        controller,
+        task,
+        system,
+        user,
+        temperature,
+        timeout,
+        null,
+      );
+    }
     HttpClient? activeClient;
     StreamSubscription<String>? subscription;
     late final StreamController<String> output;
@@ -257,6 +297,8 @@ class AiGateway {
       final base = config.baseUrl.replaceAll(RegExp(r'/+$'), '');
       final uri = Uri.parse('$base/chat/completions');
       final request = await client.postUrl(uri).timeout(stageTimeout);
+      config.verify(controller);
+      request.followRedirects = false;
       request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
       request.headers.set(
         HttpHeaders.authorizationHeader,
@@ -326,6 +368,7 @@ class AiGateway {
                   retryable: true,
                 );
               }
+              config.readUsage(payload);
               final choices = payload['choices'];
               if (choices is List &&
                   choices.isNotEmpty &&
@@ -347,6 +390,7 @@ class AiGateway {
               if (text.length + delta.length > maxOutputChars)
                 _responseTooLarge();
               text.write(delta);
+              config.verify(controller);
               yield delta;
             }
           }
@@ -371,9 +415,11 @@ class AiGateway {
       if (text.isEmpty) {
         throw AiGatewayException(AiErrorKind.empty, 'empty');
       }
+      config.verify(controller);
       controller.recordAiUsage(
         inputChars: user.length,
         outputChars: text.length,
+        tokens: config.tokens,
       );
       _noteSuccess();
     } on AiGatewayException {
@@ -387,20 +433,25 @@ class AiGateway {
     }
   }
 
-  static void _assertCanRun(SummaryController controller) {
+  static void _assertCanRun(
+    SummaryController controller, {
+    bool probe = false,
+  }) {
     if (breakerOpen) {
       throw AiGatewayException(AiErrorKind.server, 'temporarily unavailable');
     }
-    if (!controller.hasConfiguration) {
+    if (!(probe ? controller.hasConfiguration : controller.isConfigured)) {
       throw AiGatewayException(AiErrorKind.notConfigured, 'not_configured');
     }
     if (!controller.tryReserveAiRequest()) {
-      throw AiGatewayException(AiErrorKind.quota, 'quota');
+      throw AiGatewayException(AiErrorKind.cancelled, 'ai_paused');
     }
   }
 
   static Future<String> _post({
     required _AiRequestConfig config,
+    required SummaryController controller,
+    bool probe = false,
     required String system,
     required String user,
     required double temperature,
@@ -422,6 +473,8 @@ class AiGateway {
       final base = config.baseUrl.replaceAll(RegExp(r'/+$'), '');
       final uri = Uri.parse('$base/chat/completions');
       final request = await client.postUrl(uri).timeout(stageTimeout);
+      config.verify(controller, probe: probe);
+      request.followRedirects = false;
       request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
       request.headers.set(
         HttpHeaders.authorizationHeader,
@@ -458,6 +511,7 @@ class AiGateway {
       if (decoded is! Map<String, dynamic>) {
         throw AiGatewayException(AiErrorKind.server, 'unexpected response');
       }
+      config.readUsage(decoded);
       final choices = decoded['choices'];
       Object? content;
       if (choices is List && choices.isNotEmpty && choices.first is Map) {
@@ -535,10 +589,29 @@ class AiGateway {
 /// A retry is still the same request, even if settings change while awaiting
 /// network I/O. Never read mutable endpoint/model/credentials after it starts.
 class _AiRequestConfig {
-  _AiRequestConfig(SummaryController controller)
-    : baseUrl = controller.baseUrl,
+  _AiRequestConfig(SummaryController controller, {this.maxTokens})
+    : generation = controller.generation,
+      baseUrl = controller.baseUrl,
       model = controller.model,
       apiKey = controller.effectiveApiKey;
+  final int generation;
+  final int? maxTokens;
+  int? tokens;
+  void readUsage(Map data) {
+    final usage = data['usage'];
+    if (usage is Map && usage['total_tokens'] is int)
+      tokens = usage['total_tokens'];
+  }
+
+  void verify(SummaryController c, {bool probe = false}) {
+    if (generation != c.generation ||
+        !(probe ? c.hasConfiguration : c.isConfigured) ||
+        baseUrl != c.baseUrl ||
+        model != c.model ||
+        apiKey != c.effectiveApiKey)
+      throw AiGatewayException(AiErrorKind.cancelled, 'changed');
+  }
+
   final String baseUrl, model, apiKey;
   bool get isNvidiaReasoning =>
       baseUrl.replaceAll(RegExp(r'/+$'), '') ==
@@ -553,9 +626,10 @@ class _AiRequestConfig {
     'model': model,
     'temperature': isNvidiaReasoning ? 0.6 : temperature,
     'stream': stream,
+    if (!isNvidiaReasoning && maxTokens != null) 'max_tokens': maxTokens,
     if (isNvidiaReasoning) ...{
-      'max_tokens': 65536,
-      'reasoning_budget': 16384,
+      'max_tokens': maxTokens ?? 65536,
+      if (maxTokens == null) 'reasoning_budget': 16384,
       'top_p': 0.95,
     },
     'messages': [

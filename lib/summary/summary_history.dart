@@ -10,6 +10,9 @@ import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import '../auth/local_account_scope.dart';
 import '../tdlib/td_models.dart';
+import '../ai/telegram/sources.dart';
+import '../chat_tools/tools_store.dart' show topicOf, bodyOf;
+import '../ai/ai_safety.dart';
 import 'summary_api.dart';
 import 'summary_result.dart';
 
@@ -133,7 +136,7 @@ Future<bool> _summaryIsBotPrivateChat(
     if (type?.type != 'chatTypePrivate') return false;
     final userId = type?.int64('user_id');
     if (userId == null || userId <= 0) return false;
-    return _summaryIsBotUser(userId, botCache, null);
+    return await _summaryIsBotUser(userId, botCache, null);
   } catch (_) {
     return false;
   }
@@ -141,6 +144,10 @@ Future<bool> _summaryIsBotPrivateChat(
 
 /// Loads recent chat history and builds summary input lines for [range].
 Future<SummaryHistoryBundle> fetchSummaryHistory({
+  int? topic,
+  List<Evidence>? evidence,
+  bool incomingOnly = false,
+  String title = "",
   required int chatId,
   required SummaryTimeRange range,
   void Function()? assertCurrent,
@@ -154,6 +161,10 @@ Future<SummaryHistoryBundle> fetchSummaryHistory({
   _assertHistoryOwner(slot, client, revision);
   final minUnix = summaryMinUnixForRange(range);
   return fetchHistoryLines(
+    topic: topic,
+    evidence: evidence,
+    incomingOnly: incomingOnly,
+    title: title,
     chatId: chatId,
     minUnix: minUnix,
     afterMessageId: null,
@@ -178,9 +189,15 @@ Future<SummaryHistoryBundle> fetchSummaryHistory({
 /// and ordered oldest → newest; [truncated] tells callers the window was
 /// bigger than what the model can see.
 Future<SummaryHistoryBundle> fetchHistoryLines({
+  int? topic,
+  List<Evidence>? evidence,
+  bool incomingOnly = false,
+  String title = "",
   required int chatId,
   required int? minUnix,
   required int? afterMessageId,
+  int? throughMessageId,
+  void Function()? assertCurrent,
   required bool includeBotReplies,
   required Map<int, bool> botCache,
   int? lineCap = SummaryApi.maxMessages,
@@ -192,6 +209,7 @@ Future<SummaryHistoryBundle> fetchHistoryLines({
   final client = TdClient.shared.requestClientId;
   final revision = LocalAccountScope.shared.revision;
   void checkOwner() {
+    assertCurrent?.call();
     if (assertOwner != null) {
       assertOwner();
     } else if (query == null) {
@@ -209,7 +227,7 @@ Future<SummaryHistoryBundle> fetchHistoryLines({
   final seen = <int>{};
   var inRangeCount = 0;
   var truncated = false;
-  int? fromMessageId;
+  int? fromMessageId = throughMessageId;
   int? lastId;
   var reachedBoundary = false;
 
@@ -236,6 +254,9 @@ Future<SummaryHistoryBundle> fetchHistoryLines({
         .where((raw) {
           final message = TDParse.message(raw);
           return message != null &&
+              (throughMessageId == null || message.id <= throughMessageId) &&
+              (topic == null || (topicOf(raw) ?? 0) == topic) &&
+              (!incomingOnly || !message.isOutgoing) &&
               !seen.contains(message.id) &&
               !message.isService &&
               !message.isCall &&
@@ -271,12 +292,13 @@ Future<SummaryHistoryBundle> fetchHistoryLines({
       );
       checkOwner();
     }
-    lastId ??= TDParse.message(messages.first)?.id ?? 0;
+
     // Newest → oldest within the page; stop at the first out-of-window one.
     for (final raw in messages) {
       final msg = TDParse.message(raw);
       if (msg == null || !seen.add(msg.id) || msg.isService || msg.isCall)
         continue;
+      if (throughMessageId != null && msg.id > throughMessageId) continue;
       if (minUnix != null && msg.date > 0 && msg.date < minUnix) {
         reachedBoundary = true;
         break;
@@ -285,6 +307,15 @@ Future<SummaryHistoryBundle> fetchHistoryLines({
         reachedBoundary = true;
         break;
       }
+      if (topic != null && (topicOf(raw) ?? 0) != topic) continue;
+      if (incomingOnly && msg.isOutgoing) continue;
+      if (evidence != null &&
+          (!liveAiEligible(msg) ||
+              (raw.int64('via_bot_user_id') ?? 0) != 0 ||
+              bodyOf(msg).isEmpty ||
+              AiSafety.isSensitive(bodyOf(msg)) ||
+              raw['forward_info'] != null))
+        continue;
       inRangeCount++;
       final senderId = raw.obj('sender_id')?.int64('user_id');
       final isBot = !includeBotReplies && botCache[senderId] == true;
@@ -314,7 +345,13 @@ Future<SummaryHistoryBundle> fetchHistoryLines({
       final line =
           '[id=${msg.id}; $timestamp; sender=${sender.replaceAll(RegExp(r'[\r\n]'), ' ')}'
           '${reply == null ? '' : '; reply_to=$reply'}] $text';
-      lines.add(line);
+      lastId ??= msg.id;
+      if (evidence != null) {
+        evidence.add(Evidence.live(chatId, topic, title, msg));
+        lines.add('[$timestamp] ${bodyOf(msg)}');
+      } else {
+        lines.add(line);
+      }
       if (lineCap != null && lines.length >= lineCap) {
         truncated = minUnix != null || afterMessageId != null;
         reachedBoundary = true;
@@ -333,7 +370,10 @@ Future<SummaryHistoryBundle> fetchHistoryLines({
     final oldestMsg = TDParse.message(oldest);
     if (oldestMsg == null) break;
     if (oldestMsg.id == fromMessageId) {
-      truncated = true;
+      // TDLib includes the cursor. A final page containing only the
+      // previously seen cursor does not imply content was shortened.
+      reachedBoundary = page > 0 && messages.length == 1;
+      truncated = !reachedBoundary;
       break;
     }
     fromMessageId = oldestMsg.id;

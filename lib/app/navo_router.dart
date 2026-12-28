@@ -529,6 +529,7 @@ abstract final class NavoRouter {
     BottomTabIds.settings => const SettingsRouteData().location,
     BottomTabIds.archived => const ArchivedRouteData().location,
     BottomTabIds.saved => const SavedRouteData().location,
+    BottomTabIds.aiClient => const AiClientRouteData().location,
     _ => null,
   };
 
@@ -562,6 +563,9 @@ abstract final class NavoRouter {
     }
     if (_isAtOrBelow(path, const SavedRouteData().location)) {
       return BottomTabIds.saved;
+    }
+    if (_isAtOrBelow(path, const AiClientRouteData().location)) {
+      return BottomTabIds.aiClient;
     }
     if (_isAtOrBelow(path, const LoginRouteData().location)) return 'login';
     return null;
@@ -1043,6 +1047,7 @@ abstract final class NavoRouter {
             BottomTabIds.settings => SettingsPageRouteData(entryId: entry.id),
             BottomTabIds.archived => ArchivedPageRouteData(entryId: entry.id),
             BottomTabIds.saved => SavedPageRouteData(entryId: entry.id),
+            BottomTabIds.aiClient => AiClientPageRouteData(entryId: entry.id),
             'login' => LoginPageRouteData(entryId: entry.id),
             _ => null,
           };
@@ -1467,6 +1472,16 @@ class LoginPageRouteData extends GoRouteData with $LoginPageRouteData {
         ),
       ],
     ),
+    TypedStatefulShellBranch<AiClientBranchData>(
+      routes: <TypedRoute<RouteData>>[
+        TypedGoRoute<AiClientRouteData>(
+          path: '/app/ai',
+          routes: <TypedRoute<RouteData>>[
+            TypedGoRoute<AiClientPageRouteData>(path: 'page/:entryId'),
+          ],
+        ),
+      ],
+    ),
   ],
 )
 class AppShellRouteData extends StatefulShellRouteData {
@@ -1547,6 +1562,11 @@ class SavedBranchData extends StatefulShellBranchData {
   static final $observers = _branchObservers();
 }
 
+class AiClientBranchData extends StatefulShellBranchData {
+  const AiClientBranchData();
+  static final $observers = _branchObservers();
+}
+
 List<NavigatorObserver> _branchObservers() {
   final observers = <NavigatorObserver>[
     _VisibleNavigationObserver(),
@@ -1614,6 +1634,10 @@ class ArchivedRouteData extends _BranchRouteData with $ArchivedRouteData {
 
 class SavedRouteData extends _BranchRouteData with $SavedRouteData {
   const SavedRouteData() : super(BottomTabIds.saved);
+}
+
+class AiClientRouteData extends _BranchRouteData with $AiClientRouteData {
+  const AiClientRouteData() : super(BottomTabIds.aiClient);
 }
 
 class ChatRouteData extends GoRouteData with $ChatRouteData {
@@ -1876,6 +1900,13 @@ class SavedPageRouteData extends _TransientBranchPageRouteData
   final String entryId;
 }
 
+class AiClientPageRouteData extends _TransientBranchPageRouteData
+    with $AiClientPageRouteData {
+  const AiClientPageRouteData({required this.entryId});
+  @override
+  final String entryId;
+}
+
 String _removeTrailingPathSegments(Uri uri, int count) {
   final remaining = uri.pathSegments.length - count;
   if (remaining <= 0) return '/';
@@ -1896,6 +1927,7 @@ class RouterBranchRoot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (usesSplitLayout(context)) {
+      if (tabId == BottomTabIds.aiClient) return buildPhoneContent(context);
       if (tabId == BottomTabIds.saved) {
         return const SavedMessagesTabRoot();
       }

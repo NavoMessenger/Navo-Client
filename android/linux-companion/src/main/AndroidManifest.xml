@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="im.navo.linux.TERMINAL" android:protectionLevel="signature" />
+    <queries><package android:name="im.navo.app" /></queries>
+    <application android:label="Navo Linux" android:allowBackup="false" android:hasCode="true">
+        <service android:name=".TerminalService" android:exported="true"
+            android:permission="im.navo.linux.TERMINAL" android:stopWithTask="true" />
+    </application>
+</manifest>

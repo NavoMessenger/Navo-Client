@@ -1,14 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
-import '../app/app_navigator.dart';
 import '../app/navo_router.dart';
-import '../auth/account_store.dart';
-import '../auth/auth_manager.dart';
 import '../chat/link_handler.dart';
-import '../components/confirm_dialog.dart';
 import '../components/toast.dart';
 import '../l10n/app_localizations.dart';
 import '../tdlib/chat_membership.dart';
@@ -23,33 +18,7 @@ Future<void> openCommunityBadgeCommunity(
   CommunityBadgeCampaign campaign, {
   BadgeAccount? account,
 }) async {
-  if (account != null) {
-    if (!account.valid) return;
-    if (!TdClient.shared.isClientActiveForSlot(account.slot, account.client)) {
-      final ok = await confirmDialog(
-        context,
-        title: account.name,
-        message: AppStrings.t('badgeSwitchChat', {
-          'value1': campaign.chatTitle,
-        }),
-      );
-      if (!ok || !context.mounted || !account.valid) return;
-      await context.read<AccountStore>().switchTo(
-        account.slot,
-        context.read<AuthManager>(),
-      );
-      await WidgetsBinding.instance.endOfFrame;
-      if (!TdClient.shared.isClientActiveForSlot(
-        account.slot,
-        account.client,
-      )) {
-        return;
-      }
-      final target = appNavigatorKey.currentState?.overlay?.context;
-      if (target == null || !target.mounted) return;
-      return openCommunityBadgeCommunity(target, campaign);
-    }
-  }
+  if (account != null && !account.valid) return;
   unawaited(
     CommunityPassportApi.recordEvent(campaign.publicToken, 'open_community'),
   );

@@ -1,3 +1,4 @@
+import '../ai/telegram/rules.dart';
 //
 //  profile_detail_view.dart
 //
@@ -5,6 +6,7 @@
 //  flat info rows, and embedded media / groups-in-common / gifts tabs.
 //
 
+import '../chat_tools/tools_ui.dart' as ct;
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
@@ -1532,6 +1534,17 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
 
   List<ProfileInfoRowData> _telegramInfoRows() {
     final rows = <ProfileInfoRowData>[];
+    if (_chatId != null &&
+        ct.ToolFlags.memory &&
+        ct.tools.notes.values.any((n) => n['chat'] == _chatId!)) {
+      rows.add(
+        ProfileInfoRowData(
+          title: ct.tr('Pending'),
+          showChevron: true,
+          onTap: () => ct.showNotes(context, _chatId!),
+        ),
+      );
+    }
     if (_bio.isNotEmpty) {
       rows.add(
         ProfileInfoRowData(
@@ -1653,19 +1666,30 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
     }
     if (!_isMe && !_isBot && !_unavailable && !_isBlocked && _chatId != null) {
       final smart = context.watch<SmartReplyController>();
-      final masterOn = smart.enabled;
-      final enabled = masterOn && smart.isChatEnabled(_chatId!);
-      rows.add(
-        ProfileInfoRowData(
-          title: AppStrings.t(AppStringKeys.smartReplyChatToggle),
-          trailingSwitch: (
-            value: enabled,
-            onChanged: masterOn
-                ? (v) => smart.setChatEnabled(_chatId!, v)
-                : null,
+      if (smart.integrated) {
+        rows.add(
+          ProfileInfoRowData(
+            title: AppStrings.t(AppStringKeys.smartReplyChatToggle),
+            value: modeLabel(smart.behaviorFor(_chatId!)),
+            showChevron: true,
+            onTap: () => unawaited(chooseReplyMode(context, _chatId!)),
           ),
-        ),
-      );
+        );
+      } else if (smart.available) {
+        final masterOn = smart.enabled;
+        final enabled = masterOn && smart.isChatEnabled(_chatId!);
+        rows.add(
+          ProfileInfoRowData(
+            title: AppStrings.t(AppStringKeys.smartReplyChatToggle),
+            trailingSwitch: (
+              value: enabled,
+              onChanged: masterOn
+                  ? (v) => smart.setChatEnabled(_chatId!, v)
+                  : null,
+            ),
+          ),
+        );
+      }
     }
     if (!_isMe && !_isContact && !_isBot && !_unavailable && !_isBlocked) {
       rows.add(

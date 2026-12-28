@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:navo/community_passport/badge_ton.dart';
+import 'package:navo/components/navo_glass_components.dart';
 import 'package:navo/community_passport/community_badge_models.dart';
 import 'package:navo/community_passport/community_passport_api.dart';
 import 'package:navo/resource/owner_session_store.dart';
@@ -130,7 +131,7 @@ void main() {
       await tester.enterText(input, '-1');
       await tester.pump();
       expect(
-        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        tester.widget<NavoGlassButton>(find.byType(NavoGlassButton)).onPressed,
         isNull,
       );
       await tester.enterText(input, '0.00000001');
@@ -138,7 +139,7 @@ void main() {
       expect(find.textContaining('0.000000007 TON'), findsOneWidget);
       expect(find.textContaining('0.000000003 TON'), findsOneWidget);
       expect(
-        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        tester.widget<NavoGlassButton>(find.byType(NavoGlassButton)).onPressed,
         isNotNull,
       );
     },

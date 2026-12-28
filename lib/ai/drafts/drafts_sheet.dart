@@ -1,3 +1,6 @@
+import '../telegram/sources.dart';
+import '../telegram/preferences.dart';
+import '../../chat_tools/tools_store.dart' show bodyOf;
 //
 //  drafts_sheet.dart
 //
@@ -25,14 +28,17 @@ import 'package:navo/app/navo_router.dart';
 
 Future<String?> showAiDraftsSheet(
   BuildContext context, {
+  Evidence? evidence,
   required ChatMessage message,
   required String chatTitle,
   required List<String> contextLines,
 }) {
   return showGlassSheet<String>(
     context: context,
+    showDragHandle: true,
     scrollMode: OverlayScrollMode.content,
     builder: (_) => _DraftsSheet(
+      evidence: evidence,
       message: message,
       chatTitle: chatTitle,
       contextLines: contextLines,
@@ -42,11 +48,13 @@ Future<String?> showAiDraftsSheet(
 
 class _DraftsSheet extends StatefulWidget {
   const _DraftsSheet({
+    this.evidence,
     required this.message,
     required this.chatTitle,
     required this.contextLines,
   });
 
+  final Evidence? evidence;
   final ChatMessage message;
   final String chatTitle;
   final List<String> contextLines;
@@ -96,10 +104,12 @@ class _DraftsSheetState extends State<_DraftsSheet> {
     });
   }
 
-  void _run() {
+  Future<void> _run() async {
     if (!mounted || !_currentAccount || _request != null) return;
     final summary = context.read<SummaryController>();
-    final target = widget.message.text.trim().isNotEmpty
+    final target = summary.integrated
+        ? bodyOf(widget.message)
+        : widget.message.text.trim().isNotEmpty
         ? widget.message.text.trim()
         : summaryLineForMessage(widget.message);
     if (!summary.isConfigured || target.isEmpty) {
@@ -116,6 +126,22 @@ class _DraftsSheetState extends State<_DraftsSheet> {
       _error = null;
       _bundle = null;
     });
+    final evidence = widget.evidence;
+    final version = summary.telegram.revision;
+    Future<bool> allowed() async =>
+        !summary.integrated ||
+        evidence != null &&
+            await verifiedSources([evidence], TelegramTask.draft, current) !=
+                null &&
+            version == summary.telegram.revision;
+    if (!await allowed() || !current()) {
+      if (current())
+        setState(() {
+          _loading = false;
+          _error = 'permission';
+        });
+      return;
+    }
     final text = StringBuffer();
     _request =
         DraftsApi.generateStream(
@@ -124,7 +150,7 @@ class _DraftsSheetState extends State<_DraftsSheet> {
           targetMessage: target,
           contextLines: widget.contextLines,
           chatTitle: widget.chatTitle,
-          senderName: widget.message.senderName,
+          senderName: summary.integrated ? '' : widget.message.senderName,
         ).listen(
           text.write,
           cancelOnError: true,
@@ -136,8 +162,17 @@ class _DraftsSheetState extends State<_DraftsSheet> {
               _error = error is AiGatewayException ? error.kind.name : 'server';
             });
           },
-          onDone: () {
+          onDone: () async {
             if (!current()) return;
+            if (!await allowed() || !current()) {
+              if (current())
+                setState(() {
+                  _request = null;
+                  _loading = false;
+                  _error = 'permission';
+                });
+              return;
+            }
             final bundle = DraftsApi.parse(text.toString());
             setState(() {
               _request = null;
@@ -163,6 +198,7 @@ class _DraftsSheetState extends State<_DraftsSheet> {
       summary.baseUrl,
       summary.model,
       summary.effectiveApiKey,
+      summary.telegram.revision,
     );
     await NavoRouter.pushPage<void>(context, const SummarySettingsView());
     if (mounted &&
@@ -174,23 +210,26 @@ class _DraftsSheetState extends State<_DraftsSheet> {
               summary.baseUrl,
               summary.model,
               summary.effectiveApiKey,
+              summary.telegram.revision,
             )) {
       _run();
     }
   }
 
-  String _errorText(String code) => AppStrings.t(switch (code) {
-    'not_configured' || 'notConfigured' => AppStringKeys.summaryNeedSetup,
-    'cancelled' => AppStringKeys.summaryCancelled,
-    'empty' => AppStringKeys.draftsEmpty,
-    'timeout' => AppStringKeys.summaryTimeout,
-    'network' => AppStringKeys.aiErrorNetwork,
-    'auth' => AppStringKeys.aiErrorAuth,
-    'quota' => AppStringKeys.aiErrorQuota,
-    'modelNotFound' => AppStringKeys.aiErrorModel,
-    'rateLimited' => AppStringKeys.aiErrorRateLimited,
-    _ => AppStringKeys.aiErrorServer,
-  });
+  String _errorText(String code) => code == "permission"
+      ? unavailableSource
+      : AppStrings.t(switch (code) {
+          'not_configured' || 'notConfigured' => AppStringKeys.summaryNeedSetup,
+          'cancelled' => AppStringKeys.summaryCancelled,
+          'empty' => AppStringKeys.draftsEmpty,
+          'timeout' => AppStringKeys.summaryTimeout,
+          'network' => AppStringKeys.aiErrorNetwork,
+          'auth' => AppStringKeys.aiErrorAuth,
+          'quota' => AppStringKeys.aiErrorQuota,
+          'modelNotFound' => AppStringKeys.aiErrorModel,
+          'rateLimited' => AppStringKeys.aiErrorRateLimited,
+          _ => AppStringKeys.aiErrorServer,
+        });
 
   void _pick(String text) {
     final t = text.trim();
@@ -201,65 +240,46 @@ class _DraftsSheetState extends State<_DraftsSheet> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final bottom = MediaQuery.of(context).viewInsets.bottom;
-    final maxH = MediaQuery.of(context).size.height * 0.8;
-
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxH),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(16, 10, 16, 16 + bottom),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: c.textTertiary.withValues(alpha: 0.4),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                AppStrings.t(AppStringKeys.draftsSheetTitle),
-                style: AppTextStyle.title(
-                  c.textPrimary,
-                  weight: AppTextWeight.semibold,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                AppStrings.t(AppStringKeys.draftsHint),
-                style: AppTextStyle.footnote(c.textSecondary),
-              ),
-              const SizedBox(height: 14),
-              Flexible(child: SingleChildScrollView(child: _body(c))),
-              if (_loading)
-                TextButton(
-                  onPressed: _cancel,
-                  child: Text(AppStrings.t(AppStringKeys.countryPickerCancel)),
-                )
-              else if (_currentAccount && _needsSettings) ...[
-                const SizedBox(height: 12),
-                NavoGlassButton(
-                  prominent: true,
-                  onPressed: _openSettings,
-                  child: Text(AppStrings.t(AppStringKeys.summaryOpenSettings)),
-                ),
-              ] else if (_currentAccount && _error != null) ...[
-                const SizedBox(height: 12),
-                NavoGlassButton(
-                  onPressed: _loading ? null : _run,
-                  child: Text(AppStrings.t(AppStringKeys.summaryRetry)),
-                ),
-              ],
-            ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            AppStrings.t(AppStringKeys.draftsSheetTitle),
+            style: AppTextStyle.title(
+              c.textPrimary,
+              weight: AppTextWeight.semibold,
+            ),
           ),
-        ),
+          const SizedBox(height: 4),
+          Text(
+            AppStrings.t(AppStringKeys.draftsHint),
+            style: AppTextStyle.footnote(c.textSecondary),
+          ),
+          const SizedBox(height: 14),
+          Flexible(child: SingleChildScrollView(child: _body(c))),
+          if (_loading)
+            TextButton(
+              onPressed: _cancel,
+              child: Text(AppStrings.t(AppStringKeys.countryPickerCancel)),
+            )
+          else if (_currentAccount && _needsSettings) ...[
+            const SizedBox(height: 12),
+            NavoGlassButton(
+              prominent: true,
+              onPressed: _openSettings,
+              child: Text(AppStrings.t(AppStringKeys.summaryOpenSettings)),
+            ),
+          ] else if (_currentAccount && _error != null) ...[
+            const SizedBox(height: 12),
+            NavoGlassButton(
+              onPressed: _loading ? null : _run,
+              child: Text(AppStrings.t(AppStringKeys.summaryRetry)),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -303,10 +323,11 @@ class _DraftsSheetState extends State<_DraftsSheet> {
       return Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: glassCard(
+          padding: EdgeInsets.zero,
           enableBlur: false,
           borderRadius: BorderRadius.circular(AppRadius.control),
           child: Material(
-            type: MaterialType.transparency,
+            color: c.groupedBackground,
             child: InkWell(
               borderRadius: BorderRadius.circular(AppRadius.control),
               onTap: () => _pick(body),
@@ -315,12 +336,22 @@ class _DraftsSheetState extends State<_DraftsSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title,
-                      style: AppTextStyle.caption(
-                        context.colors.action,
-                        weight: AppTextWeight.semibold,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: AppTextStyle.caption(
+                              c.action,
+                              weight: AppTextWeight.semibold,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          AppStrings.t(AppStringKeys.draftsUse),
+                          style: AppTextStyle.caption(c.textSecondary),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 6),
                     Text(
@@ -328,14 +359,6 @@ class _DraftsSheetState extends State<_DraftsSheet> {
                       style: AppTextStyle.body(
                         c.textPrimary,
                       ).copyWith(height: 1.35),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      AppStrings.t(AppStringKeys.draftsUse),
-                      style: AppTextStyle.caption(
-                        c.textSecondary,
-                        weight: AppTextWeight.semibold,
-                      ),
                     ),
                   ],
                 ),
@@ -347,6 +370,7 @@ class _DraftsSheetState extends State<_DraftsSheet> {
     }
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         card(AppStrings.t(AppStringKeys.draftsFormal), bundle.formal),
         card(AppStrings.t(AppStringKeys.draftsConcise), bundle.concise),

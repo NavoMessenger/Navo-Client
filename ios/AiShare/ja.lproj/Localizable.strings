@@ -1,0 +1,10 @@
+"saved" = "Navo AI に保存しました";
+"savedMessage" = "Navo AI を開いて下書きを確認し、送信できます。";
+"partialMessage" = "保存できなかったファイルがあります。Navo AI で受信内容を確認してください。";
+"done" = "完了";
+"failed" = "保存できませんでした";
+"failedMessage" = "ファイルへのアクセス権と空き容量を確認してください。一度に共有できるファイルは 32 個までです。";
+"importing" = "読み込み中";
+"cancel" = "キャンセル";
+"opening" = "Navo AI を開いています…";
+"tooLarge" = "128 MiB を超えています。Navo AI の「+」からファイルを直接添付してください。";

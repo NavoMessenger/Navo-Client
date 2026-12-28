@@ -2,6 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Navo reads only the health summaries you select. You will be asked before each request to send a summary to your AI provider.</string>
+	<key>NavoAIShareGroup</key>
+	<string>group.im.navo.app.ai</string>
+	<key>NavoInboxAccessGroup</key>
+	<string>$(AppIdentifierPrefix)im.navo.app.aiInbox</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>FlutterDeepLinkingEnabled</key>

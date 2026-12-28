@@ -605,6 +605,9 @@ class ChatMessage {
     this.senderId,
     this.senderBoostCount = 0,
     this.isOneTimeNote = false,
+    bool restrictedForTools = false,
+    this.autoDeleteAt,
+    this.forumTopicId,
     this.videoNote,
     this.senderPhoto,
     this.image,
@@ -669,7 +672,8 @@ class ChatMessage {
     this.commentCount = 0,
     this.lastCommentMessageId,
     int viewCount = 0,
-  }) : replyQuoteState = replyToMessageId == null
+  }) : protectedForTools = restrictedForTools,
+       replyQuoteState = replyToMessageId == null
            ? ReplyQuoteState.none
            : ReplyQuoteState.resolving,
        _viewCount = viewCount;
@@ -715,6 +719,11 @@ class ChatMessage {
   int? senderId;
   final int senderBoostCount;
   final bool isOneTimeNote;
+  final bool protectedForTools;
+  final DateTime? autoDeleteAt;
+  // Tools that retain chat content must still exclude timed messages.
+  bool get restrictedForTools => protectedForTools || autoDeleteAt != null;
+  final int? forumTopicId;
   final TdFileRef? videoNote;
   TdFileRef? senderPhoto;
   TdFileRef? image; // photo / sticker / video-thumb / gif
@@ -1906,6 +1915,7 @@ abstract final class TDParse {
     if (id == null) return null;
     final chatId = message.int64('chat_id');
     final outgoing = message.boolean('is_outgoing') ?? false;
+    final autoDeleteIn = message.dbl('auto_delete_in') ?? 0;
     final date = message.integer('date') ?? 0;
     final content = message.obj('content');
     if (MessageContentDiagnostics.enabled) {
@@ -2162,6 +2172,16 @@ abstract final class TDParse {
             : null,
         location: locationAttachment(content),
         contact: contactAttachment(content),
+        forumTopicId: message.obj('topic_id')?.int64('forum_topic_id'),
+        restrictedForTools:
+            message['self_destruct_type'] != null ||
+            message['is_content_secret'] == true ||
+            message['has_protected_content'] == true,
+        autoDeleteAt: autoDeleteIn > 0
+            ? DateTime.now().add(
+                Duration(milliseconds: (autoDeleteIn * 1000).floor()),
+              )
+            : null,
         isOneTimeNote:
             message.obj('self_destruct_type')?.type ==
                 'messageSelfDestructTypeImmediately' &&

@@ -5,74 +5,161 @@
 //
 
 import 'dart:convert';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../auth/local_account_scope.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'summary_result.dart';
+import '../ai/telegram/preferences.dart';
 
 class SummaryController extends ChangeNotifier with AccountScopedLocalData {
-  SummaryController(this._prefs, {LocalAccountScope? scope})
-    : _enabled = _prefs.getBool(_enabledKey) ?? false,
-      _baseUrl = _prefs.getString(_baseUrlKey) ?? defaultBaseUrl,
-      _customApiKey = _readCustomApiKey(_prefs.getString(_apiKeyKey)),
-      _model = _prefs.getString(_modelKey) ?? defaultModel,
-      _useCustomConfig = _resolveUseCustomConfig(_prefs) {
-    if (!_useCustomConfig &&
-        _customApiKey == null &&
-        (_baseUrl == legacyBuiltinBaseUrl || _baseUrl == defaultBaseUrl) &&
-        (_model == legacyBuiltinModel || _model == defaultModel)) {
-      if (_baseUrl != defaultBaseUrl) {
-        _baseUrl = defaultBaseUrl;
-        _prefs.setString(_baseUrlKey, _baseUrl);
-      }
-      if (_model != defaultModel) {
-        _model = defaultModel;
-        _prefs.setString(_modelKey, _model);
-      }
-    }
-    bindAccountScope(_prefs, _loadCache, scope: scope);
+  SummaryController(
+    this._prefs, {
+    LocalAccountScope? scope,
+    this.integrated = false,
+  }) {
+    bindAccountScope(_prefs, _loadAccount, scope: scope);
+    _loadAccount();
+  }
+
+  final bool integrated;
+  late final telegram = TelegramPreferences(
+    _prefs,
+    accountScope,
+    notifyListeners,
+  );
+  int? lastTokens;
+  static const _vault = FlutterSecureStorage();
+  int _generation = 0;
+  int get generation => _generation;
+  String _key(String prefix) => accountScope.key(prefix);
+  bool get hasLegacyKey =>
+      (_prefs.getString(_apiKeyKey) ?? '').trim().isNotEmpty;
+  String get legacyHost =>
+      Uri.tryParse(_prefs.getString(_baseUrlKey) ?? defaultBaseUrl)?.host ?? '';
+  bool _busy = false;
+  bool get busy => _busy;
+  void _loadAccount() {
+    final version = ++_generation;
+    lastTokens = null;
+    _busy = false;
+    _enabled =
+        _prefs.getBool(_key(_enabledKey)) ??
+        _prefs.getBool('summary.enabled') ??
+        false;
+    _baseUrl = defaultBaseUrl;
+    _model = defaultModel;
+    _useCustomConfig = false;
+    _customApiKey = null;
     _loadCache();
-    _usageDate = _prefs.getString(_aiUsageDateKey) ?? _todayKey();
-    _usageChars = _prefs.getInt(_aiUsageCharsKey) ?? 0;
-    _usageRequests = _prefs.getInt(_aiUsageRequestsKey) ?? 0;
+    _usageDate = _prefs.getString(_key(_aiUsageDateKey)) ?? _todayKey();
+    _usageChars = _prefs.getInt(_key(_aiUsageCharsKey)) ?? 0;
+    _usageRequests = _prefs.getInt(_key(_aiUsageRequestsKey)) ?? 0;
     _rollUsageDay();
-  }
-
-  static String? _readCustomApiKey(String? raw) {
-    final t = raw?.trim() ?? '';
-    return t.isEmpty ? null : t;
-  }
-
-  /// Migrate: if the flag was never saved, infer from existing custom values.
-  static bool _resolveUseCustomConfig(SharedPreferences prefs) {
-    if (prefs.containsKey(_useCustomConfigKey)) {
-      return prefs.getBool(_useCustomConfigKey) ?? false;
+    if (_prefs.getBool(_key('ai.personal.configured')) == true) {
+      _busy = true;
+      _readVault(version);
     }
-    final customKey = _readCustomApiKey(prefs.getString(_apiKeyKey));
-    final baseUrl = prefs.getString(_baseUrlKey) ?? defaultBaseUrl;
-    final model = prefs.getString(_modelKey) ?? defaultModel;
-    final inferred =
-        customKey != null ||
-        !((baseUrl == defaultBaseUrl || baseUrl == legacyBuiltinBaseUrl) &&
-            (model == defaultModel || model == legacyBuiltinModel));
-    prefs.setBool(_useCustomConfigKey, inferred);
-    return inferred;
   }
 
-  static const _enabledKey = 'summary.enabled';
+  Future<void> _readVault(int version) async {
+    try {
+      final raw = await _vault.read(key: _key('ai.personal'));
+      if (version != _generation || raw == null) return;
+      final data = jsonDecode(raw) as Map;
+      saveCustomConfiguration(
+        baseUrl: data['url'],
+        model: data['model'],
+        apiKey: data['key'],
+      );
+    } catch (_) {
+      // A locked or missing keychain never enables a fallback.
+    } finally {
+      if (version == _generation) {
+        _busy = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<bool> claimLegacy() async {
+    final ok = await storePersonal(
+      baseUrl: _prefs.getString(_baseUrlKey) ?? defaultBaseUrl,
+      model: _prefs.getString(_modelKey) ?? defaultModel,
+      apiKey: _prefs.getString(_apiKeyKey) ?? '',
+    );
+    if (ok) await _prefs.remove(_apiKeyKey);
+    return ok;
+  }
+
+  Future<bool> storePersonal({
+    required String baseUrl,
+    required String model,
+    required String apiKey,
+  }) async {
+    final url = normalizedApiBaseUrl(baseUrl);
+    if (_busy || url == null || model.trim().isEmpty || apiKey.trim().isEmpty)
+      return false;
+    final version = _generation;
+    final slotKey = _key('ai.personal');
+    final raw = jsonEncode({
+      'url': url,
+      'key': apiKey.trim(),
+      'model': model.trim(),
+    });
+    _busy = true;
+    notifyListeners();
+    try {
+      await _vault.write(key: slotKey, value: raw);
+      if (await _vault.read(key: slotKey) != raw || _generation != version)
+        return false;
+      if (!await _prefs.setBool(_key('ai.personal.configured'), true) ||
+          _generation != version)
+        return false;
+      return saveCustomConfiguration(
+        baseUrl: url,
+        model: model,
+        apiKey: apiKey,
+      );
+    } catch (_) {
+      return false;
+    } finally {
+      if (version == _generation) {
+        _busy = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    super.dispose();
+  }
+
+  static const _enabledKey = 'ai.personal.enabled';
+  static const _grantKey = 'ai.personal.manual.v1';
+  bool get manualEnabled =>
+      _enabled && (integrated || (_prefs.getBool(_key(_grantKey)) ?? false));
+  bool get automaticTelegramAllowed =>
+      integrated && isConfigured && telegram.automation;
+  bool get aiRequestsPaused =>
+      _prefs.getBool(_key('ai.personal.paused')) ?? false;
+  set aiRequestsPaused(bool value) {
+    if (aiRequestsPaused == value) return;
+    _prefs.setBool(_key('ai.personal.paused'), value);
+    notifyListeners();
+  }
+
   static const _baseUrlKey = 'summary.baseUrl';
   static const _apiKeyKey = 'summary.apiKey';
   static const _modelKey = 'summary.model';
-  static const _useCustomConfigKey = 'summary.useCustomConfig';
+
   static const _aiUsageDateKey = 'ai.usage.date';
   static const _aiUsageCharsKey = 'ai.usage.chars';
   static const _aiUsageRequestsKey = 'ai.usage.requests';
-
-  /// Daily safety budget so a misconfigured key cannot silently burn tokens.
-  static const aiDailyRequestLimit = 800;
-  static const aiDailyCharLimit = 3000000;
 
   String _todayKey() {
     final now = DateTime.now();
@@ -83,12 +170,9 @@ class SummaryController extends ChangeNotifier with AccountScopedLocalData {
   int _usageChars = 0;
   int _usageRequests = 0;
 
-  int get aiUsageRequests => _usageRequests;
-  int get aiUsageChars => _usageChars;
-  int get aiUsageRequestLimit => aiDailyRequestLimit;
-  int get aiUsageCharLimit => aiDailyCharLimit;
-  bool get aiQuotaExceeded =>
-      _usageRequests >= aiDailyRequestLimit || _usageChars >= aiDailyCharLimit;
+  // Read-only projections avoid notifying listeners during a widget build.
+  int get aiUsageRequests => _usageDate == _todayKey() ? _usageRequests : 0;
+  int get aiUsageChars => _usageDate == _todayKey() ? _usageChars : 0;
 
   void _rollUsageDay() {
     final today = _todayKey();
@@ -99,25 +183,31 @@ class SummaryController extends ChangeNotifier with AccountScopedLocalData {
     _persistUsage();
   }
 
-  /// Reserves one request against the daily budget. False when over budget.
+  /// Counts requests for display only. A manual pause still blocks dispatch.
   bool tryReserveAiRequest() {
     _rollUsageDay();
-    if (aiQuotaExceeded) return false;
+    if (aiRequestsPaused) return false;
+    lastTokens = null;
     _usageRequests += 1;
     _persistUsage();
     return true;
   }
 
-  void recordAiUsage({required int inputChars, required int outputChars}) {
+  void recordAiUsage({
+    required int inputChars,
+    required int outputChars,
+    int? tokens,
+  }) {
+    lastTokens = tokens;
     _rollUsageDay();
     _usageChars += inputChars + outputChars;
     _persistUsage();
   }
 
   void _persistUsage() {
-    _prefs.setString(_aiUsageDateKey, _usageDate);
-    _prefs.setInt(_aiUsageCharsKey, _usageChars);
-    _prefs.setInt(_aiUsageRequestsKey, _usageRequests);
+    _prefs.setString(_key(_aiUsageDateKey), _usageDate);
+    _prefs.setInt(_key(_aiUsageCharsKey), _usageChars);
+    _prefs.setInt(_key(_aiUsageRequestsKey), _usageRequests);
     notifyListeners();
   }
 
@@ -130,14 +220,14 @@ class SummaryController extends ChangeNotifier with AccountScopedLocalData {
   static const cacheTtl = Duration(hours: 6);
 
   final SharedPreferences _prefs;
-  bool _enabled;
-  String _baseUrl;
+  late bool _enabled;
+  late String _baseUrl;
 
   /// Non-empty only when the user saved a custom API key.
   /// Nullable so hot reload after field renames does not crash on stale instances.
   String? _customApiKey;
-  String _model;
-  bool _useCustomConfig;
+  late String _model;
+  late bool _useCustomConfig;
   final Map<String, _CachedSummary> _cache = {};
 
   bool get enabled => _enabled;
@@ -158,21 +248,14 @@ class SummaryController extends ChangeNotifier with AccountScopedLocalData {
   bool get useCustomConfig => _useCustomConfig;
   bool get isUsingDefaults => !_useCustomConfig;
 
-  static const _builtinApiKey = String.fromEnvironment('NAVO_NVIDIA_API_KEY');
-
-  bool get hasBuiltinCredential => _builtinApiKey.trim().isNotEmpty;
-
-  String get effectiveApiKey {
-    if (_useCustomConfig && apiKey.isNotEmpty) return apiKey;
-    return normalizedApiBaseUrl(baseUrl) == defaultBaseUrl
-        ? _builtinApiKey.trim()
-        : '';
-  }
+  String get effectiveApiKey => _useCustomConfig ? apiKey : '';
 
   static String? normalizedApiBaseUrl(String value) {
     final uri = Uri.tryParse(value.trim());
     if (uri == null ||
-        (uri.scheme != 'https' && uri.scheme != 'http') ||
+        (uri.scheme != 'https' &&
+            !(uri.scheme == 'http' &&
+                const {'localhost', '127.0.0.1', '::1'}.contains(uri.host))) ||
         uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
         uri.hasQuery ||
@@ -193,24 +276,11 @@ class SummaryController extends ChangeNotifier with AccountScopedLocalData {
     final endpoint = normalizedApiBaseUrl(baseUrl);
     final name = model.trim();
     final key = apiKey.trim();
-    if (endpoint == null ||
-        name.isEmpty ||
-        (key.isEmpty &&
-            (endpoint != defaultBaseUrl || !hasBuiltinCredential))) {
-      return false;
-    }
+    if (endpoint == null || name.isEmpty || key.isEmpty) return false;
     _baseUrl = endpoint;
     _model = name;
-    _customApiKey = key.isEmpty ? null : key;
+    _customApiKey = key;
     _useCustomConfig = true;
-    _prefs.setString(_baseUrlKey, endpoint);
-    _prefs.setString(_modelKey, name);
-    if (key.isEmpty) {
-      _prefs.remove(_apiKeyKey);
-    } else {
-      _prefs.setString(_apiKeyKey, key);
-    }
-    _prefs.setBool(_useCustomConfigKey, true);
     notifyListeners();
     return true;
   }
@@ -225,79 +295,65 @@ class SummaryController extends ChangeNotifier with AccountScopedLocalData {
       effectiveApiKey.isNotEmpty;
 
   /// Usable from summary entry points only while the feature is enabled.
-  bool get isConfigured => _enabled && hasConfiguration;
+  bool get isConfigured =>
+      manualEnabled &&
+      !aiRequestsPaused &&
+      (integrated ? telegram.defaultModel != null : hasConfiguration);
 
   set enabled(bool value) {
-    if (_enabled == value) return;
+    if (_enabled == value && manualEnabled == value) return;
+    _prefs.setBool(_key(_grantKey), value);
     _enabled = value;
-    _prefs.setBool(_enabledKey, value);
+    _prefs.setBool(_key(_enabledKey), value);
     notifyListeners();
   }
 
+  @visibleForTesting
   set useCustomConfig(bool value) {
-    if (_useCustomConfig == value) return;
     _useCustomConfig = value;
-    _prefs.setBool(_useCustomConfigKey, value);
     notifyListeners();
   }
 
+  @visibleForTesting
   set baseUrl(String value) {
-    final next = value.trim().replaceAll(RegExp(r'/+$'), '');
-    final resolved = next.isEmpty ? defaultBaseUrl : next;
-    final changed = _baseUrl != resolved;
-    if (!changed && _enabled) return;
-    if (changed) {
-      _baseUrl = resolved;
-      _prefs.setString(_baseUrlKey, _baseUrl);
-    }
-    // Editing endpoint settings has always re-enabled a valid summary setup.
-    // Keep that behavior now that [isConfigured] also checks [enabled].
-    if (!_enabled) {
-      _enabled = true;
-      _prefs.setBool(_enabledKey, true);
-    }
+    _baseUrl = value;
+    _customApiKey = null;
+    _enabled = true;
     notifyListeners();
   }
 
-  /// Saves a custom API key. Pass empty to clear it.
+  @visibleForTesting
   set apiKey(String value) {
-    final next = value.trim();
-    if (next.isEmpty) {
-      if (_customApiKey == null) return;
-      _customApiKey = null;
-      _prefs.remove(_apiKeyKey);
-      notifyListeners();
-      return;
-    }
-    if (_customApiKey == next) return;
-    _customApiKey = next;
-    _prefs.setString(_apiKeyKey, next);
-    if (!_enabled) {
-      _enabled = true;
-      _prefs.setBool(_enabledKey, true);
-    }
+    _customApiKey = value.trim();
+    _enabled = true;
+    _useCustomConfig = true;
     notifyListeners();
   }
 
+  @visibleForTesting
   set model(String value) {
-    final next = value.trim();
-    if (_model == next) return;
-    _model = next.isEmpty ? defaultModel : next;
-    _prefs.setString(_modelKey, _model);
+    _model = value;
     notifyListeners();
   }
 
   void restoreDefaults() {
+    _generation++;
+    _busy = false;
     _enabled = false;
     _baseUrl = defaultBaseUrl;
-    _customApiKey = null;
     _model = defaultModel;
+    _customApiKey = null;
     _useCustomConfig = false;
-    _prefs.setBool(_enabledKey, false);
-    _prefs.setString(_baseUrlKey, _baseUrl);
-    _prefs.remove(_apiKeyKey);
-    _prefs.setString(_modelKey, _model);
-    _prefs.setBool(_useCustomConfigKey, false);
+    _prefs.remove(_key(_grantKey));
+    _prefs.setBool(_key(_enabledKey), false);
+    _prefs.remove(_key('ai.personal.reply'));
+    _prefs.remove(_key('ai.personal.mode'));
+    if (_prefs.containsKey('summary.enabled'))
+      _prefs.setBool('summary.enabled', false);
+    if (_prefs.containsKey(_key('ai.personal.configured'))) {
+      _prefs.remove(_key('ai.personal.configured'));
+      _vault.delete(key: _key('ai.personal')).catchError((Object _) {});
+    }
     notifyListeners();
   }
 
@@ -359,6 +415,12 @@ class SummaryController extends ChangeNotifier with AccountScopedLocalData {
         _cache.remove(e.key);
       }
     }
+    _saveCache();
+    notifyListeners();
+  }
+
+  void forgetResult(int chat, int id) {
+    _cache.removeWhere((k, _) => k.startsWith('$chat:$id:'));
     _saveCache();
     notifyListeners();
   }

@@ -1275,7 +1275,8 @@ class BadgeTransferCard extends StatelessWidget {
                 children: [
                   for (final action in actions)
                     if (['launch', 'accept', 'share'].contains(action))
-                      FilledButton(
+                      NavoGlassButton(
+                        prominent: true,
                         onPressed: onAction == null
                             ? null
                             : () => onAction!(action),

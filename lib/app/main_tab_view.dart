@@ -18,6 +18,9 @@ import 'package:navo/theme/glass_surface_style.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../ai/client/notification_inbox.dart';
+import '../desktop/desktop_status_tray.dart';
+import '../settings/app_lock_controller.dart';
 import '../call/call_manager.dart';
 import '../call/call_screen.dart';
 import '../call/call_session_coordinator.dart';
@@ -138,6 +141,16 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
   @override
   void initState() {
     super.initState();
+    if (_hasAiInbox) {
+      _aiInbox.setMethodCallHandler((call) async {
+        if (call.method == 'changed') await _openAiInbox();
+      });
+      _aiInboxLifecycle = AppLifecycleListener(onResume: _onAiUnlock);
+    }
+    AiNotificationInbox.instance.addListener(_onAiUnlock);
+    AppLockController.shared.addListener(_onAiUnlock);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onAiUnlock());
+    DesktopStatusTray.shared.openAssistant = _openAssistant;
     GroupCallManager.shared.start();
     CallSessionCoordinator.shared.confirmStop = () =>
         mounted ? confirmCallReplacement(context) : Future.value(false);
@@ -151,6 +164,56 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
     });
     AppReviewPrompt.instance.start();
     unawaited(_loadSidebarWidth());
+  }
+
+  AppLifecycleListener? _aiInboxLifecycle;
+  static const _aiInbox = MethodChannel('navo/ai_inbox');
+  bool get _hasAiInbox =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+  bool _checkingInbox = false;
+
+  void _openAssistant() {
+    final lock = AppLockController.shared;
+    if (!mounted || lock.locked || lock.decoyMode) return;
+    _selectTabId(BottomTabIds.aiClient);
+  }
+
+  void _onAiUnlock() {
+    final lock = AppLockController.shared;
+    if (!mounted || lock.locked || lock.decoyMode) return;
+    if (AiNotificationInbox.instance.matches(TdClient.shared.activeSlot)) {
+      if (_selection != BottomTabIds.aiClient) _openAssistant();
+      return;
+    }
+    if (_hasAiInbox) unawaited(_openAiInbox());
+  }
+
+  // Query only whether something is waiting. The account pane asks before it
+  // reads the selected items into an AI draft. No direct send action exists.
+  Future<void> _openAiInbox() async {
+    final lock = AppLockController.shared;
+    if (_checkingInbox || !mounted || lock.locked || lock.decoyMode) return;
+    _checkingInbox = true;
+    final slot = TdClient.shared.activeSlot;
+    try {
+      final pending = await _aiInbox.invokeMethod<bool>('hasPending');
+      if (pending == true &&
+          mounted &&
+          !lock.locked &&
+          !lock.decoyMode &&
+          slot == TdClient.shared.activeSlot &&
+          _selection != BottomTabIds.aiClient) {
+        _selectTabId(BottomTabIds.aiClient);
+      }
+    } on MissingPluginException {
+      // No share extension on this build.
+    } on PlatformException {
+      // The queue remains available when the user next opens AI.
+    } finally {
+      _checkingInbox = false;
+    }
   }
 
   void _syncDesktopCallWindow() {
@@ -661,6 +724,14 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
     }
     if (identical(dc.TabBarVisibility.instance, _tabBar)) {
       dc.TabBarVisibility.instance = null;
+    }
+    if (_hasAiInbox) {
+      _aiInboxLifecycle?.dispose();
+      AppLockController.shared.removeListener(_onAiUnlock);
+      _aiInbox.setMethodCallHandler(null);
+    }
+    if (DesktopStatusTray.shared.openAssistant == _openAssistant) {
+      DesktopStatusTray.shared.openAssistant = null;
     }
     _calls.dispose();
     _chatListController.dispose();
@@ -1611,7 +1682,7 @@ abstract class _MainRootViewState<T extends StatefulWidget> extends State<T> {
   }
 
   Widget _tabletSidebarRoot(String tabId) {
-    if (tabId == BottomTabIds.messages) {
+    if (tabId == BottomTabIds.messages || tabId == BottomTabIds.aiClient) {
       final visible = NavoRouter.visibleNavigation;
       if (visible == null) return const SizedBox.expand();
       return ValueListenableBuilder<VisibleNavigationSnapshot>(

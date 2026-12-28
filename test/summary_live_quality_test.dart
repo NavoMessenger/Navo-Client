@@ -20,16 +20,19 @@ void main() {
   test(
     'synthetic long-message correction retains final decision',
     () async {
-      SharedPreferences.setMockInitialValues({
-        'summary.enabled': true,
-        'summary.apiKey': Platform.environment['NAVO_NVIDIA_API_KEY'] ?? '',
-      });
+      SharedPreferences.setMockInitialValues({'summary.enabled': true});
       final controller = SummaryController(
         await SharedPreferences.getInstance(),
       );
+      controller.saveCustomConfiguration(
+        baseUrl: SummaryController.defaultBaseUrl,
+        model: SummaryController.defaultModel,
+        apiKey: Platform.environment['NAVO_TEST_PERSONAL_API_KEY'] ?? '',
+      );
+      controller.enabled = true;
       addTearDown(controller.dispose);
       if (!controller.hasConfiguration) {
-        print('Live evaluation unavailable: set NAVO_NVIDIA_API_KEY.');
+        print('Live evaluation unavailable: set NAVO_TEST_PERSONAL_API_KEY.');
         return;
       }
       final lines = [
@@ -87,16 +90,19 @@ void main() {
     test(
       'Chinese grounded summary: $scenario',
       () async {
-        SharedPreferences.setMockInitialValues({
-          'summary.enabled': true,
-          'summary.apiKey': Platform.environment['NAVO_NVIDIA_API_KEY'] ?? '',
-        });
+        SharedPreferences.setMockInitialValues({'summary.enabled': true});
         final controller = SummaryController(
           await SharedPreferences.getInstance(),
         );
+        controller.saveCustomConfiguration(
+          baseUrl: SummaryController.defaultBaseUrl,
+          model: SummaryController.defaultModel,
+          apiKey: Platform.environment['NAVO_TEST_PERSONAL_API_KEY'] ?? '',
+        );
+        controller.enabled = true;
         addTearDown(controller.dispose);
         if (!controller.hasConfiguration) {
-          print('Live evaluation unavailable: set NAVO_NVIDIA_API_KEY.');
+          print('Live evaluation unavailable: set NAVO_TEST_PERSONAL_API_KEY.');
           return;
         }
         final lines = scenario == 'undecided'

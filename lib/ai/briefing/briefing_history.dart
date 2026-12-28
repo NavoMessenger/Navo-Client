@@ -4,6 +4,7 @@
 //  Unread-aware history lines for chat briefings.
 //
 
+import '../telegram/sources.dart';
 import '../../summary/summary_history.dart';
 import '../../summary/summary_result.dart';
 
@@ -34,16 +35,29 @@ class BriefingHistoryBundle {
 /// only at the window boundary or the AI prompt budget, so busy chats no
 /// longer silently lose messages beyond a fixed fetch cap.
 Future<BriefingHistoryBundle> fetchBriefingHistory({
+  int? topic,
+  List<Evidence>? evidence,
+  String title = "",
   required int chatId,
   required int lastReadInboxId,
+  int? throughMessageId,
+  void Function()? assertCurrent,
   SummaryTimeRange range = SummaryTimeRange.recent80,
 }) async {
   final botCache = <int, bool>{};
   final summary = await fetchHistoryLines(
+    topic: topic,
+    evidence: evidence,
+    incomingOnly: evidence != null && range == SummaryTimeRange.recent80,
+    title: title,
     chatId: chatId,
     minUnix: range == SummaryTimeRange.recent80
         ? null
         : summaryMinUnixForRange(range),
+    throughMessageId: range == SummaryTimeRange.recent80
+        ? throughMessageId
+        : null,
+    assertCurrent: assertCurrent,
     afterMessageId: range == SummaryTimeRange.recent80 && lastReadInboxId > 0
         ? lastReadInboxId
         : null,
@@ -53,23 +67,10 @@ Future<BriefingHistoryBundle> fetchBriefingHistory({
     // AI prompt budget, so a busy chat's full unread set reaches the model.
     lineCap: null,
   );
-  if (summary.lines.isNotEmpty || range != SummaryTimeRange.recent80) {
-    return BriefingHistoryBundle(
-      lines: summary.lines,
-      lastMessageId: summary.lastMessageId,
-      totalCount: summary.inRangeCount,
-      truncated: summary.truncated,
-    );
-  }
-  // No unread slice — fall back to the recent summary window.
-  final fallback = await fetchSummaryHistory(
-    chatId: chatId,
-    range: SummaryTimeRange.recent80,
-  );
   return BriefingHistoryBundle(
-    lines: fallback.lines,
-    lastMessageId: fallback.lastMessageId,
-    totalCount: fallback.inRangeCount,
-    truncated: fallback.truncated,
+    lines: summary.lines,
+    lastMessageId: summary.lastMessageId,
+    totalCount: summary.lines.length,
+    truncated: summary.truncated,
   );
 }

@@ -4,6 +4,7 @@
 //  Local read-later inbox list.
 //
 
+import '../chat_tools/tools_ui.dart' as ct;
 import 'package:flutter/material.dart';
 import 'package:navo/components/app_icons.dart';
 import 'package:navo/components/fixed_page_chrome.dart';
@@ -113,128 +114,135 @@ class ReadLaterInboxView extends StatelessWidget {
                 ? (onBack ?? () => Navigator.of(context).maybePop())
                 : null,
           ),
-          body: items.isEmpty
-              ? const EmptyState(
-                  title: AppStringKeys.readLaterEmpty,
-                  icon: HeroAppIcons.clock,
-                )
-              : ListView.separated(
-                  padding: EdgeInsets.fromLTRB(
-                    12,
-                    12,
-                    12,
-                    24 + MediaQuery.paddingOf(context).bottom,
-                  ),
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (context, index) {
-                    final item = items[index];
-                    return Dismissible(
-                      key: ValueKey(item.key),
-                      direction: DismissDirection.endToStart,
-                      background: Container(
-                        alignment: Alignment.centerRight,
-                        padding: const EdgeInsets.only(right: 20),
-                        decoration: BoxDecoration(
-                          color: AppTheme.dangerFill,
-                          borderRadius: BorderRadius.circular(
-                            AppRadius.control,
-                          ),
-                        ),
-                        child: const Icon(NavoGlyph.trash, color: Colors.white),
-                      ),
-                      onDismissed: (_) {
-                        store.remove(
-                          chatId: item.chatId,
-                          messageId: item.messageId,
-                        );
-                        showToast(context, AppStringKeys.readLaterRemoved);
-                      },
-                      child: Material(
-                        color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(AppRadius.control),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(
-                            AppRadius.control,
-                          ),
-                          onTap: () => _openItem(context, item),
-                          child: glassPanel(
-                            context,
-                            semantic: GlassSemantic.card,
+          body: ct.ToolsInbox(
+            inbox: items.isEmpty
+                ? const EmptyState(
+                    title: AppStringKeys.readLaterEmpty,
+                    icon: HeroAppIcons.clock,
+                  )
+                : ListView.separated(
+                    padding: EdgeInsets.fromLTRB(
+                      12,
+                      12,
+                      12,
+                      24 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final item = items[index];
+                      return Dismissible(
+                        key: ValueKey(item.key),
+                        direction: DismissDirection.endToStart,
+                        background: Container(
+                          alignment: Alignment.centerRight,
+                          padding: const EdgeInsets.only(right: 20),
+                          decoration: BoxDecoration(
+                            color: AppTheme.dangerFill,
                             borderRadius: BorderRadius.circular(
                               AppRadius.control,
                             ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                14,
-                                12,
-                                14,
-                                12,
+                          ),
+                          child: const Icon(
+                            NavoGlyph.trash,
+                            color: Colors.white,
+                          ),
+                        ),
+                        onDismissed: (_) {
+                          store.remove(
+                            chatId: item.chatId,
+                            messageId: item.messageId,
+                          );
+                          showToast(context, AppStringKeys.readLaterRemoved);
+                        },
+                        child: Material(
+                          color: Colors.transparent,
+                          borderRadius: BorderRadius.circular(
+                            AppRadius.control,
+                          ),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(
+                              AppRadius.control,
+                            ),
+                            onTap: () => _openItem(context, item),
+                            child: glassPanel(
+                              context,
+                              semantic: GlassSemantic.card,
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.control,
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      if (!item.read)
-                                        Container(
-                                          width: 8,
-                                          height: 8,
-                                          margin: const EdgeInsets.only(
-                                            right: 8,
+                              clipBehavior: Clip.antiAlias,
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  14,
+                                  12,
+                                  14,
+                                  12,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        if (!item.read)
+                                          Container(
+                                            width: 8,
+                                            height: 8,
+                                            margin: const EdgeInsets.only(
+                                              right: 8,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: context.colors.action,
+                                              shape: BoxShape.circle,
+                                            ),
                                           ),
-                                          decoration: BoxDecoration(
-                                            color: context.colors.action,
-                                            shape: BoxShape.circle,
+                                        Expanded(
+                                          child: Text(
+                                            item.chatTitle.isEmpty
+                                                ? AppStrings.t(
+                                                    AppStringKeys
+                                                        .readLaterUnknownChat,
+                                                  )
+                                                : item.chatTitle,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppTextStyle.body(
+                                              c.textPrimary,
+                                              weight: AppTextWeight.semibold,
+                                            ),
                                           ),
                                         ),
-                                      Expanded(
-                                        child: Text(
-                                          item.chatTitle.isEmpty
-                                              ? AppStrings.t(
-                                                  AppStringKeys
-                                                      .readLaterUnknownChat,
-                                                )
-                                              : item.chatTitle,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: AppTextStyle.body(
-                                            c.textPrimary,
-                                            weight: AppTextWeight.semibold,
+                                        Text(
+                                          DateText.listLabel(item.date),
+                                          style: AppTextStyle.caption(
+                                            c.textTertiary,
                                           ),
                                         ),
-                                      ),
-                                      Text(
-                                        DateText.listLabel(item.date),
-                                        style: AppTextStyle.caption(
-                                          c.textTertiary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    item.preview.isEmpty
-                                        ? AppStrings.t(
-                                            AppStringKeys.readLaterNoPreview,
-                                          )
-                                        : item.preview,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: AppTextStyle.callout(
-                                      c.textSecondary,
-                                    ).copyWith(height: 1.3),
-                                  ),
-                                ],
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      item.preview.isEmpty
+                                          ? AppStrings.t(
+                                              AppStringKeys.readLaterNoPreview,
+                                            )
+                                          : item.preview,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTextStyle.callout(
+                                        c.textSecondary,
+                                      ).copyWith(height: 1.3),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    );
-                  },
-                ),
+                      );
+                    },
+                  ),
+          ),
         ),
       ),
     );

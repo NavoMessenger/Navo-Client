@@ -1,3 +1,8 @@
+import 'package:navo/ai/telegram/settings.dart';
+import 'package:navo/ai/telegram/sources.dart';
+import 'package:navo/ai/telegram/records.dart';
+import 'package:navo/ai/telegram/preferences.dart';
+import 'package:navo/ai/telegram/coordination.dart';
 //
 //  summary_sheet.dart
 //
@@ -23,7 +28,6 @@ import '../platform/permission_settings_guide.dart';
 import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import '../theme/app_theme.dart';
-import '../theme/navo_motion.dart';
 import '../theme/theme_controller.dart';
 import 'summary_api.dart';
 import 'summary_controller.dart';
@@ -36,19 +40,27 @@ import 'package:navo/app/navo_router.dart';
 
 Future<void> showChatSummarySheet(
   BuildContext context, {
+  int? topic,
   required int chatId,
   required String chatTitle,
 }) {
   return showGlassSheet<void>(
     context: context,
+    showDragHandle: true,
     scrollMode: OverlayScrollMode.content,
-    builder: (_) => _SummarySheet(chatId: chatId, chatTitle: chatTitle),
+    builder: (_) =>
+        _SummarySheet(topic: topic, chatId: chatId, chatTitle: chatTitle),
   );
 }
 
 class _SummarySheet extends StatefulWidget {
-  const _SummarySheet({required this.chatId, required this.chatTitle});
+  const _SummarySheet({
+    this.topic,
+    required this.chatId,
+    required this.chatTitle,
+  });
 
+  final int? topic;
   final int chatId;
   final String chatTitle;
 
@@ -73,6 +85,7 @@ class _SummarySheetState extends State<_SummarySheet> {
   int _sourceMessageCount = 0;
   bool _contextLimited = false;
   SummaryResult? _result;
+  List<Evidence> _sources = [];
   String? _error;
   StreamSubscription<String>? _streamSub;
   Completer<SummaryResult>? _streamResult;
@@ -124,6 +137,10 @@ class _SummarySheetState extends State<_SummarySheet> {
     final revision = ++_runRevision;
     bool current() => _ownsAccount && revision == _runRevision;
     final summary = context.read<SummaryController>();
+    if (summary.integrated && !summary.isConfigured) {
+      await prepareOwnWriting(context, summary, current);
+      if (!current()) return;
+    }
     if (!summary.isConfigured) {
       setState(() {
         _error = 'not_configured';
@@ -140,9 +157,21 @@ class _SummarySheetState extends State<_SummarySheet> {
     });
 
     try {
-      final bundle = await TdClient.shared.runWithClient(
+      const task = TelegramTask.summary;
+      final sources = <Evidence>[];
+      final settingsVersion = summary.telegram.revision;
+      final deletion = summary.telegram.deletion;
+      bool valid() =>
+          current() &&
+          settingsVersion == summary.telegram.revision &&
+          deletion == summary.telegram.deletion;
+      if (!current()) return;
+      var bundle = await TdClient.shared.runWithClient(
         _clientId,
         () => fetchSummaryHistory(
+          topic: widget.topic,
+          title: widget.chatTitle,
+          evidence: summary.integrated ? sources : null,
           chatId: widget.chatId,
           range: _range,
           assertCurrent: () {
@@ -152,6 +181,20 @@ class _SummarySheetState extends State<_SummarySheet> {
       );
       if (!current()) return;
 
+      if (summary.integrated && sources.isNotEmpty) {
+        if (!valid()) {
+          if (current()) _cancelRun();
+          return;
+        }
+        final lines = chatModelLines(sources);
+        bundle = SummaryHistoryBundle(
+          lines: lines,
+          lastMessageId: sources.first.id,
+          sparse: lines.length < 8,
+          inRangeCount: lines.length,
+          truncated: bundle.truncated,
+        );
+      }
       if (bundle.isEmpty) {
         setState(() {
           _loading = false;
@@ -166,13 +209,46 @@ class _SummarySheetState extends State<_SummarySheet> {
           bundle.truncated ||
           inputLines.length < bundle.lines.length ||
           inputLines.any((line) => line.contains('[message shortened]'));
-      final fingerprint = SummaryApi.contextFingerprint(
+      final inputFingerprint = SummaryApi.contextFingerprint(
         controller: summary,
         lines: bundle.lines,
         languageCode: summaryUiLanguageCode(),
         chatTitle: widget.chatTitle,
       );
-      if (!force) {
+      _sources = sources;
+      final temporary = sources.any((e) => e.autoDeleteAt != null);
+      final recordKey = ExecutionDevice.marker([
+        widget.chatId,
+        widget.topic,
+        task.name,
+        _range.name,
+        summaryUiLanguageCode(),
+        summary.telegram.model(task)?.encode(),
+        sources.map((e) => e.encode()).toList(),
+      ]);
+      if (summary.integrated) {
+        if (!valid()) {
+          if (current()) _cancelRun();
+          return;
+        }
+        if (await verifiedSources(sources, task, valid) == null) {
+          if (current())
+            setState(() {
+              _error = 'permission';
+              _loading = false;
+              _result = null;
+            });
+          return;
+        }
+      }
+      if (!current()) return;
+      final fingerprint = summary.integrated
+          ? ExecutionDevice.marker([recordKey, inputFingerprint])
+          : inputFingerprint;
+      final fresh =
+          !summary.integrated ||
+          summary.telegram.records.any((e) => e['key'] == recordKey);
+      if (!temporary && fresh && !force) {
         final cached = summary.cachedSummary(
           chatId: widget.chatId,
           lastMessageId: cacheId,
@@ -193,13 +269,46 @@ class _SummarySheetState extends State<_SummarySheet> {
 
       final result = await _summarizeStreaming(summary, bundle);
       if (!current()) return;
-      summary.putCache(
-        chatId: widget.chatId,
-        lastMessageId: cacheId,
-        range: _range,
-        result: result,
-        contextFingerprint: fingerprint,
-      );
+      if (summary.integrated) {
+        if (await verifiedSources(sources, task, valid) == null) {
+          if (current())
+            setState(() {
+              _loading = false;
+              _streaming = false;
+              _result = null;
+              _error = 'permission';
+            });
+          return;
+        }
+        if (!valid()) {
+          if (current()) _cancelRun();
+          return;
+        }
+        if (!temporary)
+          await summary.telegram.archive({
+            'key': recordKey,
+            'task': task.name,
+            'title': widget.chatTitle,
+            'chat': widget.chatId,
+            'topic': widget.topic,
+            'id': bundle.lastMessageId,
+            'at': DateTime.now().millisecondsSinceEpoch,
+            'sources': sources.map((e) => e.encode()).toList(),
+            'text': _summaryBody(result),
+          });
+        if (!valid()) {
+          if (current()) _cancelRun();
+          return;
+        }
+      }
+      if (!temporary)
+        summary.putCache(
+          chatId: widget.chatId,
+          lastMessageId: cacheId,
+          range: _range,
+          result: result,
+          contextFingerprint: fingerprint,
+        );
       if (!_ownsAccount) return;
       setState(() {
         _loading = false;
@@ -239,7 +348,7 @@ class _SummarySheetState extends State<_SummarySheet> {
           controller: summary,
           lines: bundle.lines,
           languageCode: summaryUiLanguageCode(),
-          chatTitle: widget.chatTitle,
+          chatTitle: summary.integrated ? '' : widget.chatTitle,
           rangeHint: _rangeLabel(_range),
         ).listen(
           (delta) {
@@ -295,6 +404,8 @@ class _SummarySheetState extends State<_SummarySheet> {
   }
 
   String _classifyError(Object error) {
+    if (error is StateError && error.message == 'permission')
+      return 'permission';
     if (error is AiGatewayException) {
       return switch (error.kind) {
         AiErrorKind.notConfigured => 'not_configured',
@@ -314,6 +425,7 @@ class _SummarySheetState extends State<_SummarySheet> {
 
   String _errorText(String code) {
     return switch (code) {
+      'permission' => unavailableSource,
       'not_configured' => AppStrings.t(AppStringKeys.summaryNeedSetup),
       'empty' => AppStrings.t(AppStringKeys.summaryEmpty),
       'cancelled' => AppStrings.t(AppStringKeys.summaryCancelled),
@@ -338,6 +450,7 @@ class _SummarySheetState extends State<_SummarySheet> {
       summary.baseUrl,
       summary.model,
       summary.effectiveApiKey,
+      summary.telegram.revision,
     );
     await NavoRouter.pushPage<void>(context, const SummarySettingsView());
     if (_ownsAccount &&
@@ -348,6 +461,7 @@ class _SummarySheetState extends State<_SummarySheet> {
               summary.baseUrl,
               summary.model,
               summary.effectiveApiKey,
+              summary.telegram.revision,
             )) {
       await _run(force: true);
     }
@@ -361,7 +475,18 @@ class _SummarySheetState extends State<_SummarySheet> {
     );
   }
 
+  Future<bool> _canExport() async {
+    if (!context.read<SummaryController>().integrated) return _ownsAccount;
+    final revision = _runRevision;
+    bool valid() => _ownsAccount && revision == _runRevision && !_loading;
+    if (await verifiedSources(_sources, TelegramTask.summary, valid) != null)
+      return valid();
+    if (valid()) showToast(context, unavailableSource);
+    return false;
+  }
+
   Future<void> _copy() async {
+    if (!await _canExport()) return;
     final result = _result;
     if (result == null) return;
     await Clipboard.setData(ClipboardData(text: _summaryBody(result)));
@@ -376,7 +501,7 @@ class _SummarySheetState extends State<_SummarySheet> {
       context,
       const ChatPickerView(title: AppStringKeys.chatForwardToTitle),
     );
-    if (target == null || !mounted) return;
+    if (target == null || !_ownsAccount || !await _canExport()) return;
 
     try {
       await TdClient.shared.query({
@@ -411,7 +536,7 @@ class _SummarySheetState extends State<_SummarySheet> {
 
   Future<void> _shareImage() async {
     final result = _result;
-    if (result == null || _sharingImage) return;
+    if (result == null || _sharingImage || !await _canExport()) return;
     setState(() => _sharingImage = true);
     try {
       final brand = context.read<ThemeController>().brandColor;
@@ -489,68 +614,50 @@ class _SummarySheetState extends State<_SummarySheet> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final brand = context.watch<ThemeController>().brandColor;
-    final bottom = MediaQuery.of(context).viewInsets.bottom;
     final hasResult = _result != null && !_loading;
-    final maxH =
-        MediaQuery.of(context).size.height * AppMetric.sheetMaxHeightFraction;
-
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxH),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(16, 10, 16, 16 + bottom),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: c.textTertiary.withValues(alpha: 0.4),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                AppStrings.t(AppStringKeys.summarySheetTitle),
-                style: AppTextStyle.title(
-                  c.textPrimary,
-                  weight: AppTextWeight.semibold,
-                ),
-              ),
-              if (widget.chatTitle.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  widget.chatTitle,
-                  style: AppTextStyle.footnote(c.textSecondary),
-                ),
-              ],
-              const SizedBox(height: 12),
-              _rangeSelector(c, brand),
-              if (_error != null && _result != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  _errorText(_error!),
-                  style: AppTextStyle.footnote(c.textSecondary),
-                ),
-              ],
-              if (_loading)
-                TextButton(
-                  onPressed: _cancelRun,
-                  child: Text(AppStrings.t(AppStringKeys.countryPickerCancel)),
-                ),
-              const SizedBox(height: 14),
-              Flexible(
-                child: SingleChildScrollView(child: _body(c, brand, hasResult)),
-              ),
-              const SizedBox(height: 14),
-              _actions(hasResult),
-            ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            AppStrings.t(AppStringKeys.summarySheetTitle),
+            style: AppTextStyle.title(
+              c.textPrimary,
+              weight: AppTextWeight.semibold,
+            ),
           ),
-        ),
+          if (widget.chatTitle.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              widget.chatTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyle.footnote(c.textSecondary),
+            ),
+          ],
+          const SizedBox(height: 12),
+          _rangeSelector(c, brand),
+          if (_error != null && _result != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _errorText(_error!),
+              style: AppTextStyle.footnote(c.textSecondary),
+            ),
+          ],
+          if (_loading)
+            TextButton(
+              onPressed: _cancelRun,
+              child: Text(AppStrings.t(AppStringKeys.countryPickerCancel)),
+            ),
+          const SizedBox(height: 14),
+          Flexible(
+            child: SingleChildScrollView(child: _body(c, brand, hasResult)),
+          ),
+          const SizedBox(height: 14),
+          _actions(hasResult),
+        ],
       ),
     );
   }
@@ -566,6 +673,7 @@ class _SummarySheetState extends State<_SummarySheet> {
               context,
               const Duration(milliseconds: 160),
             ),
+            constraints: const BoxConstraints(minHeight: 44),
             padding: const EdgeInsets.symmetric(vertical: 8),
             alignment: Alignment.center,
             decoration: BoxDecoration(
@@ -684,57 +792,69 @@ class _SummarySheetState extends State<_SummarySheet> {
       return const SizedBox.shrink();
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_sourceMessageCount > 0) ...[
-                  Text(
-                    AppStrings.t(AppStringKeys.summarySourceCoverage, {
-                      'value1': '$_sourceMessageCount',
-                    }),
-                    style: AppTextStyle.tiny(c.textTertiary),
-                  ),
-                  if (_contextLimited)
-                    Text(
-                      AppStrings.t(AppStringKeys.summaryContextLimited),
-                      style: AppTextStyle.tiny(c.textTertiary),
-                    ),
-                  const SizedBox(height: 4),
-                ],
-                Text(
-                  AppStrings.t(AppStringKeys.aiGeneratedLabel),
-                  style: AppTextStyle.tiny(c.textTertiary),
-                ),
-              ],
-            ),
-          ),
-        ),
-        if (_sparseRange) ...[
+    final result = _result!;
+    final bodyStyle = AppTextStyle.body(c.textPrimary).copyWith(height: 1.4);
+    return SelectionArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           Text(
-            AppStrings.t(AppStringKeys.summarySparseRange),
-            style: AppTextStyle.caption(c.textTertiary),
+            [
+              AppStrings.t(AppStringKeys.aiGeneratedLabel),
+              if (_sources.any((s) => s.autoDeleteAt != null)) temporaryAiLabel,
+              if (_sourceMessageCount > 0)
+                AppStrings.t(AppStringKeys.summarySourceCoverage, {
+                  'value1': '$_sourceMessageCount',
+                }),
+            ].join(' · '),
+            style: AppTextStyle.caption(c.textSecondary),
           ),
           const SizedBox(height: 8),
+          if (result.title.trim().isNotEmpty)
+            Text(
+              result.title.trim(),
+              style: AppTextStyle.bodyLarge(
+                c.textPrimary,
+                weight: AppTextWeight.semibold,
+              ),
+            ),
+          for (final bullet in result.bullets)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('•  ', style: bodyStyle.copyWith(color: brand)),
+                  Expanded(child: Text(bullet, style: bodyStyle)),
+                ],
+              ),
+            ),
+          if (!result.hasStructured) Text(result.raw.trim(), style: bodyStyle),
+          if (result.hasTodo) ...[
+            const SizedBox(height: 12),
+            Text(
+              AppStrings.t(AppStringKeys.summaryTodoLabel),
+              style: AppTextStyle.caption(
+                brand,
+                weight: AppTextWeight.semibold,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(result.todo.trim(), style: bodyStyle),
+          ],
+          if (_contextLimited || _sparseRange) ...[
+            const SizedBox(height: 10),
+            Text(
+              AppStrings.t(
+                _contextLimited
+                    ? AppStringKeys.summaryContextLimited
+                    : AppStringKeys.summarySparseRange,
+              ),
+              style: AppTextStyle.caption(c.textSecondary),
+            ),
+          ],
         ],
-        MotionCue(
-          initial: true,
-          kind: MotionKind.enter,
-          child: SummaryShareCard(
-            result: _result!,
-            chatTitle: widget.chatTitle,
-            rangeLabel: _rangeLabel(_range),
-            brandColor: brand,
-            todoLabel: AppStrings.t(AppStringKeys.summaryTodoLabel),
-          ),
-        ),
-      ],
+      ),
     );
   }
 
@@ -782,10 +902,23 @@ class _SummarySheetState extends State<_SummarySheet> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: _loading ? null : () => _run(force: true),
-            child: Text(AppStrings.t(AppStringKeys.summaryRetry)),
+          Wrap(
+            alignment: WrapAlignment.center,
+            children: [
+              if (_sources.isNotEmpty)
+                TextButton.icon(
+                  onPressed: () => NavoRouter.pushPage<void>(
+                    context,
+                    AnalysisPage(_sources, follow: true),
+                  ),
+                  icon: const Icon(Icons.question_answer_outlined, size: 18),
+                  label: Text(tgText('追问原文', 'Ask about sources')),
+                ),
+              TextButton(
+                onPressed: () => _run(force: true),
+                child: Text(AppStrings.t(AppStringKeys.summaryRetry)),
+              ),
+            ],
           ),
         ],
       );
