@@ -18,6 +18,8 @@ import 'package:video_player/video_player.dart';
 
 import '../app/navo_router.dart';
 import '../chat/chat_picker_view.dart';
+import '../chat/link_handler.dart';
+import '../community_passport/badge_link.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
@@ -38,6 +40,7 @@ class _StoryMedia {
   _StoryMedia(
     this.imageFile,
     this.caption,
+    this.badge,
     this.isVideo,
     this.videoFile,
     this.forwardable,
@@ -47,6 +50,7 @@ class _StoryMedia {
   final bool forwardable, replyable, manageable;
   final TdFileRef? imageFile; // photo, or a video's thumbnail
   final String caption;
+  final BadgeLink? badge;
   final bool isVideo;
   final TdFileRef? videoFile; // playable video file (video stories)
 }
@@ -165,6 +169,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
                 (updated['can_be_forwarded'] == true) != media.forwardable ||
                 (updated['can_be_replied'] == true && widget.chatId > 0) !=
                     media.replyable ||
+                BadgeLink.fromStory(updated)?.url != media.badge?.url ||
                 (updated.obj('caption')?.str('text') ?? '') != media.caption) {
               unawaited(_load(_index));
             }
@@ -277,6 +282,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
         () => _current = _StoryMedia(
           imageFile,
           caption,
+          BadgeLink.fromStory(story),
           isVideo,
           videoFile,
           story.boolean('can_be_forwarded') == true,
@@ -515,6 +521,10 @@ class _StoryViewerViewState extends State<StoryViewerView>
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.of(context).padding.top;
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    final badge = _current?.badge;
+    final compact = MediaQuery.sizeOf(context).height < 450;
+    final footer = badge == null ? 0.0 : (compact ? 58.0 : 96.0) + bottom;
     return EscDismissible(
       enabled: false,
       onEscape: () => Navigator.of(context).maybePop(),
@@ -526,7 +536,11 @@ class _StoryViewerViewState extends State<StoryViewerView>
           body: Stack(
             children: [
               // Full-bleed media fills the screen behind the chrome.
-              Positioned.fill(child: _media()),
+              Positioned.fill(
+                top: badge == null ? 0 : top + 80,
+                bottom: footer,
+                child: _media(),
+              ),
               // Top scrim so the white progress bars + name stay legible over
               // bright media.
               Positioned(
@@ -656,7 +670,9 @@ class _StoryViewerViewState extends State<StoryViewerView>
                     ),
                   ),
                   const Spacer(),
-                  if (_current != null && _current!.caption.isNotEmpty)
+                  if (badge == null &&
+                      _current != null &&
+                      _current!.caption.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
@@ -679,6 +695,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
               // Swipe left/right to move between stories; tap a video to play it.
               Positioned.fill(
                 top: top + 96,
+                bottom: footer,
                 child: GestureDetector(
                   behavior: HitTestBehavior.translucent,
                   onTap: _onTapMedia,
@@ -693,6 +710,24 @@ class _StoryViewerViewState extends State<StoryViewerView>
                   child: const SizedBox.expand(),
                 ),
               ),
+              if (badge != null)
+                Positioned(
+                  bottom: bottom,
+                  left: 16,
+                  right: 16,
+                  height: footer - bottom,
+                  child: BadgeStoryAction(
+                    link: badge,
+                    caption: _current!.caption,
+                    compact: compact,
+                    onOpen: () {
+                      if (!_active || _acting || _current?.badge != badge)
+                        return;
+                      unawaited(_videoController?.pause());
+                      unawaited(openLink(context, badge.url));
+                    },
+                  ),
+                ),
             ],
           ),
         ),
@@ -758,6 +793,7 @@ class _StoryViewerViewState extends State<StoryViewerView>
         else
           TDImage(
             photo: story.imageFile,
+            fit: story.badge == null ? BoxFit.cover : BoxFit.contain,
             cornerRadius: 0,
             onFrame: () => _storyFrame(index, story),
           ),
@@ -787,4 +823,96 @@ class _StoryViewerViewState extends State<StoryViewerView>
     seed: widget.chatId,
     child: child,
   );
+}
+
+/// Keep the personal link outside both the swipe detector and the photo so
+/// the badge number and the QR code remain readable on narrow phones.
+class BadgeStoryAction extends StatelessWidget {
+  const BadgeStoryAction({
+    super.key,
+    required this.link,
+    required this.caption,
+    required this.compact,
+    required this.onOpen,
+  });
+  final BadgeLink link;
+  final String caption;
+  final bool compact;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final body = caption
+        .replaceAll(link.url, '')
+        .replaceAll(link.url.substring(8), '')
+        .trim();
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Material(
+          color: const Color(0xff202127),
+          borderRadius: BorderRadius.circular(18),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: const ValueKey('badge-story-open'),
+            onTap: onOpen,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 50),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.workspace_premium_rounded,
+                      color: Colors.white,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (!compact &&
+                              body.isNotEmpty &&
+                              MediaQuery.textScalerOf(context).scale(16) <= 22)
+                            Text(
+                              body,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyle.footnote(Colors.white70),
+                            ),
+                          Flexible(
+                            child: Text(
+                              AppStrings.t(
+                                link.personal
+                                    ? AppStringKeys.communityPassportViewCard
+                                    : 'badgeClaimDirect',
+                              ),
+                              style: AppTextStyle.bodyLarge(
+                                Colors.white,
+                                weight: AppTextWeight.semibold,
+                              ),
+                              maxLines: compact ? 1 : 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Colors.white70,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

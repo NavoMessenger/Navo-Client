@@ -1,3 +1,4 @@
+import 'package:Kelivo/navo/ai_device_check.dart';
 import '../../subagent/subagent_composer.dart';
 import '../../chat/widgets/chat_surface.dart';
 import '../../../core/models/compression_config.dart';
@@ -1024,6 +1025,7 @@ class _ChatInputBarState extends State<ChatInputBar>
   static const double _imageRemoveButtonSize = 18;
   // Suppress context menu briefly after app resume to avoid flickering
   bool _suppressContextMenu = false;
+  bool _readingIosPaste = false;
   UiContextAttachment? _uiContext;
   bool _isSubmitting = false;
   int _submitSerial = 0;
@@ -1696,7 +1698,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       // Only iOS needs this toolbar reset. Desktop must retain the focus
       // restored by Flutter after switching windows (for example, Alt+Tab).
       if (defaultTargetPlatform == TargetPlatform.iOS) {
-        widget.focusNode?.unfocus();
+        if (!_readingIosPaste) widget.focusNode?.unfocus();
       }
       // Re-enable context menu after a short delay
       Future.delayed(const Duration(milliseconds: 300), () {
@@ -1709,7 +1711,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       // When going to background, hide any open toolbar
       _suppressContextMenu = true;
       if (defaultTargetPlatform == TargetPlatform.iOS) {
-        widget.focusNode?.unfocus();
+        if (!_readingIosPaste) widget.focusNode?.unfocus();
       }
       if (_ownsVoiceSession) _abandonVoiceSession();
     }
@@ -2702,6 +2704,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       return const SizedBox.shrink();
     }
     if (defaultTargetPlatform == TargetPlatform.iOS) {
+      aiStep(AiStep.pasteMenu);
       // The root overlay does not inherit the embedded AI localizations.
       final items = <ContextMenuButtonItem>[];
       final appL10n = AppLocalizations.of(context)!;
@@ -2757,8 +2760,8 @@ class _ChatInputBarState extends State<ChatInputBar>
       items.add(
         ContextMenuButtonItem(
           onPressed: () {
-            _handlePasteFromClipboard();
             hideToolbar();
+            unawaited(_handlePasteFromClipboard());
           },
           label: materialL10n.pasteButtonLabel,
         ),
@@ -3069,8 +3072,126 @@ class _ChatInputBarState extends State<ChatInputBar>
     );
   }
 
+  // Use the same asynchronous NSItemProvider bridge as Navo chat. An iOS
+  // paste permission sheet can interrupt focus while the provider is loading.
+  Future<void> _pasteIos(ChatInputBarController? target) async {
+    if (_readingIosPaste) return;
+    _readingIosPaste = true;
+    aiStep(AiStep.reading);
+    final controller = _controller;
+    final before = controller.value;
+    final owner = widget.conversationId;
+    final focused = widget.focusNode?.hasFocus == true;
+    bool current() =>
+        mounted &&
+        identical(controller, _controller) &&
+        owner == widget.conversationId &&
+        identical(widget.mediaController, target?._root) &&
+        (target?._currentTarget ?? true);
+    const channel = MethodChannel('navo/clipboard');
+    try {
+      final text = await channel
+          .invokeMethod<String>('readText')
+          .timeout(const Duration(seconds: 15));
+      if (!current()) {
+        aiStep(AiStep.staleTarget);
+        return;
+      }
+      if (text != null && text.isNotEmpty) {
+        aiStep(AiStep.text);
+        if (controller.text != before.text) {
+          aiStep(AiStep.changed);
+          return;
+        }
+        if (focused &&
+            !controller.selection.isValid &&
+            before.selection.isValid) {
+          controller.selection = before.selection;
+        }
+        await _handlePastedText(text, target: target, visibleEditor: true);
+        if (focused && current()) widget.focusNode?.requestFocus();
+        if (const int.fromEnvironment('NAVO_AI_CHECK_UNTIL') != 0 &&
+            current() &&
+            controller.text != before.text) {
+          aiStep(AiStep.inserted);
+          Timer(const Duration(milliseconds: 450), () {
+            if (current())
+              aiStep(controller.text.isEmpty ? AiStep.lost : AiStep.retained);
+          });
+        }
+        return;
+      }
+      aiStep(AiStep.empty);
+      final image = await channel
+          .invokeMapMethod<String, dynamic>('readImage')
+          .timeout(const Duration(seconds: 15));
+      if (!current()) return;
+      final bytes = image?['data'];
+      if (bytes is Uint8List && bytes.isNotEmpty) {
+        final ext = switch (image?['mimeType']) {
+          'image/jpeg' => 'jpeg',
+          'image/gif' => 'gif',
+          'image/webp' => 'webp',
+          'image/heic' => 'heic',
+          'image/heif' => 'heif',
+          _ => 'png',
+        };
+        final path = await _savePastedImageBytes(ext, bytes, target: target);
+        if (path != null) {
+          if (!current()) {
+            await _deleteTemporaryImageSource(path);
+            return;
+          }
+          (target?.enqueueImages ?? _enqueueImages)(
+            [path],
+            context.read<SettingsProvider>().resolveImageCompressConfig(),
+            deleteSourcesAfterProcessing: true,
+          );
+          return;
+        }
+      }
+    } on MissingPluginException {
+      aiStep(AiStep.fallback);
+      // Flutter-only hosts have no Navo clipboard bridge.
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      if (current() &&
+          controller.text == before.text &&
+          data?.text?.isNotEmpty == true) {
+        await _handlePastedText(data!.text!, target: target);
+        return;
+      }
+    } on TimeoutException {
+      aiStep(AiStep.timeout);
+    } on PlatformException {
+      aiStep(AiStep.error);
+      // A denied paste must not prompt again through a second clipboard API.
+    } finally {
+      _readingIosPaste = false;
+    }
+    if (current()) {
+      showAppSnackBar(
+        context,
+        message: Localizations.localeOf(context).languageCode == 'zh'
+            ? '未能读取剪贴板，请重新复制并允许粘贴。'
+            : 'Could not read the clipboard. Copy again and allow pasting.',
+        type: NotificationType.warning,
+      );
+    }
+  }
+
   Future<void> _handlePasteFromClipboard() async {
-    if (widget.mediaController?.restoringDraft ?? false) return;
+    aiStep(AiStep.pasteTap);
+    if (widget.mediaController?.restoringDraft ?? false) {
+      aiStep(AiStep.restoring);
+      showAppSnackBar(
+        context,
+        message: Localizations.localeOf(context).languageCode == 'zh'
+            ? '正在恢复草稿，请稍后再粘贴。'
+            : 'Restoring the draft. Try pasting again shortly.',
+        type: NotificationType.warning,
+      );
+      return;
+    }
     final document = _controller;
     if (document is MessageEditingController && document.nativeInputEnabled) {
       if (document.isInputPaused) return;
@@ -3078,6 +3199,10 @@ class _ChatInputBarState extends State<ChatInputBar>
       return;
     }
     final target = widget.mediaController?.capture();
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      await _pasteIos(target);
+      return;
+    }
     final compressConfig = context
         .read<SettingsProvider>()
         .resolveImageCompressConfig();
@@ -3269,6 +3394,7 @@ class _ChatInputBarState extends State<ChatInputBar>
   Future<void> _handlePastedText(
     String text, {
     ChatInputBarController? target,
+    bool visibleEditor = false,
   }) async {
     target ??= widget.mediaController?.capture();
     if (!mounted) return;
@@ -3278,7 +3404,9 @@ class _ChatInputBarState extends State<ChatInputBar>
         settings.longPasteAsFile &&
         text.characters.take(threshold + 1).length > threshold;
     if (!isLongPaste) {
-      if (target != null) {
+      // iOS already checked the owner and epoch. Update the field that
+      // opened the menu, not a different attachment of the media controller.
+      if (!visibleEditor && target != null) {
         target.insertText(text);
       } else {
         _insertPastedText(text);

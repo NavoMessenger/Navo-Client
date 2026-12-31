@@ -91,6 +91,11 @@ void main() {
     expect(fixture('old', 'available').nftNotice, isTrue);
     expect(fixture('unknown', 'bad').nftState, isNull);
   });
+  test('ownership checks do not depend on a wallet origin', () {
+    expect(fixture('sent', 'gifted').canWear, isFalse);
+    expect(fixture('existing', 'minted').canWear, isFalse);
+    expect(fixture('unminted', 'available').canWear, isTrue);
+  });
   if (badgeTestnetOrigin == null) return;
 
   Map<String, dynamic> record(String key, int number, bool held) => {
@@ -136,6 +141,42 @@ void main() {
     },
   );
 
+  testWidgets(
+    'direct sale button preserves serial and wear menu at narrow widths',
+    (tester) async {
+      final held = CommunityBadgeClaim.fromJson(
+        record('shared', 9, true),
+        wallet: 'wallet-B',
+      );
+      int opened = 0, sales = 0, menus = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 96,
+              height: 117,
+              child: ProfileBadgeCollectionTile(
+                claim: held,
+                worn: true,
+                showManage: true,
+                onManage: () => menus++,
+                onOpen: () => opened++,
+                onSale: () => sales++,
+                saleLabel: 'Sell',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('#0009'), findsOneWidget);
+      await tester.tap(find.text('Sell'));
+      expect(sales, 1);
+      expect(opened, 0);
+      expect(menus, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets(
     'gifted holder can transfer again, original account cannot reuse holder state',
     (tester) async {

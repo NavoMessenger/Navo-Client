@@ -110,16 +110,18 @@ List<_PickerModel> _pickerModels(
     // Only configured providers can be dispatched to by delegation.
     if (chatOnly && !configured.containsKey(key)) continue;
     final cfg = settings.getProviderConfig(key, defaultName: key);
-    if (!cfg.enabled) continue;
+    if (!cfg.enabled ||
+        (limit == null && !ChatApiService.isConfiguredForChat(cfg)))
+      continue;
     final enabled = cfg.enabledModels.toSet();
     if (enabled.isEmpty) continue;
     final providerModels = <_PickerModel>[];
     for (final id in {...enabled, ...?pinnedIds[key]}) {
-      if (cfg.disabledModels.contains(id)) continue;
+      if (id.trim().isEmpty || cfg.disabledModels.contains(id)) continue;
       final spec = ModelSpecResolver.instance.spec(cfg, id);
       if (slot == null) {
         if (spec.type != ModelType.chat &&
-            (chatOnly || spec.type != ModelType.embedding)) {
+            (limit == null || chatOnly || spec.type != ModelType.embedding)) {
           continue;
         }
       } else if (slot.mode case final mode?) {

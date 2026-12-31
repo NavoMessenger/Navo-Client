@@ -3,6 +3,7 @@ import '../../models/model_spec.dart';
 import '../../providers/settings_provider.dart';
 import '../model_spec/model_spec_resolver.dart';
 import '../model_spec/model_list_metadata_cache.dart';
+import '../api/chat_api_service.dart';
 import '../api/chat_api_helpers.dart' show customBody;
 import '../custom_request_merger.dart';
 import 'adapters/gemini_images.dart';
@@ -127,7 +128,8 @@ MediaModelChoice? resolveDefaultImageModel(SettingsProvider settings) {
   final selection = settings.creationModel(CreationModelSlot.image);
   if (selection == null) return null;
   final provider = settings.providerConfigs[selection.providerKey];
-  if (provider == null) return null;
+  if (provider == null || !ChatApiService.isConfiguredForChat(provider))
+    return null;
   return resolveMediaModel(provider, selection.modelId, MediaMode.image);
 }
 
@@ -138,9 +140,8 @@ MediaModelChoice? resolveDefaultImageModel(SettingsProvider settings) {
   if (selected == null) return null;
   final provider = settings.providerConfigs[selected.providerKey];
   if (provider == null ||
-      !provider.enabled ||
-      !provider.enabledModels.contains(selected.modelId) ||
-      provider.isOAuth && provider.oauthCredentials?.requiresLogin != false) {
+      !ChatApiService.isConfiguredForChat(provider) ||
+      !provider.isModelEnabled(selected.modelId)) {
     return null;
   }
   final spec = ModelSpecResolver.instance.spec(provider, selected.modelId);

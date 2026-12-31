@@ -239,7 +239,11 @@ class OpenAiImagesAdapter implements MediaAdapter {
     MediaRequest request,
   ) async* {
     final model = apiModelId(context.provider, request.modelId);
-    final codex = context.provider.oauthProvider == OAuthProvider.chatgpt;
+    // Guard older persisted batches and callers holding a pre-upgrade adapter.
+    if (context.provider.oauthProvider == OAuthProvider.chatgpt) {
+      throw const MediaFailure(MediaFailureKind.unavailable,
+          'ChatGPT plan image generation is unavailable in third-party apps');
+    }
     final legacySquare = model == 'dall-e-2';
     final legacyWide = model == 'dall-e-3';
     final ref = request.references;
@@ -269,9 +273,9 @@ class OpenAiImagesAdapter implements MediaAdapter {
     final body = context.body(request, {
       'model': model,
       'prompt': request.prompt,
-      if (request.count != 1 || !codex) 'n': request.count,
+      'n': request.count,
       if (size != null) 'size': size,
-      if (!official && !codex) ...{
+      if (!official) ...{
         if (request.negativePrompt case final value?) 'negative_prompt': value,
         if (request.parameters['seed'] case final int value) 'seed': value,
       },
@@ -286,7 +290,7 @@ class OpenAiImagesAdapter implements MediaAdapter {
       if (request.parameters['format'] case final String format)
         'output_format': format,
       if (legacySquare || legacyWide) 'response_format': 'b64_json',
-      if (!codex && official && gpt && request.count == 1) ...{
+      if (official && gpt && request.count == 1) ...{
         'stream': true,
         'partial_images': 2,
       },
@@ -322,7 +326,6 @@ class OpenAiImagesAdapter implements MediaAdapter {
     };
     final url = context.endpoint(
       editing ? 'images/edits' : 'images/generations',
-      base: codex ? OAuthProvider.chatgpt.baseUrl : null,
     );
     // GPT edits accept still references. Keep the original GIF in the gallery.
     final stillFrames = <MediaReference, ToolImage>{
@@ -334,7 +337,7 @@ class OpenAiImagesAdapter implements MediaAdapter {
             ),
     };
     final http.BaseRequest httpRequest;
-    if (editing && !(codex || official && gpt)) {
+    if (editing && !(official && gpt)) {
       final multipart = http.MultipartRequest('POST', url);
       multipart.headers.addAll(
         context.headers(request.modelId, json: false)
@@ -388,12 +391,7 @@ class OpenAiImagesAdapter implements MediaAdapter {
         ];
       }
       httpRequest = http.Request('POST', url)
-        ..headers.addAll(
-          context.headers(
-            request.modelId,
-            extra: {if (codex) 'x-codex-image-turn-id': context.requestId},
-          ),
-        )
+        ..headers.addAll(context.headers(request.modelId))
         ..bodyBytes = await encodeMediaJson(body);
     }
     final response = await context.send(httpRequest, diagnosticBody: body);

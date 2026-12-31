@@ -1,5 +1,7 @@
 import '../app/navo_router.dart';
 import 'package:Kelivo/navo/features.dart';
+import 'package:Kelivo/core/services/api/chat_api_service.dart';
+import 'package:Kelivo/features/provider/pages/providers_page.dart';
 import 'dart:async';
 
 import 'package:Kelivo/core/services/notification_service.dart' as ai;
@@ -39,11 +41,13 @@ class AiAssistantView extends StatelessWidget {
     this.seed,
     this.seedRevision,
     this.returnDraft = false,
+    this.configureModels = false,
   });
   final VoidCallback? onBack;
   final String? seed;
   final int? seedRevision;
   final bool returnDraft;
+  final bool configureModels;
 
   @override
   Widget build(BuildContext context) {
@@ -83,6 +87,7 @@ class AiAssistantView extends StatelessWidget {
       onBack: onBack,
       seed: seedRevision == summary.accountScope.revision ? seed : null,
       returnDraft: returnDraft,
+      configureModels: configureModels,
       summary: summary,
     );
   }
@@ -94,10 +99,12 @@ class _AccountPane extends StatefulWidget {
     this.onBack,
     this.seed,
     required this.returnDraft,
+    required this.configureModels,
     required this.summary,
   });
   final VoidCallback? onBack;
   final bool returnDraft;
+  final bool configureModels;
   final String? seed;
   final SummaryController summary;
 
@@ -337,7 +344,7 @@ class _AccountPaneState extends State<_AccountPane> {
           client.access.visible =
               TickerMode.valuesOf(context).enabled &&
               ModalRoute.isCurrentOf(context) != false;
-          _deliverNotification(client);
+          if (!widget.configureModels) _deliverNotification(client);
         }
         final summary = widget.summary;
         final back = widget.onBack != null || Navigator.canPop(context)
@@ -586,7 +593,21 @@ class _AccountPaneState extends State<_AccountPane> {
                             _host.bind(client, settings);
                           },
                           homeBuilder: (ctx, settings, chat) {
-                            if (!settings.hasAnyActiveModel) {
+                            if (widget.configureModels) {
+                              // The provider list is the root of this nested navigator.
+                              return PopScope<void>(
+                                canPop: false,
+                                onPopInvokedWithResult: (popped, _) {
+                                  if (!popped) unawaited(_back());
+                                },
+                                child: const ProvidersPage(),
+                              );
+                            }
+                            if (!settings.providerConfigs.values.any(
+                              (p) =>
+                                  p.enabledModels.isNotEmpty &&
+                                  ChatApiService.isConfiguredForChat(p),
+                            )) {
                               return Theme(
                                 data: hostTheme,
                                 child: Column(

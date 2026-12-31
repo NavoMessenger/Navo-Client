@@ -78,7 +78,7 @@ String buildCommunityBadgeStoryCaption(
   int maxLength, {
   String? linkOverride,
 }) {
-  if (claim.campaign.isTargeted) {
+  if (claim.campaign.isTargeted || !claim.campaign.isBound) {
     return badgeDistributionCaption(
       claim.campaign,
       personalUrl: claim.proofUrl,
@@ -126,21 +126,26 @@ String? buildCommunityBadgeBio(
   String existing,
   int maxLength,
 ) {
-  final campaign = claim.campaign;
-  final link = campaign.isTargeted ? claim.proofUrl : campaign.claimUrl;
+  return buildBadgeSignature(
+    claim.campaign,
+    claim.proofUrl,
+    existing,
+    maxLength,
+  );
+}
+
+String? buildBadgeSignature(
+  CommunityBadgeCampaign campaign,
+  String link,
+  String existing,
+  int maxLength,
+) {
   final shortLink = link.replaceFirst('https://', '');
   if (existing.contains(shortLink)) return existing;
   final title = _oneLine(campaign.badgeTitle);
   final badge = '🏅 $title';
-  final handle = campaign.chatUsername.trim().replaceFirst('@', '');
-  final variants = [
-    '$badge · $link',
-    link,
-    '$badge · $shortLink',
-    shortLink,
-    if (!campaign.isTargeted && handle.isNotEmpty) '$badge · @$handle',
-    badge,
-  ];
+
+  final variants = ['$badge · $link', link, '$badge · $shortLink', shortLink];
   for (final line in variants) {
     if (existing == line || existing.endsWith(' · $line')) return existing;
     final updated = existing.trim().isEmpty ? line : '$existing · $line';
@@ -159,6 +164,7 @@ class CommunityBadgeTelegramActions {
     required int clientId,
     BadgeAccount? account,
     required int userId,
+    TelegramVideo? video,
     required Uint8List pngBytes,
     required String caption,
   }) async {
@@ -179,9 +185,13 @@ class CommunityBadgeTelegramActions {
     }
     final dir = await getTemporaryDirectory();
     final file = File(
-      '${dir.path}/navo-badge-card-${DateTime.now().microsecondsSinceEpoch}.png',
+      '${dir.path}/navo-badge-card-${DateTime.now().microsecondsSinceEpoch}.${video == null ? 'png' : 'mp4'}',
     );
-    await file.writeAsBytes(pngBytes, flush: true);
+    if (video == null) {
+      await file.writeAsBytes(pngBytes, flush: true);
+    } else {
+      await video.file.copy(file.path);
+    }
     var submitted = false;
     int? pendingId;
     final completed = <int>{};
@@ -216,14 +226,28 @@ class CommunityBadgeTelegramActions {
       unawaited(subscription?.cancel());
     });
     try {
-      final content = await buildOutgoingPhotoContent(
-        file.path,
-        caption: {
-          '@type': 'formattedText',
-          'text': caption,
-          'entities': <Object>[],
-        },
-      );
+      final content = video != null
+          ? <String, dynamic>{
+              '@type': 'inputMessageVideo',
+              'video': {'@type': 'inputFileLocal', 'path': file.path},
+              'duration': video.seconds.ceil(),
+              'width': 720,
+              'height': 720,
+              'supports_streaming': true,
+              'caption': {
+                '@type': 'formattedText',
+                'text': caption,
+                'entities': <Object>[],
+              },
+            }
+          : await buildOutgoingPhotoContent(
+              file.path,
+              caption: {
+                '@type': 'formattedText',
+                'text': caption,
+                'entities': <Object>[],
+              },
+            );
       check();
       submitted = true;
       final message = await td.queryTo({
@@ -270,8 +294,9 @@ class CommunityBadgeTelegramActions {
     }
   }
 
-  static Future<void> appendCommunityBadgeToBio({
-    required CommunityBadgeClaim claim,
+  static Future<({String existing, String updated})> previewCommunityBadgeBio({
+    CommunityBadgeClaim? claim,
+    CommunityBadgeCampaign? campaign,
     required int userId,
     required int slot,
     required int clientId,
@@ -299,21 +324,86 @@ class CommunityBadgeTelegramActions {
       70,
       clientId: clientId,
     );
-    final full = await td.queryTo({
-      '@type': 'getUserFullInfo',
-      'user_id': userId,
-    }, clientId);
+    checkAccount();
+    final full = await td.queryTo(
+      {'@type': 'getUserFullInfo', 'user_id': userId},
+      clientId,
+      refresh: true,
+    );
     checkAccount();
     if (full.type != 'userFullInfo') {
       throw const CommunityPassportException('bio_unavailable');
     }
     final existing = full.obj('bio')?.str('text') ?? '';
-    final updated = buildCommunityBadgeBio(claim, existing, limit);
+    final badge = claim?.campaign ?? campaign!;
+    final updated = buildBadgeSignature(
+      badge,
+      claim?.proofUrl ?? badge.claimUrl,
+      existing,
+      limit,
+    );
     if (updated == null) {
       throw const CommunityPassportException('bio_no_space');
     }
+    return (existing: existing, updated: updated);
+  }
+
+  static Future<void> appendCommunityBadgeToBio({
+    CommunityBadgeClaim? claim,
+    CommunityBadgeCampaign? campaign,
+    Future<bool> Function(String)? confirm,
+    String? expectedBio,
+    required int userId,
+    required int slot,
+    required int clientId,
+    BadgeAccount? account,
+    TdClient? client,
+  }) async {
+    final td = client ?? TdClient.shared;
+    void checkAccount() {
+      if (account == null
+          ? !td.isClientActiveForSlot(slot, clientId)
+          : !badgeAccountCurrent(account, slot, clientId)) {
+        throw const CommunityPassportException('account_changed');
+      }
+    }
+
+    final (:existing, :updated) = await previewCommunityBadgeBio(
+      claim: claim,
+      campaign: campaign,
+      userId: userId,
+      slot: slot,
+      clientId: clientId,
+      account: account,
+      client: td,
+    );
+    checkAccount();
+    if (expectedBio != null && updated != expectedBio && updated != existing) {
+      throw const CommunityPassportException('bio_changed');
+    }
     if (updated != existing) {
-      await td.queryTo({'@type': 'setBio', 'bio': updated}, clientId);
+      if (confirm != null) {
+        if (!await confirm(updated)) return;
+        checkAccount();
+        final latest = await td.queryTo(
+          {'@type': 'getUserFullInfo', 'user_id': userId},
+          clientId,
+          refresh: true,
+        );
+        checkAccount();
+        if (latest.type != 'userFullInfo' ||
+            (latest.obj('bio')?.str('text') ?? '') != existing) {
+          throw const CommunityPassportException('bio_changed');
+        }
+      }
+      final result = await td.queryTo({
+        '@type': 'setBio',
+        'bio': updated,
+      }, clientId);
+      checkAccount();
+      if (result.type != 'ok') {
+        throw const CommunityPassportException('bio_unavailable');
+      }
     }
   }
 
@@ -362,6 +452,7 @@ class CommunityBadgeTelegramActions {
     required int clientId,
     BadgeAccount? account,
     bool rememberAudience = true,
+    int? expectedUserId,
     int? posterChatId,
     TelegramVideo? video,
     int activePeriod = 86400,
@@ -386,7 +477,9 @@ class CommunityBadgeTelegramActions {
     final me = await td.queryTo({'@type': 'getMe'}, clientId);
     checkAccount();
     final userId = me.int64('id') ?? 0;
-    if (userId <= 0 || (account != null && account.userId != userId)) {
+    if (userId <= 0 ||
+        (expectedUserId != null && userId != expectedUserId) ||
+        (account != null && account.userId != userId)) {
       throw const CommunityPassportException('account_changed');
     }
     if (activePeriod != 86400 && me['is_premium'] != true) {

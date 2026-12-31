@@ -13,7 +13,8 @@ class _Sender extends BadgeAccount {
   bool active = true;
   int target = 765;
   String allowed = 'canSendMessageToUserResultOk';
-  bool contact = true;
+  bool contact = false;
+  String userType = 'userTypeRegular';
   String? shortName = 'nft';
   bool privateBot = true;
   int? permissionError;
@@ -54,7 +55,7 @@ class _Sender extends BadgeAccount {
       case 'getUser':
         return {
           'id': 765,
-          'type': {'@type': 'userTypeRegular'},
+          'type': {'@type': userType},
           'is_contact': contact,
         };
       case 'canSendMessageToUser':
@@ -191,7 +192,7 @@ void main() {
     },
   );
   test(
-    'only a pending invitation to this contact can enter the Telegram queue',
+    'a non-contact private peer can receive only their own pending invitation',
     () async {
       final account = _Sender();
       bool pending = true;
@@ -208,9 +209,11 @@ void main() {
         },
       );
       final failed = throwsA(isA<CommunityPassportException>());
-      account.contact = false;
-      await expectLater(send(), failed);
-      account.contact = true;
+      for (final type in ['userTypeBot', 'userTypeDeleted']) {
+        account.userType = type;
+        await expectLater(send(), failed);
+      }
+      account.userType = 'userTypeRegular';
       account.allowed = 'canSendMessageToUserResultUserHasPaidMessages';
       await expectLater(send(), failed);
       account.allowed = 'canSendMessageToUserResultOk';
@@ -233,6 +236,7 @@ void main() {
       expect(content['clear_draft'], isFalse);
       expect(content['text']['text'], badgeInviteMessage(id));
       expect(content['link_preview_options']['is_disabled'], isTrue);
+      account.contact = true;
       await send(direct: false);
       final web = account.messages.last['input_message_content'];
       expect(web['text']['text'], endsWith(badgeInviteLink(id).toString()));

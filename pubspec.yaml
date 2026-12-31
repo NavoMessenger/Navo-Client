@@ -200,6 +200,9 @@ flutter_native_splash:
 flutter:
   uses-material-design: true
   assets:
+    - assets/badge_motion/
+    - assets/badge_photo/
+    - assets/badge_photo_motion/
     - assets/app_icon.png
     - assets/splash_logo.png
     - assets/appearance/

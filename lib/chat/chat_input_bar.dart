@@ -5210,8 +5210,9 @@ class _ChatInputBarState extends State<ChatInputBar> {
       return;
     }
     final s = context.read<SummaryController>();
-    if (!await prepareOwnWriting(context, s, valid) || !valid()) return;
     final task = choice == 1 ? TelegramTask.translate : TelegramTask.draft;
+    if (!await prepareOwnWriting(context, s, valid, task: task) || !valid())
+      return;
     final version = s.telegram.revision;
     try {
       final answer = await AiGateway.complete(

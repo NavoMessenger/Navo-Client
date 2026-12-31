@@ -1,3 +1,5 @@
+import '../../model/widgets/model_select_sheet.dart';
+import '../../../core/services/model_spec/model_availability.dart';
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
@@ -44,16 +46,28 @@ class SelectionTranslationController extends ChangeNotifier {
       conversation: conversation,
       assistant: assistant,
     );
-    final providerKey = settings.translateModelProvider ?? current.providerKey;
-    final model = settings.translateModelId ?? current.modelId;
     final prompt = settings.translatePrompt;
     final reasoning = settings.translateGenerationReasoningFor(assistant);
     final labels = AppLocalizations.of(context)!;
-    return SelectionTranslationController(
+    late final SelectionTranslationController controller;
+    controller = SelectionTranslationController(
       text: text,
       cancel: ChatApiService.cancelRequest,
       request: (text, language, requestId) async* {
-        if (providerKey == null || model == null) {
+        var providerKey =
+            settings.translateModelProvider ?? current.providerKey;
+        var model = settings.translateModelId ?? current.modelId;
+        if (!canUseChatModel(settings, providerKey, model)) {
+          await WidgetsBinding.instance.endOfFrame;
+          if (!context.mounted || controller._requestId != requestId) return;
+          final picked = await pickTranslationModel(context);
+          if (!context.mounted || controller._requestId != requestId) return;
+          providerKey = picked?.providerKey;
+          model = picked?.modelId;
+        }
+        if (providerKey == null ||
+            model == null ||
+            !canUseChatModel(settings, providerKey, model)) {
           throw StateError(labels.homePagePleaseSetupTranslateModel);
         }
         final stream = ChatApiService.sendMessageStream(
@@ -84,6 +98,7 @@ class SelectionTranslationController extends ChangeNotifier {
         }
       },
     );
+    return controller;
   }
 
   final String text;

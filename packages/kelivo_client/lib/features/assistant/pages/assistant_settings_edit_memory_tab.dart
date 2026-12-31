@@ -67,13 +67,19 @@ class _MemoryTabState extends State<_MemoryTab> {
   Future<void> _runOrganize() async {
     final l10n = AppLocalizations.of(context)!;
     final settings = context.read<SettingsProvider>();
-    if (settings.memoryModelProvider == null ||
-        settings.memoryModelId == null) {
-      showAppSnackBar(
+    if (!canUseChatModel(
+      settings,
+      settings.memoryModelProvider,
+      settings.memoryModelId,
+    )) {
+      final choice = await showModelSelector(
         context,
-        message: l10n.memoryOrganizeNeedsModel,
-        type: NotificationType.warning,
+        scopeLabel: l10n.memorySettingsModelTitle,
+        initialProviderKey: settings.memoryModelProvider,
+        initialModelId: settings.memoryModelId,
       );
+      if (!mounted || choice == null) return;
+      await settings.setMemoryModel(choice.providerKey, choice.modelId);
       return;
     }
     final chat = context.read<ChatService>();
@@ -174,8 +180,11 @@ class _MemoryTabState extends State<_MemoryTab> {
     final a = ap.getById(widget.assistantId)!;
     final mp = context.watch<MemoryProviderV2>();
     final pipeline = context.read<MemoryPipelineService>();
-    final modelMissing =
-        settings.memoryModelProvider == null || settings.memoryModelId == null;
+    final modelMissing = !canUseChatModel(
+      settings,
+      settings.memoryModelProvider,
+      settings.memoryModelId,
+    );
 
     final visible = mp.visibleFor(widget.assistantId);
     final archived = mp.archivedFor(widget.assistantId);
@@ -183,10 +192,9 @@ class _MemoryTabState extends State<_MemoryTab> {
     final convId = chat.currentConversationId;
     final conv = convId == null ? null : chat.getConversation(convId);
     final canOrganize =
-        !modelMissing &&
-        conv != null &&
-        conv.assistantId == widget.assistantId &&
-        !_organizing;
+        !_organizing &&
+        (modelMissing ||
+            (conv != null && conv.assistantId == widget.assistantId));
 
     Widget sectionCard({
       required Widget child,
@@ -390,7 +398,9 @@ class _MemoryTabState extends State<_MemoryTab> {
                           Icon(Lucide.Sparkles, size: 16, color: color),
                         const SizedBox(width: 4),
                         Text(
-                          l10n.memoryOrganizeButton,
+                          modelMissing
+                              ? l10n.creationSelectModel
+                              : l10n.memoryOrganizeButton,
                           style: TextStyle(
                             color: color,
                             fontWeight: AppFontWeights.semibold,
@@ -622,7 +632,8 @@ class _MemoryTabState extends State<_MemoryTab> {
     ChatService chatService,
   ) async {
     final l10n = AppLocalizations.of(context)!;
-    final confirmed = await showDialog<bool>(useRootNavigator: false, 
+    final confirmed = await showDialog<bool>(
+      useRootNavigator: false,
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l10n.assistantEditDeleteSummaryTitle),

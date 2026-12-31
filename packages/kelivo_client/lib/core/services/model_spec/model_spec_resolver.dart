@@ -339,7 +339,7 @@ class ModelSpecResolver {
 
     final catalogOutputs =
         upstreamMetadata?.catalogOutputs ?? keyMetadata?.catalogOutputs;
-    final type = _resolveType(
+    var type = _resolveType(
       catalogOutputs: catalogOutputs,
       mediaProtocol:
           upstreamMetadata?.mediaProtocol ?? keyMetadata?.mediaProtocol,
@@ -348,6 +348,25 @@ class ModelSpecResolver {
       match: match,
       sources: sources,
     );
+    // NVIDIA's flat /models list includes non-chat endpoints without type
+    // metadata. Keep explicit user overrides (applied below) authoritative.
+    if (cfg.usesNvidiaApi && type == ModelType.chat) {
+      final id = upstreamId.toLowerCase();
+      if (id == 'nvidia/nvclip' ||
+          id.contains('embedqa') ||
+          ModelDefaultsGuesser.isLikelyEmbeddingId(id)) {
+        type = ModelType.embedding;
+      } else if (id.contains('rerank') ||
+          id.endsWith('-detector') ||
+          id == 'fastino/gliner2-pii') {
+        type = ModelType.other;
+      } else if (id.contains('-decision-') || id.contains('/pplx-decider-')) {
+        type = ModelType.decision;
+      }
+      if (type != ModelType.chat) {
+        sources[ModelSpecField.type] = SpecSource.vendor;
+      }
+    }
     final input = _resolveModalities(
       catalogValues: match?.model.inputModalities,
       guessValues: guess.input,

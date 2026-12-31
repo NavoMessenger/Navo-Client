@@ -115,6 +115,31 @@ String badgeInviteMessage(String id, {bool direct = true}) => direct
         '🎁 A Navo NFT badge for you\nOnly your Telegram account can accept. Free to receive, no Navo install needed.\nTON Testnet · Open before the invitation expires\n${badgeInviteLink(id)}',
       );
 
+bool badgeTransferChatAllowed(ChatSummary chat, int self) =>
+    chat.kind == ChatKind.privateChat &&
+    !chat.isSavedMessages &&
+    !chat.peerIsBot &&
+    !chat.peerIsDeleted &&
+    !chat.isMtprotoProxySponsored &&
+    chat.id > 0 &&
+    chat.id != self &&
+    (chat.peerUserId == null || chat.peerUserId == chat.id);
+
+Future<Map<String, dynamic>> _transferUser(
+  BadgeAccount account,
+  int peer,
+) async {
+  if (peer <= 0 || peer == account.userId) {
+    throw const CommunityPassportException('invalid_peer');
+  }
+  final user = await account.query({'@type': 'getUser', 'user_id': peer});
+  if (!account.valid) throw const CommunityPassportException('account_changed');
+  if (user.int64('id') != peer || user.obj('type')?.type != 'userTypeRegular') {
+    throw const CommunityPassportException('invalid_peer');
+  }
+  return user;
+}
+
 Future<void> sendBadgeInviteMessage(
   BadgeAccount account,
   int peer,
@@ -136,13 +161,8 @@ Future<void> sendBadgeInviteMessage(
   }
   await account.verify();
   check();
-  final user = await account.query({'@type': 'getUser', 'user_id': peer});
+  await _transferUser(account, peer);
   check();
-  if (user.int64('id') != peer ||
-      user.obj('type')?.type != 'userTypeRegular' ||
-      user['is_contact'] != true) {
-    throw const CommunityPassportException('invalid_peer');
-  }
   final allowed = await account.query({
     '@type': 'canSendMessageToUser',
     'user_id': peer,
@@ -522,7 +542,48 @@ class _TransfersState extends State<_Transfers> {
     _watchOutgoing();
   }
 
-  Future<void> _pick({bool trust = false}) async {
+  Future<void> _pick() async {
+    final claim = widget.claim;
+    if (!current || busy || claim == null) return;
+    final chat = await NavoRouter.pushPage<ChatSummary>(
+      context,
+      ChatPickerView(
+        title: badgeTonText('选择接收人', 'Choose recipient'),
+        chatFilter: (chat) => badgeTransferChatAllowed(chat, account.userId),
+      ),
+    );
+    if (chat == null ||
+        !current ||
+        !badgeTransferChatAllowed(chat, account.userId)) {
+      return;
+    }
+    final peer = chat.id;
+    var resolved = false;
+    await _run(() async {
+      final user = await _transferUser(account, peer);
+      if (!current) return;
+      final username = TDParse.allActiveUsernames(user).firstOrNull;
+      final display = TDParse.userName(user).trim();
+      names[peer] = Future.value(
+        [
+          display.isEmpty ? chat.title : display,
+          if (username != null) '@$username',
+          'ID $peer',
+        ].join(' · '),
+      );
+      resolved = true;
+    });
+    if (current && resolved && widget.claim?.id == claim.id) {
+      await _create(
+        peer,
+        claim.id,
+        '${claim.campaign.badgeTitle} #${claim.serialNumber}',
+      );
+    }
+  }
+
+  // Granting ongoing wallet access is independent of a one-off gift.
+  Future<void> _pickTrustedContact() async {
     if (!current || busy) return;
     final person = await NavoRouter.pushPage<Contact>(
       context,
@@ -544,16 +605,7 @@ class _TransfersState extends State<_Transfers> {
     names[person.id] = Future.value(
       '${person.name} ${person.usernameLabel} · ID ${person.id}',
     );
-    if (trust) {
-      await _rule('allow', person.id);
-      return;
-    }
-    final claim = widget.claim!;
-    await _create(
-      person.id,
-      claim.id,
-      '${claim.campaign.badgeTitle} #${claim.serialNumber}',
-    );
+    await _rule('allow', person.id);
   }
 
   Future<void> _create(int peer, String claim, String title) async {
@@ -573,12 +625,7 @@ class _TransfersState extends State<_Transfers> {
     await _run(() async {
       await _offerNotifications();
       if (!current) return;
-      final user = await account.query({'@type': 'getUser', 'user_id': peer});
-      if (user.int64('id') != peer ||
-          user.obj('type')?.type != 'userTypeRegular' ||
-          user['is_contact'] != true) {
-        throw const CommunityPassportException('invalid_peer');
-      }
+      await _transferUser(account, peer);
       if (!current) return;
       final data = await CommunityPassportApi.transfer(
         account.userId,
@@ -949,7 +996,7 @@ class _TransfersState extends State<_Transfers> {
                   ? badgeTonText('仅授权你选择的联系人', 'Only contacts you approve')
                   : badgeTonText('请先绑定钱包', 'Link a wallet first'),
             ),
-            onTap: busy || !linked ? null : () => _pick(trust: true),
+            onTap: busy || !linked ? null : _pickTrustedContact,
           ),
         for (final r in rules)
           if (r['peer'] != 0)
@@ -1075,16 +1122,15 @@ class _TransfersState extends State<_Transfers> {
                             ),
                             subtitle: Text(
                               linked
-                                  ? badgeTonText(
-                                      '选择 Navo 联系人',
-                                      'Choose a Navo contact',
-                                    )
+                                  ? badgeTonText('从聊天中选择', 'Choose from chats')
                                   : badgeTonText(
                                       '请先绑定持有这枚 NFT 的钱包',
                                       'Link the wallet holding this NFT first.',
                                     ),
                             ),
-                            leading: const Icon(Icons.person_add_alt_rounded),
+                            leading: const Icon(
+                              Icons.chat_bubble_outline_rounded,
+                            ),
                             trailing: const Icon(Icons.chevron_right),
                             onTap: linked && !busy ? _pick : null,
                           ),

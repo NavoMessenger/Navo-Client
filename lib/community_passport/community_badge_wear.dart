@@ -1,3 +1,4 @@
+import 'badge_media_view.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -241,14 +242,18 @@ class _CommunityBadgeWearChipState extends State<CommunityBadgeWearChip> {
                 color: context.colors.action,
               )
             : ClipOval(
-                child: DisplayImage.network(
+                child: BadgeMediaView(
                   wear.artworkUrl,
-                  width: 14,
-                  height: 14,
-                  errorBuilder: (_, _, _) => Icon(
-                    Icons.workspace_premium_rounded,
-                    size: 12,
-                    color: context.colors.action,
+                  compact: true,
+                  fallback: DisplayImage.network(
+                    wear.artworkUrl,
+                    width: 14,
+                    height: 14,
+                    errorBuilder: (_, _, _) => Icon(
+                      Icons.workspace_premium_rounded,
+                      size: 12,
+                      color: context.colors.action,
+                    ),
                   ),
                 ),
               );

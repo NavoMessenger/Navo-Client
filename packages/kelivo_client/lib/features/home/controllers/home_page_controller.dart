@@ -399,7 +399,8 @@ class HomePageController extends ChangeNotifier {
 
   Future<String?> _chooseDraftConflict() {
     final l10n = AppLocalizations.of(_context)!;
-    return showDialog<String>(useRootNavigator: false, 
+    return showDialog<String>(
+      useRootNavigator: false,
       context: _context,
       builder: (context) => AlertDialog(
         title: Text(l10n.composerDraftConflictTitle),
@@ -1016,13 +1017,8 @@ class HomePageController extends ChangeNotifier {
       );
     };
     _viewModel.onWarning = (warning) {
-      final l10n = AppLocalizations.of(_context)!;
-      if (warning == 'no_model') {
-        showAppSnackBar(
-          _context,
-          message: l10n.homePagePleaseSelectModel,
-          type: NotificationType.warning,
-        );
+      if (warning == 'no_model' && _context.mounted) {
+        unawaited(showModelSelectSheet(_context, controller: this));
       }
     };
     _viewModel.onScrollToBottom = () {
@@ -1575,7 +1571,8 @@ class HomePageController extends ChangeNotifier {
       await Future.wait([assistantProvider.loaded, _chatService.init()]);
       if (!_context.mounted) return;
       if (!_safeLaunchMenuOpen && initialSwitch == _switchSerial) {
-        final recent = ClientAccess.active?.fresh == true || prefs.newChatOnLaunch
+        final recent =
+            ClientAccess.active?.fresh == true || prefs.newChatOnLaunch
             ? null
             : _chatService.getAllConversations().firstOrNull;
         if (recent == null) {
@@ -2977,7 +2974,8 @@ class HomePageController extends ChangeNotifier {
 
   Future<bool?> _confirmOverwriteInputDraft(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return showDialog<bool>(useRootNavigator: false, 
+    return showDialog<bool>(
+      useRootNavigator: false,
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l10n.userMessageEditOverwriteTitle),
@@ -3045,11 +3043,7 @@ class HomePageController extends ChangeNotifier {
     if (!ctx.mounted) return;
 
     if (result.type == TranslationResultType.noModelConfigured) {
-      showAppSnackBar(
-        ctx,
-        message: l10n.homePagePleaseSetupTranslateModel,
-        type: NotificationType.warning,
-      );
+      await pickTranslationModel(ctx);
       return;
     }
 
@@ -3725,7 +3719,8 @@ class HomePageController extends ChangeNotifier {
       return true;
     }
     final l10n = AppLocalizations.of(_context)!;
-    return await showDialog<bool>(useRootNavigator: false, 
+    return await showDialog<bool>(
+          useRootNavigator: false,
           context: _context,
           builder: (context) => AlertDialog(
             title: Text(l10n.incomingShareTitle),

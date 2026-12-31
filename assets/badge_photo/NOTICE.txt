@@ -1,0 +1,5 @@
+U²-Net lightweight salient object detection model (u2netp).
+Original project by Xuebin Qin et al. https://github.com/xuebinqin/U-2-Net
+ONNX distribution https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx
+SHA-256 309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8
+See accompanying license files. Inference runs locally. No image is sent to a model provider.

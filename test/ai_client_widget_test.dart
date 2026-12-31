@@ -27,6 +27,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:navo/ai/client/client_store.dart';
 import 'package:navo/ai/client/connect_model.dart';
+import 'package:navo/components/search_field.dart';
 import 'package:navo/theme/app_theme.dart';
 import 'package:navo/theme/navo_component_theme.dart';
 import 'package:provider/provider.dart';
@@ -626,8 +627,9 @@ void main() {
       expect(outbound, 0);
       // No registered URL launcher in this fixture. A dismissed/failed
       // sign-in must leave the user's personal key form and budget intact.
-      final signIn = find.byIcon(Icons.account_circle_outlined);
+      final signIn = find.byKey(const ValueKey('ai-connect-account'));
       expect(signIn, findsOneWidget);
+      await tester.ensureVisible(signIn);
       await tester.tap(signIn);
       await flushFrames(10);
       expect(find.byType(OAuthLoginPanel), findsOneWidget);
@@ -640,9 +642,18 @@ void main() {
       await flushFrames(10);
       expect(find.byType(OAuthLoginPanel), findsNothing);
       expect(outbound, 0);
-      final presets = find.byType(DropdownButtonFormField<String>);
+      final presets = find.byKey(const ValueKey('ai-provider'));
+      await tester.ensureVisible(presets);
       await tester.tap(presets);
       await flushFrames(8);
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(NavoSearchField),
+          matching: find.byType(TextField),
+        ),
+        'Xai',
+      );
+      await flushFrames(3);
       await tester.ensureVisible(find.text('xAI').last);
       await tester.tap(find.text('xAI').last);
       await flushFrames(10);
@@ -662,7 +673,7 @@ void main() {
       await tester.ensureVisible(presets);
       await tester.tap(presets);
       await flushFrames(8);
-      final custom = find.byType(DropdownMenuItem<String>).last;
+      final custom = find.byKey(const ValueKey('ai-option-Custom'));
       await tester.ensureVisible(custom);
       await tester.tap(custom);
       await flushFrames(10);
@@ -682,7 +693,9 @@ void main() {
       await flushFrames(5);
       expect(find.byType(ConnectModel), findsOneWidget);
       expect(outbound, 0);
-      await tester.ensureVisible(presets);
+      expect(tester.widget<TextField>(endpoint).focusNode!.hasFocus, isTrue);
+      await tester.drag(endpoint, const Offset(0, 360));
+      await flushFrames(8);
       await tester.tap(presets);
       await flushFrames(8);
       await tester.ensureVisible(find.text('OpenAI').last);

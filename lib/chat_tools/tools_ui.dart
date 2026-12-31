@@ -233,6 +233,7 @@ Future<String?> enhance(
         c,
         ctrl,
         () => c.mounted && tools.current(epoch, client),
+        task: TelegramTask.tools,
       ))
     return null;
   if (!ctrl.isConfigured) {

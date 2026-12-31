@@ -676,7 +676,8 @@ class ProviderOAuthService extends ChangeNotifier {
 
   static bool _hasCurrentCodexModels(ProviderConfig config, String version) =>
       config.oauthModelsClientVersion == version &&
-      config.models.contains(codexImageModelId) &&
+      // Public plan catalogs may expose only the chat models hosting tools.
+      config.models.isNotEmpty &&
       config.models.every((model) {
         final override = config.modelOverrides[model];
         return override is Map &&

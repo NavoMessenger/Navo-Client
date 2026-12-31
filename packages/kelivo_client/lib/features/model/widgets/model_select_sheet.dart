@@ -1,3 +1,6 @@
+import '../../provider/pages/providers_page.dart';
+import '../../../core/services/api/chat_api_service.dart';
+import '../../../core/services/model_spec/model_availability.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -71,6 +74,7 @@ class ModelSelection {
 }
 
 final _modelSelectorOpen = Expando<bool>();
+final _configuringModels = Expando<bool>();
 
 // Settings routes live above HomePage. Scope their chat target to the
 // current settings instance and drop it when that page is disposed.
@@ -104,6 +108,25 @@ Future<ModelSelection?> showModelSelector(
   ),
 );
 
+Future<ModelSelection?> pickTranslationModel(
+  BuildContext context, {
+  String? providerKey,
+  String? modelId,
+}) async {
+  final settings = context.read<SettingsProvider>();
+  final choice = await showModelSelector(
+    context,
+    initialProviderKey: providerKey ?? settings.translateModelProvider,
+    initialModelId: modelId ?? settings.translateModelId,
+    scopeLabel: AppLocalizations.of(
+      context,
+    )!.defaultModelPageTranslateModelTitle,
+  );
+  if (!context.mounted || choice == null) return null;
+  await settings.setTranslateModel(choice.providerKey, choice.modelId);
+  return choice;
+}
+
 /// Returns the checked chat models on Done, or null on dismissal.
 Future<List<ModelRoute>?> showChatModelMultiSelector(
   BuildContext context, {
@@ -123,6 +146,25 @@ Future<T?> _showModelPicker<T>(
   BuildContext context,
   _ModelPicker picker,
 ) async {
+  if (picker.limitProviderKey == null) {
+    final settings = context.read<SettingsProvider>();
+    bool hasChoices() =>
+        hasSelectableModel(settings, slot: picker.creationSlot);
+    if (!hasChoices()) {
+      // Keep settings in the current navigator, including over desktop dialogs.
+      final navigator = Navigator.of(context);
+      if (_configuringModels[navigator] == true) return null;
+      _configuringModels[navigator] = true;
+      try {
+        await navigator.push<void>(
+          MaterialPageRoute(builder: (_) => const ProvidersPage()),
+        );
+      } finally {
+        _configuringModels[navigator] = null;
+      }
+      if (!context.mounted || !hasChoices()) return null;
+    }
+  }
   // Desktop shortcuts target the root dialog. On mobile, a provider page
   // pushed over a picker needs its own picker. Use the route's storage bucket
   // without subscribing the calling page to route changes.

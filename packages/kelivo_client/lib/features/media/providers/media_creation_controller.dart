@@ -339,6 +339,7 @@ class MediaCreationController extends ChangeNotifier {
     ProviderConfig provider,
     MediaMode mode,
   ) sync* {
+    if (!ChatApiService.isConfiguredForChat(provider)) return;
     for (final id in provider.enabledModels) {
       if (resolveMediaModel(provider, id, mode, resolver: runner.resolver)
           case final choice?) {

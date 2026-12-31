@@ -157,11 +157,16 @@ class _BriefingSheetState extends State<_BriefingSheet> {
       });
       return;
     }
-    if (summary.integrated && !summary.isConfigured) {
-      await prepareOwnWriting(context, summary, current);
-      if (!current()) return;
-    }
-    if (!summary.isConfigured) {
+    final ready = summary.integrated
+        ? await prepareOwnWriting(
+            context,
+            summary,
+            current,
+            task: TelegramTask.briefing,
+          )
+        : summary.isConfigured;
+    if (!current()) return;
+    if (!ready) {
       setState(() {
         _error = 'not_configured';
         _result = null;
@@ -485,6 +490,10 @@ class _BriefingSheetState extends State<_BriefingSheet> {
 
   Future<void> _openSettings() async {
     final summary = context.read<SummaryController>();
+    if (summary.integrated && _error == 'not_configured') {
+      await _run(force: true);
+      return;
+    }
     final before = (
       summary.isConfigured,
       summary.baseUrl,

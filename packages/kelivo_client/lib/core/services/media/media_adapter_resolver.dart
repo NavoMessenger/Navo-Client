@@ -87,7 +87,9 @@ class MediaAdapterResolver {
     final oauth = provider.oauthProvider;
     if (oauth != null) {
       return switch (oauth) {
-        OAuthProvider.chatgpt when !video => const OpenAiImagesAdapter(),
+        // Sign in with ChatGPT does not expose the image_generation tool.
+        // https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
+        OAuthProvider.chatgpt => null,
         OAuthProvider.grok =>
           video ? const XaiVideoAdapter() : const XaiImageAdapter(),
         _ => null,

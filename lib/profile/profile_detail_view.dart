@@ -1552,9 +1552,7 @@ class _ProfileDetailViewState extends State<ProfileDetailView> {
             _isBot ? AppStringKeys.aboutTitle : AppStringKeys.profileDetailBio,
           ),
           value: _bio,
-          entities: _bioEntities.isNotEmpty
-              ? _bioEntities
-              : scanPlainTextEntities(_bio),
+          entities: profileBioEntities(_bio, _bioEntities),
           multiline: true,
         ),
       );

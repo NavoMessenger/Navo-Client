@@ -3,13 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../components/app_icons.dart';
-import '../components/navo_glass_components.dart' show NavoGlassButton;
 import '../components/navo_feedback.dart';
+import '../components/navo_glass_components.dart' show NavoGlassButton;
 import '../components/toast.dart';
 import '../l10n/app_localizations.dart';
 import '../resource/owner_binding_sheet.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
+import 'badge_ton.dart' show badgeTonText;
 import 'community_badge_claim_actions.dart';
 import 'community_badge_collection_grid.dart';
 import 'community_badge_collection_tile.dart';
@@ -109,6 +110,41 @@ class _ProfileBadgeStripState extends State<ProfileBadgeStrip> {
   }
 }
 
+// Use the authenticated, account-scoped inventory, never a badge title or
+// original claimant. Only active orders belonging to this seller are actionable.
+Map<String, String> profileSaleActions(Map<String, dynamic> data) {
+  if (data['wallet'] == null) return const {};
+  final actions = <String, String>{};
+  if (data['write'] == true) {
+    for (final item in (data['items'] as List? ?? const []).whereType<Map>()) {
+      if (item['claim'] is String &&
+          item['active'] != true &&
+          item['transferPending'] != true) {
+        actions[item['claim'] as String] = badgeTonText('出售', 'Sell');
+      }
+    }
+  }
+  for (final row in (data['sales'] as List? ?? const []).whereType<Map>()) {
+    if (row['mine'] != true ||
+        row['claim'] is! String ||
+        ['returned', 'sold', 'obsolete'].contains(row['stage'])) {
+      continue;
+    }
+    final key = row['claim'] as String;
+    if (row['recovery'] == true) {
+      actions[key] = badgeTonText('取回 NFT', 'Recover NFT');
+    } else if (row['pending'] == true ||
+        ['delivering', 'returning'].contains(row['stage'])) {
+      actions[key] = badgeTonText('正在核对', 'Checking');
+    } else if (row['stage'] == 'listed') {
+      actions[key] = badgeTonText('管理挂单', 'Manage sale');
+    } else if (data['write'] == true) {
+      actions[key] = badgeTonText('继续挂牌', 'Resume sale');
+    }
+  }
+  return actions;
+}
+
 class ProfileBadgesTab extends StatefulWidget {
   const ProfileBadgesTab({super.key, required this.userId, required this.isMe});
   final int userId;
@@ -123,13 +159,24 @@ class _ProfileBadgesTabState extends State<ProfileBadgesTab> {
   bool _loading = true;
   bool _failed = false;
   bool _managing = false;
+  Map<String, String> _sales = const {};
+  late final AppLifecycleListener _life;
+  Timer? _timer;
   int _revision = 0;
   StreamSubscription<int>? _accounts;
   @override
   void initState() {
     super.initState();
+    _life = AppLifecycleListener(onResume: _reloadVisible);
+    if (badgeMarketEnabled) {
+      _timer = Timer.periodic(
+        const Duration(seconds: 30),
+        (_) => _reloadVisible(),
+      );
+    }
     _accounts = TdClient.shared.onActiveClientChanged.listen((_) {
       _claims = const [];
+      _sales = const {};
       _worn = const {};
       _load();
     });
@@ -142,8 +189,58 @@ class _ProfileBadgesTabState extends State<ProfileBadgesTab> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.userId != widget.userId || oldWidget.isMe != widget.isMe) {
       _claims = const [];
+      _sales = const {};
       _worn = const {};
       _load();
+    }
+  }
+
+  void _reloadVisible() {
+    if (mounted &&
+        badgeMarketEnabled &&
+        widget.isMe &&
+        !_loading &&
+        !_managing &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        ModalRoute.of(context)?.isCurrent == true &&
+        TickerMode.valuesOf(context).enabled) {
+      unawaited(_load());
+    }
+  }
+
+  Future<void> _sell(CommunityBadgeClaim claim) async {
+    if (!badgeMarketEnabled ||
+        !widget.isMe ||
+        !claim.held ||
+        !claim.onChain ||
+        !_sales.containsKey(claim.id) ||
+        _managing) {
+      return;
+    }
+    final td = TdClient.shared;
+    final slot = td.activeSlot, client = td.clientId(td.activeSlot);
+    if (client == null) return;
+    final user = widget.userId;
+    setState(() => _managing = true);
+    try {
+      final me = await td.queryTo({'@type': 'getMe'}, client);
+      if (!mounted ||
+          !td.isClientActiveForSlot(slot, client) ||
+          user != widget.userId ||
+          !widget.isMe ||
+          me.int64('id') != user) {
+        return;
+      }
+      await openBadgeSale(context, claim: claim, expectedUser: user);
+    } catch (_) {
+      if (mounted) {
+        showToast(context, AppStringKeys.communityPassportActionFailed);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _managing = false);
+        await _load();
+      }
     }
   }
 
@@ -170,12 +267,20 @@ class _ProfileBadgesTabState extends State<ProfileBadgesTab> {
           .map((w) => w.claimId)
           .toSet();
       var claims = values[0] as List<CommunityBadgeClaim>;
+      Map<String, String> sales = const {};
       if (widget.isMe && badgeTestnetOrigin != null) {
+        final market = badgeMarketEnabled
+            ? CommunityPassportApi.market(
+                widget.userId,
+                'browse',
+              ).then(profileSaleActions).catchError((_) => <String, String>{})
+            : Future.value(<String, String>{});
         try {
           claims = (await CommunityPassportApi.wallet(
             widget.userId,
           )).merge(claims);
         } catch (_) {}
+        sales = await market;
         if (!mounted ||
             revision != _revision ||
             !TdClient.shared.isClientActiveForSlot(slot, client)) {
@@ -185,6 +290,7 @@ class _ProfileBadgesTabState extends State<ProfileBadgesTab> {
       // Stable collection order within each section.
       setState(() {
         _worn = worn;
+        _sales = sales;
         _claims = [
           ...claims.where((c) => worn.contains(c.id)),
           ...claims.where((c) => !worn.contains(c.id)),
@@ -194,6 +300,7 @@ class _ProfileBadgesTabState extends State<ProfileBadgesTab> {
     } catch (_) {
       if (mounted && revision == _revision) {
         setState(() {
+          _sales = const {};
           _loading = false;
           _failed = true;
         });
@@ -245,6 +352,8 @@ class _ProfileBadgesTabState extends State<ProfileBadgesTab> {
   @override
   void dispose() {
     ++_revision;
+    _timer?.cancel();
+    _life.dispose();
     _accounts?.cancel();
     CommunityBadgeWearResolver.shared.removeListener(_load);
     super.dispose();
@@ -252,10 +361,10 @@ class _ProfileBadgesTabState extends State<ProfileBadgesTab> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
+    if (_loading && _claims.isEmpty) {
       return const Center(child: NavoBusyIndicator());
     }
-    if (_failed || _claims.isEmpty) {
+    if (_claims.isEmpty) {
       final scheme = Theme.of(context).colorScheme;
       return Center(
         child: SingleChildScrollView(
@@ -309,6 +418,11 @@ class _ProfileBadgesTabState extends State<ProfileBadgesTab> {
           return ProfileBadgeCollectionTile(
             claim: claim,
             worn: _worn.contains(claim.id),
+            saleLabel:
+                badgeMarketEnabled && widget.isMe && claim.held && claim.onChain
+                ? _sales[claim.id]
+                : null,
+            onSale: _managing ? null : () => _sell(claim),
             onOpen: () => showCommunityBadgeDetailsSheet(
               context,
               campaign: campaign,

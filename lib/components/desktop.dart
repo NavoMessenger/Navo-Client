@@ -83,17 +83,27 @@ RenderSoftKeyboardKeepAlive? findSoftKeyboardKeepAlive(RenderObject? start) {
   return null;
 }
 
-/// True when [globalPosition] hits a [SoftKeyboardKeepAlive] subtree.
+/// True when a tap belongs to composer chrome or a text selection overlay.
 ///
 /// Prefer this over ancestor-walk + size rect when [Transform.scale] or chrome
 /// rebuilds make focused-field geometry unreliable.
 bool isSoftKeyboardKeepAliveHit(Offset globalPosition, {required int viewId}) {
   final result = HitTestResult();
   WidgetsBinding.instance.hitTestInView(result, globalPosition, viewId);
+  // Flutter mounts selection menus and drag handles in the root overlay.
+  // Dismissing focus on pointer down destroys the menu before its tap fires.
+  // Only exempt the text-selection overlay, not every selectable surface.
+  var textField = false;
+  var selection = false;
   for (final entry in result.path) {
-    if (entry.target is RenderSoftKeyboardKeepAlive) return true;
+    final target = entry.target;
+    if (target is RenderSoftKeyboardKeepAlive) return true;
+    if (target is RenderTapRegion && target.enabled) {
+      if (target.groupId == EditableText) textField = true;
+      if (target.groupId == SelectableRegion) selection = true;
+    }
   }
-  return false;
+  return textField && selection;
 }
 
 /// Disables an unmodified desktop shortcut while a text editor owns focus.

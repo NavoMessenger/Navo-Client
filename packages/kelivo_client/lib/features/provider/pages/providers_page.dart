@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../icons/lucide_adapter.dart';
 import 'provider_detail_page.dart';
+import '../utils/provider_presets.dart';
 import '../widgets/import_provider_sheet.dart';
 import '../widgets/add_provider_sheet.dart';
 // grid reorder removed in favor of iOS-style list reordering
@@ -106,16 +107,20 @@ class _ProvidersPageState extends State<ProvidersPage> {
     final cs = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
 
-    // Base, fixed providers (recompute each build so dynamic additions reflect immediately)
-    final base = _providers(l10n: l10n);
-
-    // Dynamic providers from settings
     final settings = context.watch<SettingsProvider>();
     final cfgs = settings.providerConfigs;
-    final baseKeys = {for (final p in base) p.keyName};
+    final base = <_Provider>[
+      for (final p in providerPresets(settings, l10n))
+        _Provider(
+          name: p.name,
+          keyName: p.key,
+          enabled: settings.getProviderConfig(p.key).enabled,
+          modelCount: settings.getProviderConfig(p.key).models.length,
+        ),
+    ];
     final dynamicItems = <_Provider>[];
     cfgs.forEach((key, cfg) {
-      if (!baseKeys.contains(key)) {
+      if (!SettingsProvider.isBuiltInProvider(key)) {
         dynamicItems.add(
           _Provider(
             name: (cfg.name.isNotEmpty ? cfg.name : key),
@@ -499,54 +504,6 @@ class _ProvidersPageState extends State<ProvidersPage> {
     );
   }
 
-  List<_Provider> _providers({required AppLocalizations l10n}) => [
-    _p('OpenAI', 'OpenAI', enabled: true, models: 0),
-    _p('Gemini', 'Gemini', enabled: true, models: 0),
-    _p('STA1N API', 'STA1N API', enabled: false, models: 0),
-    _p('OpenRouter', 'OpenRouter', enabled: true, models: 0),
-    _p('10dian-API', '10dian-API', enabled: false, models: 0),
-    _p('Sean AI', 'Sean AI', enabled: true, models: 0),
-    _p('DeepSeek', 'DeepSeek', enabled: false, models: 0),
-    _p(
-      l10n.providersPageSiliconFlowName,
-      'SiliconFlow',
-      enabled: true,
-      models: 0,
-    ),
-    _p('AIhubmix', 'AIhubmix', enabled: false, models: 0),
-    _p('LAYSO AI', 'LAYSO AI', enabled: false, models: 0),
-    _p('x6.ai', 'x6.ai', enabled: false, models: 0),
-    _p('随想AI中转站', '随想AI中转站', enabled: false, models: 0),
-    _p('Mumu API', 'Mumu API', enabled: false, models: 0),
-    _p('芯云', '芯云', enabled: false, models: 0),
-    _p('MaruCode', 'MaruCode', enabled: false, models: 0),
-    _p('砂糖酒馆', '砂糖酒馆', enabled: false, models: 0),
-    _p('Vercel AI Gateway', 'Vercel', enabled: false, models: 0),
-    _p(l10n.providersPageAliyunName, 'Aliyun', enabled: false, models: 0),
-    _p(l10n.providersPageZhipuName, 'Zhipu AI', enabled: false, models: 0),
-    _p('Claude', 'Claude', enabled: false, models: 0),
-    // _p(zh ? '腾讯混元' : 'Hunyuan', 'Hunyuan', enabled: false, models: 0),
-    // _p('InternLM', 'InternLM', enabled: true, models: 0),
-    // _p('Kimi', 'Kimi', enabled: false, models: 0),
-    _p('Grok', 'Grok', enabled: false, models: 0),
-    // _p('302.AI', '302.AI', enabled: false, models: 0),
-    // _p(zh ? '阶跃星辰' : 'StepFun', 'StepFun', enabled: false, models: 0),
-    // _p('MiniMax', 'MiniMax', enabled: true, models: 0),
-    _p(l10n.providersPageByteDanceName, 'ByteDance', enabled: false, models: 0),
-    _p('fal', 'fal', enabled: false, models: 0),
-    // _p(zh ? '豆包' : 'Doubao', 'Doubao', enabled: true, models: 0),
-    // _p(zh ? '阿里云' : 'Alibaba Cloud', 'Alibaba Cloud', enabled: true, models: 0),
-    // _p('Meta', 'Meta', enabled: false, models: 0),
-    // _p('Mistral', 'Mistral', enabled: true, models: 0),
-    // _p('Perplexity', 'Perplexity', enabled: true, models: 0),
-    // _p('Cohere', 'Cohere', enabled: true, models: 0),
-    // _p('Gemma', 'Gemma', enabled: true, models: 0),
-    // _p('Cloudflare', 'Cloudflare', enabled: true, models: 0),
-    //  _p('AIHubMix', 'AIHubMix', enabled: false, models: 0),
-    // _p('Ollama', 'Ollama', enabled: true, models: 0),
-    // _p('GitHub', 'GitHub', enabled: false, models: 0),
-  ];
-
   List<_ProviderGroupingRowVM> _buildProviderGroupingRows({
     required AppLocalizations l10n,
     required SettingsProvider settings,
@@ -612,14 +569,6 @@ class _ProvidersPageState extends State<ProvidersPage> {
     }
     return rows;
   }
-
-  _Provider _p(
-    String name,
-    String key, {
-    required bool enabled,
-    required int models,
-  }) =>
-      _Provider(name: name, keyName: key, enabled: enabled, modelCount: models);
 
   List<_Provider> _applySearchToProviders({
     required List<_Provider> items,
@@ -690,9 +639,8 @@ class _ProvidersPageState extends State<ProvidersPage> {
     final settingsProvider = context.read<SettingsProvider>();
     final chatService = context.read<ChatService>();
     // Skip built-in providers (default ones)
-    final builtInKeys = {for (final p in _providers(l10n: l10n)) p.keyName};
     final keysToDelete = _selected
-        .where((k) => !builtInKeys.contains(k))
+        .where((k) => !SettingsProvider.isBuiltInProvider(k))
         .toList(growable: false);
 
     if (keysToDelete.isEmpty) {

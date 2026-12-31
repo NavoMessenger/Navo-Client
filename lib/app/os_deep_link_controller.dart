@@ -17,8 +17,10 @@ import '../auth/auth_manager.dart';
 import '../chat/link_handler.dart';
 import '../chat/telegram_link_parser.dart';
 import '../chat/telegram_post_link.dart';
+import '../community_passport/badge_link.dart';
+import '../community_passport/badge_market_value.dart' show marketReturnId;
 import '../community_passport/community_badge_models.dart'
-    show badgeTestnetOrigin;
+    show badgeTestnetOrigin, badgeMarketEnabled;
 import '../community_passport/community_passport_views.dart';
 import '../components/toast.dart';
 import '../l10n/app_localizations.dart';
@@ -181,7 +183,8 @@ class OsDeepLinkController extends ChangeNotifier {
         uri.userInfo.isEmpty &&
         !uri.hasPort &&
         (uri.path.isEmpty || uri.path == '/') &&
-        ((uri.queryParameters['token']?.trim().isNotEmpty ?? false) ||
+        ((badgeMarketEnabled && marketReturnId(url) != null) ||
+            (uri.queryParameters['token']?.trim().isNotEmpty ?? false) ||
             (badgeTestnetOrigin != null &&
                 isTransferId(uri.queryParameters['transfer'])));
   }
@@ -421,6 +424,11 @@ class _OsDeepLinkHostState extends State<OsDeepLinkHost>
   }
 
   Future<void> _openCommunityPassport(BuildContext context, String url) {
+    final listing = marketReturnId(url);
+    if (listing != null && badgeMarketEnabled) {
+      unawaited(returnToBadgeMarket(context, listing));
+      return Future<void>.value();
+    }
     final transfer = Uri.tryParse(url)?.queryParameters['transfer'];
     if (badgeTestnetOrigin != null && isTransferId(transfer)) {
       unawaited(openBadgeTransfers(context, focus: transfer));
@@ -428,6 +436,14 @@ class _OsDeepLinkHostState extends State<OsDeepLinkHost>
     }
     final token = Uri.tryParse(url)?.queryParameters['token']?.trim() ?? '';
     if (token.isEmpty || !context.mounted) return Future<void>.value();
+    final proof = BadgeLink.appProof(Uri.parse(url));
+    if (proof != null) {
+      NavoRouter.openPage(
+        context,
+        CommunityBadgeWearDetailView.proof(token: proof),
+      );
+      return Future<void>.value();
+    }
     NavoRouter.openPage(context, CommunityBadgeClaimView(token: token));
     return Future<void>.value();
   }

@@ -1,5 +1,13 @@
 part of 'community_passport_views.dart';
 
+// Keep the slot exact across Postgres, native clients and JavaScript.
+int _newBadgeDraftId() {
+  final random = Random.secure();
+  return 1000000000 +
+      random.nextInt(1 << 24) * (1 << 24) +
+      random.nextInt(1 << 24);
+}
+
 Future<void> _showMetrics(
   BuildContext context,
   BadgeAccount account,
@@ -8,7 +16,7 @@ Future<void> _showMetrics(
   final slot = account.slot;
   final client = account.client;
   try {
-    await account.requireOwner(campaign.chatId);
+    await account.verify();
     final owner = account.userId;
     if (!context.mounted || !badgeAccountCurrent(account, slot, client)) {
       return;
@@ -35,12 +43,13 @@ Future<void> _showMetrics(
                   'wearers_now',
                   if (campaign.isTargeted) 'assigned_total',
                   if (campaign.isTargeted) 'pending_total',
-                  'open_community',
                   'view',
                   'open_navo',
                   'download',
                   'share',
                   'claims_30d',
+                  if ((int.tryParse('${metrics['open_community']}') ?? 0) > 0)
+                    'open_community',
                 ])
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
@@ -48,7 +57,11 @@ Future<void> _showMetrics(
                       children: [
                         Expanded(
                           child: Text(
-                            AppStrings.t('communityBadgeMetric_$key'),
+                            AppStrings.t(
+                              key == 'open_community'
+                                  ? 'badgeGuideHistory'
+                                  : 'communityBadgeMetric_$key',
+                            ),
                           ),
                         ),
                         Text('${metrics[key] ?? 0}'),
@@ -134,45 +147,48 @@ class _BadgeCenterViewState extends State<BadgeCenterView> {
     return Scaffold(
       backgroundColor: opaqueSurfaceColor(context),
       body: ChatWallpaperLayer(
-        child: Column(
-          children: [
-            NavHeader(
-              title: AppStrings.t('badgeCenter'),
-              trailing:
-                  badgeTestnetOrigin == null ||
-                      selected == null ||
-                      !selected.valid
-                  ? null
-                  : TextButton(
-                      onPressed: () => NavoRouter.pushPage<void>(
-                        context,
-                        _BadgeEarnings(account: selected),
-                      ),
-                      child: Text(badgeTonText('收益中心', 'Earnings')),
-                    ),
-            ),
-            Expanded(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
-                  child: selected == null || !selected.valid
-                      ? _CenteredMessage(
-                          icon: Icons.person_outline,
-                          message: AppStrings.t(
-                            AppStringKeys.communityPassportAccountChanged,
-                          ),
-                          actionLabel: AppStrings.t('badgeCatalogRetry'),
-                          onAction: () => setState(() {}),
-                        )
-                      : _BadgeHome(
-                          key: ObjectKey(selected),
-                          showReceived: widget.showReceived,
-                          account: selected,
+        child: ColoredBox(
+          color: context.colors.background.withValues(alpha: .84),
+          child: Column(
+            children: [
+              NavHeader(
+                title: AppStrings.t('badgeCenter'),
+                trailing:
+                    badgeTestnetOrigin == null ||
+                        selected == null ||
+                        !selected.valid
+                    ? null
+                    : TextButton(
+                        onPressed: () => NavoRouter.pushPage<void>(
+                          context,
+                          _BadgeEarnings(account: selected),
                         ),
+                        child: Text(badgeTonText('收益中心', 'Earnings')),
+                      ),
+              ),
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: selected == null || !selected.valid
+                        ? _CenteredMessage(
+                            icon: Icons.person_outline,
+                            message: AppStrings.t(
+                              AppStringKeys.communityPassportAccountChanged,
+                            ),
+                            actionLabel: AppStrings.t('badgeCatalogRetry'),
+                            onAction: () => setState(() {}),
+                          )
+                        : _BadgeHome(
+                            key: ObjectKey(selected),
+                            showReceived: widget.showReceived,
+                            account: selected,
+                          ),
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -191,20 +207,173 @@ class _BadgeHome extends StatefulWidget {
   State<_BadgeHome> createState() => _BadgeHomeState();
 }
 
-class _BadgeHomeState extends State<_BadgeHome> {
+class _BadgeHomeState extends State<_BadgeHome> with WidgetsBindingObserver {
+  bool _managingPortal = false;
+
+  Future<void> _portalManage() async {
+    if (_managingPortal || !account.valid) return;
+    _managingPortal = true;
+    final current = account;
+    final cabinet = _received.value;
+    try {
+      final response = await current.portal('mine');
+      if (!mounted || !current.valid || cabinet != _received.value) return;
+      final rows = (response[cabinet ? 'items' : 'issued'] as List)
+          .whereType<Map>()
+          .where((row) {
+            final campaign = cabinet ? row['campaign'] : row;
+            return campaign is Map &&
+                campaign['distribution'] == 'public' &&
+                campaign['ton_testnet'] != true &&
+                (cabinet ? row['owned'] == true : row['blocked'] != true);
+          })
+          .toList();
+      var busy = false;
+      await showGlassSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        useSafeArea: true,
+        builder: (sheet) => StatefulBuilder(
+          builder: (ctx, refresh) => SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                ListTile(
+                  title: Text(
+                    cabinet
+                        ? badgeTonText('我的公开展柜', 'My showcase')
+                        : badgeTonText('管理广场展示', 'Manage listings'),
+                  ),
+                  subtitle: Text(
+                    cabinet
+                        ? badgeTonText(
+                            '仅可展示已上架的作品。',
+                            'Only listed badges can be displayed.',
+                          )
+                        : badgeTonText(
+                            '下架后，拿到链接的人仍可领取。定向领取和测试网徽章不上架。',
+                            'Anyone with the link can still claim after unlisting. Targeted and testnet badges stay off Discover.',
+                          ),
+                  ),
+                ),
+                if (rows.isEmpty)
+                  ListTile(
+                    title: Text(badgeTonText('暂无可展示的徽章', 'No eligible badges')),
+                  ),
+                for (final row in rows)
+                  SwitchListTile.adaptive(
+                    title: Text(
+                      (cabinet ? row['campaign'] : row)['badge_title']
+                          .toString(),
+                    ),
+                    subtitle: cabinet
+                        ? null
+                        : Text(
+                            [
+                              if (row['public_token'] case final String token
+                                  when token.length >= 6)
+                                'ID ${token.substring(0, 6).toUpperCase()}',
+                              AppStrings.t(
+                                row['listed'] == true
+                                    ? 'badgeDiscoverListed'
+                                    : 'badgeDiscoverUnlisted',
+                              ),
+                            ].join(' · '),
+                          ),
+                    value: row[cabinet ? 'shown' : 'listed'] == true,
+                    onChanged: busy
+                        ? null
+                        : (value) async {
+                            refresh(() => busy = true);
+                            try {
+                              await current.portal(
+                                cabinet ? 'display' : 'list',
+                                cabinet
+                                    ? {
+                                        'claim': row['public_token'],
+                                        'shown': value,
+                                        'pinned': row['pinned'] == true,
+                                        'position': row['position'] ?? 0,
+                                      }
+                                    : {
+                                        'token': row['public_token'],
+                                        'listed': value,
+                                      },
+                              );
+                              if (current.valid) {
+                                row[cabinet ? 'shown' : 'listed'] = value;
+                              }
+                            } catch (_) {
+                              if (ctx.mounted && current.valid) {
+                                showToast(
+                                  ctx,
+                                  cabinet
+                                      ? badgeTonText(
+                                          '未能更新，请确认作品已上架。',
+                                          'Update failed. Check listing status.',
+                                        )
+                                      : badgeTonText(
+                                          '广场展示未能更新，请重试。',
+                                          'Could not update listing. Try again.',
+                                        ),
+                                );
+                              }
+                            } finally {
+                              if (ctx.mounted) refresh(() => busy = false);
+                            }
+                          },
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted && current.valid && cabinet == _received.value) {
+        showToast(context, _friendlyError(e));
+      }
+    } finally {
+      _managingPortal = false;
+    }
+  }
+
   BadgeAccount get account => widget.account;
+  final _issuedScroll = ScrollController();
   final _items = <CommunityBadgeCampaign>[];
-  Map<int, String> _chats = {};
+  Future<void> _showDrafts() async {
+    if (_opening.value || !account.valid) return;
+    _received.value = false;
+    _issuedDirty = false;
+    _chat = null;
+    _state = 'all';
+    if (_issuedScroll.hasClients) _issuedScroll.jumpTo(0);
+    await _load();
+    if (!mounted || !account.valid || _received.value) return;
+    if (_issuedScroll.hasClients) _issuedScroll.jumpTo(0);
+    if (_drafts.isEmpty && _error == null)
+      showToast(
+        context,
+        tgText('还没有草稿，制作时会自动保存', 'No drafts yet. Work saves automatically.'),
+      );
+  }
+
   Map<int, DateTime> _drafts = {};
+  Map<int, ({String title, int count, String thumb, DateTime? expiry})>
+  _draftInfo = {};
   String _state = 'all';
   int? _chat;
   String? _cursor;
   DateTime? _serverTime;
   final _elapsed = Stopwatch();
   Timer? _refreshExpiry;
+  Timer? _syncTimer;
+  bool _issuedDirty = false;
+  bool _receivedDirty = false;
+  bool _paged = false;
+  bool _away = false;
   late final _received = ValueNotifier(widget.showReceived);
   final _opening = ValueNotifier(false);
-  final _draftTitles = <int, Future<String?>>{};
   final _passportKey = GlobalKey<_CommunityPassportViewState>();
   Widget? _passport;
   bool _loading = false;
@@ -215,10 +384,97 @@ class _BadgeHomeState extends State<_BadgeHome> {
   Future<void>? _pending;
   (int?, String)? _requestFilter;
 
+  bool _guideSeen = false;
+  bool _inlineGuide = false;
+  bool _guideSheet = false;
+  late final String _seenKey = 'navo.badgeGuide.v1.${account.userId}';
+  late final Future<bool> _previouslySeen = _readSeen();
+
+  Future<bool> _readSeen() async {
+    final key = _seenKey;
+    try {
+      return (await SharedPreferences.getInstance()).getBool(key) ?? false;
+    } catch (_) {
+      // If local preferences are unavailable, keep the manual preview.
+      return true;
+    }
+  }
+
+  void _rememberGuide() {
+    if (!mounted || !account.valid || _guideSeen) return;
+    _guideSeen = true;
+    final key = _seenKey;
+    unawaited(_saveSeen(key));
+  }
+
+  static Future<void> _saveSeen(String key) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(key) != true) await prefs.setBool(key, true);
+    } catch (_) {
+      // The in-memory flag still prevents repeats during this visit.
+    }
+  }
+
+  void _foldGuide() {
+    if (!mounted || !account.valid) return;
+    _rememberGuide();
+    setState(() => _inlineGuide = false);
+  }
+
+  Future<void> _watchGuide() async {
+    if (_guideSheet || _opening.value || !account.valid) return;
+    _guideSheet = true;
+    try {
+      final create = await showGlassSheet<bool>(
+        context: context,
+        scrollMode: OverlayScrollMode.content,
+        showDragHandle: true,
+        builder: (sheet) => SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheet).height * .82,
+              maxWidth: 510,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _BadgeGuide(
+                    onSeen: _rememberGuide,
+                    onClose: () => Navigator.of(sheet).pop(false),
+                  ),
+                  const SizedBox(height: 12),
+                  NavoGlassButton(
+                    prominent: true,
+                    label: AppStrings.t('badgeCreate'),
+                    onPressed: () => Navigator.of(sheet).pop(true),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      if (!mounted || !account.valid) return;
+      _foldGuide();
+      if (create == true) await _open();
+    } finally {
+      _guideSheet = false;
+    }
+  }
+
   DateTime get _now => _serverTime?.add(_elapsed.elapsed) ?? DateTime.now();
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    CommunityBadgeCatalog.changes.removeListener(_changedElsewhere);
+    _syncTimer?.cancel();
     _refreshExpiry?.cancel();
+    _issuedScroll.dispose();
     _received.dispose();
     _opening.dispose();
     super.dispose();
@@ -227,7 +483,82 @@ class _BadgeHomeState extends State<_BadgeHome> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    CommunityBadgeCatalog.changes.addListener(_changedElsewhere);
+    _syncTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!_visible || _opening.value) return;
+      if (_received.value) {
+        _passportKey.currentState?._refreshIfStale();
+      } else if (!_paged &&
+          !_loading &&
+          _error == null &&
+          _elapsed.isRunning &&
+          _elapsed.elapsed >= const Duration(seconds: 25)) {
+        unawaited(_load(quiet: true));
+      }
+    });
     if (!widget.showReceived) unawaited(_load());
+  }
+
+  bool get _visible =>
+      mounted &&
+      account.valid &&
+      !_away &&
+      TickerMode.valuesOf(context).enabled &&
+      ModalRoute.isCurrentOf(context) != false;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _away = true;
+    } else if (state == AppLifecycleState.resumed && _away) {
+      _away = false;
+      _changedElsewhere();
+    }
+  }
+
+  void _changedElsewhere() {
+    _issuedDirty = _receivedDirty = true;
+    _refreshVisible();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Returning from a claim page can reveal the center without an app resume.
+    final visible = _visible;
+    if (visible && (_issuedDirty || _receivedDirty)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _refreshVisible());
+    }
+  }
+
+  void _refreshVisible() {
+    if (!_visible) return;
+    if (_received.value) {
+      if (!_receivedDirty) return;
+      _receivedDirty = false;
+      _passportKey.currentState?._refreshAfterReturn();
+    } else if (_issuedDirty) {
+      _issuedDirty = false;
+      unawaited(_refreshIssued());
+    }
+  }
+
+  Future<void> _refreshIssued() async {
+    // An outstanding read may have started before the other client wrote.
+    await _pending;
+    if (!mounted || !account.valid) return;
+    if (!_visible || _received.value) {
+      _issuedDirty = true;
+      return;
+    }
+    await _load(quiet: true);
+  }
+
+  Future<void> _openSquare() async {
+    await openLink(context, 'https://badge.navo.im/');
+    if (mounted && account.valid) _changedElsewhere();
   }
 
   void _filterBy(int? chat, String state) {
@@ -249,6 +580,7 @@ class _BadgeHomeState extends State<_BadgeHome> {
     bool more = false,
     bool verify = false,
     bool reset = false,
+    bool quiet = false,
   }) {
     final filter = (_chat, _state);
     if (_pending != null && _requestFilter == filter) return _pending!;
@@ -262,6 +594,7 @@ class _BadgeHomeState extends State<_BadgeHome> {
           more: more,
           verify: verify,
           reset: reset,
+          quiet: quiet,
         ).whenComplete(() {
           if (serial == _serial) _pending = null;
         });
@@ -273,6 +606,7 @@ class _BadgeHomeState extends State<_BadgeHome> {
     required bool more,
     required bool verify,
     required bool reset,
+    required bool quiet,
   }) async {
     bool current() => mounted && serial == _serial && account.valid;
     setState(() {
@@ -284,7 +618,7 @@ class _BadgeHomeState extends State<_BadgeHome> {
         _complete = false;
       }
       _error = null;
-      _loading = true;
+      _loading = !quiet;
     });
     try {
       await account.verify();
@@ -303,28 +637,41 @@ class _BadgeHomeState extends State<_BadgeHome> {
       if (!current()) return;
       if (!more) {
         _items.clear();
-        _chats = page.chats;
         _drafts = page.drafts;
-        _draftTitles.removeWhere((id, _) => !_drafts.containsKey(id));
+        _draftInfo = page.draftInfo;
+        if (page.hasDraftIndex) {
+          unawaited(prunePhotoCache(account.userId, page.drafts.keys.toSet()));
+        }
       }
+      _paged = more;
       _serverTime = page.serverTime;
       _elapsed
         ..reset()
         ..start();
       _items.addAll(page.campaigns);
       _cursor = page.cursor;
-      _complete = filter == (null, 'all') && _cursor == null;
+      _complete = filter.$1 == null && filter.$2 == 'all' && _cursor == null;
+      if (_items.isNotEmpty || _drafts.isNotEmpty) {
+        _inlineGuide = false;
+        _rememberGuide();
+      } else if (_complete && !_guideSeen && !_guideSheet) {
+        final seen = await _previouslySeen;
+        if (!current()) return;
+        _guideSeen = _guideSeen || seen;
+        _inlineGuide = !_guideSeen && !_guideSheet;
+      }
       _scheduleExpiry();
     } catch (e) {
       if (!current()) return;
+      if (quiet && _elapsed.isRunning && e is! CommunityPassportException) {
+        return;
+      }
       _error = e;
       _failedMore = more;
       if (e is CommunityPassportException &&
           (e.code == 'identity_required' || e.code == 'account_changed')) {
         _items.clear();
         _drafts = {};
-        _chats = {};
-        _draftTitles.clear();
         _cursor = null;
         _complete = false;
         _failedMore = false;
@@ -358,6 +705,9 @@ class _BadgeHomeState extends State<_BadgeHome> {
     );
   }
 
+  bool _hasCollection(CommunityBadgeCampaign c) =>
+      badgeTestnetOrigin != null && c.tonCollection.isNotEmpty;
+
   bool _matches(CommunityBadgeCampaign c, DateTime now) {
     if (_chat != null && c.chatId != _chat) return false;
     if (_state == 'all') return true;
@@ -369,18 +719,19 @@ class _BadgeHomeState extends State<_BadgeHome> {
     return _state == (c.claimedCount >= c.supply ? 'sold' : 'active');
   }
 
-  Future<void> _open({int? id, CommunityBadgeCampaign? campaign}) async {
+  Future<void> _open({
+    int? id,
+    CommunityBadgeCampaign? campaign,
+    bool managePricing = false,
+  }) async {
     if (_opening.value) return;
+    if (managePricing && (campaign == null || !_hasCollection(campaign))) {
+      return;
+    }
     _opening.value = true;
     try {
-      final chatId =
-          id ??
-          campaign?.chatId ??
-          await NavoRouter.pushPage<int>(
-            context,
-            _CommunityPicker(account: account),
-          );
-      if (chatId == null || !mounted) return;
+      final chatId = id ?? 0;
+      if (!mounted || !account.valid) return;
       var next = false;
       if (campaign != null) {
         if (campaign.awaitingTestnetIssue) {
@@ -398,22 +749,85 @@ class _BadgeHomeState extends State<_BadgeHome> {
           await _load();
           if (!mounted || !account.valid) return;
         } else {
-          await account.requireOwner(chatId);
+          await account.verify();
           if (!mounted || !account.valid) return;
         }
         final issued = campaign;
+        var motion = false;
+        var edit = false;
         var enableNft = false;
-        await showCommunityBadgeDistribution(
-          context,
-          account: account,
-          ownerId: account.userId,
-          campaign: campaign,
-          onNextEdition: () => next = true,
-          onMetrics: () => unawaited(_showMetrics(context, account, issued)),
-          onEnableNft: badgeTestnetOrigin != null && !issued.tonTestnet
-              ? () => enableNft = true
-              : null,
-        );
+        var pricing = managePricing;
+        if (!managePricing) {
+          await showCommunityBadgeDistribution(
+            context,
+            account: account,
+            ownerId: account.userId,
+            campaign: campaign,
+            onNextEdition: () => next = true,
+            onMotion: issued.artworkUrl.isEmpty ? null : () => motion = true,
+            onEdit: () => edit = true,
+            onMetrics: () => unawaited(_showMetrics(context, account, issued)),
+            onPricing: _hasCollection(issued) ? () => pricing = true : null,
+            onEnableNft: badgeTestnetOrigin != null && !issued.tonTestnet
+                ? () => enableNft = true
+                : null,
+          );
+        }
+        if (motion && mounted && account.valid) {
+          bool photo = false;
+          final result = await _editEffects(
+            context,
+            issued.artworkUrl,
+            historical: true,
+            adjustPhoto: () => photo = true,
+            initial: [
+              issued.motionDisplay ??
+                  badgeEffect(issued.artworkUrl) ??
+                  'original',
+            ],
+          );
+          if (!account.valid || !mounted) return;
+          if (photo) {
+            if (!await _manageBadgePhoto(context, account, issued)) return;
+          } else {
+            if (result == null) return;
+            await CommunityPassportApi.editMotion(
+              account.userId,
+              issued,
+              result.restore ? null : result.keys.first,
+            );
+          }
+          if (mounted && account.valid) {
+            CommunityBadgeCatalog.changed(chatId);
+            CommunityBadgeWearResolver.shared.invalidateCurrentAccount(
+              account.slot,
+            );
+            await _load();
+          }
+          return;
+        }
+        if (pricing && mounted && account.valid) {
+          await showBadgePricing(context, account, issued);
+          if (mounted && account.valid) {
+            CommunityBadgeCatalog.changed(chatId);
+            await _load();
+          }
+          return;
+        }
+        if (edit && mounted && account.valid) {
+          final changed = await NavoRouter.pushPage<bool>(
+            context,
+            _PromotionEditor(account: account, campaign: issued),
+          );
+          if (changed == true && mounted && account.valid) {
+            await _pending;
+            if (!mounted || !account.valid) return;
+            await _load();
+            final passport = _passportKey.currentState;
+            if (passport != null) unawaited(passport._load());
+          }
+          return;
+        }
         if (enableNft && mounted && account.valid) {
           final updated = await completeTestnetIssue(
             context,
@@ -456,26 +870,18 @@ class _BadgeHomeState extends State<_BadgeHome> {
       }
       if (!mounted || !account.valid) return;
       if (campaign == null || next) {
-        final community = await BadgeCommunity.read(account.query, chatId);
-        if (community == null) {
-          throw const CommunityPassportException('owner_required');
-        }
-        if (!mounted || !account.valid) return;
         var reload = false;
+        _foldGuide();
         var draftChanged = false;
-        DateTime? draftTime;
+
         await NavoRouter.pushPage<void>(
           context,
           CommunityBadgeStudioView(
             account: account,
-            chatId: chatId,
-            title: community.title,
-            username: community.username,
-            isChannel: community.channel,
+            draftId: campaign == null && id != null ? id : _newBadgeDraftId(),
             nextEdition: campaign,
             onDraftChanged: (time) {
               draftChanged = true;
-              draftTime = time;
             },
             onReloadRequired: () => reload = true,
           ),
@@ -484,19 +890,7 @@ class _BadgeHomeState extends State<_BadgeHome> {
         // Do not let an older in-flight page overwrite a confirmed write.
         await _pending;
         if (!mounted || !account.valid) return;
-        if (reload) {
-          await _load();
-        } else {
-          final updated = draftTime;
-          setState(() {
-            _drafts.remove(chatId);
-            _draftTitles.remove(chatId);
-            if (updated != null) {
-              _drafts = {chatId: updated, ..._drafts};
-              _draftTitles[chatId] = Future.value(community.title);
-            }
-          });
-        }
+        await _load();
       }
     } catch (e) {
       if (mounted) showToast(context, _friendlyError(e));
@@ -512,48 +906,23 @@ class _BadgeHomeState extends State<_BadgeHome> {
     'sold': 'badgeCatalogSoldOut',
     'ended': 'badgeEnded',
   };
-  Widget _filters() => Row(
-    children: [
-      Expanded(
-        child: PopupMenuButton<int>(
-          onSelected: (v) => _filterBy(v == 0 ? null : v, _state),
-          itemBuilder: (_) => [
-            for (final e in {
-              0: AppStrings.t('badgeAllChats'),
-              ..._chats,
-            }.entries)
-              CheckedPopupMenuItem(
-                value: e.key,
-                checked: e.key == (_chat ?? 0),
-                child: Text(
-                  e.value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-          ],
-          child: _filter(
-            _chats[_chat] ?? AppStrings.t('badgeAllChats'),
-            Icons.forum_outlined,
+  Widget _filters() => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: PopupMenuButton<String>(
+      onSelected: (v) => _filterBy(_chat, v),
+      itemBuilder: (_) => [
+        for (final e in _states.entries)
+          CheckedPopupMenuItem(
+            value: e.key,
+            checked: e.key == _state,
+            child: Text(AppStrings.t(e.value)),
           ),
-        ),
+      ],
+      child: _filter(
+        AppStrings.t(_states[_state] ?? 'badgeAll'),
+        Icons.tune_rounded,
       ),
-      const SizedBox(width: 8),
-      Flexible(
-        child: PopupMenuButton<String>(
-          onSelected: (v) => _filterBy(_chat, v),
-          itemBuilder: (_) => [
-            for (final e in _states.entries)
-              CheckedPopupMenuItem(
-                value: e.key,
-                checked: e.key == _state,
-                child: Text(AppStrings.t(e.value)),
-              ),
-          ],
-          child: _filter(AppStrings.t(_states[_state]!), Icons.tune_rounded),
-        ),
-      ),
-    ],
+    ),
   );
   Widget _filter(String label, IconData icon) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 13),
@@ -571,143 +940,372 @@ class _BadgeHomeState extends State<_BadgeHome> {
   );
 
   Widget _card(CommunityBadgeCampaign c) {
+    final colors = context.colors;
     final status = communityBadgeStatusKey(c, now: _now);
+    final active = status == 'badgeCatalogAvailable';
+    final resume =
+        c.awaitingTestnetIssue ||
+        (c.pendingNftActivation && badgeTestnetOrigin != null);
+    final collection = _hasCollection(c);
+    final tint = resume
+        ? colors.action
+        : active
+        ? colors.success
+        : colors.textSecondary;
+    final state = c.awaitingTestnetIssue
+        ? badgeTonText('继续发行', 'Resume issuance')
+        : resume
+        ? badgeTonText('继续开启 NFT', 'Resume NFT setup')
+        : AppStrings.t(active ? 'badgeActive' : status);
+    final details = [
+      if (c.publicToken.length >= 6)
+        'ID ${c.publicToken.substring(0, 6).toUpperCase()}',
+      if (c.isBound) c.chatTitle,
+      if (c.styles.length > 1)
+        tgText(
+          '${c.styles.length} 款 · ${c.chooseStyle ? "自由选择" : "随机领取"}',
+          '${c.styles.length} designs · ${c.chooseStyle ? "Choice" : "Random"}',
+        ),
+      AppStrings.t('badgeSeriesEdition', {'value1': c.edition}),
+      if (c.isTargeted) AppStrings.t('badgeDistribution_targeted'),
+      if (collection)
+        badgeTonText('NFT 合集', 'NFT collection')
+      else if (c.directNft)
+        badgeTonText('直接发行 NFT', 'Direct NFT'),
+      if (c.tonTestnet) badgeTonText('TON 测试网', 'TON testnet'),
+      if (c.expiresAt != null)
+        MaterialLocalizations.of(
+          context,
+        ).formatShortDate(c.expiresAt!.toLocal()),
+    ];
+    final count = AppStrings.t('badgeGuideCount', {
+      'value1': c.claimedCount,
+      'value2': c.supply,
+    });
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: SettingsCard(
+      child: SettingsCard.rows(
         children: [
           NavigationRow(
             leading: ProfileBadgeImage(
               url: c.artworkThumbUrl.isEmpty ? c.artworkUrl : c.artworkThumbUrl,
-              size: 54,
+              size: 58,
             ),
             title: Text(
               c.badgeTitle,
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
+              style: AppTextStyle.bodyLarge(
+                colors.textPrimary,
+                weight: FontWeight.w600,
+              ),
             ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${c.chatTitle} · ${AppStrings.t('badgeSeriesEdition', {'value1': c.edition})}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  details.join(' · '),
+                  style: AppTextStyle.footnote(colors.textSecondary),
                 ),
-                const SizedBox(height: 5),
-                Text(
-                  [
-                    if (c.tonTestnet) badgeTonText('TON 测试网', 'TON testnet'),
-                    if (c.pendingNftActivation && badgeTestnetOrigin != null)
-                      badgeTonText('继续开启 NFT', 'Resume NFT setup'),
-                    if (c.awaitingTestnetIssue)
-                      badgeTonText('继续发行', 'Resume issuance')
-                    else
-                      AppStrings.t(
-                        status == 'badgeCatalogAvailable'
-                            ? 'badgeActive'
-                            : status,
+                const SizedBox(height: 7),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 3,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      state,
+                      style: AppTextStyle.footnote(
+                        tint,
+                        weight: FontWeight.w600,
                       ),
-                    '${c.claimedCount} / ${c.supply}',
-                    if (c.expiresAt != null)
-                      MaterialLocalizations.of(
-                        context,
-                      ).formatShortDate(c.expiresAt!.toLocal()),
-                  ].join(' · '),
-                  style: AppTextStyle.footnote(
-                    status == "badgeCatalogAvailable"
-                        ? context.colors.action
-                        : context.colors.textSecondary,
-                  ),
+                    ),
+                    Text(
+                      count,
+                      style: AppTextStyle.footnote(colors.textSecondary),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 7),
                 LinearProgressIndicator(
-                  minHeight: 3,
+                  minHeight: 4,
+                  borderRadius: BorderRadius.circular(4),
                   value: c.supply == 0
                       ? 0
                       : (c.claimedCount / c.supply).clamp(0, 1),
-                  color: context.colors.action,
+                  color: colors.action,
+                  backgroundColor: colors.action.withValues(alpha: .10),
                 ),
               ],
             ),
             onTap: () => _open(campaign: c),
           ),
+          if (collection) ...[
+            const InsetDivider(leadingInset: 16),
+            NavigationRow(
+              key: ValueKey('badge-issued-pricing-${c.id}'),
+              minHeight: 46,
+              leading: Icon(
+                Icons.sell_outlined,
+                color: colors.action,
+                size: 20,
+              ),
+              title: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 8,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    badgeTonText('定价管理', 'Manage pricing'),
+                    style: AppTextStyle.body(
+                      colors.action,
+                      weight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    _pricingSummary(c),
+                    style: AppTextStyle.footnote(colors.textSecondary),
+                  ),
+                ],
+              ),
+              onTap: () => _open(campaign: c, managePricing: true),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _draft(int id, DateTime updated) => NavigationRow(
-    leading: Icon(Icons.edit_note, color: context.colors.action),
-    title: _chats.containsKey(id)
-        ? Text(_chats[id]!, maxLines: 1, overflow: TextOverflow.ellipsis)
-        : FutureBuilder<String?>(
-            key: ValueKey(id),
-            future: _draftTitles.putIfAbsent(
-              id,
-              () => account
-                  .query({'@type': 'getChat', 'chat_id': id})
-                  .then((r) => r.str('title')),
-            ),
-            builder: (_, snapshot) => Text(
-              snapshot.data ?? AppStrings.t('badgeDraft'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-    subtitle: Text(
-      [
-        AppStrings.t('badgeDraft'),
-        MaterialLocalizations.of(context).formatShortDate(updated),
-        MaterialLocalizations.of(
-          context,
-        ).formatTimeOfDay(TimeOfDay.fromDateTime(updated)),
-      ].join(' · '),
-    ),
-    onTap: () => _open(id: id),
-  );
+  String _pricingSummary(CommunityBadgeCampaign c) {
+    if (c.tonLegacy) return badgeTonText('旧版合集', 'Legacy collection');
+    final kind = c.directNft
+        ? badgeTonText('领取价', 'Mint')
+        : badgeTonText('升级价', 'Upgrade');
+    if (c.stylePrices.length > 1) {
+      return badgeTonText('按款式定价', 'Per design');
+    }
+    final price = c.priceAt(0);
+    return price == null ? kind : '$kind ${badgeTonAmount(price)} TON';
+  }
+
+  Widget _draft(int id, DateTime updated) {
+    final info = _draftInfo[id];
+    final title = info?.title ?? '';
+    final thumb = info?.thumb ?? '';
+    final local = MaterialLocalizations.of(context);
+    return NavigationRow(
+      leading: thumb.isEmpty
+          ? Icon(Icons.edit_note, color: context.colors.action)
+          : ProfileBadgeImage(url: thumb, size: 44),
+      title: Text(
+        title.isEmpty
+            ? [
+                AppStrings.t('badgeDraft'),
+                if (id > 0 && id < 1000000000) '#$id',
+              ].join(' · ')
+            : title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        [
+          if (info != null && info.count > 0)
+            tgText('${info.count} 款', '${info.count} designs'),
+          local.formatShortDate(updated),
+          local.formatTimeOfDay(TimeOfDay.fromDateTime(updated)),
+          if (info?.expiry?.isBefore(_now.add(const Duration(days: 1))) == true)
+            tgText('即将过期', 'Expiring soon'),
+        ].join(' · '),
+      ),
+      onTap: () => _open(id: id),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final compact = _compactCenter(context);
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SettingsCard(
+            padding: EdgeInsets.zero,
             children: [
-              NavigationRow(
-                minHeight: 74,
-                leading: CircleAvatar(
-                  backgroundColor: c.action.withValues(alpha: 0.13),
-                  child: Icon(
-                    Icons.workspace_premium_rounded,
-                    color: c.action,
-                    size: 27,
-                  ),
-                ),
-                title: Text(
-                  AppStrings.t('badgeCreate'),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: c.action,
-                  ),
-                ),
-                subtitle: _compactCenter(context)
-                    ? null
-                    : Text(
-                        AppStrings.t(AppStringKeys.chatMenuCreateBadgeSubtitle),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+              ValueListenableBuilder<bool>(
+                valueListenable: _received,
+                builder: (_, received, _) {
+                  if (!received && _inlineGuide && _error == null) {
+                    return NavoGlassButton(
+                      key: const ValueKey('badge-center-create'),
+                      label: AppStrings.t('badgeCreate'),
+                      prominent: true,
+                      icon: const Icon(Icons.add_rounded, size: 24),
+                      height: compact ? 48 : 54,
+                      onPressed: _open,
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: TextButton(
+                          key: const ValueKey('badge-center-create'),
+                          onPressed: _open,
+                          style: TextButton.styleFrom(
+                            alignment: AlignmentDirectional.centerStart,
+                            minimumSize: Size(0, compact ? 48 : 64),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              if (!compact) ...[
+                                CircleAvatar(
+                                  radius: 19,
+                                  backgroundColor: c.action.withValues(
+                                    alpha: .12,
+                                  ),
+                                  child: Icon(
+                                    Icons.add_rounded,
+                                    color: c.action,
+                                    size: 25,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                              ] else
+                                Icon(
+                                  Icons.add_rounded,
+                                  color: c.action,
+                                  size: 21,
+                                ),
+                              Expanded(
+                                child: Text(
+                                  AppStrings.t('badgeCreate'),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppTextStyle.bodyLarge(
+                                    c.action,
+                                    weight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                onTap: _open,
+                      if (compact ||
+                          MediaQuery.sizeOf(context).width < 420 ||
+                          MediaQuery.textScalerOf(context).scale(16) > 18)
+                        IconButton(
+                          key: const ValueKey('badge-guide-watch'),
+                          tooltip: AppStrings.t('badgeGuideWatch'),
+                          icon: Icon(
+                            Icons.play_circle_outline_rounded,
+                            color: c.action,
+                          ),
+                          onPressed: _watchGuide,
+                        )
+                      else
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: TextButton.icon(
+                            key: const ValueKey('badge-guide-watch'),
+                            icon: Icon(
+                              Icons.play_circle_outline_rounded,
+                              size: 17,
+                              color: c.action,
+                            ),
+                            label: Text(
+                              AppStrings.t('badgeGuideWatch'),
+                              style: AppTextStyle.footnote(c.action),
+                            ),
+                            onPressed: _watchGuide,
+                          ),
+                        ),
+                    ],
+                  );
+                },
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              TextButton.icon(
+                onPressed: _openSquare,
+                icon: const Icon(Icons.explore_outlined, size: 19),
+                label: Text(badgeTonText('徽章广场', 'Discover')),
+              ),
+              if (badgeMarketEnabled)
+                TextButton.icon(
+                  icon: const Icon(Icons.storefront_outlined, size: 19),
+                  onPressed: () async {
+                    await NavoRouter.pushPage<void>(
+                      context,
+                      _BadgeMarket(account: account),
+                    );
+                    if (mounted && account.valid) _refreshVisible();
+                  },
+                  label: Text(badgeTonText('NFT 市场', 'NFT market')),
+                ),
+              TextButton.icon(
+                key: const ValueKey('badge-drafts'),
+                onPressed: _showDrafts,
+                icon: const Icon(Icons.edit_note_rounded, size: 19),
+                label: Text(badgeTonText('草稿', 'Drafts')),
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: _received,
+                builder: (_, mine, _) => TextButton.icon(
+                  onPressed: _portalManage,
+                  icon: Icon(
+                    mine ? Icons.shelves : Icons.inventory_2_outlined,
+                    size: 18,
+                  ),
+                  label: Text(
+                    mine
+                        ? badgeTonText('管理展柜', 'Showcase')
+                        : badgeTonText('管理上架', 'Listings'),
+                  ),
+                ),
+              ),
+              if (badgeMarketEnabled && _personalMarket)
+                TextButton.icon(
+                  icon: const Icon(Icons.sell_outlined, size: 19),
+                  onPressed: () async {
+                    await openBadgeSale(context, account: account);
+                    if (mounted && account.valid) _refreshVisible();
+                  },
+                  label: Text(badgeTonText('出售 NFT', 'Sell NFT')),
+                ),
+              IconButton(
+                tooltip: badgeTonText('在浏览器打开广场', 'Open in browser'),
+                icon: const Icon(Icons.open_in_browser_outlined, size: 21),
+                onPressed: () async {
+                  final opened = await browser
+                      .launchUrl(
+                        Uri.https('badge.navo.im', '/'),
+                        mode: browser.LaunchMode.externalApplication,
+                      )
+                      .catchError((Object _) => false);
+                  if (!opened && context.mounted) {
+                    showToast(
+                      context,
+                      badgeTonText('无法打开网页', 'Could not open website'),
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+
         SizedBox(
           width: double.infinity,
           child: Padding(
@@ -718,7 +1316,6 @@ class _BadgeHomeState extends State<_BadgeHome> {
                   CupertinoSlidingSegmentedControl<bool>(
                     groupValue: received,
                     children: {
-                      false: Text(AppStrings.t('badgeIssued')),
                       true: ListenableBuilder(
                         listenable: BadgeNftInbox.shared,
                         builder: (_, _) {
@@ -731,17 +1328,24 @@ class _BadgeHomeState extends State<_BadgeHome> {
                           return Text(count == 0 ? label : '$label · $count');
                         },
                       ),
+                      false: Text(AppStrings.t('badgeIssued')),
                     },
                     onValueChanged: (v) {
                       if (v == null || v == _received.value) return;
-                      if (v) _passportKey.currentState?._refreshIfStale();
-                      if (!v &&
-                          !_elapsed.isRunning &&
-                          !_loading &&
-                          _error == null) {
-                        unawaited(_load());
-                      }
                       _received.value = v;
+                      if (v && !_receivedDirty) {
+                        _passportKey.currentState?._refreshIfStale();
+                      } else if (!v &&
+                          !_issuedDirty &&
+                          !_loading &&
+                          _error == null &&
+                          (!_elapsed.isRunning ||
+                              (!_paged &&
+                                  _elapsed.elapsed >=
+                                      const Duration(seconds: 15)))) {
+                        unawaited(_load(quiet: _elapsed.isRunning));
+                      }
+                      _refreshVisible();
                     },
                   ),
             ),
@@ -785,20 +1389,65 @@ class _BadgeHomeState extends State<_BadgeHome> {
         (_error as CommunityPassportException).code == 'identity_required';
     final now = _now;
     final items = _items.where((c) => _matches(c, now)).toList();
-    final drafts = _drafts.entries
-        .where((d) => _state == 'all' && (_chat == null || _chat == d.key))
-        .toList();
+    final drafts =
+        _drafts.entries
+            .where((d) => _state == 'all' && (_chat == null || _chat == d.key))
+            .toList()
+          ..sort((a, b) => b.value.compareTo(a.value));
+    final guide =
+        _inlineGuide &&
+        _state == 'all' &&
+        _error == null &&
+        items.isEmpty &&
+        drafts.isEmpty;
     final header = [
-      if (!verify) _filters(),
+      if (items.isEmpty &&
+          !_loading &&
+          _state == 'all' &&
+          account.name.trim().isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Text(
+            tgText(
+              '当前账号 · ${account.name}',
+              'Current account · ${account.name}',
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTextStyle.footnote(context.colors.textSecondary),
+          ),
+        ),
+      if (!verify && (_state != 'all' || items.isNotEmpty || _cursor != null))
+        _filters(),
+      if (guide)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: _BadgeGuide(
+            key: const ValueKey('badge-first-guide'),
+            onSeen: _rememberGuide,
+            onClose: _foldGuide,
+          ),
+        ),
+
       if (drafts.isNotEmpty) ...[
-        SettingsCard(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text(
+            AppStrings.t('badgeGuideInProgress'),
+            style: AppTextStyle.footnote(
+              context.colors.textSecondary,
+              weight: FontWeight.w600,
+            ),
+          ),
+        ),
+        SettingsCard.rows(
           children: [for (final d in drafts) _draft(d.key, d.value)],
         ),
         const SizedBox(height: 14),
       ],
     ];
     final footer = <Widget>[
-      if (_loading && (items.isEmpty || _cursor != null))
+      if (_loading && !guide && (items.isEmpty || _cursor != null))
         const Padding(
           padding: EdgeInsets.all(24),
           child: Center(child: CupertinoActivityIndicator()),
@@ -821,7 +1470,7 @@ class _BadgeHomeState extends State<_BadgeHome> {
           onPressed: () => _load(more: true),
           child: Text(AppStrings.t('badgeCatalogMore')),
         )
-      else if (items.isEmpty)
+      else if (items.isEmpty && drafts.isEmpty && !guide)
         _CenteredMessage(
           icon: Icons.workspace_premium_outlined,
           message: AppStrings.t(
@@ -832,6 +1481,7 @@ class _BadgeHomeState extends State<_BadgeHome> {
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.builder(
+        controller: _issuedScroll,
         key: ValueKey((_chat, _state)),
         primary: false,
         physics: const AlwaysScrollableScrollPhysics(),
@@ -843,208 +1493,6 @@ class _BadgeHomeState extends State<_BadgeHome> {
           if (row < items.length) return _card(items[row]);
           return footer[row - items.length];
         },
-      ),
-    );
-  }
-}
-
-class _BadgeSteps extends StatelessWidget {
-  const _BadgeSteps({required this.step, required this.subtitle});
-  final int step;
-  final String subtitle;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            for (var i = 0; i < 3; i++)
-              Expanded(
-                child: Container(
-                  height: 4,
-                  margin: const EdgeInsets.symmetric(horizontal: 2),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(2),
-                    color: context.colors.action.withValues(
-                      alpha: i < step ? 1 : 0.16,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Text(
-          '$step / 3   ·   $subtitle',
-          style: AppTextStyle.body(context.colors.textPrimary),
-        ),
-      ],
-    ),
-  );
-}
-
-class _CommunityPicker extends StatefulWidget {
-  const _CommunityPicker({required this.account});
-  final BadgeAccount account;
-  @override
-  State<_CommunityPicker> createState() => _CommunityPickerState();
-}
-
-class _CommunityPickerState extends State<_CommunityPicker> {
-  final _chats = <BadgeCommunity>[];
-  String _filter = '';
-  bool? _channel;
-  bool _loading = true, _failed = false;
-  Timer? _repaint;
-
-  @override
-  void dispose() {
-    _repaint?.cancel();
-    super.dispose();
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_scan());
-  }
-
-  Future<void> _scan() async {
-    setState(() {
-      _loading = true;
-      _failed = false;
-      _chats.clear();
-    });
-    try {
-      await widget.account.verify();
-      await scanBadgeCommunities(
-        widget.account.query,
-        current: () => mounted && widget.account.valid,
-        append: (items) {
-          final first = _chats.isEmpty;
-          _chats.addAll(items);
-          if (first) {
-            setState(() {});
-          } else {
-            _repaint ??= Timer(const Duration(milliseconds: 120), () {
-              _repaint = null;
-              if (mounted) setState(() {});
-            });
-          }
-        },
-      );
-    } catch (_) {
-      _failed = true;
-    } finally {
-      _repaint?.cancel();
-      _repaint = null;
-      if (mounted) {
-        setState(() {
-          _loading = false;
-          _failed = _failed || !widget.account.valid;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final results = _chats.where((c) => c.matches(_filter, _channel)).toList()
-      ..sort((a, b) => a.title.compareTo(b.title));
-    return Scaffold(
-      backgroundColor: opaqueSurfaceColor(context),
-      body: ChatWallpaperLayer(
-        child: Column(
-          children: [
-            NavHeader(title: AppStrings.t('badgeChoose')),
-            Expanded(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 680),
-                  child: ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      _BadgeSteps(step: 1, subtitle: widget.account.name),
-                      TextField(
-                        onChanged: (v) => setState(() => _filter = v),
-                        decoration: InputDecoration(
-                          border: const OutlineInputBorder(),
-                          prefixIcon: const Icon(Icons.search_rounded),
-                          hintText: AppStrings.t('badgeSearch'),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final v in <bool?>[null, true, false])
-                            ChoiceChip(
-                              label: Text(
-                                AppStrings.t(
-                                  v == null
-                                      ? 'badgeAll'
-                                      : v
-                                      ? 'chatFoldersIncludeChannels'
-                                      : 'chatFoldersIncludeGroups',
-                                ),
-                              ),
-                              selected: _channel == v,
-                              onSelected: (_) => setState(() => _channel = v),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      if (_loading) const LinearProgressIndicator(minHeight: 2),
-                      if (_failed)
-                        _CenteredMessage(
-                          icon: Icons.sync_problem,
-                          message: AppStrings.t('badgePartial'),
-                          actionLabel: AppStrings.t('badgeCatalogRetry'),
-                          onAction: _scan,
-                        )
-                      else if (!_loading && results.isEmpty)
-                        _CenteredMessage(
-                          icon: Icons.forum_outlined,
-                          message: AppStrings.t(
-                            _chats.isEmpty ? 'badgeNoOwned' : 'badgeNoMatch',
-                          ),
-                          actionLabel: AppStrings.t('badgeCatalogRetry'),
-                          onAction: _scan,
-                        ),
-                      if (results.isNotEmpty)
-                        SettingsCard(
-                          children: [
-                            for (final c in results)
-                              NavigationRow(
-                                leading: Icon(
-                                  c.channel
-                                      ? Icons.campaign_outlined
-                                      : Icons.groups_rounded,
-                                  color: context.colors.action,
-                                ),
-                                title: Text(
-                                  c.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                subtitle: Text(
-                                  c.username.isEmpty
-                                      ? AppStrings.t('badgePrivate')
-                                      : '@${c.username}',
-                                ),
-                                onTap: () => Navigator.pop(context, c.id),
-                              ),
-                          ],
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

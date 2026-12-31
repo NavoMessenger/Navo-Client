@@ -251,18 +251,30 @@ class ResourceApi {
     String? clientId,
     String? accessToken,
     Duration timeout = const Duration(seconds: 75),
+    Uint8List? attachment,
   }) async {
     if (!isConfigured) throw StateError('backend_not_configured');
     final normalized = path.replaceFirst(RegExp(r'^/+'), '');
+    final metadata = jsonEncode(body);
+    // Length-prefixed JSON keeps the binary outside the base64/JSON heap.
+    Uint8List? payload;
+    if (attachment != null) {
+      final header = utf8.encode(metadata);
+      payload = Uint8List(4 + header.length + attachment.length);
+      ByteData.sublistView(payload).setUint32(0, header.length);
+      payload.setRange(4, 4 + header.length, header);
+      payload.setRange(4 + header.length, payload.length, attachment);
+    }
     final response = await http
         .post(
           _functionUri(normalized),
           headers: {
             ..._headers(clientId: clientId),
+            if (attachment != null) 'Content-Type': 'application/octet-stream',
             if (accessToken != null && accessToken.isNotEmpty)
               'Authorization': 'Bearer $accessToken',
           },
-          body: jsonEncode(body),
+          body: payload ?? metadata,
         )
         .timeout(timeout);
     final decoded = jsonDecode(response.body);

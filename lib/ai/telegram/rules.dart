@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:Kelivo/navo/ai_device_check.dart';
 import 'package:provider/provider.dart';
 import '../../app/navo_router.dart';
 import '../../summary/summary_controller.dart';
@@ -8,6 +10,7 @@ import '../smart_reply/smart_reply_controller.dart';
 import 'settings.dart';
 import 'preferences.dart';
 import 'reply_editor.dart';
+import 'runtime.dart';
 
 String modeLabel(SmartReplyBehavior v) => switch (v) {
   SmartReplyBehavior.off => tgText('手动', 'Manual'),
@@ -15,8 +18,33 @@ String modeLabel(SmartReplyBehavior v) => switch (v) {
   SmartReplyBehavior.fixed => tgText('固定回复', 'Fixed reply'),
   SmartReplyBehavior.auto => tgText('自动发送', 'Auto-send'),
 };
-String? _replyNotice(SmartReplyController smart, int chat) {
+String? smartReplyNotice(SmartReplyController smart, int chat) {
   return switch (smart.issueFor(chat)) {
+    'fixed_cooldown' => tgText(
+      '上条消息在固定回复的 10 分钟间隔内，已跳过。',
+      'The last message was skipped during the 10-minute fixed reply interval.',
+    ),
+    'cooldown' => tgText(
+      '上条消息在 45 秒回复间隔内，已跳过。',
+      'The last message was skipped during the 45-second reply interval.',
+    ),
+    'protected' => tgText(
+      '本群开启了内容保护，已跳过自动回复。',
+      'Automatic replies are unavailable in protected chats.',
+    ),
+    'busy' => tgText(
+      '有其他回复正在处理，已跳过上条消息。',
+      'Skipped the last message while other replies were in progress.',
+    ),
+    null when smart.suggestionsFor(chat).isNotEmpty => tgText(
+      '已生成建议，可在原消息所在的聊天或话题中点「使用此稿」。',
+      'A suggestion is ready. Use it in the original chat or topic.',
+    ),
+    null when chat < 0 && smart.behaviorFor(chat) != SmartReplyBehavior.off =>
+      tgText(
+        '等待新消息。群里仅处理其他成员 @ 你或直接回复你的消息。',
+        'Waiting for a new mention or a direct reply to your message.',
+      ),
     null => null,
     'checking' => tgText('正在检查新消息…', 'Checking the new message…'),
     'generating' => tgText('正在生成回复…', 'Generating a reply…'),
@@ -29,6 +57,18 @@ String? _replyNotice(SmartReplyController smart, int chat) {
       '上条消息已变化或不可复制。',
       'The last message changed or cannot be copied.',
     ),
+    'timeout' => tgText(
+      '回复模型超时，已停止本次生成。',
+      'The reply model timed out. Generation stopped.',
+    ),
+    'empty' => tgText(
+      '模型未返回回复文字，请检查回复模型。',
+      'No reply text was returned. Check your reply model.',
+    ),
+    'network' => tgText(
+      '连接回复模型失败，请检查网络。',
+      'Could not reach the reply model. Check your connection.',
+    ),
     'device' => tgText(
       '上次未能确认执行设备，请重新选择回复方式。',
       'Could not confirm the reply device. Select a reply mode again.',
@@ -37,9 +77,13 @@ String? _replyNotice(SmartReplyController smart, int chat) {
       '上次发送失败，请检查网络和发言权限。',
       'Last send failed. Check your connection and posting permissions.',
     ),
-    'auth' || 'model_not_found' || 'not_configured' => tgText(
-      '上次调用失败，请检查个人账号和回复模型。',
-      'Check the account and reply model before retrying.',
+    'model_not_found' || 'not_configured' => tgText(
+      '原回复模型已不可用，请重新选择。',
+      'Your previous reply model is unavailable. Choose a model.',
+    ),
+    'auth' => tgText(
+      '上次调用失败，请检查 API 凭据或登录状态。',
+      'Check your API credentials or sign-in status.',
     ),
     'quota' || 'rate_limited' => tgText(
       '上次调用受限，请检查个人额度或稍后再试。',
@@ -52,9 +96,120 @@ String? _replyNotice(SmartReplyController smart, int chat) {
   };
 }
 
+bool replyNeedsModel(String? issue) =>
+    issue == 'model_not_found' || issue == 'not_configured';
+
+/// Resolve a saved model against the live subscription list, including the
+/// login session. Never silently use a different account or a paid API key.
+Future<bool> ensureReplyModel(BuildContext context) async {
+  final owner = context.read<SummaryController>();
+  final generation = owner.generation;
+  final slot = owner.accountScope.revision;
+  bool sameAccount() =>
+      context.mounted &&
+      owner.generation == generation &&
+      owner.accountScope.revision == slot;
+  if (!owner.isConfigured) {
+    return prepareOwnWriting(
+      context,
+      owner,
+      sameAccount,
+      task: TelegramTask.reply,
+    );
+  }
+  final revision = owner.telegram.revision;
+  bool current() =>
+      sameAccount() &&
+      owner.telegram.revision == revision &&
+      owner.isConfigured;
+  if (!current()) return false;
+  try {
+    final list = await TelegramRuntime.load(owner);
+    if (!current()) return false;
+    final saved = owner.telegram.model(TelegramTask.reply);
+    if (saved != null && list.any(saved.matches)) return true;
+    if (list.isEmpty) {
+      if (context.mounted) await configureAiModels(context);
+      return false;
+    }
+    final options = [
+      ...list.where((m) => m.provider == saved?.provider && m.id == saved?.id),
+      ...list.where((m) => m.provider != saved?.provider || m.id != saved?.id),
+    ];
+    final isDefault = owner.telegram.overrideFor(TelegramTask.reply) == null;
+    final choice = await showGlassSheet<TaskModel>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => ListView(
+        shrinkWrap: true,
+        children: [
+          ListTile(
+            title: Text(
+              isDefault
+                  ? tgText(
+                      '重新选择 Telegram 默认模型',
+                      'Choose a new Telegram default',
+                    )
+                  : tgText('重新选择回复模型', 'Choose a new reply model'),
+            ),
+            subtitle: Text(
+              tgText(
+                '已开启的自动建议将使用所选模型处理新消息。自动发送需重新开启。更换账号后需重新选择资料。',
+                'Existing suggestions will use this model for new messages. Re-enable automatic sending separately. Select documents again after an account change.',
+              ),
+            ),
+          ),
+          for (final model in options)
+            ListTile(
+              title: Text(model.id),
+              subtitle: Text(model.label),
+              onTap: () => Navigator.pop(ctx, model),
+            ),
+        ],
+      ),
+    );
+    if (choice == null || !current()) return false;
+    final fresh = await TelegramRuntime.load(owner);
+    if (!current() || !fresh.any(choice.matches)) return false;
+    await owner.telegram.repairReplyModel(choice);
+    return context.mounted &&
+        owner.accountScope.revision == slot &&
+        owner.generation == generation &&
+        owner.isConfigured &&
+        owner.telegram.model(TelegramTask.reply)?.matches(choice) == true;
+  } catch (_) {
+    if (current())
+      showToast(
+        context,
+        tgText('无法载入模型，请稍后重试。', 'Could not load models. Try again later.'),
+      );
+    return false;
+  }
+}
+
+Future<void> reconnectReplyModel(BuildContext context, int chat) async {
+  final smart = context.read<SmartReplyController>();
+  if (!await ensureReplyModel(context) || !context.mounted) return;
+  if (replyNeedsModel(smart.issueFor(chat))) smart.dismissIssue(chat);
+  showToast(
+    context,
+    smart.behaviorFor(chat) == SmartReplyBehavior.suggest
+        ? tgText(
+            '模型已连接，下一条新消息将生成建议。',
+            'Model connected. Suggestions resume with the next message.',
+          )
+        : tgText(
+            '模型已连接，请重新选择回复方式。',
+            'Model connected. Select a reply mode again.',
+          ),
+  );
+}
+
 Future<void> chooseReplyMode(BuildContext context, int chat) async {
   final s = context.read<SummaryController>();
   final smart = context.read<SmartReplyController>();
+  if (chat < 0) aiStep(AiStep.settingsOpened);
   final gen = s.generation;
   bool current() => context.mounted && gen == s.generation;
   final selected = smart.documentsFor(chat);
@@ -78,10 +233,19 @@ Future<void> chooseReplyMode(BuildContext context, int chat) async {
                 style: Theme.of(ctx).textTheme.titleMedium,
               ),
             ),
-            if (_replyNotice(smart, chat) case final notice?)
+            if (smartReplyNotice(smart, chat) case final notice?)
               ListTile(
                 leading: const Icon(Icons.info_outline),
                 title: Text(notice),
+                trailing: replyNeedsModel(smart.issueFor(chat))
+                    ? TextButton(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          unawaited(reconnectReplyModel(context, chat));
+                        },
+                        child: Text(tgText('选择模型', 'Choose model')),
+                      )
+                    : null,
               ),
             for (final v in SmartReplyBehavior.values)
               ListTile(
@@ -162,7 +326,19 @@ Future<void> chooseReplyMode(BuildContext context, int chat) async {
       return;
     text = edited;
   }
-  if (!fixed && !await prepareOwnWriting(context, s, current)) return;
+  if (!fixed &&
+      !s.isConfigured &&
+      !await prepareOwnWriting(context, s, current, task: TelegramTask.reply))
+    return;
+  if (!fixed && current() && s.integrated) {
+    final before = s.telegram.model(TelegramTask.reply);
+    if (!await ensureReplyModel(context) || !current()) return;
+    final next = s.telegram.model(TelegramTask.reply);
+    if (before?.identity != next?.identity ||
+        before?.provider != next?.provider) {
+      selected.clear();
+    }
+  }
   if (!current()) return;
   if (choice == SmartReplyBehavior.suggest) {
     await smart.setBehavior(chat, choice, documents: selected);

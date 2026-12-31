@@ -3,19 +3,12 @@
 const communityPassportV3FallbackMessages = <String, String>{
   "badgeDeviceRegistrationFailed":
       "Device verification could not finish. Check your connection and try again.",
-  "badgeDeviceRestricted":
-      "Badge generation is restricted on this device. Please contact support.",
-  "badgeCommunityImageUpload": "Upload image or icon",
-  "badgeCommunityImageReplace": "Replace image",
+  'badgeCommunityImageReplace': "Replace artwork",
   "badgeCommunityImageRemove": "Remove image",
   "badgeCommunityImagePreview": "Community reference image",
-  "badgeCommunityImageHelp":
-      "Optional: add one image or icon (up to 10 MB). AI will use its visual motifs together with your description.",
   "badgeCommunityImageTooLarge": "Choose an image smaller than 10 MB.",
   "badgeCommunityImageInvalid":
       "This image could not be read. Try a PNG, JPG or WebP image.",
-  "badgeCommunityImageUnsupported":
-      "Image references are temporarily unavailable. Remove the image or try again later.",
   "badgeGrantRevoke": "Withdraw unclaimed award",
   "badgeGrantRevokeConfirm":
       "Withdraw the unclaimed award for {value1}? Accepted badges remain in their collection.",
@@ -37,7 +30,7 @@ const communityPassportV3FallbackMessages = <String, String>{
   "badgeCommunityElementsHelp":
       "Describe a community symbol, mascot or visual motif, such as a silver owl and a book. Generation will also use the community name.",
   "badgeDistributionHelp":
-      "Open claiming requires community membership. Recipient awards can only be claimed by assigned accounts, after the recipient confirms.",
+      "Allow anyone with the link to claim, or restrict claims to the accounts you select.",
   "badgeSendConfirm": "Send the claim card and this caption to {value1}?",
   "badgeSendQueued": "Submitted. Check the chat for delivery status.",
   "badgePublicCaption":
@@ -60,7 +53,7 @@ const communityPassportV3FallbackMessages = <String, String>{
       "Start the next edition with this artwork, theme and purpose, replacing the current draft. Adjust supply and expiry, or generate new artwork.",
   "badgeSeriesReusing": "Using artwork and theme from “{value1}”",
   "badgeSeriesUnavailable":
-      "Choose one of your own badges from this community to start the next edition.",
+      "Choose another badge you issued.",
   'communityPassportAiGenerateHelp':
       'One emblem, one mascot and one abstract symbol · Generating or refreshing uses 1 free generation',
   'communityPassportAiRegenerate': 'Generate 3 new concepts',

@@ -22,7 +22,6 @@ import '../../../desktop/desktop_context_menu.dart' show DesktopContextMenuItem;
 import '../../../desktop/model_spec_edit_dialog.dart';
 import 'creation_picker.dart';
 import 'creation_ratio_grid.dart';
-import '../../../desktop/desktop_settings_navigation_bus.dart';
 import '../../../icons/lucide_adapter.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/ios_tactile.dart';
@@ -34,9 +33,8 @@ import '../../../theme/app_semantic_colors.dart';
 import '../../../utils/sandbox_path_resolver.dart';
 import '../../chat/pages/image_viewer_page.dart';
 import '../../home/widgets/model_icon.dart';
-import '../../model/pages/default_model_page.dart';
+import '../../model/widgets/creation_default_models.dart';
 import '../../model/pages/model_spec_edit_page.dart';
-import '../../settings/widgets/settings_search_target.dart';
 import '../providers/media_creation_controller.dart';
 import 'creation_advanced_options.dart';
 import 'creation_controls.dart';
@@ -241,28 +239,7 @@ class _CreationComposerState extends State<CreationComposer> {
     if (original.trim().isEmpty) return;
     final selected = resolvePromptEnhancementModel(media.settings);
     if (selected == null) {
-      showAppSnackBar(
-        context,
-        type: NotificationType.warning,
-        message: l10n.creationEnhanceNeedsModel,
-        duration: const Duration(seconds: 6),
-        actionLabel: l10n.creationDefaultEnhance,
-        onAction: () {
-          if (!mounted) return;
-          if (widget.desktop) {
-            DesktopSettingsNavigationBus.instance.openDefaultModel();
-          } else {
-            Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => SettingsSearchTarget(
-                  label: l10n.creationDefaultEnhance,
-                  child: const DefaultModelPage(),
-                ),
-              ),
-            );
-          }
-        },
-      );
+      await pickCreationDefaultModel(context, CreationModelSlot.promptEnhance);
       return;
     }
     if (!widget.desktop) _focus.unfocus();

@@ -11,17 +11,6 @@ import 'community_passport_api.dart';
 String badgePurposeLabel(CommunityBadgePurpose purpose) =>
     AppStrings.t('badgePurpose_${purpose.name}');
 
-({String title, String tagline, String brief}) badgePurposeTemplate(
-  CommunityBadgePurpose purpose,
-  String community,
-) => (
-  title: badgePurposeLabel(purpose),
-  tagline: AppStrings.t('badgePurposeTagline_${purpose.name}'),
-  brief: AppStrings.t('badgePurposeBrief_${purpose.name}', {
-    'value1': community,
-  }),
-);
-
 /// Keep the share URL intact; Telegram captions have a bounded UTF-16 length.
 String badgeDistributionCaption(
   CommunityBadgeCampaign campaign, {
@@ -32,21 +21,14 @@ String badgeDistributionCaption(
 }) {
   final link = personalUrl ?? campaign.claimUrl;
   final title = campaign.badgeTitle.replaceAll(RegExp(r'[\r\n]'), ' ');
-  final community = campaign.chatTitle.replaceAll(RegExp(r'[\r\n]'), ' ');
-  final body = serial != null
-      ? AppStrings.t('badgePersonalCaption', {
-          'value1': community,
-          'value2': title,
-          'value3': serial.toString().padLeft(4, '0'),
-        })
-      : AppStrings.t(
-          campaign.isTargeted
-              ? 'badgeTargetedCaption'
-              : fromCollector
-              ? 'badgeCollectorInviteCaption'
-              : 'badgePublicCaption',
-          {'value1': community, 'value2': title},
-        );
+  final body = [
+    title,
+    if (serial != null) '#${serial.toString().padLeft(4, '0')}',
+    if (campaign.isTargeted)
+      AppStrings.t('badgeTargetedNotice')
+    else if (campaign.isAvailable)
+      AppStrings.t('badgeNoJoin'),
+  ].join(' · ');
   final introduction = campaign.tagline.trim();
   final text = [
     body,

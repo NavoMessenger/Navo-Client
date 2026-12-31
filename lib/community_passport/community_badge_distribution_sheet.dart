@@ -15,8 +15,10 @@ import '../tdlib/td_client.dart';
 import '../tdlib/td_models.dart';
 import 'badge_account.dart';
 import 'badge_ton.dart';
+import 'badge_motion_export.dart';
 import 'community_badge_actions.dart';
 import 'community_badge_card.dart';
+import 'community_badge_claim_actions.dart';
 import 'community_badge_engagement.dart';
 import 'community_badge_models.dart';
 import 'community_passport_api.dart';
@@ -28,7 +30,10 @@ Future<void> showCommunityBadgeDistribution(
   required int ownerId,
   required VoidCallback onNextEdition,
   required VoidCallback onMetrics,
+  VoidCallback? onMotion,
+  VoidCallback? onEdit,
   VoidCallback? onEnableNft,
+  VoidCallback? onPricing,
   bool justPublished = false,
 }) => showGlassSheet<void>(
   context: context,
@@ -39,7 +44,10 @@ Future<void> showCommunityBadgeDistribution(
     ownerId: ownerId,
     onNextEdition: onNextEdition,
     onMetrics: onMetrics,
+    onMotion: onMotion,
+    onEdit: onEdit,
     onEnableNft: onEnableNft,
+    onPricing: onPricing,
     justPublished: justPublished,
   ),
 );
@@ -52,14 +60,18 @@ class _DistributionSheet extends StatefulWidget {
     required this.ownerId,
     required this.onNextEdition,
     required this.onMetrics,
+    required this.onMotion,
+    required this.onEdit,
     required this.onEnableNft,
+    required this.onPricing,
     required this.justPublished,
   });
   final CommunityBadgeCampaign campaign;
   final int ownerId;
   final VoidCallback onNextEdition;
   final VoidCallback onMetrics;
-  final VoidCallback? onEnableNft;
+  final VoidCallback? onMotion, onEdit;
+  final VoidCallback? onEnableNft, onPricing;
   final bool justPublished;
   @override
   State<_DistributionSheet> createState() => _DistributionSheetState();
@@ -76,6 +88,7 @@ class _DistributionSheetState extends State<_DistributionSheet> {
   StreamSubscription<int>? _accounts;
   bool _active = true;
   bool _busy = false;
+  bool _movie = false;
   bool _editingCaption = false;
   bool _loading = false;
   int _listRevision = 0;
@@ -106,14 +119,6 @@ class _DistributionSheetState extends State<_DistributionSheet> {
     final me = await td.queryTo({'@type': 'getMe'}, _client);
     if (!_current || me.int64('id') != widget.ownerId) {
       throw const CommunityPassportException('account_changed');
-    }
-    final member = await td.queryTo({
-      '@type': 'getChatMember',
-      'chat_id': widget.campaign.chatId,
-      'member_id': {'@type': 'messageSenderUser', 'user_id': widget.ownerId},
-    }, _client);
-    if (!_current || member.obj('status')?.type != 'chatMemberStatusCreator') {
-      throw const CommunityPassportException('owner_required');
     }
   }
 
@@ -303,14 +308,13 @@ class _DistributionSheetState extends State<_DistributionSheet> {
     if (_busy || !_current) return;
     final caption = _captionForDistribution();
     if (caption == null) return;
-    final destination = recipient == null
-        ? widget.campaign.chatTitle
-        : (_names[recipient] ?? '$recipient');
+    if (recipient == null) return;
+    final destination = _names[recipient] ?? '$recipient';
     final yes = await confirmDialog(
       context,
       title:
           (widget.account == null ? '' : '${widget.account!.name} · ') +
-          AppStrings.t('badgeShareCommunity'),
+          AppStrings.t('badgeSendDirect'),
       message:
           '${AppStrings.t('badgeSendConfirm', {'value1': destination})}\n\n$caption',
     );
@@ -318,15 +322,12 @@ class _DistributionSheetState extends State<_DistributionSheet> {
     setState(() => _busy = true);
     try {
       await _verify();
-      var chatId = widget.campaign.chatId;
-      if (recipient != null) {
-        final chat = await TdClient.shared.queryTo({
-          '@type': 'createPrivateChat',
-          'user_id': recipient,
-          'force': false,
-        }, _client);
-        chatId = chat.int64('id') ?? 0;
-      }
+      final chat = await TdClient.shared.queryTo({
+        '@type': 'createPrivateChat',
+        'user_id': recipient,
+        'force': false,
+      }, _client);
+      final chatId = chat.int64('id') ?? 0;
       if (!mounted || !_current || chatId == 0) return;
       if (widget.campaign.artworkUrl.isNotEmpty) {
         Object? loadError;
@@ -343,15 +344,27 @@ class _DistributionSheetState extends State<_DistributionSheet> {
       final bytes = await captureCommunityBadgePng(_cardKey);
       if (bytes == null) throw StateError('encode_failed');
       if (!_current) return;
-      await CommunityBadgeTelegramActions.sendClaimCard(
-        chatId: chatId,
-        account: widget.account,
-        slot: _slot,
-        clientId: _client,
-        userId: widget.ownerId,
-        pngBytes: bytes,
-        caption: caption,
-      );
+      final video = _movie
+          ? await renderBadgeMovie(
+              widget.campaign,
+              portrait: false,
+              current: () => _current,
+            )
+          : null;
+      try {
+        await CommunityBadgeTelegramActions.sendClaimCard(
+          video: video,
+          chatId: chatId,
+          account: widget.account,
+          slot: _slot,
+          clientId: _client,
+          userId: widget.ownerId,
+          pngBytes: bytes,
+          caption: caption,
+        );
+      } finally {
+        await video?.discard();
+      }
       if (!mounted || !_current) return;
       unawaited(
         CommunityPassportApi.recordEvent(widget.campaign.publicToken, 'share'),
@@ -393,6 +406,46 @@ class _DistributionSheetState extends State<_DistributionSheet> {
             const SizedBox(height: 12),
             if (widget.account != null)
               Text('${widget.account!.name} · ${widget.campaign.chatTitle}'),
+            if (widget.onMotion != null)
+              TextButton.icon(
+                icon: const Icon(Icons.auto_awesome_outlined),
+                label: Text(badgeTonText('动画效果', 'Animation')),
+                onPressed: _busy
+                    ? null
+                    : () {
+                        if (!_current) return;
+                        Navigator.pop(context);
+                        widget.onMotion!();
+                      },
+              ),
+            if (widget.onEdit != null)
+              TextButton.icon(
+                icon: const Icon(Icons.edit_outlined),
+                label: Text(AppStrings.t('badgePromoEdit')),
+                onPressed: _busy
+                    ? null
+                    : () {
+                        if (!_current) return;
+                        Navigator.pop(context);
+                        widget.onEdit!();
+                      },
+              ),
+            if (widget.onPricing != null)
+              NavoGlassButton(
+                onPressed: _busy
+                    ? null
+                    : () {
+                        if (!_current) return;
+                        Navigator.pop(context);
+                        widget.onPricing!();
+                      },
+                child: Text(
+                  badgeTonText(
+                    '定价管理 · TON 测试网',
+                    'Manage pricing · TON testnet',
+                  ),
+                ),
+              ),
             if (widget.onEnableNft != null) ...[
               const SizedBox(height: 12),
               BadgeNftActivationButton(
@@ -407,47 +460,69 @@ class _DistributionSheetState extends State<_DistributionSheet> {
               ),
               const SizedBox(height: 8),
             ],
-            if (!widget.campaign.isTargeted && widget.campaign.isAvailable) ...[
+            if (widget.campaign.isAvailable) ...[
               Text(
-                AppStrings.t('badgeDistributionShareHelp', {
-                  'value1': widget.campaign.chatTitle,
-                }),
+                widget.campaign.isTargeted
+                    ? AppStrings.t('badgeTargetedNotice')
+                    : AppStrings.t('badgeNoJoin'),
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: 12),
-              NavoGlassButton(
-                onPressed: _busy ? null : _shareClaimLink,
-                prominent: true,
-                icon: const Icon(NavoGlyph.share),
-                label: AppStrings.t('badgeShareClaimInvite'),
-              ),
-              const SizedBox(height: 8),
-              NavoGlassButton(
-                onPressed: _busy
-                    ? null
-                    : () async {
-                        await Clipboard.setData(
-                          ClipboardData(text: widget.campaign.claimUrl),
-                        );
-                        if (!context.mounted || !_current) return;
-                        unawaited(
-                          CommunityPassportApi.recordEvent(
-                            widget.campaign.publicToken,
-                            'share',
-                          ),
-                        );
-                        showToast(
-                          context,
-                          AppStringKeys.communityPassportLinkCopied,
-                        );
-                      },
-                icon: const Icon(NavoGlyph.link),
-                label: AppStrings.t('badgeCopyClaimLink'),
+              BadgeShareActions(
+                campaign: widget.campaign,
+                account: widget.account,
+                onShare: _busy ? null : _shareClaimLink,
+                disabled: _busy,
               ),
               const SizedBox(height: 8),
             ],
+            if (badgeHasMovie(widget.campaign.artworkUrl))
+              Wrap(
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final portrait in [false, true])
+                    TextButton.icon(
+                      icon: Icon(
+                        portrait
+                            ? Icons.stay_current_portrait
+                            : Icons.movie_outlined,
+                      ),
+                      label: Text(
+                        portrait
+                            ? badgeTonText('动态海报', 'Video poster')
+                            : badgeTonText('分享视频', 'Share video'),
+                      ),
+                      onPressed: _busy
+                          ? null
+                          : () async {
+                              if (!_current) return;
+                              setState(() => _busy = true);
+                              try {
+                                await shareBadgeMovie(
+                                  context,
+                                  widget.campaign,
+                                  null,
+                                  portrait,
+                                  () => _current,
+                                );
+                              } catch (e) {
+                                if (_current) showToast(context, _message(e));
+                              } finally {
+                                if (mounted) setState(() => _busy = false);
+                              }
+                            },
+                    ),
+                ],
+              ),
             if (widget.campaign.isTargeted) ...[
-              Text(AppStrings.t('badgeTargetedNotice')),
+              if (badgeHasMovie(widget.campaign.artworkUrl))
+                SwitchListTile(
+                  title: Text(badgeTonText('发送动态视频', 'Send as video')),
+                  value: _movie,
+                  onChanged: _busy ? null : (v) => setState(() => _movie = v),
+                ),
+              if (!widget.campaign.isAvailable)
+                Text(AppStrings.t('badgeTargetedNotice')),
               const SizedBox(height: 8),
               Text(AppStrings.t('badgeGrantHelp')),
               const SizedBox(height: 12),
@@ -472,12 +547,6 @@ class _DistributionSheetState extends State<_DistributionSheet> {
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            NavoGlassButton(
-              onPressed: _busy ? null : _send,
-              icon: const Icon(NavoGlyph.paperPlane),
-              label: AppStrings.t('badgeShareCommunity'),
             ),
             const SizedBox(height: 12),
             TextButton(

@@ -1,9 +1,12 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../app/navo_router.dart';
+import '../chat/chat_picker_view.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/navo_feedback.dart';
@@ -14,16 +17,19 @@ import '../l10n/app_localizations.dart';
 import '../resource/owner_binding_sheet.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
+import '../tdlib/td_models.dart' show ChatSummary;
 import '../theme/app_theme.dart';
 import 'badge_account.dart';
 import 'badge_ton.dart';
+import 'badge_motion_export.dart';
 import 'community_badge_actions.dart';
 import 'community_badge_card.dart';
 import 'community_badge_engagement.dart';
 import 'community_badge_models.dart';
-import 'community_badge_navigation.dart';
 import 'community_badge_wear.dart';
 import 'community_passport_api.dart';
+
+part 'badge_wear_share.dart';
 
 class CommunityBadgePostClaimActions extends StatefulWidget {
   final BadgeAccount? account;
@@ -48,14 +54,9 @@ class CommunityBadgePostClaimActions extends StatefulWidget {
 
 class _CommunityBadgePostClaimActionsState
     extends State<CommunityBadgePostClaimActions> {
-  final _cardKey = GlobalKey();
   bool _collected = false;
-  bool _story = true;
-  bool _bio = true;
   bool _wearing = false;
   bool _worn = false;
-  String? _storyStatus;
-  String? _bioStatus;
 
   bool get _current =>
       badgeAccountCurrent(widget.account, widget.slot, widget.clientId);
@@ -66,14 +67,12 @@ class _CommunityBadgePostClaimActionsState
       showToast(context, AppStringKeys.communityPassportAccountChanged);
       return;
     }
-    final story = _story;
-    final bio = _bio;
     setState(() => _wearing = true);
     Future<void> equip() => CommunityPassportApi.equipCommunityBadge(
       tgUserId: widget.userId,
       claimId: widget.claim.id,
-      scope: CommunityBadgeWearScope.chat,
-      scopeChatId: widget.claim.campaign.chatId,
+      scope: CommunityBadgeWearScope.featured,
+      scopeChatId: 0,
     );
     try {
       try {
@@ -92,18 +91,14 @@ class _CommunityBadgePostClaimActionsState
         widget.account?.slot,
       );
       if (!mounted) return;
-      setState(() {
-        _worn = true;
-        if (story) {
-          _storyStatus = AppStringKeys.communityPassportStoryPublishing;
-        }
-        if (bio) _bioStatus = 'badgeBioPublishing';
-      });
-      showToast(context, AppStringKeys.communityPassportWearDone);
-      await Future.wait<void>([
-        if (story) _publishStory(),
-        if (bio) _publishBio(),
-      ]);
+      setState(() => _worn = true);
+      await BadgeWearShareSession(
+        claim: widget.claim,
+        account: widget.account,
+        slot: widget.slot,
+        clientId: widget.clientId,
+        userId: widget.userId,
+      ).show(context);
     } on CommunityPassportException catch (error) {
       if (mounted && _current) {
         showToast(
@@ -122,80 +117,13 @@ class _CommunityBadgePostClaimActionsState
     }
   }
 
-  Future<void> _publishStory() async {
-    var status = AppStringKeys.communityPassportStoryPublished;
-    try {
-      final bytes = await _captureStoryCard(_cardKey);
-      if (!mounted || !_current) return;
-      if (bytes == null) {
-        throw const CommunityPassportException('encode_failed');
-      }
-      final maxLength = await CommunityBadgeTelegramActions.optionLimit(
-        'story_caption_length_max',
-        200,
-        clientId: widget.clientId,
-      );
-      final privacy = await CommunityBadgeTelegramActions.loadStoryPrivacy(
-        widget.userId,
-      );
-      final claim = widget.claim;
-      final link = claim.campaign.isTargeted
-          ? claim.proofUrl
-          : claim.campaign.claimUrl;
-      await CommunityBadgeTelegramActions.publishCommunityBadgeStory(
-        pngBytes: bytes,
-        caption: buildCommunityBadgeStoryCaption(
-          claim,
-          maxLength,
-          linkOverride: link,
-        ),
-        privacy: privacy,
-        link: link,
-        account: widget.account,
-        slot: widget.slot,
-        clientId: widget.clientId,
-      );
-    } on CommunityPassportException catch (error) {
-      final key = _storyErrorKey(error.code);
-      status = key == AppStringKeys.communityPassportActionFailed
-          ? 'badgeStoryPublishFailed'
-          : key;
-    } catch (_) {
-      status = 'badgeStoryPublishFailed';
-    }
-    if (mounted && _current) setState(() => _storyStatus = status);
-  }
-
-  Future<void> _publishBio() async {
-    var status = 'badgeBioPublished';
-    try {
-      await CommunityBadgeTelegramActions.appendCommunityBadgeToBio(
-        claim: widget.claim,
-        userId: widget.userId,
-        account: widget.account,
-        slot: widget.slot,
-        clientId: widget.clientId,
-      );
-    } on CommunityPassportException catch (error) {
-      status = error.code == 'bio_no_space'
-          ? 'badgeBioNoSpace'
-          : 'badgeBioPublishFailed';
-    } catch (_) {
-      status = 'badgeBioPublishFailed';
-    }
-    if (mounted && _current) setState(() => _bioStatus = status);
-  }
-
   @override
   Widget build(BuildContext context) {
     final editable = !_wearing && !_worn;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_story)
-          _storyCardPreview(claim: widget.claim, cardKey: _cardKey, height: 220)
-        else
-          CommunityBadgeClaimCompactCard(claim: widget.claim),
+        CommunityBadgeClaimCompactCard(claim: widget.claim),
         const SizedBox(height: 12),
         Text(
           AppStrings.t(AppStringKeys.communityPassportClaimedSuccess, {
@@ -227,37 +155,29 @@ class _CommunityBadgePostClaimActionsState
                 if (_current) setState(() => _collected = true);
               },
             ),
-        CheckboxListTile(
-          value: _story,
-          onChanged: editable
-              ? (value) => setState(() => _story = value!)
-              : null,
-          title: Text(AppStrings.t(AppStringKeys.communityPassportStoryAction)),
-          subtitle: Text(AppStrings.t(_storyStatus ?? 'badgeStoryPrivacyHint')),
-          controlAffinity: ListTileControlAffinity.leading,
-          contentPadding: EdgeInsets.zero,
-        ),
-        CheckboxListTile(
-          value: _bio,
-          onChanged: editable ? (value) => setState(() => _bio = value!) : null,
-          title: Text(AppStrings.t('badgeBioAction')),
-          subtitle: Text(AppStrings.t(_bioStatus ?? 'badgeBioPreserveHint')),
-          controlAffinity: ListTileControlAffinity.leading,
-          contentPadding: EdgeInsets.zero,
-        ),
         const SizedBox(height: 8),
-        NavoGlassButton(
-          onPressed: editable ? _wear : null,
-          prominent: true,
-          height: 50,
-          icon: Icon(_worn ? NavoGlyph.check : Icons.workspace_premium_rounded),
-          label: AppStrings.t(
-            _worn
-                ? AppStringKeys.communityPassportWearDone
-                : _wearing
-                ? AppStringKeys.communityPassportWearing
-                : AppStringKeys.communityPassportWearAction,
+        BadgeWearControl(
+          claim: widget.claim,
+          child: NavoGlassButton(
+            onPressed: editable ? _wear : null,
+            prominent: true,
+            height: 50,
+            icon: Icon(
+              _worn ? NavoGlyph.check : Icons.workspace_premium_rounded,
+            ),
+            label: AppStrings.t(
+              _worn
+                  ? AppStringKeys.communityPassportWearDone
+                  : _wearing
+                  ? AppStringKeys.communityPassportWearing
+                  : AppStringKeys.communityPassportWearAction,
+            ),
           ),
+        ),
+        BadgeShareActions(
+          campaign: widget.claim.campaign,
+          claim: widget.claim,
+          account: widget.account,
         ),
       ],
     );
@@ -265,7 +185,8 @@ class _CommunityBadgePostClaimActionsState
 }
 
 Widget _storyCardPreview({
-  required CommunityBadgeClaim claim,
+  CommunityBadgeClaim? claim,
+  CommunityBadgeCampaign? campaign,
   required GlobalKey cardKey,
   required double height,
 }) => SizedBox(
@@ -277,7 +198,9 @@ Widget _storyCardPreview({
         child: SizedBox(
           width: 360,
           height: 640,
-          child: CommunityBadgeStoryCard(claim: claim),
+          child: claim != null
+              ? CommunityBadgeStoryCard(claim: claim)
+              : CommunityBadgeStoryCard.issue(issue: campaign!),
         ),
       ),
     ),
@@ -522,28 +445,14 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
       final alreadyFeatured = featuredSlots.any(
         (slot) => slot.matches(widget.claim),
       );
-      final featured = await _showWearConfirmation(
-        context,
-        widget.claim,
-        initiallyFeatured: alreadyFeatured || featuredSlots.length < 5,
-      );
-      if (featured == null || !mounted) return;
-      if (!badgeAccountCurrent(widget.account, _slot, _clientId)) {
-        showToast(context, AppStringKeys.communityPassportAccountChanged);
-        return;
-      }
-      if (featured && !alreadyFeatured && featuredSlots.length >= 5) {
+      if (!alreadyFeatured && featuredSlots.length >= 5) {
         showToast(context, AppStringKeys.communityPassportWearLimit);
         return;
       }
-      await CommunityPassportApi.equipCommunityBadge(
-        tgUserId: userId,
-        claimId: widget.claim.id,
-        scope: CommunityBadgeWearScope.chat,
-        scopeChatId: widget.claim.campaign.chatId,
-      );
-      if (featured) {
-        if (!badgeAccountCurrent(widget.account, _slot, _clientId)) return;
+      if (!mounted || !badgeAccountCurrent(widget.account, _slot, _clientId)) {
+        return;
+      }
+      if (!alreadyFeatured) {
         await CommunityPassportApi.equipCommunityBadge(
           tgUserId: userId,
           claimId: widget.claim.id,
@@ -551,28 +460,18 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
           scopeChatId: 0,
         );
       }
-      if (!featured && alreadyFeatured) {
-        for (final slot in featuredSlots.where(
-          (slot) => slot.matches(widget.claim),
-        )) {
-          if (!mounted ||
-              !badgeAccountCurrent(widget.account, _slot, _clientId)) {
-            return;
-          }
-          await CommunityPassportApi.unequipCommunityBadge(
-            tgUserId: userId,
-            scope: CommunityBadgeWearScope.featured,
-            scopeChatId: slot.scopeChatId,
-            campaignId: widget.claim.campaign.id,
-            claimId: widget.claim.id,
-          );
-        }
-      }
       if (!badgeAccountCurrent(widget.account, _slot, _clientId)) return;
       CommunityBadgeWearResolver.shared.invalidateCurrentAccount(
         widget.account?.slot,
       );
-      if (mounted) showToast(context, AppStringKeys.communityPassportWearDone);
+      if (!mounted || alreadyFeatured) return;
+      await BadgeWearShareSession(
+        claim: widget.claim,
+        account: widget.account,
+        slot: _slot,
+        clientId: _clientId,
+        userId: userId,
+      ).show(context);
     } on CommunityPassportException catch (error) {
       if (!mounted) return;
       if (error.code.contains('wear_limit')) {
@@ -612,6 +511,9 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
       );
     }
     final claim = widget.claim;
+    final featured = _wearSlots.any(
+      (slot) => slot.scope == CommunityBadgeWearScope.featured,
+    );
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(18, 10, 18, 22),
@@ -653,7 +555,7 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
                   _ClaimFact(
                     icon: Icons.verified_user_rounded,
                     label: claim.received
-                        ? badgeTonText('获赠 NFT', 'Received NFT')
+                        ? badgeTonText('持有 NFT', 'Owned NFT')
                         : AppStrings.t(
                             AppStringKeys.communityPassportVerifiedMember,
                           ),
@@ -677,37 +579,26 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
             const SizedBox(height: 16),
             if (claim.campaign.tonTestnet)
               BadgeTestnetButton(claim: claim, account: widget.account),
-            if (!claim.campaign.isTargeted && claim.campaign.isAvailable) ...[
-              NavoGlassButton(
-                onPressed: () => shareCommunityBadgeClaimLink(
-                  context,
-                  claim.campaign,
-                  fromCollector: true,
-                ),
-                prominent: true,
-                icon: const Icon(NavoGlyph.share),
-                label: AppStrings.t('badgeInviteToClaim'),
-              ),
-              const SizedBox(height: 10),
-            ],
             BadgeWearControl(
               claim: claim,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  NavoGlassButton(
-                    onPressed: _wearing || _loadingWearState ? null : _wear,
-                    prominent:
-                        claim.campaign.isTargeted ||
-                        !claim.campaign.isAvailable,
-                    height: 50,
-                    icon: const Icon(Icons.workspace_premium_rounded, size: 20),
-                    label: _wearing
-                        ? AppStrings.t(AppStringKeys.communityPassportWearing)
-                        : AppStrings.t(
-                            AppStringKeys.communityPassportWearAction,
-                          ),
-                  ),
+                  if (!featured)
+                    NavoGlassButton(
+                      onPressed: _wearing || _loadingWearState ? null : _wear,
+                      prominent: true,
+                      height: 50,
+                      icon: const Icon(
+                        Icons.workspace_premium_rounded,
+                        size: 20,
+                      ),
+                      label: _wearing
+                          ? AppStrings.t(AppStringKeys.communityPassportWearing)
+                          : AppStrings.t(
+                              AppStringKeys.communityPassportWearAction,
+                            ),
+                    ),
                   if (_loadingWearState)
                     const Padding(
                       padding: EdgeInsets.all(12),
@@ -731,32 +622,11 @@ class _ClaimCelebrationSheetState extends State<_ClaimCelebrationSheet> {
               ),
             ),
             const SizedBox(height: 10),
-            if (!claim.received)
-              _ClaimPropagationActions(account: widget.account, claim: claim),
-            const SizedBox(height: 10),
-            NavoGlassButton(
-              onPressed: () => openCommunityBadgeCommunity(
-                context,
-                claim.campaign,
-                account: widget.account,
-              ),
-              label: AppStrings.t(AppStringKeys.communityPassportOpenCommunity),
+            BadgeShareActions(
+              campaign: claim.campaign,
+              claim: claim,
+              account: widget.account,
             ),
-            const SizedBox(height: 10),
-            NavoGlassButton(
-              onPressed: () => shareTextLink(
-                context,
-                claim.received
-                    ? claim.proofUrl
-                    : badgeDistributionCaption(
-                        claim.campaign,
-                        personalUrl: claim.proofUrl,
-                        serial: claim.serialNumber,
-                      ),
-              ),
-              label: AppStrings.t(AppStringKeys.communityPassportShareMine),
-            ),
-            const SizedBox(height: 10),
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
               child: Text(AppStrings.t(AppStringKeys.communityPassportLater)),
@@ -792,107 +662,175 @@ class _ClaimFact extends StatelessWidget {
   );
 }
 
-class _ClaimPropagationActions extends StatelessWidget {
+class BadgeShareActions extends StatelessWidget {
+  const BadgeShareActions({
+    super.key,
+    required this.campaign,
+    this.claim,
+    this.account,
+    this.onShare,
+    this.disabled = false,
+  });
+  final CommunityBadgeCampaign campaign;
+  final CommunityBadgeClaim? claim;
   final BadgeAccount? account;
-  const _ClaimPropagationActions({this.account, required this.claim});
+  final VoidCallback? onShare;
+  final bool disabled;
 
-  final CommunityBadgeClaim claim;
+  Future<void> _shareChat(BuildContext context) async {
+    final slot = account?.slot ?? TdClient.shared.activeSlot;
+    final client = account?.client ?? TdClient.shared.requestClientId;
+    bool current() =>
+        context.mounted && badgeAccountCurrent(account, slot, client);
+    if (!current()) return;
+    final chat = await NavoRouter.pushPage<ChatSummary>(
+      context,
+      const ChatPickerView(title: AppStringKeys.chatForwardToTitle),
+    );
+    if (chat == null || !context.mounted || !current()) return;
+    final caption = badgeDistributionCaption(
+      campaign,
+      personalUrl: claim?.proofUrl,
+      serial: claim?.serialNumber,
+    );
+    final allowed = await confirmDialog(
+      context,
+      title: chat.title,
+      message: caption,
+      confirmText: AppStrings.t('composerSend'),
+    );
+    if (allowed != true || !current()) return;
+    try {
+      final result = await TdClient.shared.queryTo({
+        '@type': 'sendMessage',
+        'chat_id': chat.id,
+        'input_message_content': {
+          '@type': 'inputMessageText',
+          'text': {'@type': 'formattedText', 'text': caption, 'entities': []},
+        },
+      }, client);
+      if (result.type == 'error') throw StateError('send_failed');
+      if (context.mounted && current()) showToast(context, 'badgeSendQueued');
+    } catch (_) {
+      if (context.mounted && current()) {
+        showToast(context, AppStringKeys.communityPassportShareFailed);
+      }
+    }
+  }
+
+  Future<void> _bio(BuildContext context) async {
+    final slot = account?.slot ?? TdClient.shared.activeSlot;
+    final client = account?.client ?? TdClient.shared.requestClientId;
+    bool current() =>
+        context.mounted && badgeAccountCurrent(account, slot, client);
+    var confirmed = false;
+    try {
+      final me = await badgeAccountMe(account, client);
+      if (!current()) return;
+      await CommunityBadgeTelegramActions.appendCommunityBadgeToBio(
+        campaign: campaign,
+        claim: claim,
+        userId: me.int64('id')!,
+        account: account,
+        slot: slot,
+        clientId: client,
+        confirm: (updated) async {
+          if (!current()) return false;
+          confirmed =
+              await confirmDialog(
+                context,
+                title: AppStrings.t('badgeBioAction'),
+                message: updated,
+                confirmText: AppStrings.t('badgeBioAction'),
+              ) ==
+              true;
+          return confirmed && current();
+        },
+      );
+      if (context.mounted && current() && confirmed) {
+        showToast(context, 'badgeBioPublished');
+      }
+    } catch (e) {
+      if (context.mounted && current()) {
+        showToast(
+          context,
+          e is CommunityPassportException && e.code == 'bio_no_space'
+              ? 'badgeBioNoSpace'
+              : 'badgeBioPublishFailed',
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return NavoGlassButton(
-      onPressed: () =>
-          showCommunityBadgeStorySheet(context, claim, account: account),
-      icon: const Icon(Icons.auto_stories_rounded, size: 19),
-      label: AppStrings.t(AppStringKeys.communityPassportStoryAction),
+    final link = claim?.proofUrl ?? campaign.claimUrl;
+    final personal = claim;
+    final enabled = !disabled && (account?.valid ?? true);
+    Widget action(IconData icon, String key, VoidCallback callback) =>
+        TextButton.icon(
+          onPressed: enabled ? callback : null,
+          icon: Icon(icon, size: 19),
+          label: Text(AppStrings.t(key)),
+        );
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: 6,
+      children: [
+        action(
+          NavoGlyph.paperPlane,
+          'badgeChatShare',
+          () => _shareChat(context),
+        ),
+        action(
+          Icons.auto_stories_rounded,
+          AppStringKeys.communityPassportStoryAction,
+          () {
+            if (personal != null) {
+              unawaited(
+                showCommunityBadgeStorySheet(
+                  context,
+                  personal,
+                  account: account,
+                ),
+              );
+            } else {
+              unawaited(
+                showGlassSheet<void>(
+                  context: context,
+                  scrollMode: OverlayScrollMode.content,
+                  builder: (_) => _CommunityBadgeStorySheet(
+                    account: account,
+                    campaign: campaign,
+                  ),
+                ),
+              );
+            }
+          },
+        ),
+        action(Icons.edit_note_rounded, 'badgeBioAction', () => _bio(context)),
+        action(
+          NavoGlyph.share,
+          'badgeShareMore',
+          onShare ??
+              () => shareTextLink(
+                context,
+                badgeDistributionCaption(
+                  campaign,
+                  personalUrl: link,
+                  serial: personal?.serialNumber,
+                ),
+              ),
+        ),
+        action(NavoGlyph.link, 'badgeCopyLink', () async {
+          await Clipboard.setData(ClipboardData(text: link));
+          if (context.mounted) {
+            showToast(context, AppStringKeys.communityPassportLinkCopied);
+          }
+        }),
+      ],
     );
   }
-}
-
-Future<bool?> _showWearConfirmation(
-  BuildContext context,
-  CommunityBadgeClaim claim, {
-  required bool initiallyFeatured,
-  String? replacementTitle,
-}) {
-  return showGlassSheet<bool>(
-    context: context,
-    builder: (_) => _WearConfirmation(
-      claim: claim,
-      initiallyFeatured: initiallyFeatured,
-      replacementTitle: replacementTitle,
-    ),
-  );
-}
-
-class _WearConfirmation extends StatefulWidget {
-  const _WearConfirmation({
-    required this.claim,
-    required this.initiallyFeatured,
-    this.replacementTitle,
-  });
-  final CommunityBadgeClaim claim;
-  final bool initiallyFeatured;
-  final String? replacementTitle;
-
-  @override
-  State<_WearConfirmation> createState() => _WearConfirmationState();
-}
-
-class _WearConfirmationState extends State<_WearConfirmation> {
-  late bool _featured = widget.initiallyFeatured;
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            AppStrings.t(AppStringKeys.communityPassportWearTitle),
-            style: AppTextStyle.title(
-              context.colors.textPrimary,
-              weight: AppTextWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            AppStrings.t(AppStringKeys.communityPassportWearBody, {
-              'value1': widget.claim.campaign.chatTitle,
-            }),
-            style: AppTextStyle.footnote(context.colors.textSecondary),
-          ),
-          const SizedBox(height: 14),
-          NavoGlassSwitchTile(
-            contentPadding: EdgeInsets.zero,
-            value: _featured,
-            onChanged: (value) => setState(() => _featured = value),
-            title: Text(
-              AppStrings.t(AppStringKeys.communityPassportWearFeatured),
-            ),
-            subtitle: Text(
-              widget.replacementTitle == null
-                  ? AppStrings.t(
-                      AppStringKeys.communityPassportWearFeaturedHint,
-                    )
-                  : AppStrings.t(
-                      AppStringKeys.communityPassportWearFeaturedReplace,
-                      {'value1': widget.replacementTitle},
-                    ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          NavoGlassButton(
-            onPressed: () => Navigator.of(context).pop(_featured),
-            prominent: true,
-            label: AppStrings.t(AppStringKeys.communityPassportWearConfirm),
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 Future<void> showCommunityBadgeStorySheet(
@@ -913,8 +851,9 @@ Future<void> showCommunityBadgeStorySheet(
 
 class _CommunityBadgeStorySheet extends StatefulWidget {
   final BadgeAccount? account;
-  const _CommunityBadgeStorySheet({this.account, required this.claim});
-  final CommunityBadgeClaim claim;
+  const _CommunityBadgeStorySheet({this.account, this.claim, this.campaign});
+  final CommunityBadgeClaim? claim;
+  final CommunityBadgeCampaign? campaign;
 
   @override
   State<_CommunityBadgeStorySheet> createState() =>
@@ -928,6 +867,7 @@ class _CommunityBadgeStorySheetState extends State<_CommunityBadgeStorySheet> {
   int _maxLength = 200;
   int _userId = 0;
   bool _loading = true;
+  bool _movie = false;
   bool _publishing = false;
   CommunityBadgeStoryPrivacy _privacy = CommunityBadgeStoryPrivacy.contacts;
   late final int _slot = (widget.account?.slot ?? TdClient.shared.activeSlot);
@@ -956,7 +896,9 @@ class _CommunityBadgeStorySheetState extends State<_CommunityBadgeStorySheet> {
         clientId: _clientId,
       );
       _privacy = await CommunityBadgeTelegramActions.loadStoryPrivacy(_userId);
-      _caption.text = buildCommunityBadgeStoryCaption(widget.claim, _maxLength);
+      _caption.text = widget.claim == null
+          ? badgeDistributionCaption(widget.campaign!, maxLength: _maxLength)
+          : buildCommunityBadgeStoryCaption(widget.claim!, _maxLength);
     } catch (_) {}
     if (mounted) setState(() => _loading = false);
   }
@@ -974,15 +916,30 @@ class _CommunityBadgeStorySheetState extends State<_CommunityBadgeStorySheet> {
       if (!mounted || !badgeAccountCurrent(widget.account, _slot, _clientId)) {
         return;
       }
-      await CommunityBadgeTelegramActions.publishCommunityBadgeStory(
-        pngBytes: bytes,
-        caption: _caption.text,
-        privacy: _privacy,
-        link: widget.claim.proofUrl,
-        account: widget.account,
-        slot: _slot,
-        clientId: _clientId,
-      );
+      final video = _movie
+          ? await renderBadgeMovie(
+              widget.claim?.campaign ?? widget.campaign!,
+              claim: widget.claim,
+              portrait: true,
+              current: () =>
+                  mounted &&
+                  badgeAccountCurrent(widget.account, _slot, _clientId),
+            )
+          : null;
+      try {
+        await CommunityBadgeTelegramActions.publishCommunityBadgeStory(
+          video: video,
+          pngBytes: bytes,
+          caption: _caption.text,
+          privacy: _privacy,
+          link: widget.claim?.proofUrl ?? widget.campaign!.claimUrl,
+          account: widget.account,
+          slot: _slot,
+          clientId: _clientId,
+        );
+      } finally {
+        await video?.discard();
+      }
       if (!mounted || !badgeAccountCurrent(widget.account, _slot, _clientId)) {
         return;
       }
@@ -1025,7 +982,11 @@ class _CommunityBadgeStorySheetState extends State<_CommunityBadgeStorySheet> {
               children: [
                 Text(
                   (widget.account == null ? '' : '${widget.account!.name} · ') +
-                      AppStrings.t(AppStringKeys.communityPassportStoryTitle),
+                      AppStrings.t(
+                        widget.claim == null
+                            ? AppStringKeys.communityPassportStoryAction
+                            : AppStringKeys.communityPassportStoryTitle,
+                      ),
                   style: AppTextStyle.title(
                     context.colors.textPrimary,
                     weight: AppTextWeight.bold,
@@ -1037,8 +998,19 @@ class _CommunityBadgeStorySheetState extends State<_CommunityBadgeStorySheet> {
                   style: AppTextStyle.footnote(context.colors.textSecondary),
                 ),
                 const SizedBox(height: 14),
+                if (badgeHasMovie(
+                  (widget.claim?.campaign ?? widget.campaign!).artworkUrl,
+                ))
+                  SwitchListTile(
+                    title: Text(badgeTonText('发布动态海报', 'Use video poster')),
+                    value: _movie,
+                    onChanged: _publishing
+                        ? null
+                        : (v) => setState(() => _movie = v),
+                  ),
                 _storyCardPreview(
                   claim: widget.claim,
+                  campaign: widget.campaign,
                   cardKey: _cardKey,
                   height: 300,
                 ),
@@ -1091,19 +1063,19 @@ class _CommunityBadgeStorySheetState extends State<_CommunityBadgeStorySheet> {
             ),
           ),
         );
-
-  String _privacyLabel(CommunityBadgeStoryPrivacy value) => switch (value) {
-    CommunityBadgeStoryPrivacy.everyone => AppStrings.t(
-      AppStringKeys.communityPassportStoryEveryone,
-    ),
-    CommunityBadgeStoryPrivacy.contacts => AppStrings.t(
-      AppStringKeys.communityPassportStoryContacts,
-    ),
-    CommunityBadgeStoryPrivacy.closeFriends => AppStrings.t(
-      AppStringKeys.communityPassportStoryCloseFriends,
-    ),
-  };
 }
+
+String _privacyLabel(CommunityBadgeStoryPrivacy value) => switch (value) {
+  CommunityBadgeStoryPrivacy.everyone => AppStrings.t(
+    AppStringKeys.communityPassportStoryEveryone,
+  ),
+  CommunityBadgeStoryPrivacy.contacts => AppStrings.t(
+    AppStringKeys.communityPassportStoryContacts,
+  ),
+  CommunityBadgeStoryPrivacy.closeFriends => AppStrings.t(
+    AppStringKeys.communityPassportStoryCloseFriends,
+  ),
+};
 
 String _storyErrorKey(String code) => switch (code) {
   'account_changed' => AppStringKeys.communityPassportAccountChanged,

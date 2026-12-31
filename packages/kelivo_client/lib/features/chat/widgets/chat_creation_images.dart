@@ -1,3 +1,4 @@
+import '../../media/widgets/chatgpt_images.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -241,6 +242,10 @@ class _ChatCreationImagesState extends State<ChatCreationImages> {
     MediaCreationController media,
   ) async {
     if (_retrying != null || widget.streaming) return;
+    if (isPlanImageProvider(media.settings, batch.providerId)) {
+      await showChatGptImages(context, prompt: batch.prompt);
+      return;
+    }
     final chat = context.read<ChatService?>();
     if (chat == null) return;
     setState(() => _retrying = batch.id);
@@ -501,7 +506,8 @@ class _ChatCreationImagesState extends State<ChatCreationImages> {
     }
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
-    final message = creationFailureMessage(l10n, creationRequestDetails(batch));
+    final planImage = isPlanImageProvider(media.settings, batch.providerId);
+    final message = planImage ? chatGptImagesLimit(context) : creationFailureMessage(l10n, creationRequestDetails(batch));
     return DecoratedBox(
       decoration: BoxDecoration(
         color: Color.alphaBlend(
@@ -542,11 +548,11 @@ class _ChatCreationImagesState extends State<ChatCreationImages> {
                 CreationAction(
                   small: true,
                   tone: CreationActionTone.tonal,
-                  icon: const Icon(Lucide.RotateCcw, size: 13),
+                  icon: Icon(planImage ? Icons.open_in_new_rounded : Lucide.RotateCcw, size: 13),
                   onPressed: widget.streaming || _retrying != null
                       ? null
                       : () => _retry(batch, media),
-                  child: Text(creationRetryLabel(l10n, batch)),
+                  child: Text(planImage ? chatGptImagesLabel(context) : creationRetryLabel(l10n, batch)),
                 ),
                 if (batch.errorJson != null)
                   CreationAction(

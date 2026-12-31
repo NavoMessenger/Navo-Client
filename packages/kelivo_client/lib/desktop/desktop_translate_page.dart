@@ -1,4 +1,5 @@
 import '../core/models/usage_event.dart';
+import '../core/services/model_spec/model_availability.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -108,12 +109,10 @@ class _DesktopTranslatePageState extends State<DesktopTranslatePage> {
 
     final providerKey = _modelProviderKey;
     final modelId = _modelId;
-    if (providerKey == null || modelId == null) {
-      showAppSnackBar(
-        context,
-        message: l10n.homePagePleaseSetupTranslateModel,
-        type: NotificationType.warning,
-      );
+    if (providerKey == null ||
+        modelId == null ||
+        !canUseChatModel(settings, providerKey, modelId)) {
+      await _pickModel();
       return;
     }
 

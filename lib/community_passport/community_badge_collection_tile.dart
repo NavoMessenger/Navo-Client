@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:navo/components/navo_glass_components.dart';
 
 import '../components/display_image.dart';
 import '../l10n/app_localizations.dart';
+import 'badge_media_view.dart';
 import 'badge_ton.dart';
 import 'community_badge_card.dart';
 import 'community_badge_models.dart';
-import 'package:navo/components/navo_glass_components.dart';
 
 /// Profile images use bounded thumbnails, never full artwork decode sizes.
 class ProfileBadgeImage extends StatelessWidget {
@@ -41,16 +42,20 @@ class ProfileBadgeImage extends StatelessWidget {
           color: colors.surfaceContainerHighest,
           child: url.isEmpty
               ? Center(child: fallback)
-              : DisplayImage.network(
+              : BadgeMediaView(
                   url,
-                  width: size,
-                  height: size,
-                  fit: BoxFit.cover,
-                  frameBuilder: (_, child, frame, synchronous) =>
-                      synchronous || frame != null
-                      ? child
-                      : Center(child: fallback),
-                  errorBuilder: (_, _, _) => Center(child: fallback),
+                  compact: true,
+                  fallback: DisplayImage.network(
+                    url,
+                    width: size,
+                    height: size,
+                    fit: BoxFit.cover,
+                    frameBuilder: (_, child, frame, synchronous) =>
+                        synchronous || frame != null
+                        ? child
+                        : Center(child: fallback),
+                    errorBuilder: (_, _, _) => Center(child: fallback),
+                  ),
                 ),
         ),
       ),
@@ -65,6 +70,8 @@ class ProfileBadgeCollectionTile extends StatelessWidget {
     required this.claim,
     required this.worn,
     required this.onOpen,
+    this.saleLabel,
+    this.onSale,
     this.onManage,
     this.showManage = false,
     this.contextual = false,
@@ -72,6 +79,8 @@ class ProfileBadgeCollectionTile extends StatelessWidget {
   final CommunityBadgeClaim claim;
   final bool worn;
   final VoidCallback onOpen;
+  final VoidCallback? onSale;
+  final String? saleLabel;
   final VoidCallback? onManage;
   final bool showManage;
   final bool contextual;
@@ -80,10 +89,33 @@ class ProfileBadgeCollectionTile extends StatelessWidget {
   Widget build(BuildContext context) => CommunityBadgeCollectionCard(
     campaign: claim.campaign,
     topLabel: '#${claim.serialNumber.toString().padLeft(4, '0')}',
+    subtitle:
+        !claim.campaign.isBound &&
+            claim.campaign.edition == 1 &&
+            !claim.received
+        ? (worn
+              ? AppStrings.t(AppStringKeys.communityPassportFeaturedStatus)
+              : MaterialLocalizations.of(
+                  context,
+                ).formatCompactDate(claim.claimedAt.toLocal()))
+        : null,
+    subtitleSemantics:
+        !claim.campaign.isBound &&
+            claim.campaign.edition == 1 &&
+            !claim.received &&
+            !worn
+        ? AppStrings.t('badgeGuideEarned', {
+            'value1': MaterialLocalizations.of(
+              context,
+            ).formatShortDate(claim.claimedAt.toLocal()),
+          })
+        : null,
     nft: claim.supportsNft ? claim : null,
     checked: worn,
     contextual: contextual,
     onOpen: onOpen,
+    saleLabel: saleLabel,
+    onSale: onSale,
     onManage: onManage,
     showManage: showManage,
   );
@@ -98,19 +130,24 @@ class CommunityBadgeCollectionCard extends StatelessWidget {
     required this.topLabel,
     required this.onOpen,
     this.subtitle,
+    this.subtitleSemantics,
     this.indicatorLabel,
     this.nft,
     this.checked = false,
     this.contextual = false,
+    this.saleLabel,
+    this.onSale,
     this.onManage,
     this.showManage = false,
   });
   final CommunityBadgeCampaign campaign;
   final String topLabel;
   final CommunityBadgeClaim? nft;
-  final String? subtitle, indicatorLabel;
+  final String? subtitle, subtitleSemantics, indicatorLabel;
   final bool checked, contextual, showManage;
   final VoidCallback onOpen;
+  final VoidCallback? onSale;
+  final String? saleLabel;
   final VoidCallback? onManage;
 
   @override
@@ -146,11 +183,11 @@ class CommunityBadgeCollectionCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (nft case final claim?)
+                    if (saleLabel == null && nft != null)
                       ValueListenableBuilder<BadgeNftState?>(
-                        valueListenable: BadgeNftSync.watch(claim),
+                        valueListenable: BadgeNftSync.watch(nft!),
                         builder: (context, live, _) {
-                          final state = live ?? claim.nftState;
+                          final state = live ?? nft!.nftState;
                           if (state == null) return const SizedBox.shrink();
                           return Center(
                             child: FittedBox(
@@ -166,10 +203,10 @@ class CommunityBadgeCollectionCard extends StatelessWidget {
                                     vertical: 2,
                                   ),
                                   child: Text(
-                                    claim.received &&
-                                            claim.held &&
+                                    nft!.received &&
+                                            nft!.held &&
                                             state == BadgeNftState.minted
-                                        ? badgeTonText('获赠 NFT', 'Received NFT')
+                                        ? badgeTonText('持有 NFT', 'Owned NFT')
                                         : badgeNftLabel(state),
                                     maxLines: 1,
                                     style: const TextStyle(
@@ -196,20 +233,48 @@ class CommunityBadgeCollectionCard extends StatelessWidget {
                         color: Colors.white,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle ??
-                          (campaign.edition > 1
-                              ? '${campaign.chatTitle} · ${AppStrings.t('badgeSeriesEdition', {'value1': campaign.edition})}'
-                              : campaign.chatTitle),
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        color: Color(0xCCFFFFFF),
+                    if (saleLabel != null)
+                      SizedBox(
+                        height: 44,
+                        child: TextButton(
+                          key: ValueKey('sell-${nft?.id}'),
+                          onPressed: onSale,
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            backgroundColor: const Color(0x59000000),
+                            minimumSize: const Size(0, 32),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            shape: const StadiumBorder(),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              saleLabel!,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ),
+                      )
+                    else ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle ??
+                            (campaign.edition > 1
+                                ? '${campaign.chatTitle} · ${AppStrings.t('badgeSeriesEdition', {'value1': campaign.edition})}'
+                                : campaign.chatTitle),
+                        semanticsLabel: subtitleSemantics,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          color: Color(0xE6FFFFFF),
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -218,7 +283,7 @@ class CommunityBadgeCollectionCard extends StatelessWidget {
           Positioned(
             top: 6,
             left: 7,
-            right: showManage ? 32 : 7,
+            right: showManage ? 41 : 7,
             child: GestureDetector(
               onTap: onOpen,
               behavior: HitTestBehavior.translucent,
@@ -230,9 +295,9 @@ class CommunityBadgeCollectionCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xDDFFFFFF),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
                       ),
                     ),
                   ),
@@ -267,9 +332,10 @@ class CommunityBadgeCollectionCard extends StatelessWidget {
               top: 0,
               right: 0,
               child: SizedBox(
-                width: 32,
-                height: 32,
+                width: 44,
+                height: 44,
                 child: NavoGlassIconButton(
+                  visualSize: 30,
                   padding: EdgeInsets.zero,
                   tooltip: AppStrings.t(
                     AppStringKeys.communityPassportWearManageTitle,

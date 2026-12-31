@@ -8,7 +8,7 @@ if [[ -n "${NAVO_UI_PREVIEW_DIR:-}" ]]; then
   options+=("--dart-define=NAVO_UI_PREVIEW_DIR=$NAVO_UI_PREVIEW_DIR")
 fi
 flutter test "${options[@]}" \
-  test/{telegram_ai_migration,telegram_direct,telegram_fixed_reply,ai_assistant_view,ai_selection_menu,ai_client,ai_subscription,ai_client_widget,ai_workspace,kelivo_coverage,kelivo_compatibility,kelivo_interaction,kelivo_modules,kelivo_schedule,kelivo_device_contract,kelivo_loopback}_test.dart \
+  test/{telegram_ai_migration,telegram_direct,telegram_fixed_reply,ai_assistant_view,ai_selection_menu,ai_client,ai_subscription,chatgpt_plan_images,ai_client_widget,ai_workspace,kelivo_coverage,kelivo_compatibility,kelivo_interaction,kelivo_modules,kelivo_schedule,kelivo_device_contract,kelivo_loopback}_test.dart \
   test/{navo_router,chat_tools,chat_tools_preview,ai_parse,ai_gateway_resource_contract}_test.dart \
   test/{summary_controller_defaults,summary_quality_regression,summary_share_render}_test.dart \
   test/{chat_history_export,chat_input_glass,chat_input_panel_restore,chat_input_send_permissions,chat_summary_projection}_test.dart \

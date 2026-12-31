@@ -1,3 +1,4 @@
+import Vision
 import Photos
 import WebKit
 import webview_flutter_wkwebview
@@ -272,6 +273,17 @@ class NavoFlutterViewController: FlutterViewController {
   }
 
   private func registerFlutterPluginsAndChannels(_ engineBridge: FlutterImplicitEngineBridge) {
+    FlutterMethodChannel(name: "navo/badge_subject", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+      .setMethodCallHandler { call, reply in
+        guard call.method == "mask", let data = call.arguments as? FlutterStandardTypedData,
+              data.data.count == 320 * 320 * 4 else { reply(FlutterMethodNotImplemented); return }
+        guard #available(iOS 17, *) else { reply(nil); return }
+        let pixels = data.data
+        DispatchQueue.global(qos: .userInitiated).async {
+          let alpha = try? NavoBadgeSubject.mask(pixels)
+          DispatchQueue.main.async { reply(alpha.map { FlutterStandardTypedData(bytes: $0) }) }
+        }
+      }
     guard !didRegisterFlutterPlugins else { return }
     didRegisterFlutterPlugins = true
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
@@ -2656,5 +2668,40 @@ private final class IosOAuthHandler: NSObject, ASWebAuthenticationPresentationCo
       }
     }
     return UIWindow()
+  }
+}
+
+@available(iOS 17, *)
+private enum NavoBadgeSubject {
+  // Input is already oriented. Return only the alpha plane to the local editor.
+  static func mask(_ rgba: Data) throws -> Data? {
+    let side = 320
+    guard let provider = CGDataProvider(data: rgba as CFData),
+          let image = CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32,
+                              bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                              bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                              provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    else { return nil }
+    let request = VNGenerateForegroundInstanceMaskRequest()
+    let handler = VNImageRequestHandler(cgImage: image, options: [:])
+    try handler.perform([request])
+    guard let subject = request.results?.first, !subject.allInstances.isEmpty else { return nil }
+    let mask = try subject.generateScaledMaskForImage(forInstances: subject.allInstances, from: handler)
+    guard CVPixelBufferGetWidth(mask) == side, CVPixelBufferGetHeight(mask) == side,
+          CVPixelBufferLockBaseAddress(mask, .readOnly) == kCVReturnSuccess else { return nil }
+    defer { CVPixelBufferUnlockBaseAddress(mask, .readOnly) }
+    guard let base = CVPixelBufferGetBaseAddress(mask) else { return nil }
+    let format = CVPixelBufferGetPixelFormatType(mask)
+    var result = Data(capacity: side * side)
+    for y in 0..<side {
+      let row = base.advanced(by: y * CVPixelBufferGetBytesPerRow(mask))
+      if format == kCVPixelFormatType_OneComponent8 {
+        result.append(row.assumingMemoryBound(to: UInt8.self), count: side)
+      } else if format == kCVPixelFormatType_OneComponent32Float {
+        let values = row.assumingMemoryBound(to: Float.self)
+        for x in 0..<side { result.append(UInt8(min(255, max(0, values[x] * 255)))) }
+      } else { return nil }
+    }
+    return result
   }
 }

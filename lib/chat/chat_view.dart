@@ -1,3 +1,4 @@
+import 'package:Kelivo/navo/ai_device_check.dart';
 import '../ai/telegram/sources.dart';
 import '../ai/telegram/reply_editor.dart';
 import '../ai/telegram/settings.dart';
@@ -4497,7 +4498,11 @@ class _ChatViewState extends State<ChatView>
     }
     return Column(
       mainAxisSize: MainAxisSize.min,
-      children: [_smartReplySuggestionStrip(), ownerButtons, composer],
+      children: [
+        Builder(builder: _smartReplySuggestionStrip),
+        ownerButtons,
+        composer,
+      ],
     );
   }
 
@@ -4637,51 +4642,91 @@ class _ChatViewState extends State<ChatView>
     );
   }
 
-  Widget _smartReplySuggestionStrip() {
+  Widget _smartReplySuggestionStrip(BuildContext stripContext) {
     if (!_vm.canSendBasicMessages) return const SizedBox.shrink();
     final SmartReplyController smart;
     try {
-      smart = context.watch<SmartReplyController>();
+      smart = stripContext.watch<SmartReplyController>();
     } on ProviderNotFoundException {
       return const SizedBox.shrink();
     }
     if (!smart.enabled ||
         smart.behaviorFor(widget.chatId) != SmartReplyBehavior.suggest ||
-        !(context.watch<SummaryController?>()?.isConfigured ?? false)) {
+        !(stripContext.watch<SummaryController?>()?.isConfigured ?? false)) {
       return const SizedBox.shrink();
     }
     final suggestions = smart.suggestionsFor(widget.chatId);
-    if (suggestions.isEmpty &&
-        smart.generatingFor(widget.chatId) &&
-        !_vm.isThreadMode) {
+    final suggestion = suggestions
+        .where(
+          (s) =>
+              (s.topic ?? 0) == (_vm.messageThreadId ?? 0) ||
+              (!_vm.isThreadMode &&
+                  _vm.messages.any((m) => m.id == s.replyToMessageId)),
+        )
+        .lastOrNull;
+    if (suggestion == null) {
+      final issue = smart.issueFor(widget.chatId);
+      if (suggestions.isNotEmpty) aiStep(AiStep.hiddenTopic);
+      if (issue == null) return const SizedBox.shrink();
+      final waiting = issue == 'checking' || issue == 'generating';
+      if (!waiting &&
+          (widget.chatId >= 0 ||
+              const {
+                'excluded',
+                'busy',
+                'cooldown',
+                'fixed_cooldown',
+              }.contains(issue)))
+        return const SizedBox.shrink();
+      final notice = smartReplyNotice(smart, widget.chatId);
+      if (notice == null) return const SizedBox.shrink();
+      if (widget.chatId < 0) aiStep(AiStep.statusVisible);
       return Padding(
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
         child: glassSurface(
           semantic: GlassSemantic.notice,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.only(left: 12, right: 4),
           child: Row(
             children: [
-              const SizedBox.square(
-                dimension: 14,
-                child: CircularProgressIndicator(strokeWidth: 1.6),
-              ),
+              if (waiting)
+                const SizedBox.square(
+                  dimension: 14,
+                  child: CircularProgressIndicator(strokeWidth: 1.6),
+                )
+              else
+                Icon(
+                  Icons.info_outline,
+                  size: 17,
+                  color: context.colors.textSecondary,
+                ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  tgText('正在生成回复建议…', 'Generating a suggestion…'),
-                  style: AppTextStyle.footnote(context.colors.textSecondary),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Text(
+                    notice,
+                    style: AppTextStyle.footnote(context.colors.textSecondary),
+                  ),
                 ),
               ),
+              if (replyNeedsModel(issue))
+                TextButton(
+                  onPressed: () =>
+                      reconnectReplyModel(stripContext, widget.chatId),
+                  child: Text(tgText('选择模型', 'Choose model')),
+                )
+              else if (!waiting)
+                IconButton(
+                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                  onPressed: () => smart.dismissIssue(widget.chatId),
+                  icon: const Icon(Icons.close, size: 17),
+                ),
             ],
           ),
         ),
       );
     }
-    if (suggestions.isEmpty) return const SizedBox.shrink();
-    final suggestion = suggestions
-        .where((s) => (s.topic ?? 0) == (_vm.messageThreadId ?? 0))
-        .lastOrNull;
-    if (suggestion == null) return const SizedBox.shrink();
+    if (widget.chatId < 0) aiStep(AiStep.displayed);
     final c = context.colors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
@@ -5653,7 +5698,14 @@ class _ChatViewState extends State<ChatView>
         identical(vm, _vm) &&
         vm.composerScopeVersion == scopeVersion;
     if (s.integrated) {
-      if (!await prepareOwnWriting(context, s, valid) || !valid()) return;
+      if (!await prepareOwnWriting(
+            context,
+            s,
+            valid,
+            task: TelegramTask.draft,
+          ) ||
+          !valid())
+        return;
       final generation = s.generation;
       final revision = s.telegram.revision;
       var issue = SourceIssue.changed;

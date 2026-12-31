@@ -1,3 +1,4 @@
+import '../../../core/services/model_spec/model_availability.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/services/subagent/subagent_runtime.dart';
 import '../../../core/services/subagent/delegation.dart';
@@ -1617,7 +1618,11 @@ class ChatActions {
           conversation: conversation,
         );
 
-    if (modelConfig.providerKey == null || modelConfig.modelId == null) {
+    if (!canUseChatModel(
+      settings,
+      modelConfig.providerKey,
+      modelConfig.modelId,
+    )) {
       return ChatActionResult.noModel();
     }
     final providerKey = modelConfig.providerKey!;
@@ -2158,7 +2163,11 @@ class ChatActions {
           conversation: conversation,
         );
 
-    if (modelConfig.providerKey == null || modelConfig.modelId == null) {
+    if (!canUseChatModel(
+      settings,
+      modelConfig.providerKey,
+      modelConfig.modelId,
+    )) {
       return ChatActionResult.noModel();
     }
     final providerKey = modelConfig.providerKey!;
@@ -2461,7 +2470,11 @@ class ChatActions {
       assistant,
       conversation: conversation,
     );
-    if (modelConfig.providerKey == null || modelConfig.modelId == null) {
+    if (!canUseChatModel(
+      settings,
+      modelConfig.providerKey,
+      modelConfig.modelId,
+    )) {
       return ChatActionResult.noModel();
     }
     final providerKey = modelConfig.providerKey!;

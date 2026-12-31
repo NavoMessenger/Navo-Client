@@ -1,4 +1,5 @@
 import '../../../navo/access.dart';
+import '../../models/api_keys.dart' show ApiKeyStatus;
 import 'request_tool_declarations.dart';
 import 'providers/openai/native_compaction.dart';
 import 'providers/openai/responses_request.dart';
@@ -62,6 +63,38 @@ export 'stream/stream_chunk_emit.dart';
 enum BuiltInToolMode { configured, searchOnly, none }
 
 class ChatApiService {
+  /// Share the transport's credential requirements with task model pickers.
+  /// This is a local check, not a network probe or a guarantee of quota.
+  static bool isConfiguredForChat(ProviderConfig config) {
+    final endpoint = Uri.tryParse(config.baseUrl);
+    if (!config.enabled ||
+        endpoint == null ||
+        !ClientAccess.allowedEndpoint(endpoint))
+      return false;
+    if (!config.isOAuth) return _hasApiAccess(config, endpoint);
+    final auth = config.oauthCredentials;
+    return auth != null &&
+        !auth.requiresLogin &&
+        auth.sessionId.isNotEmpty &&
+        (auth.accessToken.trim().isNotEmpty ||
+            auth.refreshToken.trim().isNotEmpty);
+  }
+
+  static bool _hasApiAccess(ProviderConfig config, Uri endpoint) =>
+      (config.multiKeyEnabled == true
+          ? (config.apiKeys?.any(
+                  (k) =>
+                      k.isEnabled &&
+                      k.status != ApiKeyStatus.disabled &&
+                      k.key.trim().isNotEmpty,
+                ) ??
+                false)
+          : config.apiKey.trim().isNotEmpty) ||
+      ClientAccess.isLoopback(endpoint) ||
+      (config.providerType == ProviderKind.google &&
+          config.vertexAI == true &&
+          (config.serviceAccountJson?.trim().isNotEmpty ?? false));
+
   static Future<Map<String, dynamic>> prepareNativeCompactionBody({
     required ProviderConfig config,
     required String modelId,
@@ -407,17 +440,7 @@ class ChatApiService {
     if (endpoint == null || !ClientAccess.allowedEndpoint(endpoint)) {
       throw StateError('ai_insecure_endpoint');
     }
-    if (!config.isOAuth &&
-        config.apiKey.trim().isEmpty &&
-        !(config.multiKeyEnabled == true &&
-            (config.apiKeys?.any(
-                  (k) => k.isEnabled && k.key.trim().isNotEmpty,
-                ) ??
-                false)) &&
-        !ClientAccess.isLoopback(endpoint) &&
-        !(config.providerType == ProviderKind.google &&
-            config.vertexAI == true &&
-            (config.serviceAccountJson?.trim().isNotEmpty ?? false))) {
+    if (!config.isOAuth && !_hasApiAccess(config, endpoint)) {
       throw StateError('ai_personal_key_required');
     }
     final sessionToken = CancelToken();
@@ -638,7 +661,10 @@ class ChatApiService {
       ) {
         streamFailed = true;
         if (knownQuotaFailure(error)) {
-          ProviderOAuthService.instance.refreshAfterChat(config, exhausted: true);
+          ProviderOAuthService.instance.refreshAfterChat(
+            config,
+            exhausted: true,
+          );
         }
         // Errors forwarded by yield* do not enter the surrounding catch.
         checkRequestTimeout(sessionToken);

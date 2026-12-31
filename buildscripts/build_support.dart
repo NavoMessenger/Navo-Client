@@ -321,7 +321,8 @@ class Build {
     // Every key present in .env is injected (shell overrides file).
     // New keys added to .env are picked up automatically.
     final keys =
-        {...configured.keys, 'NAVO_GROK_CLIENT_ID', 'NAVO_KIMI_CLIENT_ID'}
+        {...configured.keys, 'NAVO_GROK_CLIENT_ID', 'NAVO_KIMI_CLIENT_ID',
+          'NAVO_TON_MARKET', 'NAVO_TON_TESTNET_ORIGIN'}
             .where((k) => k != 'NAVO_NVIDIA_API_KEY' && k != 'NAVO_CODEX_CLIENT_ID' &&
                 !k.endsWith('_CLIENT_SECRET')).toList()
           ..sort();
@@ -355,6 +356,11 @@ class Build {
     }
     defines.addAll(overrides);
     defines.remove('NAVO_NVIDIA_API_KEY');
+    if (defines['NAVO_TON_MARKET'] == 'true' &&
+        !const {'https://ton-testnet.navo.im','https://ton-testnet.navo.im/'}
+            .contains(defines['NAVO_TON_TESTNET_ORIGIN'])) {
+      throw StateError('NAVO_TON_MARKET requires the Navo TON testnet origin.');
+    }
     return [
       for (final entry in defines.entries)
         '--dart-define=${entry.key}=${entry.value}',

@@ -137,11 +137,16 @@ class _SummarySheetState extends State<_SummarySheet> {
     final revision = ++_runRevision;
     bool current() => _ownsAccount && revision == _runRevision;
     final summary = context.read<SummaryController>();
-    if (summary.integrated && !summary.isConfigured) {
-      await prepareOwnWriting(context, summary, current);
-      if (!current()) return;
-    }
-    if (!summary.isConfigured) {
+    final ready = summary.integrated
+        ? await prepareOwnWriting(
+            context,
+            summary,
+            current,
+            task: TelegramTask.summary,
+          )
+        : summary.isConfigured;
+    if (!current()) return;
+    if (!ready) {
       setState(() {
         _error = 'not_configured';
         _result = null;
@@ -445,6 +450,10 @@ class _SummarySheetState extends State<_SummarySheet> {
 
   Future<void> _openSettingsAndRetry() async {
     final summary = context.read<SummaryController>();
+    if (summary.integrated && _error == 'not_configured') {
+      await _run(force: true);
+      return;
+    }
     final before = (
       summary.isConfigured,
       summary.baseUrl,

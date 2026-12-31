@@ -26,7 +26,6 @@ String taskName(TelegramTask t) => switch (t) {
   TelegramTask.reply => tgText('智能回复', 'Smart replies'),
   TelegramTask.search => tgText('搜索分析', 'Search analysis'),
   TelegramTask.tools => tgText('聊天工具', 'Chat tools'),
-  TelegramTask.badge => tgText('徽章创作', 'Badge creation'),
   TelegramTask.translate => tgText('AI 翻译', 'AI translation'),
 };
 String displayModel(TaskModel? model) => model == null
@@ -120,30 +119,167 @@ Future<bool> activateDevice(
   return current();
 }
 
+Future<void> configureAiModels(BuildContext context) async {
+  await NavoRouter.pushPage<void>(
+    context,
+    const AiAssistantView(configureModels: true),
+  );
+}
+
+Future<void> _pickTelegramModel(
+  BuildContext context,
+  SummaryController owner,
+  List<TaskModel> options,
+  TelegramTask? task,
+  bool Function() valid,
+) async {
+  if (options.isEmpty) {
+    await configureAiModels(context);
+    return;
+  }
+  final version = owner.telegram.revision;
+  final selected = task == null
+      ? owner.telegram.defaultModel
+      : owner.telegram.overrideFor(task);
+  final fallback = owner.telegram.defaultModel;
+  final canFollow = fallback != null && options.any(fallback.matches);
+  final index = await showGlassSheet<int>(
+    context: context,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (c) => ListView(
+      shrinkWrap: true,
+      children: [
+        ListTile(
+          leading: const Icon(Icons.tune),
+          title: Text(tgText('配置模型', 'Configure models')),
+          onTap: () => Navigator.pop(c, -2),
+        ),
+        if (task != null && canFollow)
+          ListTile(
+            title: Text(tgText('使用 Telegram 默认模型', 'Use Telegram default')),
+            selected: selected == null,
+            onTap: () => Navigator.pop(c, -1),
+          ),
+        for (final (i, m) in options.indexed)
+          ListTile(
+            title: Text(m.id),
+            subtitle: Text(m.label),
+            trailing: selected?.matches(m) == true
+                ? const Icon(Icons.check)
+                : null,
+            onTap: () => Navigator.pop(c, i),
+          ),
+      ],
+    ),
+  );
+  if (index == null ||
+      !context.mounted ||
+      !valid() ||
+      owner.telegram.revision != version)
+    return;
+  if (index == -2) {
+    await configureAiModels(context);
+    return;
+  }
+  final choice = index < 0 ? null : options[index];
+  final previous = owner.telegram.model(TelegramTask.reply);
+  final affectsReply =
+      task == TelegramTask.reply ||
+      (task == null && owner.telegram.overrideFor(TelegramTask.reply) == null);
+  if (affectsReply &&
+      previous != null &&
+      !options.any(previous.matches) &&
+      owner.telegram.automation) {
+    final revision = owner.telegram.revision;
+    if (!await confirmDialog(
+          context,
+          title: tgText('更新回复模型', 'Update reply model'),
+          message: tgText(
+            '已有自动建议的聊天将使用新模型。自动发送需重新开启，更换账号后需重新选择资料。',
+            'Existing suggestions will use the new model. Re-enable auto-send and select documents again if you changed accounts.',
+          ),
+          confirmText: tgText('更新', 'Update'),
+        ) ||
+        !valid() ||
+        owner.telegram.revision != revision)
+      return;
+    await owner.telegram.repairReplyModel(
+      choice ?? fallback!,
+      task: task,
+      followDefault: index < 0,
+    );
+  } else {
+    await owner.telegram.select(choice, task: task);
+  }
+}
+
 Future<bool> prepareOwnWriting(
   BuildContext context,
   SummaryController s,
-  bool Function() valid,
-) async {
+  bool Function() valid, {
+  TelegramTask? task,
+}) async {
   final generation = s.generation;
-  bool active() => context.mounted && generation == s.generation && valid();
-  if (s.isConfigured) return true;
-  if (s.integrated && !s.aiRequestsPaused) {
-    try {
-      final available = await TelegramRuntime.load(s);
-      if (!active()) return false;
-      final model = s.telegram.defaultModel;
-      if (model != null && available.any(model.matches)) {
-        s.enabled = true;
-        return s.isConfigured;
-      }
-    } catch (_) {
-      if (!active()) return false;
-    }
-  }
+  final account = s.accountScope.revision;
+  bool active() =>
+      context.mounted &&
+      generation == s.generation &&
+      account == s.accountScope.revision &&
+      valid();
   if (!active()) return false;
-  await NavoRouter.pushPage<void>(context, const TelegramSettingsPage());
-  return active() && s.isConfigured;
+  if (!s.integrated || s.aiRequestsPaused) {
+    if (s.isConfigured) return true;
+    await NavoRouter.pushPage<void>(context, const TelegramSettingsPage());
+    return active() && s.isConfigured;
+  }
+  try {
+    var available = await TelegramRuntime.load(s);
+    if (!context.mounted || !active() || s.aiRequestsPaused) return false;
+    if (available.isEmpty) {
+      await configureAiModels(context);
+      if (!active() || s.aiRequestsPaused) return false;
+      available = await TelegramRuntime.load(s);
+      if (!active() || available.isEmpty) return false;
+    }
+    TaskModel? selected() =>
+        task == null ? s.telegram.defaultModel : s.telegram.model(task);
+    bool usable() {
+      final model = selected();
+      return s.telegram.defaultModel != null &&
+          model != null &&
+          available.any(model.matches);
+    }
+
+    if (!usable()) {
+      final override =
+          task != null &&
+          s.telegram.defaultModel != null &&
+          s.telegram.overrideFor(task) != null;
+      if (!context.mounted) return false;
+      await _pickTelegramModel(
+        context,
+        s,
+        available,
+        override ? task : null,
+        active,
+      );
+      if (!active() || s.aiRequestsPaused) return false;
+      available = await TelegramRuntime.load(s);
+      if (!active() || !usable()) return false;
+    }
+    if (s.aiRequestsPaused) return false;
+    if (!s.manualEnabled) s.enabled = true;
+    return s.isConfigured;
+  } catch (_) {
+    if (context.mounted && active()) {
+      showToast(
+        context,
+        tgText('无法载入模型，请稍后重试。', 'Could not load models. Try again later.'),
+      );
+    }
+    return false;
+  }
 }
 
 class TelegramSettingsPage extends StatefulWidget {
@@ -186,46 +322,16 @@ class _SettingsState extends State<TelegramSettingsPage> {
   }
 
   Future<void> pick([TelegramTask? task]) async {
-    final owner = context.read<SummaryController>();
     final options = choices;
     if (options == null) return;
-    if (options.isEmpty) {
-      await open(const AiAssistantView());
-      return;
-    }
-    final selected = task == null
-        ? owner.telegram.defaultModel
-        : owner.telegram.overrideFor(task);
-    final index = await showGlassSheet<int>(
-      context: context,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (c) => ListView(
-        shrinkWrap: true,
-        children: [
-          if (task != null)
-            ListTile(
-              title: Text(tgText('使用 Telegram 默认模型', 'Use Telegram default')),
-              selected: selected == null,
-              onTap: () => Navigator.pop(c, -1),
-            ),
-          for (final (i, m) in options.indexed)
-            ListTile(
-              title: Text(m.id),
-              subtitle: Text(m.label),
-              trailing: selected?.matches(m) == true
-                  ? const Icon(Icons.check)
-                  : null,
-              onTap: () => Navigator.pop(c, i),
-            ),
-        ],
-      ),
+    await _pickTelegramModel(
+      context,
+      context.read<SummaryController>(),
+      options,
+      task,
+      () => current,
     );
-    if (index != null && current)
-      await owner.telegram.select(
-        index < 0 ? null : options[index],
-        task: task,
-      );
+    if (current) await load();
   }
 
   Future<void> takeDevice() async {
@@ -293,6 +399,16 @@ class _SettingsState extends State<TelegramSettingsPage> {
       onTap: tap,
     );
     final model = t.defaultModel;
+    String choiceLabel(TaskModel? saved) {
+      if (choices?.isEmpty == true) return tgText('配置模型', 'Configure models');
+      if (choices == null) return tgText('载入中…', 'Loading…');
+      if (saved == null) return displayModel(null);
+      final current = choices!.where(saved.matches).firstOrNull;
+      return current == null
+          ? tgText('已失效，重新选择', 'Unavailable. Choose again')
+          : displayModel(current);
+    }
+
     return Scaffold(
       appBar: const NavoGlassAppBar(title: Text('Telegram · AI')),
       body: SafeArea(
@@ -305,22 +421,9 @@ class _SettingsState extends State<TelegramSettingsPage> {
                   row(
                     Icons.hub_outlined,
                     tgText('默认模型', 'Default model'),
-                    choices == null
-                        ? tgText('载入中…', 'Loading…')
-                        : displayModel(model),
+                    choiceLabel(model),
                     choices == null ? null : () => pick(),
                   ),
-                  if (choices != null &&
-                      model != null &&
-                      !choices!.any(model.matches))
-                    ListTile(
-                      subtitle: Text(
-                        tgText(
-                          '模型不可用，请重新选择',
-                          'Model unavailable. Please choose another.',
-                        ),
-                      ),
-                    ),
                   SwitchListTile.adaptive(
                     title: Text(tgText('聊天内 AI', 'AI in chats')),
                     subtitle: Text(
@@ -353,7 +456,7 @@ class _SettingsState extends State<TelegramSettingsPage> {
                     Icons.manage_accounts_outlined,
                     tgText('账号与模型', 'Accounts and models'),
                     null,
-                    () => open(const AiAssistantView()),
+                    () => open(const AiAssistantView(configureModels: true)),
                   ),
                   if (s.hasConfiguration || s.hasLegacyKey)
                     row(
@@ -421,7 +524,7 @@ class _SettingsState extends State<TelegramSettingsPage> {
                           taskName(task),
                           t.overrideFor(task) == null
                               ? tgText('跟随默认模型', 'Use default')
-                              : displayModel(t.overrideFor(task)),
+                              : choiceLabel(t.overrideFor(task)),
                           () => pick(task),
                         ),
                     ],

@@ -19,7 +19,6 @@ import '../../../core/database/app_database.dart';
 import '../../../core/models/media_creation.dart';
 import '../../../core/models/creation_response_note.dart';
 import '../../../utils/url_launcher_ext.dart';
-import '../../../core/models/provider_oauth.dart';
 import '../../../core/services/media/media_request.dart';
 import '../../../core/services/media/fal_batch_state.dart';
 import '../../../core/services/model_spec/model_spec_resolver.dart';
@@ -34,11 +33,8 @@ import '../../../shared/widgets/snackbar.dart';
 import '../../../theme/app_font_weights.dart';
 import '../../../theme/app_semantic_colors.dart';
 import 'creation_controls.dart';
-import '../../provider/pages/provider_detail_page.dart';
 import '../../provider/pages/providers_page.dart';
-import '../../provider/widgets/oauth_login_panel.dart';
 import '../../home/widgets/model_icon.dart';
-import '../../provider/widgets/provider_avatar.dart';
 import '../providers/media_creation_controller.dart';
 import 'creation_lightbox.dart';
 import 'creation_gallery.dart';
@@ -415,92 +411,32 @@ class CreationEmptyState extends StatelessWidget {
                   fontWeight: AppFontWeights.semibold,
                 ),
               ),
-              const SizedBox(height: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 400),
-                child: Text(
-                  missing ? l10n.creationNoModelBody : l10n.creationEmptyBody,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: cs.onSurfaceVariant,
-                    fontSize: 13,
-                    height: 1.6,
+              if (!missing) ...[
+                const SizedBox(height: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 400),
+                  child: Text(
+                    l10n.creationEmptyBody,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: cs.onSurfaceVariant,
+                      fontSize: 13,
+                      height: 1.6,
+                    ),
                   ),
                 ),
-              ),
+              ],
               SizedBox(height: desktop ? 22 : 20),
               if (missing)
-                Builder(
-                  builder: (context) {
-                    final subscriptions = <Widget>[
-                      if (!video)
-                        CreationAction(
-                          tone: CreationActionTone.tonal,
-                          pill: true,
-                          icon: const ProviderAvatar(
-                            providerKey: 'chatgpt',
-                            displayName: 'ChatGPT',
-                            size: 16,
-                          ),
-                          child: Text(l10n.creationConnectChatGPT),
-                          onPressed: () => _login(
-                            context,
-                            OAuthProvider.chatgpt,
-                            l10n.creationConnectChatGPT,
-                          ),
-                        ),
-                      CreationAction(
-                        tone: CreationActionTone.tonal,
-                        pill: true,
-                        icon: const ProviderAvatar(
-                          providerKey: 'grok',
-                          displayName: 'Grok',
-                          size: 16,
-                        ),
-                        child: Text(l10n.creationConnectGrok),
-                        onPressed: () => _login(
-                          context,
-                          OAuthProvider.grok,
-                          l10n.creationConnectGrok,
-                        ),
-                      ),
-                    ];
-                    final providers = <Widget>[
-                      CreationAction(
-                        tone: CreationActionTone.tonal,
-                        pill: true,
-                        icon: ProviderAvatar(
-                          providerKey: 'fal',
-                          displayName: 'fal',
-                          size: 16,
-                        ),
-                        child: Text(l10n.creationConfigureFal),
-                        onPressed: () => _provider(context, fal: true),
-                      ),
-                      CreationAction(
-                        pill: true,
-                        icon: const Icon(Lucide.Settings, size: 15),
-                        child: Text(l10n.creationOtherProviders),
-                        onPressed: () => _provider(context),
-                      ),
-                    ];
-                    Widget row(List<Widget> actions) => Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: actions,
-                    );
-                    return desktop
-                        ? row([...subscriptions, ...providers])
-                        : Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              row(subscriptions),
-                              const SizedBox(height: 8),
-                              row(providers),
-                            ],
-                          );
-                  },
+                CreationAction(
+                  pill: true,
+                  icon: const Icon(Lucide.Settings, size: 15),
+                  child: Text(switch (l10n.localeName.split('_').first) {
+                    'zh' => l10n.localeName.contains('Hant') ? '設定模型' : '配置模型',
+                    'en' => 'Configure models',
+                    _ => l10n.modelDetailSheetAddModel,
+                  }),
+                  onPressed: () => _provider(context),
                 )
               else
                 Wrap(
@@ -524,42 +460,14 @@ class CreationEmptyState extends StatelessWidget {
     );
   }
 
-  Future<void> _login(
-    BuildContext context,
-    OAuthProvider provider,
-    String label,
-  ) async {
-    final panel = OAuthLoginPanel(provider: provider, autoStart: true);
+  void _provider(BuildContext context) {
     if (desktop) {
-      await showCreationDialog<void>(
-        context,
-        maxWidth: 560,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: panel,
-        ),
-      );
-    } else {
-      await showCreationPicker<void>(
-        context,
-        desktop: false,
-        title: label,
-        builder: (_) => panel,
-      );
-    }
-  }
-
-  void _provider(BuildContext context, {bool fal = false}) {
-    if (desktop) {
-      DesktopSettingsNavigationBus.instance.openProviders(
-        providerKey: fal ? 'fal' : null,
-      );
+      DesktopSettingsNavigationBus.instance.openProviders();
       return;
     }
-    final page = fal
-        ? const ProviderDetailPage(keyName: 'fal', displayName: 'fal')
-        : const ProvidersPage();
-    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
+    Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => const ProvidersPage()));
   }
 }
 

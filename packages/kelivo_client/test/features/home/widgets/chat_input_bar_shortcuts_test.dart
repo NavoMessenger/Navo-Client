@@ -1,3 +1,10 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:drift/native.dart';
+import 'package:Kelivo/core/database/app_database.dart' show AppDatabase;
+import 'package:Kelivo/core/database/composer_draft_store.dart';
+import 'package:Kelivo/features/chat/controllers/quote_editing_controller.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -76,6 +83,90 @@ void main() {
     await tester.pumpAndSettle();
     return settings;
   }
+
+  testWidgets(
+    'iOS AI paste uses Navo text once and keeps Chinese and newlines',
+    (tester) async {
+      const channel = MethodChannel('navo/clipboard');
+      final calls = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final delayed = Completer<String>();
+      const menu = MethodChannel('app.ios_selection_menu');
+      messenger.setMockMethodCallHandler(menu, (call) async => false);
+      addTearDown(() => messenger.setMockMethodCallHandler(menu, null));
+      messenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async =>
+            call.method == 'Clipboard.hasStrings' ? {'value': true} : null,
+      );
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        if (calls.length == 3) return delayed.future;
+        return '你好👋\n第二行';
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final controller = QuoteEditingController();
+      addTearDown(controller.dispose);
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final drafts = Directory.systemTemp.createTempSync('navo-paste-test-');
+      addTearDown(() => drafts.deleteSync(recursive: true));
+      final store = ComposerDraftStore(db, directory: () async => drafts);
+      addTearDown(store.dispose);
+      await tester.runAsync(() => store.load('active'));
+      final media = ChatInputBarController()
+        ..draftStore = store
+        ..draftOwnerId = 'active';
+      await pumpBar(tester, controller, [], mediaController: media);
+      await tester.tap(find.byType(EditableText));
+      await tester.pumpAndSettle();
+      final state = tester.state<EditableTextState>(find.byType(EditableText));
+      state.userUpdateTextEditingValue(
+        controller.value.copyWith(
+          selection: const TextSelection.collapsed(offset: 0),
+        ),
+        SelectionChangedCause.longPress,
+      );
+      await tester.pump();
+      state.showToolbar();
+      await tester.pumpAndSettle();
+      expect(find.text('Paste'), findsOneWidget);
+      await tester.tap(find.text('Paste'));
+      await tester.pumpAndSettle();
+      expect(controller.text, '你好👋\n第二行');
+      expect(
+        controller.selection,
+        TextSelection.collapsed(offset: controller.text.length),
+      );
+      expect(calls, ['readText']);
+      controller.value = const TextEditingValue(
+        text: 'A旧文B',
+        selection: TextSelection(baseOffset: 1, extentOffset: 3),
+      );
+      await tester.pumpAndSettle();
+      state.showToolbar();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Paste'));
+      await tester.pumpAndSettle();
+      expect(controller.text, 'A你好👋\n第二行B');
+      expect(calls, ['readText', 'readText']);
+      state.showToolbar();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Paste'));
+      await tester.pump();
+      expect(calls, hasLength(3));
+      media.draftOwnerId = 'different';
+      controller.clear();
+      delayed.complete('must stay in the original chat');
+      await tester.pumpAndSettle();
+      expect(controller.text, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+  );
 
   Future<void> pressEnter(
     WidgetTester tester, {

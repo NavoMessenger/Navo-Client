@@ -1,3 +1,6 @@
+import 'badge_motion.dart';
+import '../l10n/app_localizations.dart';
+
 // Only the test build supplies a wallet origin. Never derive it from a badge
 // or an inbound link. In particular, never send a ticket to the public site.
 // Priced collections use 10-nanoton units to split each mint exactly.
@@ -27,6 +30,11 @@ Uri? parseBadgeTestnetOrigin(String value) {
 final badgeTestnetOrigin = parseBadgeTestnetOrigin(
   const String.fromEnvironment('NAVO_TON_TESTNET_ORIGIN'),
 );
+
+// Identity and transfer status must survive changes to the build's UI flags.
+final badgeMarketEnabled =
+    const bool.fromEnvironment('NAVO_TON_MARKET') &&
+    badgeTestnetOrigin?.origin == 'https://ton-testnet.navo.im';
 
 enum CommunityBadgePurpose {
   custom,
@@ -163,6 +171,13 @@ class CommunityBadgeTheme {
   ];
 }
 
+class BadgeStyleOption {
+  const BadgeStyleOption(this.url, this.quantity, this.remaining);
+  final String url;
+  final int quantity;
+  final int remaining;
+}
+
 class CommunityBadgeCampaign {
   CommunityBadgeCampaign({
     required this.id,
@@ -173,8 +188,19 @@ class CommunityBadgeCampaign {
     required this.isChannel,
     required this.badgeTitle,
     required this.tagline,
+    this.promotionUrl = '',
+    this.promotionVersion = 0,
     required this.style,
     CommunityBadgeTheme? theme,
+    this.styles = const [],
+    this.looks = const [],
+    this.motionMode = 'one',
+    this.motionRevision = 0,
+    this.motionDisplay,
+    this.updatedPhotos = const {},
+    this.appearance,
+    this.chooseStyle = false,
+    this.styleIndex,
     this.artworkUrl = '',
     this.artworkThumbUrl = '',
     this.visualSpec = const {},
@@ -183,6 +209,8 @@ class CommunityBadgeCampaign {
     this.purpose = CommunityBadgePurpose.custom,
     this.isTargeted = false,
     this.tonTestnet = false,
+    this.directNft = false,
+    this.stylePrices = const [],
     this.tonExisting = false,
     this.tonCollection = '',
     this.tonPriceNano,
@@ -198,23 +226,74 @@ class CommunityBadgeCampaign {
   }) : theme = theme ?? CommunityBadgeTheme.fromLegacy(style);
 
   factory CommunityBadgeCampaign.fromJson(Map<String, dynamic> json) {
+    if (json.containsKey('binding')) {
+      final personal = json['binding'] == 'none';
+      final chat = json['chat_id'];
+      if (personal
+          ? (chat != null ||
+                json['chat_kind'] != 'personal' ||
+                json['has_join_link'] == true ||
+                (json['chat_username'] ?? '') != '')
+          : (json['binding'] != 'community' ||
+                chat is! int ||
+                chat >= 0 ||
+                json['chat_kind'] == 'personal')) {
+        throw const FormatException('Invalid badge binding');
+      }
+    }
+    final options = badgeOptions(json['motion']);
+    final display = json['motion_display'] as String?;
+    final key =
+        display ??
+        json['appearance'] as String? ??
+        options.firstOrNull?.firstOrNull;
     return CommunityBadgeCampaign(
+      looks: options,
+      motionMode: json['motion']?['mode'] ?? 'one',
+      motionRevision: json['motion_revision'] ?? 0,
+      motionDisplay: display,
+      updatedPhotos: json['photo_display'] is Map
+          ? (json['photo_display'] as Map).keys
+                .map((v) => int.tryParse('$v'))
+                .whereType<int>()
+                .toSet()
+          : const {},
+      appearance: json['appearance'] as String?,
       id: '${json['id'] ?? ''}',
       publicToken: '${json['public_token'] ?? ''}',
       chatId: (json['chat_id'] as num?)?.toInt() ?? 0,
-      chatTitle: '${json['chat_title'] ?? ''}',
+      chatTitle: json['chat_kind'] == 'personal'
+          ? AppStrings.t('badgePersonal')
+          : '${json['chat_title'] ?? ''}',
       chatUsername: '${json['chat_username'] ?? ''}',
       isChannel: json['chat_kind'] == 'channel',
       badgeTitle: '${json['badge_title'] ?? ''}',
       tagline: '${json['tagline'] ?? ''}',
+      promotionUrl:
+          normalizeBadgePromotion(json['promotion_url'] as String? ?? '') ?? '',
+      promotionVersion: (json['promotion_version'] as num?)?.toInt() ?? 0,
       style: communityBadgeStyleFromName(json['badge_style'] as String?),
       theme: json['card_theme'] is Map
           ? CommunityBadgeTheme.fromJson(
               Map<String, dynamic>.from(json['card_theme'] as Map),
             )
           : null,
-      artworkUrl: '${json['artwork_url'] ?? ''}',
-      artworkThumbUrl: '${json['artwork_thumb_url'] ?? ''}',
+      styles: [
+        if (json['styles'] is List)
+          for (final (i, option) in (json['styles'] as List).indexed)
+            BadgeStyleOption(
+              badgeLook(
+                option['url'] as String,
+                display ?? options.elementAtOrNull(i)?.firstOrNull,
+              ),
+              option['qty'] as int,
+              option['left'] as int,
+            ),
+      ],
+      chooseStyle: json['style_mode'] == 'choice',
+      styleIndex: json['style_index'] as int?,
+      artworkUrl: badgeLook('${json['artwork_url'] ?? ''}', key),
+      artworkThumbUrl: badgeLook('${json['artwork_thumb_url'] ?? ''}', key),
       visualSpec: json['visual_spec'] is Map
           ? Map<String, dynamic>.from(json['visual_spec'] as Map)
           : const {},
@@ -226,6 +305,11 @@ class CommunityBadgeCampaign {
       ),
       isTargeted: json['distribution'] == 'targeted',
       tonTestnet: json['ton_testnet'] == true,
+      directNft: json['direct_nft'] == true,
+      stylePrices: [
+        for (final v in json['ton_style_prices'] as List? ?? const [])
+          int.parse('$v'),
+      ],
       tonExisting: json['ton_existing'] == true,
       tonPriceNano: int.tryParse('${json['ton_price_nano']}'),
       tonLegacy: json['ton_legacy'] == true,
@@ -249,9 +333,28 @@ class CommunityBadgeCampaign {
   final String chatUsername;
   final bool isChannel;
   final String badgeTitle;
-  final String tagline;
+  final String tagline, promotionUrl;
+  final int promotionVersion;
   final CommunityBadgeStyle style;
   final CommunityBadgeTheme theme;
+  final List<List<String>> looks;
+  final String motionMode;
+  final String? motionDisplay, appearance;
+  final int motionRevision;
+  final Set<int> updatedPhotos;
+  final List<BadgeStyleOption> styles;
+  final bool chooseStyle;
+  final int? styleIndex;
+
+  // A shared proof suggests a design only for a choice edition. Never
+  // substitute a different design or price when the shared one is gone.
+  int? availableDesign(int? index) {
+    if (!chooseStyle || index == null || index < 0 || index >= styles.length) {
+      return null;
+    }
+    return styles[index].remaining > 0 ? index : null;
+  }
+
   final String artworkUrl;
   final String artworkThumbUrl;
   final Map<String, dynamic> visualSpec;
@@ -260,11 +363,18 @@ class CommunityBadgeCampaign {
   final CommunityBadgePurpose purpose;
   final bool isTargeted;
   final bool tonTestnet;
+  final bool directNft;
+  final List<int> stylePrices;
+  int? priceAt(int? index) =>
+      index != null && index >= 0 && index < stylePrices.length
+      ? stylePrices[index]
+      : tonPriceNano;
   final bool tonExisting;
   bool get pendingNftActivation => tonExisting && !tonTestnet;
   final String tonCollection;
   final int? tonPriceNano;
   final bool tonLegacy;
+  bool get isBound => chatId != 0;
   bool get awaitingTestnetIssue => tonTestnet && tonCollection.isEmpty;
   String get _webOrigin => tonTestnet && badgeTestnetOrigin != null
       ? badgeTestnetOrigin!.origin
@@ -321,16 +431,22 @@ class CommunityBadgeStudioDraft {
 }
 
 class CommunityBadgeArtworkDraft {
-  const CommunityBadgeArtworkDraft({required this.id, required this.url});
+  const CommunityBadgeArtworkDraft({
+    required this.id,
+    required this.url,
+    this.mediaUrl,
+  });
 
   factory CommunityBadgeArtworkDraft.fromJson(Map<String, dynamic> json) =>
       CommunityBadgeArtworkDraft(
         id: '${json['id'] ?? ''}',
         url: '${json['url'] ?? ''}',
+        mediaUrl: json['media_url'] as String?,
       );
 
   final String id;
   final String url;
+  final String? mediaUrl;
 }
 
 class CommunityBadgeArtworkJob {
@@ -417,8 +533,7 @@ class CommunityBadgeClaim {
   final String wallet, ownershipId;
   final DateTime? heldSince;
   bool get onChain =>
-      supportsNft &&
-      (nftState == BadgeNftState.minted || nftState == BadgeNftState.gifted);
+      nftState == BadgeNftState.minted || nftState == BadgeNftState.gifted;
   bool get canWear => !onChain || held;
   String get noticeKey =>
       received && held && ownershipId.isNotEmpty ? 'gift:$ownershipId' : id;
@@ -589,8 +704,11 @@ String communityBadgeStatusKey(
 }
 
 class BadgeCenterPage {
+  // importFailed is present only on a successful, complete studio index.
+  final bool hasDraftIndex;
   BadgeCenterPage.fromJson(Map<String, dynamic> json)
-    : campaigns = (json['data'] as List)
+    : hasDraftIndex = json['importFailed'] == false && json['drafts'] is List,
+      campaigns = (json['data'] as List)
           .cast<Map<String, dynamic>>()
           .map(CommunityBadgeCampaign.fromJson)
           .toList(),
@@ -600,9 +718,18 @@ class BadgeCenterPage {
         for (final c in json['chats'] as List? ?? [])
           (c['chat_id'] as num).toInt(): c['chat_title'] as String,
       },
+      draftInfo = {
+        for (final d in json['drafts'] as List? ?? [])
+          ((d['draft_id'] ?? d['chat_id'] ?? 0) as num).toInt(): (
+            title: (d['title'] as String? ?? '').trim(),
+            count: (d['count'] as num?)?.toInt() ?? 0,
+            thumb: d['thumb'] as String? ?? '',
+            expiry: DateTime.tryParse(d['expires_at'] as String? ?? ''),
+          ),
+      },
       drafts = {
         for (final d in json['drafts'] as List? ?? [])
-          (d['chat_id'] as num).toInt(): DateTime.parse(
+          ((d['draft_id'] ?? d['chat_id'] ?? 0) as num).toInt(): DateTime.parse(
             d['updated_at'] as String,
           ).toLocal(),
       };
@@ -611,4 +738,41 @@ class BadgeCenterPage {
   final DateTime? serverTime;
   final Map<int, String> chats;
   final Map<int, DateTime> drafts;
+  final Map<int, ({String title, int count, String thumb, DateTime? expiry})>
+  draftInfo;
+}
+
+/// Empty clears a promotion. Invalid links must never silently become empty.
+String? normalizeBadgePromotion(String input) {
+  var value = input.trim();
+  if (value.isEmpty) return '';
+  if (value.length > 2048 ||
+      RegExp(r'[\s\\\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]').hasMatch(value))
+    return null;
+  if (RegExp(r'^@[a-zA-Z][a-zA-Z0-9_]{3,31}$').hasMatch(value)) {
+    return 'https://t.me/${value.substring(1)}';
+  }
+  if (RegExp(r'^(?:t\.me|telegram\.me)/', caseSensitive: false).hasMatch(value))
+    value = 'https://$value';
+  if (!RegExp(
+    r'^https://[a-z0-9.-]+(?::[0-9]+)?(?:[/?#]|$)',
+    caseSensitive: false,
+  ).hasMatch(value))
+    return null;
+  final uri = Uri.tryParse(value);
+  if (uri == null ||
+      uri.userInfo.isNotEmpty ||
+      uri.host.isEmpty ||
+      !uri.host.contains('.') ||
+      uri.host
+          .split('.')
+          .any(
+            (part) =>
+                part.isEmpty || part.startsWith('-') || part.endsWith('-'),
+          ) ||
+      uri.port < 1 ||
+      uri.port > 65535 ||
+      uri.toString().length > 2048)
+    return null;
+  return uri.toString();
 }

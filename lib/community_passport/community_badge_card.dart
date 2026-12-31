@@ -1,3 +1,4 @@
+import 'badge_media_view.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -59,15 +60,20 @@ class CommunityBadgeCard extends StatelessWidget {
     this.serialNumber,
     this.personalUrl,
     this.export = false,
+    this.draftMedia,
+    this.previewArtwork,
   });
 
   final CommunityBadgeCampaign campaign;
   final int? serialNumber;
   final String? personalUrl;
   final bool export;
+  final String? draftMedia;
+  final String? previewArtwork;
 
   @override
   Widget build(BuildContext context) {
+    final art = previewArtwork ?? campaign.artworkUrl;
     final theme = campaign.theme;
     final palette = theme.colors.map(_hexColor).toList(growable: false);
     final foreground = _hexColor(theme.foreground);
@@ -161,8 +167,8 @@ class CommunityBadgeCard extends StatelessWidget {
                     ),
                 ],
               ),
-              SizedBox(height: (campaign.artworkUrl.isEmpty ? 54 : 30) * scale),
-              if (campaign.artworkUrl.isNotEmpty) ...[
+              SizedBox(height: (art.isEmpty ? 54 : 30) * scale),
+              if (art.isNotEmpty) ...[
                 Align(
                   child: Stack(
                     alignment: Alignment.center,
@@ -209,15 +215,21 @@ class CommunityBadgeCard extends StatelessWidget {
                           ],
                         ),
                         child: ClipOval(
-                          child: Image.network(
-                            campaign.artworkUrl,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => ColoredBox(
-                              color: foreground.withValues(alpha: .12),
-                              child: Icon(
-                                Icons.auto_awesome_rounded,
-                                color: foreground,
-                                size: 64 * scale,
+                          child: BadgeMediaView(
+                            art,
+                            loop: campaign.id == 'preview',
+                            enabled: !export,
+                            draft: draftMedia,
+                            fallback: Image.network(
+                              art,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => ColoredBox(
+                                color: foreground.withValues(alpha: .12),
+                                child: Icon(
+                                  Icons.auto_awesome_rounded,
+                                  color: foreground,
+                                  size: 64 * scale,
+                                ),
                               ),
                             ),
                           ),
@@ -424,17 +436,20 @@ class CommunityBadgeClaimCompactCard extends StatelessWidget {
                       color: foreground,
                     ),
                   )
-                : DisplayImage.network(
+                : BadgeMediaView(
                     campaign.artworkUrl,
-                    width: 74,
-                    height: 74,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => ColoredBox(
-                      color: foreground.withValues(alpha: .1),
-                      child: Icon(
-                        Icons.auto_awesome_rounded,
-                        size: 34,
-                        color: foreground,
+                    fallback: DisplayImage.network(
+                      campaign.artworkUrl,
+                      width: 74,
+                      height: 74,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => ColoredBox(
+                        color: foreground.withValues(alpha: .1),
+                        child: Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 34,
+                          color: foreground,
+                        ),
                       ),
                     ),
                   ),
@@ -551,13 +566,17 @@ class CommunityBadgeClaimCompactCard extends StatelessWidget {
 /// the QR on an opaque light plate so arbitrary campaign themes remain
 /// scannable after Telegram recompression.
 class CommunityBadgeStoryCard extends StatelessWidget {
-  const CommunityBadgeStoryCard({super.key, required this.claim});
+  const CommunityBadgeStoryCard({super.key, required this.claim})
+    : issue = null;
+  const CommunityBadgeStoryCard.issue({super.key, required this.issue})
+    : claim = null;
+  final CommunityBadgeCampaign? issue;
 
-  final CommunityBadgeClaim claim;
+  final CommunityBadgeClaim? claim;
 
   @override
   Widget build(BuildContext context) {
-    final campaign = claim.campaign;
+    final campaign = claim?.campaign ?? issue!;
     final theme = campaign.theme;
     final colors = theme.colors.map(_hexColor).toList(growable: false);
     final foreground = _hexColor(theme.foreground);
@@ -624,15 +643,19 @@ class CommunityBadgeStoryCard extends StatelessWidget {
                                   color: foreground,
                                 ),
                               )
-                            : Image.network(
+                            : BadgeMediaView(
                                 campaign.artworkUrl,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) => ColoredBox(
-                                  color: foreground.withValues(alpha: .12),
-                                  child: Icon(
-                                    Icons.auto_awesome_rounded,
-                                    size: 78,
-                                    color: foreground,
+                                enabled: false,
+                                fallback: Image.network(
+                                  campaign.artworkUrl,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, _, _) => ColoredBox(
+                                    color: foreground.withValues(alpha: .12),
+                                    child: Icon(
+                                      Icons.auto_awesome_rounded,
+                                      size: 78,
+                                      color: foreground,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -653,8 +676,10 @@ class CommunityBadgeStoryCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    '#${claim.serialNumber.toString().padLeft(4, '0')} / '
-                    '${campaign.supply}',
+                    claim == null
+                        ? campaign.badgeTitle
+                        : '#${claim!.serialNumber.toString().padLeft(4, '0')} / '
+                              '${campaign.supply}',
                     style: TextStyle(
                       color: foreground,
                       fontSize: 23,
@@ -684,7 +709,7 @@ class CommunityBadgeStoryCard extends StatelessWidget {
                     child: Row(
                       children: [
                         QrImageView(
-                          data: claim.proofUrl,
+                          data: claim?.proofUrl ?? campaign.claimUrl,
                           size: 84,
                           padding: EdgeInsets.zero,
                           eyeStyle: const QrEyeStyle(
@@ -703,7 +728,10 @@ class CommunityBadgeStoryCard extends StatelessWidget {
                             children: [
                               Text(
                                 AppStrings.t(
-                                  AppStringKeys.communityPassportCardVerify,
+                                  claim == null
+                                      ? 'badgeShareClaimInvite'
+                                      : AppStringKeys
+                                            .communityPassportCardVerify,
                                 ),
                                 style: const TextStyle(
                                   color: Color(0xFF111936),

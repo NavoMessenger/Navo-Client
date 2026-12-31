@@ -414,8 +414,29 @@ void main() {
       }
 
       await preview('ai-connect');
-      await tester.tap(find.byKey(const ValueKey('ai-connect-account')));
+      await tester.tap(find.byKey(const ValueKey('ai-provider')));
       await tester.pumpAndSettle();
+      await preview('ai-pick-provider');
+      Navigator.of(
+        tester.element(find.byKey(const ValueKey('ai-option-OpenAI'))),
+      ).pop();
+      await tester.pumpAndSettle();
+      final account = find.byKey(const ValueKey('ai-connect-account'));
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('ai-connect-start'))).dy,
+        lessThan(tester.getTopLeft(account).dy),
+      );
+      expect(find.text(AppStrings.t('aiClientAccountLimits')), findsOneWidget);
+      await tester.ensureVisible(account);
+      await tester.tap(account);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(SingleChildScrollView),
+          matching: find.text(AppStrings.t('aiClientAccountLimits')),
+        ),
+        findsWidgets,
+      );
       await preview('ai-accounts');
       expect(find.byKey(const ValueKey('personal-account-key')), findsNothing);
       expect(find.text('Claude Code'), findsOneWidget);

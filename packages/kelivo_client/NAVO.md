@@ -4,6 +4,10 @@ Navo incorporates source from [Chevey339/kelivo](https://github.com/Chevey339/ke
 
 ## Modifications by Navo on 2026-12-28
 
+* The iOS AI composer reads pasted text through Navo's asynchronous clipboard bridge and keeps selection during the permission dialog. Media fallback is scoped to the original draft.
+
+* The [ChatGPT plan interface](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations) excludes image generation. Navo offers an explicit handoff to ChatGPT Images, including for failed chat batches. No credentials, prompts, or files are forwarded. Other image providers keep their existing adapters.
+
 * The host tracks daily use without imposing a local request cap. Conversation titles use the selected model by default with local fallback and offline repair of untitled history.
 
 * The embedded interface uses the host theme, locale and product name. The six shared settings groups omit standalone application controls, proxy editors, upstream promotions and website links. Dependency notices are available from Navo's About page.

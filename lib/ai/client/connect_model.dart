@@ -1,16 +1,22 @@
 import 'dart:async';
+
+import 'package:Kelivo/core/providers/model_provider.dart';
+import 'package:Kelivo/core/providers/settings_provider.dart';
+import 'package:Kelivo/core/services/model_spec/model_spec_resolver.dart';
 import 'package:Kelivo/features/provider/pages/oauth_provider_detail_page.dart';
 import 'package:Kelivo/features/provider/widgets/oauth_login_panel.dart';
-import 'package:Kelivo/core/providers/settings_provider.dart';
-import 'package:Kelivo/core/providers/model_provider.dart';
 import 'package:Kelivo/navo/access.dart';
-import '../../components/confirm_dialog.dart' show showGlassSheet;
+import 'package:Kelivo/shared/widgets/configurable_avatar.dart';
 import 'package:flutter/material.dart';
 
 import '../../components/app_icons.dart';
-import '../../components/page_layout.dart';
+import '../../components/confirm_dialog.dart' show showGlassSheet;
 import '../../components/navo_glass_components.dart';
+import '../../components/page_layout.dart';
+import '../../components/search_field.dart';
+import '../../components/ui_components.dart' show NavigationRow, SettingsCard;
 import '../../l10n/app_localizations.dart';
+import '../../theme/app_theme.dart';
 
 /// Common presets require only a personal credential. Additional endpoints,
 /// response protocols and credentials remain in the provider editor.
@@ -33,6 +39,7 @@ class _ConnectModelState extends State<ConnectModel> {
   static const _presets = {
     'OpenAI': 'gpt-4o-mini',
     'DeepSeek': 'deepseek-chat',
+    'NVIDIA': ProviderConfig.nvidiaModel,
     'Gemini': 'gemini-2.5-flash',
     'Claude': 'claude-sonnet-4-5',
     'OpenRouter': 'openai/gpt-4o-mini',
@@ -51,8 +58,16 @@ class _ConnectModelState extends State<ConnectModel> {
   bool _hidden = true;
   String? _error;
   final _url = TextEditingController();
+  final _urlFocus = FocusNode();
+  final _keyFocus = FocusNode();
+  final _modelFocus = FocusNode();
+  FocusNode? _invalidField;
   CancelToken? _request;
   bool get _busy => _saving || _request != null;
+  bool get _manageNvidia =>
+      _provider == 'NVIDIA' &&
+      (widget.settings.hasCustomNvidia ||
+          !widget.settings.hasOnlyNvidiaPlaceholder);
   bool get _custom => _provider == 'Custom';
   String get _endpoint => _custom
       ? _url.text.trim().replaceFirst(RegExp(r'/+$'), '')
@@ -61,10 +76,29 @@ class _ConnectModelState extends State<ConnectModel> {
   @override
   void dispose() {
     _request?.cancel();
+    _urlFocus.dispose();
+    _keyFocus.dispose();
+    _modelFocus.dispose();
     _url.dispose();
     _key.dispose();
     _model.dispose();
     super.dispose();
+  }
+
+  void _clearError() {
+    if (_error == null) return;
+    setState(() {
+      _error = null;
+      _invalidField = null;
+    });
+  }
+
+  void _invalid(FocusNode field, String message) {
+    setState(() {
+      _invalidField = field;
+      _error = message;
+    });
+    field.requestFocus();
   }
 
   ProviderConfig? _config({required bool requireModel}) {
@@ -77,17 +111,27 @@ class _ConnectModelState extends State<ConnectModel> {
         uri.hasFragment ||
         uri.host.trim().isEmpty ||
         _endpoint.contains(RegExp(r'\s'))) {
-      setState(() => _error = 'aiClientEndpointHint');
+      _invalid(_urlFocus, 'aiClientEndpointHint');
       return null;
     }
     if ((!ClientAccess.isLoopback(uri) && credential.isEmpty) ||
-        credential.contains(RegExp(r'[\r\n]')) ||
-        requireModel && model.isEmpty) {
-      setState(() => _error = 'aiClientCredentials');
+        credential.contains(RegExp(r'[\r\n]'))) {
+      _invalid(_keyFocus, 'aiClientMissingKey');
+      return null;
+    }
+    if (requireModel && model.isEmpty) {
+      _invalid(_modelFocus, 'aiClientMissingModel');
       return null;
     }
     final id = _custom ? 'custom-${uri.host}' : _provider;
     final existing = widget.settings.providerConfigs;
+    if (_provider == 'NVIDIA' && widget.settings.hasOnlyNvidiaPlaceholder) {
+      return ProviderConfig.defaultsFor('NVIDIA').copyWith(
+        apiKey: credential,
+        enabled: true,
+        models: requireModel ? [model] : const [],
+      );
+    }
     var key = id;
     var index = 1;
     // Never overwrite a configured or imported provider, even when disabled.
@@ -116,25 +160,38 @@ class _ConnectModelState extends State<ConnectModel> {
     if (_busy) return;
     FocusScope.of(context).unfocus();
     final owner = ClientAccess.active;
+    if (!_hidden) setState(() => _hidden = true);
     await showGlassSheet<void>(
       context: context,
       isScrollControlled: true,
-      useSafeArea: true,
       showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            8,
-            16,
-            MediaQuery.viewInsetsOf(ctx).bottom + 20,
-          ),
-          child: OAuthLoginPanel(
-            onViewDetails: (id) {
-              if (owner?.valid == true)
-                unawaited(showOAuthProviderDetails(ctx, id));
-            },
-          ),
+      builder: (ctx) => SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              AppStrings.t('aiClientSubscription'),
+              style: AppTextStyle.title(
+                ctx.colors.textPrimary,
+                weight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              AppStrings.t('aiClientAccountLimits'),
+              style: AppTextStyle.callout(ctx.colors.textSecondary),
+            ),
+            const SizedBox(height: 14),
+            OAuthLoginPanel(
+              onViewDetails: (id) {
+                if (owner?.valid == true) {
+                  unawaited(showOAuthProviderDetails(ctx, id));
+                }
+              },
+            ),
+          ],
         ),
       ),
     );
@@ -144,19 +201,27 @@ class _ConnectModelState extends State<ConnectModel> {
     if (_busy) return;
     final config = _config(requireModel: true);
     if (config == null) return;
+    if (config.usesNvidiaApi &&
+        ModelSpecResolver.instance.spec(config, config.models.single).type !=
+            ModelType.chat) {
+      _invalid(_modelFocus, 'aiClientChooseChat');
+      return;
+    }
     final settings = widget.settings;
     final owner = ClientAccess.active;
     setState(() {
       _saving = true;
       _error = null;
+      _invalidField = null;
       _hidden = true;
     });
     FocusScope.of(context).unfocus();
     try {
       await settings.saveInitialModel(config);
     } catch (_) {
-      if (mounted && owner?.valid != false)
+      if (mounted && owner?.valid != false) {
         setState(() => _error = 'aiClientSavedFailed');
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -168,11 +233,13 @@ class _ConnectModelState extends State<ConnectModel> {
     if (cfg == null) return;
     final owner = ClientAccess.current;
     if (owner.paused?.call() == true) {
+      _clearError();
       setState(() => _error = 'aiClientResumeHint');
       return;
     }
     final token = CancelToken();
     setState(() {
+      _invalidField = null;
       _request = token;
       _hidden = true;
       _error = null;
@@ -187,306 +254,471 @@ class _ConnectModelState extends State<ConnectModel> {
       final names =
           models
               .map((m) => m.id.trim())
-              .where((v) => v.isNotEmpty)
+              .where(
+                (v) =>
+                    v.isNotEmpty &&
+                    (!cfg.usesNvidiaApi ||
+                        ModelSpecResolver.instance.spec(cfg, v).type ==
+                            ModelType.chat),
+              )
               .toSet()
               .toList()
             ..sort();
       if (names.isEmpty) throw const FormatException();
-      var query = '';
-      final picked = await showGlassSheet<String>(
-        context: context,
-        showDragHandle: true,
-        useSafeArea: true,
-        isScrollControlled: true,
-        builder: (sheet) => StatefulBuilder(
-          builder: (context, refresh) {
-            final visible = query.isEmpty
-                ? names
-                : names.where((n) => n.toLowerCase().contains(query)).toList();
-            return SafeArea(
-              top: false,
-              child: SizedBox(
-                height: MediaQuery.sizeOf(context).height * .64,
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-                      child: TextField(
-                        autocorrect: false,
-                        decoration: InputDecoration(
-                          prefixIcon: const Icon(Icons.search),
-                          hintText: AppStrings.t('aiClientModel'),
-                          suffixText: '${visible.length}',
-                        ),
-                        onChanged: (value) =>
-                            refresh(() => query = value.trim().toLowerCase()),
-                      ),
-                    ),
-                    Expanded(
-                      child: ListView.builder(
-                        itemCount: visible.length,
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        itemBuilder: (_, i) => ListTile(
-                          title: Text(visible[i]),
-                          trailing: visible[i] == _model.text.trim()
-                              ? const Icon(Icons.check_rounded)
-                              : null,
-                          onTap: () => Navigator.of(sheet).pop(visible[i]),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      );
+      final picked = await _pick(names, _model.text.trim(), provider: false);
       if (mounted && owner.valid && picked != null) _model.text = picked;
     } catch (_) {
-      if (mounted && owner.valid)
+      if (mounted && owner.valid) {
         setState(() {
           _error = owner.paused?.call() == true
               ? 'aiClientResumeHint'
               : 'aiClientFetchError';
         });
+      }
     } finally {
       if (!token.isCancelled) token.cancel();
       if (mounted) setState(() => _request = null);
     }
   }
 
+  String _label(String name) =>
+      name == 'Custom' ? AppStrings.t('aiClientCustom') : name;
+
+  Widget _logo(String name) => ExcludeSemantics(
+    child: name == 'Custom'
+        ? SizedBox.square(
+            dimension: 34,
+            child: Icon(HeroAppIcons.link.data, color: context.colors.action),
+          )
+        : ConfigurableAvatar(
+            name: name,
+            size: 34,
+            iconScale: .72,
+            fallbackAsset: name == 'NVIDIA'
+                ? 'packages/Kelivo/assets/icons/nvidia-color.svg'
+                : null,
+          ),
+  );
+
+  Future<void> _chooseProvider() async {
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
+    if (!_hidden) setState(() => _hidden = true);
+    final picked = await _pick(
+      _presets.keys.toList(),
+      _provider,
+      provider: true,
+    );
+    if (!mounted || picked == null || picked == _provider) return;
+    setState(() {
+      _provider = picked;
+      _key.clear();
+      _url.clear();
+      _model.text = _presets[picked]!;
+      _error = null;
+      _invalidField = null;
+    });
+  }
+
+  Future<String?> _pick(
+    List<String> options,
+    String current, {
+    required bool provider,
+  }) {
+    var query = '';
+    final title = AppStrings.t(
+      provider ? 'aiClientSearchProvider' : 'aiClientSearchModel',
+    );
+    return showGlassSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (ctx, refresh) {
+          final c = ctx.colors;
+          final pinCustom =
+              provider &&
+              query.isEmpty &&
+              MediaQuery.viewInsetsOf(ctx).bottom == 0 &&
+              MediaQuery.sizeOf(ctx).height >= 480;
+          final visible = query.isEmpty
+              ? (pinCustom
+                    ? options.where((v) => v != 'Custom').toList()
+                    : options)
+              : options
+                    .where(
+                      (value) => (provider ? _label(value) : value)
+                          .toLowerCase()
+                          .contains(query),
+                    )
+                    .toList();
+          Widget row(String value) {
+            final selected = current == value;
+            return Semantics(
+              selected: selected,
+              child: NavigationRow(
+                key: ValueKey('ai-option-$value'),
+                showChevron: false,
+                leading: provider ? _logo(value) : null,
+                title: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        provider ? _label(value) : value,
+                        style: AppTextStyle.body(
+                          selected ? c.action : c.textPrimary,
+                          weight: selected ? FontWeight.w600 : FontWeight.w400,
+                        ),
+                      ),
+                    ),
+                    if (selected)
+                      Icon(HeroAppIcons.check.data, color: c.action, size: 20),
+                  ],
+                ),
+                onTap: () => Navigator.of(sheet).pop(value),
+              ),
+            );
+          }
+
+          return SizedBox(
+            height: MediaQuery.sizeOf(ctx).height * .68,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: NavoSearchField(
+                    placeholder: title,
+                    onChanged: (value) =>
+                        refresh(() => query = value.trim().toLowerCase()),
+                  ),
+                ),
+                Expanded(
+                  child: visible.isEmpty
+                      ? Center(
+                          child: Text(
+                            AppStrings.t('sharedMediaNoMatches'),
+                            style: AppTextStyle.body(c.textSecondary),
+                          ),
+                        )
+                      : ListView.builder(
+                          key: ValueKey(query),
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          padding: const EdgeInsets.only(bottom: 12),
+                          itemCount: visible.length,
+                          itemBuilder: (_, i) => row(visible[i]),
+                        ),
+                ),
+                if (pinCustom) ...[
+                  Divider(height: 1, color: c.divider),
+                  row('Custom'),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _field({
+    required String id,
+    required TextEditingController controller,
+    required FocusNode focus,
+    required String label,
+    String? hint,
+    Widget? suffix,
+  }) {
+    final c = context.colors;
+    final isSecret = controller == _key;
+    final isUrl = controller == _url;
+    final last = controller == _model;
+    return TextField(
+      key: ValueKey(id),
+      controller: controller,
+      focusNode: focus,
+      obscureText: isSecret && _hidden,
+      autocorrect: false,
+      enableSuggestions: false,
+      enableIMEPersonalizedLearning: false,
+      smartDashesType: SmartDashesType.disabled,
+      smartQuotesType: SmartQuotesType.disabled,
+      textInputAction: last ? TextInputAction.done : TextInputAction.next,
+      keyboardType: isUrl ? TextInputType.url : TextInputType.text,
+      onSubmitted: (_) {
+        if (last) {
+          unawaited(_save());
+        } else {
+          (isUrl ? _keyFocus : _modelFocus).requestFocus();
+        }
+      },
+      enabled: !_busy,
+      style: AppTextStyle.body(c.textPrimary),
+      onChanged: (_) {
+        if (isUrl) {
+          setState(() {
+            _key.clear();
+            _hidden = true;
+          });
+        }
+        _clearError();
+      },
+      decoration: InputDecoration(
+        filled: true,
+        fillColor: c.searchFill,
+        labelText: label,
+        hintText: hint,
+        helperText: isUrl ? AppStrings.t('aiClientEndpointHint') : null,
+        helperMaxLines: 3,
+        errorMaxLines: 3,
+        errorText: _invalidField == focus && _error != null
+            ? AppStrings.t(_error!)
+            : null,
+        suffixIcon: suffix,
+      ),
+    );
+  }
+
+  Widget _apiForm(BuildContext context) {
+    final c = context.colors;
+    final local = ClientAccess.isLoopback(Uri.tryParse(_endpoint) ?? Uri());
+    return SettingsCard(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+      children: [
+        NavigationRow(
+          key: const ValueKey('ai-provider'),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          leading: _logo(_provider),
+          enabled: !_busy,
+          onTap: _chooseProvider,
+          title: Semantics(
+            label: AppStrings.t('aiClientProvider'),
+            child: Text(
+              _label(_provider),
+              style: AppTextStyle.rowTitle(context),
+            ),
+          ),
+          subtitle: _custom
+              ? null
+              : Text(
+                  _endpoint,
+                  style: AppTextStyle.footnote(c.textSecondary),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+        ),
+        if (!_manageNvidia) ...[
+          Divider(height: 1, color: c.divider),
+          const SizedBox(height: 18),
+          if (_custom) ...[
+            _field(
+              id: 'ai-endpoint',
+              controller: _url,
+              focus: _urlFocus,
+              label: AppStrings.t('aiClientAddress'),
+              hint: 'https://example.com/v1',
+            ),
+            const SizedBox(height: 14),
+          ],
+          _field(
+            id: 'ai-key',
+            controller: _key,
+            focus: _keyFocus,
+            label: AppStrings.t(local ? 'aiClientOptionalKey' : 'aiClientKey'),
+            suffix: IconButton(
+              tooltip: AppStrings.t(_hidden ? 'showPassword' : 'hidePassword'),
+              onPressed: _busy
+                  ? null
+                  : () => setState(() => _hidden = !_hidden),
+              icon: Icon(
+                (_hidden ? HeroAppIcons.eye : HeroAppIcons.eyeSlash).data,
+                size: 20,
+                color: c.textSecondary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          _field(
+            id: 'ai-model',
+            controller: _model,
+            focus: _modelFocus,
+            label: AppStrings.t('aiClientModel'),
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton.icon(
+              key: const ValueKey('ai-fetch-models'),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                minimumSize: const Size(44, 44),
+                foregroundColor: c.action,
+              ),
+              onPressed: _busy ? null : _fetch,
+              icon: _request != null
+                  ? const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.list_alt_rounded, size: 18),
+              label: Text(AppStrings.t('aiClientFetch')),
+            ),
+          ),
+          if (_error == 'aiClientResumeHint')
+            TextButton.icon(
+              onPressed: () async {
+                await widget.openBudget();
+                if (mounted) _clearError();
+              },
+              icon: const Icon(Icons.speed_rounded),
+              label: Text(AppStrings.t(_error!)),
+            )
+          else if (_error != null && _invalidField == null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  AppStrings.t(_error!),
+                  style: AppTextStyle.callout(c.danger),
+                ),
+              ),
+            ),
+        ],
+        NavoGlassButton(
+          key: ValueKey(
+            _manageNvidia ? 'ai-manage-nvidia' : 'ai-connect-start',
+          ),
+          prominent: true,
+          height: 48,
+          onPressed: _busy
+              ? null
+              : _manageNvidia
+              ? widget.openProviders
+              : _save,
+          child: _saving
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                )
+              : FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    AppStrings.t(
+                      _manageNvidia ? 'aiClientManageNvidia' : 'aiClientStart',
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final endpoint = _endpoint;
-    final local = ClientAccess.isLoopback(Uri.tryParse(endpoint) ?? Uri());
-    final field = InputDecorationTheme(
-      filled: true,
-      fillColor: colors.surface,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide.none,
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(
-          color: colors.outlineVariant.withValues(alpha: .48),
-        ),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: colors.primary, width: 1.4),
-      ),
-      floatingLabelStyle: TextStyle(color: colors.primary),
-    );
+    final c = context.colors;
     return Material(
-      color: theme.scaffoldBackgroundColor,
+      color: Theme.of(context).scaffoldBackgroundColor,
       child: SafeArea(
         top: false,
         child: NavoPageContent(
-          maxWidth: 490,
-          child: Theme(
-            data: theme.copyWith(inputDecorationTheme: field),
-            child: ListView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
-              children: [
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: CircleAvatar(
-                    backgroundColor: colors.primaryContainer,
-                    radius: 26,
-                    child: Icon(
-                      HeroAppIcons.wandMagicSparkles.data,
-                      color: colors.onPrimaryContainer,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  AppStrings.t('aiClientConnect'),
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  AppStrings.t('aiClientCost'),
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 14),
-                NavoGlassButton(
-                  key: const ValueKey('ai-connect-account'),
-                  height: 48,
-                  onPressed: _busy ? null : _connectAccount,
-                  icon: const Icon(Icons.account_circle_outlined, size: 20),
-                  label: AppStrings.t('aiClientSubscription'),
-                ),
-                const SizedBox(height: 18),
-                DropdownButtonFormField<String>(
-                  initialValue: _provider,
-                  isExpanded: true,
-                  decoration: InputDecoration(
-                    labelText: AppStrings.t('aiClientProvider'),
-                    helperText: _custom ? null : endpoint,
-                    helperMaxLines: 2,
-                  ),
-                  items: [
-                    for (final name in _presets.keys)
-                      DropdownMenuItem(
-                        value: name,
-                        child: Text(
-                          name == 'Custom'
-                              ? AppStrings.t('aiClientCustom')
-                              : name,
+          maxWidth: 520,
+          child: ListView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 4, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          AppStrings.t('aiClientConnect'),
+                          style: AppTextStyle.pageTitle(context),
                         ),
-                      ),
-                  ],
-                  onChanged: _busy
-                      ? null
-                      : (value) {
-                          if (value == null || value == _provider) return;
-                          setState(() {
-                            _provider = value;
-                            _key.clear();
-                            _hidden = true;
-                            _url.clear();
-                            _model.text = _presets[value]!;
-                            _error = null;
-                          });
-                        },
-                ),
-                const SizedBox(height: 14),
-                if (_custom) ...[
-                  TextField(
-                    key: const ValueKey('ai-endpoint'),
-                    controller: _url,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    enabled: !_busy,
-                    onChanged: (_) => setState(() {
-                      _key.clear();
-                      _error = null;
-                    }),
-                    keyboardType: TextInputType.url,
-                    textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(
-                      labelText: AppStrings.t('aiClientAddress'),
-                      hintText: 'https://example.com/v1',
-                      helperText: AppStrings.t('aiClientEndpointHint'),
-                      helperMaxLines: 2,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                ],
-                TextField(
-                  key: const ValueKey('ai-key'),
-                  controller: _key,
-                  obscureText: _hidden,
-                  enableIMEPersonalizedLearning: false,
-                  onChanged: (_) {
-                    if (_error != null) setState(() => _error = null);
-                  },
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  enabled: !_busy,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                    labelText: AppStrings.t(
-                      local ? 'aiClientOptionalKey' : 'aiClientKey',
-                    ),
-                    suffixIcon: IconButton(
-                      tooltip: AppStrings.t(
-                        _hidden ? 'showPassword' : 'hidePassword',
-                      ),
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() => _hidden = !_hidden),
-                      icon: Icon(
-                        _hidden
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  key: const ValueKey('ai-model'),
-                  controller: _model,
-                  onChanged: (_) {
-                    if (_error != null) setState(() => _error = null);
-                  },
-                  autocorrect: false,
-                  enabled: !_busy,
-                  onSubmitted: (_) => _save(),
-                  decoration: InputDecoration(
-                    labelText: AppStrings.t('aiClientModel'),
-                  ),
-                ),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton.icon(
-                    onPressed: _busy ? null : _fetch,
-                    icon: _request != null
-                        ? const SizedBox.square(
-                            dimension: 16,
-                            child: CircularProgressIndicator.adaptive(
-                              strokeWidth: 2,
-                            ),
-                          )
-                        : const Icon(Icons.list_alt_rounded, size: 18),
-                    label: Text(AppStrings.t('aiClientFetch')),
-                  ),
-                ),
-                if (_error == 'aiClientResumeHint')
-                  TextButton.icon(
-                    onPressed: () async {
-                      await widget.openBudget();
-                      if (mounted) setState(() => _error = null);
-                    },
-                    icon: const Icon(Icons.speed_rounded),
-                    label: Text(AppStrings.t(_error!)),
-                  )
-                else if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(
-                      AppStrings.t(_error!),
-                      style: TextStyle(color: colors.error),
-                    ),
-                  ),
-                const SizedBox(height: 6),
-                NavoGlassButton(
-                  key: const ValueKey('ai-connect-start'),
-                  prominent: true,
-                  onPressed: _busy ? null : _save,
-                  child: _saving
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator.adaptive(
-                            strokeWidth: 2,
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: c.action.withValues(alpha: .1),
+                            borderRadius: BorderRadius.circular(20),
                           ),
-                        )
-                      : Text(AppStrings.t('aiClientStart')),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            child: Text(
+                              AppStrings.t('plusRecommended'),
+                              style: AppTextStyle.footnote(
+                                c.action,
+                                weight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      AppStrings.t('aiClientApiHint'),
+                      style: AppTextStyle.callout(c.textSecondary),
+                    ),
+                  ],
                 ),
-                TextButton(
-                  onPressed: _busy ? null : widget.openProviders,
-                  child: Text(AppStrings.t('aiClientMore')),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  AppStrings.t('aiClientLocal'),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
-            ),
+              ),
+              _apiForm(context),
+              const SizedBox(height: 16),
+              SettingsCard.rows(
+                children: [
+                  NavigationRow(
+                    key: const ValueKey('ai-connect-account'),
+                    enabled: !_busy,
+                    leading: Icon(
+                      HeroAppIcons.circleUser.data,
+                      color: c.action,
+                      size: 23,
+                    ),
+                    title: Text(
+                      AppStrings.t('aiClientSubscription'),
+                      style: AppTextStyle.bodyLarge(c.textPrimary),
+                    ),
+                    subtitle: Text(
+                      AppStrings.t('aiClientAccountLimits'),
+                      style: AppTextStyle.footnote(c.textSecondary),
+                    ),
+                    onTap: _connectAccount,
+                  ),
+                  Divider(indent: 50, height: 1, color: c.divider),
+                  NavigationRow(
+                    key: const ValueKey('ai-more-providers'),
+                    enabled: !_busy,
+                    leading: Icon(
+                      HeroAppIcons.sliders.data,
+                      color: c.action,
+                      size: 23,
+                    ),
+                    title: Text(
+                      AppStrings.t('aiClientMore'),
+                      style: AppTextStyle.bodyLarge(c.textPrimary),
+                    ),
+                    onTap: () {
+                      FocusScope.of(context).unfocus();
+                      if (!_hidden) setState(() => _hidden = true);
+                      widget.openProviders();
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Text(
+                AppStrings.t('aiClientLocal'),
+                textAlign: TextAlign.center,
+                style: AppTextStyle.footnote(c.textSecondary),
+              ),
+            ],
           ),
         ),
       ),

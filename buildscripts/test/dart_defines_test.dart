@@ -31,6 +31,37 @@ void main(List<String> args) {
     );
   }
 
+  final market = Build.dartDefines(
+    gitCommit: 'test',
+    stamp: '1',
+    dotEnv: {},
+    overrides: {
+      'NAVO_TON_MARKET': 'true',
+      'NAVO_TON_TESTNET_ORIGIN': 'https://ton-testnet.navo.im',
+    },
+  );
+  check(market.contains('--dart-define=NAVO_TON_MARKET=true'), 'No market');
+  for (final origin in [
+    '',
+    'https://other.example',
+    'http://ton-testnet.navo.im',
+  ]) {
+    var rejected = false;
+    try {
+      Build.dartDefines(
+        gitCommit: 'test',
+        stamp: '1',
+        dotEnv: {},
+        overrides: {
+          'NAVO_TON_MARKET': 'true',
+          'NAVO_TON_TESTNET_ORIGIN': origin,
+        },
+      );
+    } on StateError {
+      rejected = true;
+    }
+    check(rejected, 'Missing or conflicting market origin');
+  }
   final play = Build.dartDefines(
     gitCommit: 'test-sha',
     stamp: '26111108',

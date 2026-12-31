@@ -26,15 +26,10 @@ import '../bots/bot_edit_view.dart';
 import '../call/group/group_call_ui.dart';
 import '../chat/custom_emoji.dart';
 import '../chats/local_pin_store.dart';
-import '../community_passport/community_badge_catalog.dart';
-import '../community_passport/community_badge_models.dart';
-import '../community_passport/community_badges_tab.dart';
-import '../community_passport/community_passport_api.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/navo_glass_components.dart';
 import '../components/photo_avatar.dart';
-import '../components/presentation_change_set.dart';
 import '../components/share_text.dart';
 import '../components/toast.dart';
 import '../gift/gift_picker_view.dart';
@@ -106,73 +101,21 @@ class ChatInfoView extends StatefulWidget {
   State<ChatInfoView> createState() => _ChatInfoViewState();
 }
 
-class _ChatInfoViewState extends State<ChatInfoView>
-    with WidgetsBindingObserver {
+class _ChatInfoViewState extends State<ChatInfoView> {
   late final ChatInfoViewModel _vm = ChatInfoViewModel(
     chatId: widget.chatId,
     title: widget.title,
     chatData: context.read<ChatDataProvider>(),
   );
-  late final _badgeCatalog = CommunityBadgeCatalog(loadPage: _loadBadgePage);
-  StreamSubscription<int>? _badgeAccounts;
-  bool _badgesStarted = false;
-
-  Future<CommunityBadgePage> _loadBadgePage(String? cursor) async {
-    final slot = TdClient.shared.activeSlot;
-    final client = TdClient.shared.requestClientId;
-    final me = await TdClient.shared.queryTo({'@type': 'getMe'}, client);
-    final page = await CommunityPassportApi.communityCampaigns(
-      chatId: widget.chatId,
-      viewerTgUserId: me.int64('id') ?? 0,
-      cursor: cursor,
-    );
-    if (!mounted || !TdClient.shared.isClientActiveForSlot(slot, client)) {
-      throw const CommunityPassportException('account_changed');
-    }
-    return page;
-  }
-
-  void _onBadgeCatalog() {
-    if (mounted) setState(() {});
-  }
-
-  void _refreshBadges() {
-    if (_badgesStarted) unawaited(_badgeCatalog.refresh());
-  }
-
-  PresentationChangeTracker<int>? _managementChanges;
-
-  void _onBadgeEvent() {
-    if (CommunityBadgeCatalog.changes.value.$1 != widget.chatId) return;
-    final changes = _managementChanges;
-    if (changes == null) {
-      _refreshBadges();
-    } else {
-      changes.markAffected(widget.chatId);
-    }
-  }
-
+  bool _managing = false;
   Future<void> _manage(Widget page) async {
-    if (_managementChanges != null) return;
-    final changes = _managementChanges = PresentationChangeTracker<int>();
+    if (_managing) return;
+    _managing = true;
     try {
       await NavoRouter.pushPage<void>(context, page);
     } finally {
-      _managementChanges = null;
-      if (mounted && changes.changed) _refreshBadges();
+      _managing = false;
     }
-  }
-
-  void _maybeLoadBadges() {
-    if (_badgesStarted || _vm.isLoading || (!_vm.isGroup && !_vm.isChannel))
-      return;
-    _badgesStarted = true;
-    _refreshBadges();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refreshBadges();
   }
 
   Set<PeerProfileTabKind> _contentTabs = const {};
@@ -196,13 +139,6 @@ class _ChatInfoViewState extends State<ChatInfoView>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _badgeCatalog.addListener(_onBadgeCatalog);
-    CommunityBadgeCatalog.changes.addListener(_onBadgeEvent);
-    _badgeAccounts = TdClient.shared.onActiveClientChanged.listen((_) {
-      _badgeCatalog.reset();
-      _refreshBadges();
-    });
     // 确保申请/活动数据已同步，资料页的推广入口才能准确判断“已收录”。
     unawaited(ResourceController.shared.syncRemoteSubmissions());
     ResourceController.shared.addListener(_onResourceChanged);
@@ -216,7 +152,6 @@ class _ChatInfoViewState extends State<ChatInfoView>
       if (mounted) {
         setState(() {});
         _maybeProbeTabs();
-        _maybeLoadBadges();
       }
     });
     _vm.load();
@@ -264,11 +199,6 @@ class _ChatInfoViewState extends State<ChatInfoView>
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _badgeAccounts?.cancel();
-    CommunityBadgeCatalog.changes.removeListener(_onBadgeEvent);
-    _badgeCatalog.removeListener(_onBadgeCatalog);
-    _badgeCatalog.dispose();
     ResourceController.shared.removeListener(_onResourceChanged);
     _vm.dispose();
     super.dispose();
@@ -366,7 +296,6 @@ class _ChatInfoViewState extends State<ChatInfoView>
       body: ChatWallpaperLayer(
         child: PeerProfileShell(
           flightId: widget.onInspectorClose == null ? widget.chatId : null,
-          preferredInitialTabKind: PeerProfileTabKind.badges,
           title: mode == PeerProfileMode.saved
               ? AppStrings.t(AppStringKeys.savedMessagesTitle)
               : _vm.title,
@@ -374,32 +303,8 @@ class _ChatInfoViewState extends State<ChatInfoView>
           photo: _vm.photo,
           actions: _vm.isLoading ? const [] : layout.primary,
           onAction: (kind) => _onProfileAction(kind, layout.overflow),
-          infoRows: [
-            ..._profileInfoRows(),
-            if (_badgesStarted &&
-                _badgeCatalog.failed &&
-                _badgeCatalog.items.isEmpty)
-              ProfileInfoRowData(
-                title: AppStrings.t('peerProfileTabBadges'),
-                value: AppStrings.t('badgeCatalogRetry'),
-                onTap: _refreshBadges,
-                showChevron: true,
-              ),
-            if (_badgesStarted &&
-                _badgeCatalog.canVerifyIdentity &&
-                _badgeCatalog.items.isEmpty)
-              ProfileInfoRowData(
-                title: AppStrings.t('badgeCatalogBind'),
-                onTap: () => bindCommunityBadgeIdentity(context, _badgeCatalog),
-                showChevron: true,
-              ),
-          ],
+          infoRows: [..._profileInfoRows()],
           tabs: [
-            if (_badgeCatalog.items.isNotEmpty)
-              const PeerProfileTabSpec(
-                kind: PeerProfileTabKind.badges,
-                labelKey: AppStringKeys.peerProfileTabBadges,
-              ),
             ...liveChatProfileTabs(
               mode: mode,
               content: _contentTabs,
@@ -776,8 +681,6 @@ class _ChatInfoViewState extends State<ChatInfoView>
   }
 
   Widget _buildProfileTab(BuildContext context, PeerProfileTabKind kind) {
-    if (kind == PeerProfileTabKind.badges)
-      return CommunityBadgesTab(catalog: _badgeCatalog);
     final mediaTab = switch (kind) {
       PeerProfileTabKind.media => 0,
       PeerProfileTabKind.files => 1,

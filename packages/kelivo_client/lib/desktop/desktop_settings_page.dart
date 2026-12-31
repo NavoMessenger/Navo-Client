@@ -29,6 +29,7 @@ import 'dart:convert';
 import 'dart:ui' as ui;
 
 import '../icons/lucide_adapter.dart' as lucide;
+import '../features/provider/utils/provider_presets.dart';
 import '../l10n/app_localizations.dart';
 import '../features/settings/pages/google_fonts_picker_page.dart';
 import '../features/settings/pages/chat_archive_page.dart';

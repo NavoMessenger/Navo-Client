@@ -637,7 +637,6 @@ class _ProviderDetailPageState extends State<ProviderDetailPage> {
         ? _l.providerGroupsOther
         : (settings.groupById(gid)?.name ?? _l.providerGroupsOther);
     final key = widget.keyName.toLowerCase();
-    final fixed = key == 'kelivoin';
     final vertex = _kind == ProviderKind.google && _vertexAI;
     final config = _cfg.copyWith(
       providerType: _kind,
@@ -655,7 +654,7 @@ class _ProviderDetailPageState extends State<ProviderDetailPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _Card([
-            _identity(fixed),
+            _identity(),
             _ValueRow(
               _l.providerDetailPageBalanceTitle,
               value: ProviderBalanceBadge(
@@ -685,7 +684,7 @@ class _ProviderDetailPageState extends State<ProviderDetailPage> {
           _heading(context, _l.providerDetailConnection),
           _Card.resizing([
             if (!vertex) ...[
-              if (!fixed && !_multiKeyEnabled)
+              if (!_multiKeyEnabled)
                 ProviderInputRow(
                   key: const ValueKey('provider-key'),
                   inCard: true,
@@ -719,13 +718,9 @@ class _ProviderDetailPageState extends State<ProviderDetailPage> {
                 restoreDefault: SettingsProvider.isBuiltInProvider(
                   widget.keyName,
                 ),
-                enabled: !fixed,
                 onCommit: _applyBaseUrlCommit,
               ),
-              if (_kind == ProviderKind.openai &&
-                  !_cfg.isFal &&
-                  !fixed &&
-                  !_useResp)
+              if (_kind == ProviderKind.openai && !_cfg.isFal && !_useResp)
                 ProviderInputRow(
                   key: const ValueKey('provider-path'),
                   inCard: true,
@@ -820,19 +815,18 @@ class _ProviderDetailPageState extends State<ProviderDetailPage> {
           if (!_cfg.isFal) ...[
             _heading(context, _l.providerDetailInterface),
             _Card.resizing([
-              if (!fixed)
-                _ChoiceRow(
-                  _l.providerDetailPageProviderTypeTitle,
-                  const ['OpenAI', 'Gemini', 'Claude'],
-                  _kind.index,
-                  (index) {
-                    // Normalize the draft using the protocol it was entered for.
-                    _commitBaseUrlDraft();
-                    FocusScope.of(context).unfocus();
-                    setState(() => _kind = ProviderKind.values[index]);
-                    _save();
-                  },
-                ),
+              _ChoiceRow(
+                _l.providerDetailPageProviderTypeTitle,
+                const ['OpenAI', 'Gemini', 'Claude'],
+                _kind.index,
+                (index) {
+                  // Normalize the draft using the protocol it was entered for.
+                  _commitBaseUrlDraft();
+                  FocusScope.of(context).unfocus();
+                  setState(() => _kind = ProviderKind.values[index]);
+                  _save();
+                },
+              ),
               _interfaceOptions(),
             ]),
           ],
@@ -925,7 +919,7 @@ class _ProviderDetailPageState extends State<ProviderDetailPage> {
     );
   }
 
-  Widget _identity(bool fixed) {
+  Widget _identity() {
     final style = TextStyle(
       fontSize: 17,
       height: 22 / 17,
@@ -1033,17 +1027,15 @@ class _ProviderDetailPageState extends State<ProviderDetailPage> {
                         ),
                       )
                     : Semantics(
-                        label: fixed ? null : _l.providerDetailEditName,
+                        label: _l.providerDetailEditName,
                         child: IosCardPress(
-                          onTap: fixed
-                              ? null
-                              : () {
-                                  _nameCtrl.selection = TextSelection.collapsed(
-                                    offset: _nameCtrl.text.length,
-                                  );
-                                  setState(() => _editingName = true);
-                                  _nameFocus.requestFocus();
-                                },
+                          onTap: () {
+                            _nameCtrl.selection = TextSelection.collapsed(
+                              offset: _nameCtrl.text.length,
+                            );
+                            setState(() => _editingName = true);
+                            _nameFocus.requestFocus();
+                          },
                           baseColor: Colors.transparent,
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -1059,14 +1051,12 @@ class _ProviderDetailPageState extends State<ProviderDetailPage> {
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
-                                  if (!fixed) ...[
-                                    const SizedBox(width: 6),
-                                    Icon(
-                                      Lucide.Pencil,
-                                      size: 14,
-                                      color: _muted(context),
-                                    ),
-                                  ],
+                                  const SizedBox(width: 6),
+                                  Icon(
+                                    Lucide.Pencil,
+                                    size: 14,
+                                    color: _muted(context),
+                                  ),
                                 ],
                               ),
                               const SizedBox(height: 1),

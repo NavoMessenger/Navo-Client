@@ -159,18 +159,17 @@ void main() {
             token = b.publicToken;
           } else if (issuer) {
             final b = await CommunityPassportApi.issueStudioDraft(
-              chatId: -100,
               requestId: setup['request'] as String,
-              allowJoin: false,
-              promote: false,
               draftRevision: 0,
               ownerTgUserId: id,
-              chatTitle: 'Club',
-              chatUsername: '',
-              isChannel: false,
               badgeTitle: 'Navo Testnet',
               tagline: '',
               supply: 100,
+              chooseStyle: true,
+              styles: const [
+                {'qty': 50},
+                {'qty': 50},
+              ],
               theme: CommunityBadgeTheme.presets.first,
               purpose: CommunityBadgePurpose.event,
               seriesSourceId: '00000000-0000-4000-8000-000000000001',
@@ -198,8 +197,11 @@ void main() {
               token: b.publicToken,
               tgUserId: id,
               tonTestnet: b.tonTestnet,
+              styleIndex: 1,
             );
             expect(claim.serialNumber, 1);
+            expect(claim.campaign.styleIndex, 1);
+            expect(claim.campaign.artworkUrl, b.styles[1].url);
             expect(
               Uri.parse(claim.proofUrl).origin,
               badgeTestnetOrigin!.origin,
@@ -212,7 +214,7 @@ void main() {
             userId: id,
             issue: issuer,
             priceNano: issuer ? (existing == null ? 100000000 : 0) : null,
-            existingChatId: existing != null ? -100 : null,
+            existingChatId: existing != null ? 0 : null,
           );
           expect(url.queryParameters, {issuer ? 'token' : 'claim': token});
           expect(url.fragment.startsWith('ton='), isTrue);

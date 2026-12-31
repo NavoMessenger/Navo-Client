@@ -81,6 +81,8 @@ import '../services/usage/usage_recorder.dart';
 import '../utils/model_cost.dart';
 import '../../desktop/desktop_startup_service.dart';
 
+part 'retired_provider_presets.dart';
+
 // Desktop: topic list position
 enum DesktopTopicPosition { left, right }
 
@@ -124,36 +126,51 @@ class SettingsProvider extends ChangeNotifier with ActivationNotifier {
   static const String _providerUngroupedPositionKey =
       'provider_ungrouped_position_v1'; // display index among groups
   static const String providerUngroupedGroupKey = '__ungrouped__';
-  static const List<String> _builtInProviderKeysInOrder = [
+  static const List<String> builtInProviderKeysInOrder = [
     'OpenAI',
     'Gemini',
-    'STA1N API',
-    'OpenRouter',
-    '10dian-API',
-    'Sean AI',
+    'Claude',
     'DeepSeek',
+    'NVIDIA',
+    'Grok',
+    'OpenRouter',
     'SiliconFlow',
-    'AIhubmix',
-    'LAYSO AI',
-    'x6.ai',
-    '随想AI中转站',
-    'Mumu API',
-    '芯云',
-    'MaruCode',
-    '砂糖酒馆',
     'Vercel',
     'Aliyun',
     'Zhipu AI',
-    'Claude',
-    'Grok',
     'ByteDance',
     'fal',
   ];
   static const Set<String> _builtInProviderKeys = {
-    ..._builtInProviderKeysInOrder,
+    ...builtInProviderKeysInOrder,
   };
   static bool isBuiltInProvider(String key) =>
       _builtInProviderKeys.contains(key);
+
+  // An existing custom endpoint keeps its own ID, order, name and credentials.
+  // Do not show an empty second entry alongside it, including after a reorder.
+  Iterable<String> get visiblePresetKeys sync* {
+    for (final key in builtInProviderKeysInOrder) {
+      if (key == 'NVIDIA' && hasCustomNvidia && hasOnlyNvidiaPlaceholder) {
+        continue;
+      }
+      yield key;
+    }
+  }
+
+  bool get hasCustomNvidia => _providerConfigs.entries.any(
+    (e) => e.key != 'NVIDIA' && e.value.usesNvidiaApi,
+  );
+
+  bool get hasOnlyNvidiaPlaceholder {
+    final cfg = _providerConfigs['NVIDIA'];
+    return cfg == null ||
+        (!_providerGroupMap.containsKey('NVIDIA') &&
+            const DeepCollectionEquality().equals(
+              cfg.toJson(),
+              ProviderConfig.defaultsFor('NVIDIA').toJson(),
+            ));
+  }
 
   static const String _themeModeKey = 'theme_mode_v1';
   static const String _providerConfigsKey = 'provider_configs_v1';
@@ -856,6 +873,7 @@ class SettingsProvider extends ChangeNotifier with ActivationNotifier {
     _useDynamicColor = prefs.getBool(_useDynamicColorKey) ?? false;
     _loadCustomThemes(prefs);
     final cfgStr = prefs.getString(_providerConfigsKey);
+    Map<String, dynamic>? storedProviders;
     _balanceRefreshInterval =
         prefs.getInt(BusinessKeyRegistry.balanceRefreshIntervalKey) ?? 0;
     _balanceRefreshOnReply =
@@ -864,6 +882,7 @@ class SettingsProvider extends ChangeNotifier with ActivationNotifier {
     if (cfgStr != null && cfgStr.isNotEmpty) {
       try {
         final raw = jsonDecode(cfgStr) as Map<String, dynamic>;
+        storedProviders = raw;
         _providerConfigs = raw.map(
           (k, v) =>
               MapEntry(k, ProviderConfig.fromJson(v as Map<String, dynamic>)),
@@ -965,8 +984,7 @@ class SettingsProvider extends ChangeNotifier with ActivationNotifier {
     _promptEnhancePrompt =
         prefs.getString(_promptEnhancePromptKey) ?? defaultPromptEnhancePrompt;
     _perChatModelEnabled = prefs.getBool(_perChatModelEnabledKey) ?? false;
-    _titleGenerationEnabled =
-        prefs.getBool(_titleGenerationEnabledKey) ?? true;
+    _titleGenerationEnabled = prefs.getBool(_titleGenerationEnabledKey) ?? true;
     _titleOnFirstMessage = prefs.getBool(_titleOnFirstMessageKey) ?? true;
     // load title prompt
     final tp = prefs.getString(_titlePromptKey);
@@ -1816,6 +1834,36 @@ class SettingsProvider extends ChangeNotifier with ActivationNotifier {
     // Startup and reordering persisted some unused presets. Keep customized
     // providers and any that the user assigned to a group.
     var removedUnusedPreset = false;
+    // Only exact, untouched historical presets may be retired. Keep the IDs
+    // of customized providers so existing chat and Telegram bindings survive.
+    for (final key in _retiredEndpoints.keys) {
+      final saved = _providerConfigs[key];
+      if (saved == null || _providerGroupMap.containsKey(key)) continue;
+      if (!_matchesRetiredPreset(saved, key, storedProviders?[key])) continue;
+      _providerConfigs.remove(key);
+      removedUnusedPreset = true;
+    }
+    // Backups can also contain selections without a corresponding provider.
+    // Telegram keeps its explicit unavailable binding until the user reselects.
+    final selectedProviders = {
+      _currentModelProvider,
+      _titleModelProvider,
+      _translateModelProvider,
+      _ocrModelProvider,
+      _summaryModelProvider,
+      _suggestionModelProvider,
+      compressModelProvider,
+      _memoryModelProvider,
+      for (final slot in CreationModelSlot.values)
+        creationModel(slot)?.providerKey,
+      for (final route in _subagentModels) route.providerKey,
+    }.whereType<String>();
+    for (final key in selectedProviders) {
+      if (_retiredEndpoints.containsKey(key) &&
+          !_providerConfigs.containsKey(key)) {
+        await clearSelectionsForProvider(key);
+      }
+    }
     for (final key in const [
       'Replicate',
       'ModelScope',
@@ -1841,7 +1889,13 @@ class SettingsProvider extends ChangeNotifier with ActivationNotifier {
       }
     }
     if (removedUnusedPreset) {
-      await prefs.setString(_providerConfigsKey, jsonEncode(_providerConfigs));
+      storedProviders?.removeWhere(
+        (key, _) => !_providerConfigs.containsKey(key),
+      );
+      await prefs.setString(
+        _providerConfigsKey,
+        jsonEncode(storedProviders ?? _providerConfigs),
+      );
     }
     if (_cleanupProviderOrderAndGrouping()) {
       try {
@@ -3045,7 +3099,7 @@ class SettingsProvider extends ChangeNotifier with ActivationNotifier {
       nextOrder.add(k);
     }
     final mergedDefault = <String>[
-      ..._builtInProviderKeysInOrder,
+      ...builtInProviderKeysInOrder,
       ..._providerConfigs.keys.where((k) => !_builtInProviderKeys.contains(k)),
     ];
     int after(String key) {
@@ -3056,12 +3110,7 @@ class SettingsProvider extends ChangeNotifier with ActivationNotifier {
     for (final k in mergedDefault) {
       if (knownKeys.contains(k) && seen.add(k)) {
         final index = switch (k) {
-          'Sean AI' => after('10dian-API'),
-          'LAYSO AI' when seen.contains('x6.ai') => nextOrder.indexOf('x6.ai'),
-          'LAYSO AI' => after('AIhubmix'),
-          'x6.ai' => after('LAYSO AI'),
-          'Mumu API' => after('随想AI中转站'),
-          '芯云' => after('Mumu API'),
+          'NVIDIA' when seen.contains('DeepSeek') => after('DeepSeek'),
           _ => nextOrder.length,
         };
         nextOrder.insert(index, k);
@@ -8630,6 +8679,12 @@ class ProviderConfig {
     return ProviderKind.openai;
   }
 
+  static const nvidiaBaseUrl = 'https://integrate.api.nvidia.com/v1';
+  static const nvidiaModel = 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning';
+
+  bool get usesNvidiaApi =>
+      baseUrl.trim().replaceFirst(RegExp(r'/+$'), '') == nvidiaBaseUrl;
+
   static String _defaultBase(String key) {
     final k = key.toLowerCase();
     if (k == 'fal') return 'https://queue.fal.run';
@@ -8638,22 +8693,9 @@ class ProviderConfig {
       return 'https://ark.ap-southeast.bytepluses.com/api/v3';
     }
     if (k == 'replicate') return 'https://api.replicate.com/v1';
-    if (k.contains('kelivoin')) return 'https://api.psycheas.top/v1';
+    if (k == 'nvidia') return nvidiaBaseUrl;
     if (k.contains('openrouter')) return 'https://openrouter.ai/api/v1';
     if (k.contains('vercel')) return 'https://ai-gateway.vercel.sh/v1';
-    if (k.contains('aihubmix')) return 'https://aihubmix.com/v1';
-    if (k.contains('sta1n')) return 'https://sta1n.ai/v1';
-    if (k.contains('10dian')) return 'https://api.10dianai.com/v1';
-    if (k == 'sean ai') return 'https://speed.toter.me/v1';
-    if (k == 'layso ai') return 'https://api.layso.ai/v1';
-    if (k == 'x6.ai') return 'https://api.x6.ai/v1';
-    if (k == 'mumu api') return 'https://api.mutoken.top/v1';
-    if (k == '芯云') return 'https://xinyuntoken.com/v1';
-    if (k.contains('随想')) return 'https://sui-xiang.com/v1';
-    if (k.contains('marucode') || k.contains('muteki')) {
-      return 'https://api.muteki.site/v1';
-    }
-    if (k.contains('砂糖酒馆')) return 'https://ai.ota1245.top/v1';
     if (RegExp(r'qwen|aliyun|dashscope').hasMatch(k)) {
       return 'https://dashscope.aliyuncs.com/compatible-mode/v1';
     }
@@ -8681,13 +8723,24 @@ class ProviderConfig {
   }
 
   static ProviderConfig defaultsFor(String key, {String? displayName}) {
+    if (_retiredEndpoints.containsKey(key)) {
+      // A stale chat must never resolve to a working endpoint by name alone.
+      return ProviderConfig(
+        id: key,
+        name: displayName ?? key,
+        enabled: false,
+        baseUrl: '',
+        apiKey: '',
+        models: const [],
+      );
+    }
     bool defaultEnabled(String k) {
       final s = k.toLowerCase();
+      if (s == 'nvidia') return true;
       if (s.contains('openai')) return true;
       if (s.contains('gemini') || s.contains('google')) return true;
       if (s.contains('silicon')) return true;
       if (s.contains('openrouter')) return true;
-      if (s == 'sean ai') return true;
       return false; // others disabled by default
     }
 
@@ -8747,65 +8800,6 @@ class ProviderConfig {
           claudePromptCachingEnabled: false,
         );
       case ProviderKind.openai:
-        // Resolve legacy saved references without promoting a new preset.
-        if (lowerKey == 'kelivoin') {
-          if (displayName == null || displayName == 'KelivoIN') {
-            displayName = 'api.psycheas.top';
-          }
-          return ProviderConfig(
-            id: key,
-            enabled: defaultEnabled(key),
-            name: displayName,
-            apiKey: '',
-            baseUrl: _defaultBase(key),
-            providerType: ProviderKind.openai,
-            chatPath: '/chat/completions',
-            useResponseApi: false,
-            models: const [
-              'Qwen/Qwen3-8B',
-              'Qwen/Qwen3.5-4B',
-              'THUDM/GLM-4-9B-0414',
-              'auto',
-            ],
-            modelOverrides: const {
-              'Qwen/Qwen3-8B': {
-                'type': 'chat',
-                'input': ['text'],
-                'output': ['text'],
-                'abilities': ['tool', 'reasoning'],
-              },
-              'Qwen/Qwen3.5-4B': {
-                'abilities': ['tool', 'reasoning'],
-              },
-              'THUDM/GLM-4-9B-0414': {
-                'type': 'chat',
-                'input': ['text'],
-                'output': ['text'],
-                'abilities': ['tool'],
-              },
-              'auto': {
-                'type': 'chat',
-                'input': ['text'],
-                'output': ['text'],
-                'abilities': ['tool', 'reasoning'],
-                'reasoning': {'dialect': 'openaiReasoningEffort'},
-              },
-            },
-            proxyEnabled: false,
-            proxyHost: '',
-            proxyPort: '8080',
-            proxyUsername: '',
-            proxyPassword: '',
-            multiKeyEnabled: false,
-            apiKeys: const [],
-            keyManagement: const KeyManagementConfig(),
-            aihubmixAppCodeEnabled: false,
-            balanceEnabled: false,
-            balanceApiPath: _defaultBalanceApiPath(key),
-            balanceResultPath: _defaultBalanceResultPath(key),
-            claudePromptCachingEnabled: false,
-          );
-        }
         return ProviderConfig(
           id: key,
           enabled: defaultEnabled(key),
@@ -8815,14 +8809,9 @@ class ProviderConfig {
           baseUrl: _defaultBase(key),
           providerType: ProviderKind.openai,
           chatPath: '/chat/completions',
-          useResponseApi: lowerKey == 'marucode',
+          useResponseApi: false,
           models: switch (lowerKey) {
-            'sean ai' => const [
-              'deepseek-v4.1-flash',
-              'deepseek-v4-pro',
-              'gemini-3.1-pro',
-              '入梦 Flash',
-            ],
+            'nvidia' => const [nvidiaModel],
             'fal' => falModels.keys.toList(),
             'modelscope' => ModelScopeRegion.china.creationModels,
             'replicate' => [
@@ -8835,16 +8824,7 @@ class ProviderConfig {
           avatarValue: lowerKey == 'fal'
               ? 'packages/Kelivo/assets/icons/fal-color.svg'
               : null,
-          modelOverrides: lowerKey == 'sean ai'
-              ? const {
-                  '入梦 Flash': {
-                    'type': 'chat',
-                    'input': ['text', 'image'],
-                    'output': ['text'],
-                    'abilities': ['tool', 'reasoning'],
-                  },
-                }
-              : const {},
+          modelOverrides: const {},
           proxyEnabled: false,
           proxyHost: '',
           proxyPort: '8080',
@@ -8853,8 +8833,8 @@ class ProviderConfig {
           multiKeyEnabled: false,
           apiKeys: const [],
           keyManagement: const KeyManagementConfig(),
-          aihubmixAppCodeEnabled: lowerKey.contains('aihubmix'),
-          balanceEnabled: lowerKey == 'marucode',
+          aihubmixAppCodeEnabled: false,
+          balanceEnabled: false,
           balanceApiPath: _defaultBalanceApiPath(key),
           balanceResultPath: _defaultBalanceResultPath(key),
           claudePromptCachingEnabled: false,
@@ -8864,8 +8844,6 @@ class ProviderConfig {
 
   static String _defaultBalanceApiPath(String key) {
     final k = key.toLowerCase();
-    if (k == 'marucode') return '/usage';
-    if (k.contains('aihubmix')) return '/user/balance';
     if (k.contains('deepseek')) return '/user/balance';
     if (k.contains('openrouter')) return '/credits';
     if (k.contains('vercel')) return '/credits';
@@ -8877,8 +8855,6 @@ class ProviderConfig {
 
   static String _defaultBalanceResultPath(String key) {
     final k = key.toLowerCase();
-    if (k == 'marucode') return 'remaining';
-    if (k.contains('aihubmix')) return 'balance_infos[0].total_balance';
     if (k.contains('deepseek')) return 'balance_infos[0].total_balance';
     if (k.contains('openrouter')) {
       return 'data.total_credits - data.total_usage';

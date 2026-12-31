@@ -11,7 +11,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:navo/ai/ai_assistant_view.dart';
 import 'package:navo/ai/client/connect_model.dart';
-import 'package:navo/components/navo_glass_components.dart';
 import 'package:navo/auth/account_store.dart';
 import 'package:navo/auth/local_account_scope.dart';
 import 'package:navo/l10n/app_localizations.dart';
@@ -332,8 +331,8 @@ Future<void> perform(String step) async {
       unawaited(KelivoPane.open(ClientPage.values.byName(arg)));
       break;
     case 'custom':
-      await touch(find.byType(DropdownButtonFormField<String>));
-      await touch(find.byType(DropdownMenuItem<String>).last);
+      await touch(find.byKey(const ValueKey('ai-provider')));
+      await touch(find.byKey(const ValueKey('ai-option-Custom')));
       await fill(
         find.byKey(const ValueKey('ai-endpoint')),
         'http://127.0.0.1:19876/v1',
@@ -342,7 +341,7 @@ Future<void> perform(String step) async {
       FocusManager.instance.primaryFocus?.unfocus();
       break;
     case 'save':
-      await touch(find.byType(NavoGlassButton));
+      await touch(find.byKey(const ValueKey('ai-connect-start')));
       break;
     case 'input':
       await fill(find.byType(EditableText).last, arg);

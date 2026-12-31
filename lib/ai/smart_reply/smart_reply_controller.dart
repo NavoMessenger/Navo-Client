@@ -1,3 +1,4 @@
+import 'package:Kelivo/navo/ai_device_check.dart';
 import '../telegram/coordination.dart';
 import '../telegram/sources.dart';
 
@@ -65,6 +66,13 @@ class _TdSmartReplyRuntime implements SmartReplyRuntime {
       'getChat',
     }.contains(request['@type']),
   );
+}
+
+typedef _ReplyScope = ({int chat, int topic});
+
+class _ReplyBurst {
+  Timer? timer;
+  final candidates = <Map<String, dynamic>>[];
 }
 
 typedef _ReplyOwner = ({int slot, int clientId, int generation});
@@ -159,7 +167,11 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
   final Future<String> Function(String target, List<String> context)?
   replyGenerator;
   final ReplyCoordinator coordinate;
-  Future<bool> _verifyTarget(Evidence source, int client) async {
+  Future<bool> _verifyTarget(
+    Evidence source,
+    int client, {
+    _ReplyOwner? checkRecipient,
+  }) async {
     final args = {'chat_id': source.chat, 'message_id': source.id};
     final raw = await _runtime.query({'@type': 'getMessage', ...args}, client);
     final message = TDParse.message(raw);
@@ -170,6 +182,11 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
         message.isOutgoing ||
         !fresh(message.date) ||
         (topicOf(raw) ?? 0) != (source.topic ?? 0))
+      return false;
+    // The author can edit a mention or reply target without changing the
+    // visible text. Recheck the current entities before sending.
+    if (checkRecipient != null &&
+        !await _directed(raw, checkRecipient, source.chat))
       return false;
     final props = await _runtime.query({
       '@type': 'getMessageProperties',
@@ -201,7 +218,7 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
     }
   }
 
-  final _pending = <int, Timer>{};
+  final _pending = <_ReplyScope, _ReplyBurst>{};
   int _generation = 0;
   bool _disposed = false;
   StreamSubscription<int>? _accountChanges;
@@ -219,16 +236,37 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
 
   final Map<int, _ChatGateCache> _gateCache = {};
   final Set<String> _handledMessageIds = {};
-  final Map<int, DateTime> _lastReplyAt = {};
-  final Map<int, Object> _busyChats = {};
+  final Map<_ReplyScope, DateTime> _lastReplyAt = {};
+  final Map<_ReplyScope, Object> _busyChats = {};
   int _inFlight = 0;
   final Map<int, List<SmartReplySuggestion>> _suggestions = {};
   final _expiry = <SmartReplySuggestion, Timer>{};
   final _issues = <int, String>{};
   String? issueFor(int chat) => _issues[chat];
   bool generatingFor(int chat) => _issues[chat] == 'generating';
+  void dismissIssue(int chat) {
+    if (!const {'checking', 'generating', 'sending'}.contains(issueFor(chat))) {
+      _setIssue(chat, null);
+    }
+  }
+
   void _setIssue(int chat, String? value) {
     if (!integrated || _disposed || _issues[chat] == value) return;
+    if (chat < 0 && value != null) {
+      aiStep(switch (value) {
+        'checking' => AiStep.checking,
+        'generating' => AiStep.generating,
+        'excluded' => AiStep.excluded,
+        'auth' => AiStep.account,
+        'model_not_found' || 'not_configured' => AiStep.missingModel,
+        'timeout' => AiStep.modelTimeout,
+        'network' => AiStep.network,
+        'quota' || 'rate_limited' => AiStep.limited,
+        'server' => AiStep.server,
+        'empty' => AiStep.emptyReply,
+        _ => AiStep.failed,
+      });
+    }
     if (value == null) {
       _issues.remove(chat);
     } else {
@@ -449,7 +487,7 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
         },
       }, owner.clientId);
       if (!_owns(owner)) return false;
-      _lastReplyAt[suggestion.chatId] = DateTime.now();
+      _lastReplyAt[(chat: suggestion.chatId, topic: 0)] = DateTime.now();
       clearSuggestions(suggestion.chatId);
       return true;
     } catch (e) {
@@ -514,6 +552,7 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
   void start() {
     if (_started) return;
     _started = true;
+    aiStep(AiStep.started);
     _accountChanges = _runtime.accountChanges.listen((_) => _invalidateWork());
     _subscription = _runtime.updates.listen((event) {
       if (!_runtime.owns(event.slot, event.clientId)) return;
@@ -540,6 +579,8 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
   }
 
   void _invalidateWork() {
+    if (_busyChats.isNotEmpty || _pending.isNotEmpty || _suggestions.isNotEmpty)
+      aiStep(AiStep.invalidated);
     _generation++;
     for (final timer in _expiry.values) {
       timer.cancel();
@@ -550,8 +591,8 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
     _gateCache.clear();
     _handledMessageIds.clear();
     _lastReplyAt.clear();
-    for (final timer in _pending.values) {
-      timer.cancel();
+    for (final burst in _pending.values) {
+      burst.timer?.cancel();
     }
     _pending.clear();
     _busyChats.clear();
@@ -575,19 +616,36 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
     final raw = update.obj('message');
     if (raw == null) return;
     final chatId = raw.int64('chat_id');
-    if (chatId == null || !_runs(chatId)) return;
+    if (chatId == null) return;
+    if (!_runs(chatId)) {
+      if (chatId < 0 && isChatEnabled(chatId)) aiStep(AiStep.disabled);
+      return;
+    }
+    if (chatId < 0) aiStep(AiStep.configuredGroup);
+    final scope = (chat: chatId, topic: topicOf(raw) ?? 0);
     if (raw.boolean('is_outgoing') == true) {
+      if (chatId < 0) aiStep(AiStep.outgoing);
       if (integrated) {
-        _pending.remove(chatId)?.cancel();
-        _busyChats.remove(chatId);
+        _pending.remove(scope)?.timer?.cancel();
+        _busyChats.remove(scope);
         _setIssue(chatId, null);
-        _lastReplyAt[chatId] = DateTime.now();
+        // A user's own group post is exactly what another member may reply
+        // to next. Only successful automatic sends start the group cooldown.
+        if (chatId > 0) _lastReplyAt[scope] = DateTime.now();
+        for (final suggestion in suggestionsFor(chatId).toList()) {
+          if ((suggestion.topic ?? 0) == scope.topic)
+            dismissSuggestion(suggestion);
+        }
+      } else {
+        clearSuggestions(chatId);
       }
-      clearSuggestions(chatId);
       return;
     }
     if (integrated) {
-      if (!fresh(raw.integer('date') ?? 0)) return;
+      if (!fresh(raw.integer('date') ?? 0)) {
+        if (chatId < 0) aiStep(AiStep.stale);
+        return;
+      }
       // Plain group chatter must never displace a pending mention.
       if (chatId < 0 && raw.obj('reply_to') == null) {
         final content = raw.obj('content');
@@ -600,21 +658,66 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
                     'textEntityTypeMentionName',
                   }.contains(e.obj('type')?.type),
                 ) !=
-            true)
+            true) {
+          aiStep(AiStep.other);
           return;
+        }
       }
-      // Coalesce bursts. An outgoing message during the delay cancels the reply.
-      _pending.remove(chatId)?.cancel();
-      _pending[chatId] = Timer(const Duration(milliseconds: 850), () {
-        _pending.remove(chatId);
-        if (_runs(chatId)) unawaited(_handleNewMessage(raw));
+      if (chatId < 0) aiStep(AiStep.candidate);
+      // Keep group candidates until TDLib has confirmed the addressee.
+      // Another member's mention or reply must not reset the group's timer.
+      final burst = _pending.putIfAbsent(scope, _ReplyBurst.new);
+      if (chatId > 0) {
+        burst.timer?.cancel();
+        burst.timer = null;
+        burst.candidates.clear();
+      }
+      if (burst.candidates.length == 16) burst.candidates.removeAt(0);
+      burst.candidates.add(raw);
+      burst.timer ??= Timer(const Duration(milliseconds: 850), () {
+        unawaited(_dispatch(scope, burst));
       });
       return;
     }
     unawaited(_handleNewMessage(raw));
   }
 
-  Future<void> _handleNewMessage(Map<String, dynamic> raw) async {
+  Future<void> _dispatch(_ReplyScope scope, _ReplyBurst burst) async {
+    final owner = (
+      slot: _runtime.slot,
+      clientId: _runtime.clientId,
+      generation: _generation,
+    );
+    bool current() =>
+        identical(_pending[scope], burst) && _owns(owner) && _runs(scope.chat);
+    try {
+      while (current() && burst.candidates.isNotEmpty) {
+        final raw = burst.candidates.removeLast();
+        if (scope.chat < 0) {
+          if (_handledMessageIds.contains('${scope.chat}:${raw.int64('id')}')) {
+            continue;
+          }
+          try {
+            if (!await _directed(raw, owner, scope.chat)) continue;
+          } catch (_) {
+            if (current()) _setIssue(scope.chat, 'source');
+            continue;
+          }
+          if (!current()) return;
+        }
+        _pending.remove(scope);
+        await _handleNewMessage(raw, directed: scope.chat < 0);
+        return;
+      }
+    } finally {
+      if (identical(_pending[scope], burst)) _pending.remove(scope);
+    }
+  }
+
+  Future<void> _handleNewMessage(
+    Map<String, dynamic> raw, {
+    bool directed = false,
+  }) async {
     final owner = (
       slot: _runtime.slot,
       clientId: _runtime.clientId,
@@ -630,18 +733,23 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
       return;
     final key = '$chatId:${message.id}';
     if (_handledMessageIds.contains(key) || !isChatEnabled(chatId)) return;
-    final last = _lastReplyAt[chatId];
+    final topic = topicOf(raw);
+    final scope = (chat: chatId, topic: integrated ? topic ?? 0 : 0);
+    final last = _lastReplyAt[scope];
     final fixed = integrated && behaviorFor(chatId) == SmartReplyBehavior.fixed;
     final suggestOnly =
         integrated && behaviorFor(chatId) == SmartReplyBehavior.suggest;
     final purpose = fixed ? 'fixed' : 'chat_reply';
     final interval = fixed ? const Duration(minutes: 10) : cooldown;
-    if (last != null && DateTime.now().difference(last) < interval) return;
-    if (_busyChats.containsKey(chatId)) {
+    if (last != null && DateTime.now().difference(last) < interval) {
+      if (directed) _setIssue(chatId, fixed ? 'fixed_cooldown' : 'cooldown');
       return;
     }
-    if (_inFlight >= maxInFlight) return;
-    final topic = topicOf(raw);
+    if (_busyChats.containsKey(scope) || _inFlight >= maxInFlight) {
+      aiStep(AiStep.busy);
+      if (directed && issueFor(chatId) == null) _setIssue(chatId, 'busy');
+      return;
+    }
     final source = Evidence.live(chatId, topic, '', message);
     if (integrated &&
         (!liveAiEligible(message) ||
@@ -657,12 +765,14 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
         : summaryLineForMessage(message).trim();
     if (target.isEmpty ||
         target.startsWith('[') ||
-        KeywordBlocker.shared.matches(target))
+        KeywordBlocker.shared.matches(target)) {
+      if (directed) _setIssue(chatId, 'excluded');
       return;
+    }
     // Reserve both resources before the first await. Old tasks retain their
     // capacity until they finish, even when an account switch invalidates them.
     final token = Object();
-    _busyChats[chatId] = token;
+    _busyChats[scope] = token;
     _inFlight++;
     _handledMessageIds.add(key);
     if (_handledMessageIds.length > 400)
@@ -672,13 +782,14 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
       bool valid() =>
           _owns(owner) &&
           _runs(chatId) &&
-          identical(_busyChats[chatId], token) &&
+          identical(_busyChats[scope], token) &&
           (!integrated ||
               (fresh(message.date) &&
                   source.autoDeleteAt?.isAfter(DateTime.now()) != false));
       int? version;
       if (integrated) {
-        if (!await _directed(raw, owner, chatId) || !valid()) return;
+        if ((!directed && !await _directed(raw, owner, chatId)) || !valid())
+          return;
         _setIssue(chatId, 'checking');
         if (!suggestOnly) {
           final claim = await coordinate(
@@ -756,9 +867,11 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
       }
       if (integrated &&
           !fixed &&
-          (!await _verifyTarget(source, owner.clientId) ||
-              !valid() ||
-              !await _directed(raw, owner, chatId) ||
+          (!await _verifyTarget(
+                source,
+                owner.clientId,
+                checkRecipient: owner,
+              ) ||
               !valid()))
         return;
       final text = reply.trim();
@@ -805,11 +918,12 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
             until.difference(DateTime.now()),
             () => dismissSuggestion(suggestion),
           );
-          _lastReplyAt[chatId] = DateTime.now();
+          _lastReplyAt[scope] = DateTime.now();
           _issues.remove(chatId);
         }
         if (list.length > 3) _expiry.remove(list.removeAt(0))?.cancel();
         _suggestions[chatId] = list;
+        if (chatId < 0) aiStep(AiStep.ready);
         notifyListeners();
         return;
       }
@@ -847,22 +961,21 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
       });
       if (sent.type == 'error') throw StateError('delivery_failed');
       if (_owns(owner)) {
-        _lastReplyAt[chatId] = DateTime.now();
+        _lastReplyAt[scope] = DateTime.now();
         if (_issues.remove(chatId) != null) notifyListeners();
       }
     } catch (e) {
       if (_owns(owner)) {
         _handledMessageIds.remove(key);
-        if (integrated && identical(_busyChats[chatId], token)) {
+        if (integrated && identical(_busyChats[scope], token)) {
           // Never persist or display upstream exception text or chat content.
-          _issues[chatId] = e is AiCompletionsException ? e.message : stage;
-          notifyListeners();
+          _setIssue(chatId, e is AiCompletionsException ? e.message : stage);
         }
       }
       debugPrint('SmartReply failed: ${e.runtimeType}');
     } finally {
-      if (identical(_busyChats[chatId], token)) {
-        _busyChats.remove(chatId);
+      if (identical(_busyChats[scope], token)) {
+        _busyChats.remove(scope);
         if (const {
           'checking',
           'generating',
@@ -908,21 +1021,30 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
     int chatId,
   ) async {
     final sender = raw.obj('sender_id')?.int64('user_id');
-    if (sender == null || sender <= 0) return false;
+    bool reject(AiStep step) {
+      if (chatId < 0) aiStep(step);
+      return false;
+    }
+
+    if (sender == null || sender <= 0) return reject(AiStep.noSender);
     final chat = await _query(owner, {'@type': 'getChat', 'chat_id': chatId});
     final type = chat.obj('type');
-    if (chat.boolean('has_protected_content') == true || type == null)
-      return false;
+    if (chat.boolean('has_protected_content') == true) {
+      if (_owns(owner)) _setIssue(chatId, 'protected');
+      return reject(AiStep.protectedChat);
+    }
+    if (type == null) return reject(AiStep.notGroup);
     final self = await _query(owner, {'@type': 'getMe'});
     final me = self.int64('id');
-    if (me == null || sender == me) return false;
+    if (me == null || sender == me) return reject(AiStep.self);
     final user = await _query(owner, {'@type': 'getUser', 'user_id': sender});
-    if (user.obj('type')?.type != 'userTypeRegular') return false;
+    if (user.obj('type')?.type != 'userTypeRegular')
+      return reject(AiStep.nonUser);
     if (type.type == 'chatTypePrivate') return type.int64('user_id') == sender;
     if (type.type != 'chatTypeBasicGroup' &&
         !(type.type == 'chatTypeSupergroup' &&
             type.boolean('is_channel') == false))
-      return false;
+      return reject(AiStep.notGroup);
     final names = self.obj('usernames')?['active_usernames'];
     final content = raw.obj('content');
     final text = content?.obj('text') ?? content?.obj('caption');
@@ -930,21 +1052,36 @@ class SmartReplyController extends ChangeNotifier with AccountScopedLocalData {
         mentioned(text, me, {
           if (names is List)
             for (final n in names) '@$n'.toLowerCase(),
-        }))
+        })) {
+      aiStep(AiStep.mention);
       return true;
+    }
     final reply = raw.obj('reply_to');
     if (reply == null ||
         reply.type != 'messageReplyToMessage' ||
         ![0, chatId].contains(reply.int64('chat_id') ?? 0))
-      return false;
+      return reject(AiStep.noMatch);
     final original = await _query(owner, {
       '@type': 'getMessage',
       'chat_id': chatId,
       'message_id': reply.int64('message_id'),
     });
-    return original.int64('chat_id') == chatId &&
-        original.obj('sender_id')?.int64('user_id') == me &&
-        topicOf(original) == topicOf(raw);
+    final replyTopic = topicOf(raw) ?? 0;
+    final originalTopic = topicOf(original) ?? 0;
+    // The first reply creates a thread. Its root has no thread ID yet.
+    final startsThread =
+        raw.obj('topic_id')?.type == 'messageTopicThread' &&
+        originalTopic == 0 &&
+        replyTopic == original.int64('id');
+    final mine =
+        original.int64('chat_id') == chatId &&
+        original.int64('id') == reply.int64('message_id') &&
+        original.obj('sender_id')?.int64('user_id') == me;
+    if (!mine) return reject(AiStep.noMatch);
+    if (originalTopic != replyTopic && !startsThread)
+      return reject(AiStep.differentThread);
+    aiStep(AiStep.reply);
+    return true;
   }
 
   Future<_ChatGateCache> _resolveGate(int chatId, _ReplyOwner owner) async {

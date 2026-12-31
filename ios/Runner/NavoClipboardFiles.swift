@@ -248,13 +248,28 @@ enum NavoClipboardText {
   }
 
   static func read(providers: [NSItemProvider], completion: @escaping (String?) -> Void) {
-    guard let provider = providers.first(where: { $0.canLoadObject(ofClass: NSString.self) }) else {
-      completion(nil)
-      return
+    // Notes and other rich-text sources can vend a plain-text representation
+    // without supporting an NSString object. Use the same authorized provider.
+    guard let provider = providers.first(where: {
+      $0.canLoadObject(ofClass: NSString.self) ||
+        $0.hasItemConformingToTypeIdentifier(UTType.plainText.identifier)
+    }) else { completion(nil); return }
+    func readPlainText() {
+      guard let type = provider.registeredTypeIdentifiers.first(where: {
+        UTType($0)?.conforms(to: .plainText) == true
+      }) else { completion(nil); return }
+      provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in
+        let encoding: String.Encoding = type == UTType.utf16PlainText.identifier ? .utf16 : .utf8
+        let text = data.flatMap { String(data: $0, encoding: encoding) }
+        DispatchQueue.main.async { completion(text) }
+      }
     }
+    guard provider.canLoadObject(ofClass: NSString.self) else { readPlainText(); return }
     provider.loadObject(ofClass: NSString.self) { object, _ in
-      let text = object as? String
-      DispatchQueue.main.async { completion(text) }
+      DispatchQueue.main.async {
+        if let text = object as? String, !text.isEmpty { completion(text) }
+        else { readPlainText() }
+      }
     }
   }
 }

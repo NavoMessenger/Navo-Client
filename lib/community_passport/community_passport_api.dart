@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import '../resource/owner_session_store.dart';
 import '../resource/resource_api.dart';
@@ -166,7 +167,6 @@ class CommunityPassportApi {
     final raw = await _studioCall('studio-campaigns', ownerTgUserId, {
       'chat_id': chatId,
       'owner_tg_user_id': ownerTgUserId,
-      'client_owner_verified': true,
     });
     if (raw is! Map) {
       throw const CommunityPassportException('invalid_response');
@@ -218,35 +218,33 @@ class CommunityPassportApi {
     return _campaign(raw);
   }
 
-  static Future<void> checkArtwork(int chatId, int ownerId) async {
-    if (!await ResourceController.shared.ensureDevice())
-      throw const CommunityPassportException('device_registration_failed');
-    final result = _resultMap(
-      await _studioCall('artwork-check', ownerId, {
-        'chat_id': chatId,
-        'owner_tg_user_id': ownerId,
-        'client_owner_verified': true,
-      }),
-    );
-    if (result['artwork_version'] != 3)
-      throw const CommunityPassportException('artwork_unavailable');
-  }
-
   static Future<CommunityBadgeArtworkJob> uploadArtwork({
     required int chatId,
     required int ownerTgUserId,
     required String idempotencyKey,
     required String artwork,
+    bool photoFit = false,
+    String? mediaKind,
+    Uint8List? media,
   }) async {
     if (!await ResourceController.shared.ensureDevice())
       throw const CommunityPassportException('device_registration_failed');
-    final raw = await _studioCall('artwork-v3', ownerTgUserId, {
-      'chat_id': chatId,
-      'owner_tg_user_id': ownerTgUserId,
-      'client_owner_verified': true,
-      'idempotency_key': idempotencyKey,
-      'artwork': artwork,
-    });
+    final raw = await _studioCall(
+      media == null ? 'artwork-v3' : 'artwork-media-v1',
+      ownerTgUserId,
+      {
+        'chat_id': chatId,
+        'owner_tg_user_id': ownerTgUserId,
+        'idempotency_key': idempotencyKey,
+        // A fitted photo has a single, self-contained PNG. Its local
+        // thumbnail is not a second asset and has no upload requirement.
+        if (!(photoFit && mediaKind == 'hd' && media != null))
+          'artwork': artwork,
+        if (photoFit) 'photo_fit': 2,
+        if (media != null) 'media_kind': mediaKind,
+      },
+      attachment: media,
+    );
     return CommunityBadgeArtworkJob.fromJson(_resultMap(raw));
   }
 
@@ -255,7 +253,8 @@ class CommunityPassportApi {
     required int ownerTgUserId,
   }) async {
     final raw = await _studioCall('studio-load', ownerTgUserId, {
-      'chat_id': chatId,
+      'binding': 'none',
+      'draft_id': chatId,
       'owner_tg_user_id': ownerTgUserId,
     });
     final map = _resultMap(raw);
@@ -273,7 +272,8 @@ class CommunityPassportApi {
     required Map<String, dynamic> payload,
   }) async {
     final raw = await _studioCall('studio-save', ownerTgUserId, {
-      'chat_id': chatId,
+      'binding': 'none',
+      'draft_id': chatId,
       'owner_tg_user_id': ownerTgUserId,
       'expected_revision': expectedRevision,
       'step': step,
@@ -311,21 +311,18 @@ class CommunityPassportApi {
   }) async {
     await _studioCall('studio-discard', ownerTgUserId, {
       'expected_revision': expectedRevision,
-      'chat_id': chatId,
+      'binding': 'none',
+      'draft_id': chatId,
       'owner_tg_user_id': ownerTgUserId,
     });
   }
 
   static Future<CommunityBadgeCampaign> issueStudioDraft({
-    required int chatId,
     required String requestId,
-    required bool allowJoin,
-    required bool promote,
+    int draftId = 0,
+    String promotionUrl = '',
     required int draftRevision,
     required int ownerTgUserId,
-    required String chatTitle,
-    required String chatUsername,
-    required bool isChannel,
     required String badgeTitle,
     required String tagline,
     required int supply,
@@ -333,24 +330,33 @@ class CommunityPassportApi {
     DateTime? expiresAt,
     String? artworkJobId,
     String? artworkAssetId,
-    String joinLink = '',
     CommunityBadgePurpose purpose = CommunityBadgePurpose.custom,
     bool isTargeted = false,
     bool tonTestnet = false,
+    bool directNft = false,
     String? seriesSourceId,
+    Map<String, dynamic>? motion,
+    List<Map<String, dynamic>> styles = const [],
+    bool chooseStyle = false,
+    bool listed = false,
   }) async {
     final raw = await _studioCall('center-issue', ownerTgUserId, {
+      'photo_version': 2,
+      if (draftId > 0 && motion != null) 'motion': motion,
       if (tonTestnet) 'ton_testnet': true,
+      if (tonTestnet && directNft) 'direct_nft': true,
+      if (!tonTestnet && !isTargeted) 'listed': listed,
       'issue_request_id': requestId,
-      'allow_join': allowJoin,
-      'promote': promote,
+      if (styles.length > 1) ...{
+        'styles': styles,
+        'style_mode': chooseStyle ? 'choice' : 'random',
+      },
+      'draft_id': draftId,
+      'promotion_url': promotionUrl,
       'draft_revision': draftRevision,
-      'chat_id': chatId,
+      'binding': 'none',
       'owner_tg_user_id': ownerTgUserId,
-      'client_owner_verified': true,
-      'chat_title': chatTitle,
-      'chat_username': chatUsername,
-      'chat_kind': isChannel ? 'channel' : 'group',
+      'chat_kind': 'personal',
       'badge_title': badgeTitle,
       'tagline': tagline,
       'supply': supply,
@@ -358,28 +364,11 @@ class CommunityPassportApi {
       'card_theme': theme.toJson(),
       'ai_job_id': artworkJobId,
       'ai_asset_id': artworkAssetId,
-      'join_link': joinLink,
       'purpose': purpose.name,
       'distribution': isTargeted ? 'targeted' : 'public',
       'series_source_id': seriesSourceId,
     });
     return _campaign(raw);
-  }
-
-  static Future<String> communityJoinTarget(
-    String token, {
-    int? targetedUserId,
-  }) async {
-    final raw = targetedUserId != null
-        ? await _studioCall('targeted-invite', targetedUserId, {
-            'tg_user_id': targetedUserId,
-            'token': token,
-          })
-        : await ResourceApi.callRpc('get_community_badge_join_target', {
-            'p_token': token,
-          });
-    final map = _resultMap(raw);
-    return '${map['join_link'] ?? ''}';
   }
 
   static Future<BadgeCenterPage> centerPage(
@@ -389,6 +378,7 @@ class CommunityPassportApi {
     String? cursor,
   }) async {
     final raw = await _studioCall('center-page', userId, {
+      'sync_drafts': cursor == null,
       'tg_user_id': userId,
       'state': state,
       'chat_id': chat,
@@ -400,24 +390,100 @@ class CommunityPassportApi {
     return BadgeCenterPage.fromJson(raw);
   }
 
+  static Future<CommunityBadgeCampaign> editPhoto(
+    int user,
+    CommunityBadgeCampaign badge,
+    int index,
+    String? job,
+  ) async => _campaign(
+    await _studioCall('edit-motion', user, {
+      'tg_user_id': user,
+      'campaign_id': badge.id,
+      'revision': badge.motionRevision,
+      'photo_style': index,
+      'photo_job': job,
+    }),
+  );
+
+  static Future<CommunityBadgeCampaign> editMotion(
+    int user,
+    CommunityBadgeCampaign badge,
+    String? effect,
+  ) async => _campaign(
+    await _studioCall('edit-motion', user, {
+      'tg_user_id': user,
+      'campaign_id': badge.id,
+      'revision': badge.motionRevision,
+      'effect': effect,
+    }),
+  );
+  static Future<CommunityBadgeCampaign> editPromotion(
+    int userId,
+    CommunityBadgeCampaign campaign,
+    String tagline,
+    String url,
+  ) async => _campaign(
+    await _studioCall('edit-promotion', userId, {
+      'tg_user_id': userId,
+      'campaign_id': campaign.id,
+      'promotion_version': campaign.promotionVersion,
+      'tagline': tagline,
+      'promotion_url': url,
+    }),
+  );
+
+  static Future<Map<String, dynamic>> portal(
+    int user,
+    String op, [
+    Map<String, Object?> params = const {},
+  ]) async => _resultMap(
+    await _studioCall('portal', user, {
+      ...params,
+      'tg_user_id': user,
+      'op': op,
+    }),
+  );
+
   static Future<Object?> _studioCall(
     String route,
     int ownerTgUserId,
-    Map<String, dynamic> body,
-  ) async {
+    Map<String, dynamic> body, {
+    Uint8List? attachment,
+  }) async {
     final accessToken = await OwnerSessionStore.token(ownerTgUserId);
     if (accessToken == null || accessToken.isEmpty) {
       throw const CommunityPassportException('identity_required');
     }
     try {
+      if (body['chat_id'] == 0) {
+        body = {...body, 'binding': 'none'}..remove('chat_id');
+      }
       return await ResourceApi.callFunction(
         'community-badge-ai/$route',
         body,
+        attachment: attachment,
         accessToken: accessToken,
       );
     } on StateError catch (error) {
       throw CommunityPassportException(error.message);
     }
+  }
+
+  static Future<Map<String, dynamic>> market(
+    int user,
+    String action, [
+    Map<String, dynamic> fields = const {},
+  ]) async {
+    if (!badgeMarketEnabled) {
+      throw const CommunityPassportException('readonly');
+    }
+    return _resultMap(
+      await _studioCall('ton-market', user, {
+        ...fields,
+        'tg_user_id': user,
+        'action': action,
+      }),
+    );
   }
 
   static Future<Map<String, dynamic>> walletCall(
@@ -509,12 +575,55 @@ class CommunityPassportApi {
     );
   }
 
+  static Future<Map<String, dynamic>> directOrder(
+    CommunityBadgeCampaign campaign,
+    int user,
+    int? style, {
+    String? appearance,
+    bool check = false,
+  }) async {
+    if (!campaign.directNft || badgeTestnetOrigin == null) {
+      throw const CommunityPassportException('testnet_disabled');
+    }
+    return _resultMap(
+      await _studioCall('ton-buy', user, {
+        if (!check && appearance != null) 'appearance': appearance,
+        'tg_user_id': user,
+        'token': campaign.publicToken,
+        if (campaign.chooseStyle && style != null) 'style_index': style,
+        if (check) 'check': true,
+      }),
+    );
+  }
+
+  static Future<Map<String, dynamic>> pricing(
+    int user,
+    String token,
+    String action, {
+    int? version,
+    List<Map<String, dynamic>>? rules,
+  }) async {
+    if (badgeTestnetOrigin == null) {
+      throw const CommunityPassportException('testnet_disabled');
+    }
+    return _resultMap(
+      await _studioCall('ton-pricing', user, {
+        'tg_user_id': user,
+        'token': token,
+        'action': action,
+        if (version != null) 'version': version,
+        if (rules != null) 'rules': rules,
+      }),
+    );
+  }
+
   static Future<Uri> testnetLaunch({
     required String token,
     required int userId,
     required bool issue,
     int? existingChatId,
     int? priceNano,
+    List<int> stylePrices = const [],
   }) async {
     final origin = badgeTestnetOrigin;
     if (origin == null || token.isEmpty) {
@@ -523,6 +632,8 @@ class CommunityPassportApi {
     final pricing = <String, dynamic>{
       if (issue && priceNano != null) ...{
         'price_nano': priceNano.toString(),
+        if (stylePrices.isNotEmpty)
+          'style_prices': [for (final price in stylePrices) '$price'],
         'creator_percent': badgeCreatorPercent,
       },
     };
@@ -557,19 +668,35 @@ class CommunityPassportApi {
     required int tgUserId,
     bool targeted = false,
     bool tonTestnet = false,
+    int? styleIndex,
+    String? appearance,
+    bool bound = false,
   }) async {
-    if (targeted || tonTestnet) {
+    if (appearance != null || bound || targeted || tonTestnet) {
       final raw = await _studioCall(
-        tonTestnet ? 'ton-claim' : 'targeted-claim',
+        tonTestnet
+            ? 'ton-claim'
+            : targeted
+            ? 'targeted-claim'
+            : 'verified-claim',
         tgUserId,
-        {'token': token, 'tg_user_id': tgUserId},
+        {
+          'token': token,
+          'tg_user_id': tgUserId,
+          if (appearance != null) 'appearance': appearance,
+          if (styleIndex != null) 'style_index': styleIndex,
+        },
       );
       return CommunityBadgeClaim.fromJson(_resultMap(raw));
     }
-    final raw = await ResourceApi.callRpc('claim_community_badge', {
-      'p_token': token,
-      'p_tg_user_id': tgUserId,
-    });
+    final raw = await ResourceApi.callRpc(
+      styleIndex == null ? 'claim_community_badge' : 'claim_badge_style',
+      {
+        if (styleIndex != null) 'p_style': styleIndex,
+        'p_token': token,
+        'p_tg_user_id': tgUserId,
+      },
+    );
     final map = _resultMap(raw);
     return CommunityBadgeClaim.fromJson(map);
   }

@@ -2,16 +2,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../auth/local_account_scope.dart';
 
-enum TelegramTask {
-  summary,
-  briefing,
-  draft,
-  reply,
-  search,
-  tools,
-  translate,
-  badge,
-}
+enum TelegramTask { summary, briefing, draft, reply, search, tools, translate }
 
 class TaskModel {
   const TaskModel(this.provider, this.id, this.label, this.identity);
@@ -148,6 +139,44 @@ class TelegramPreferences {
   }
 
   bool get automation => values['auto'] == true;
+  // Explicit recovery from the chat sheet. Only retain suggestions the user
+  // opted to reconnect. A new session never inherits automatic sending or
+  // knowledge access. Ignore inactive legacy author-scoped rules.
+  Future<void> repairReplyModel(
+    TaskModel choice, {
+    TelegramTask? task,
+    bool followDefault = false,
+  }) async {
+    final previous = model(TelegramTask.reply);
+    if (previous?.matches(choice) == true) return;
+    final sameAccount =
+        previous?.provider == choice.provider &&
+        previous?.identity == choice.identity;
+    final data = values;
+    final legacy = data['replyRevisions'] as Map? ?? {};
+    final retained = {
+      for (final e in (data['rules'] as Map? ?? {}).entries)
+        if (!legacy.containsKey(e.key) &&
+            (e.value == 'fixed' || (automation && e.value == 'suggest')))
+          e.key: e.value,
+    };
+    final knowledge = data['knowledge'] as Map? ?? {};
+    final key =
+        task == TelegramTask.reply || overrideFor(TelegramTask.reply) != null
+        ? 'reply'
+        : 'default';
+    await write({
+      key: followDefault ? null : choice.encode(),
+      'rules': retained,
+      'auto': retained.containsValue('suggest'),
+      'knowledge': {
+        for (final e in knowledge.entries)
+          if (sameAccount && retained[e.key] == 'suggest') e.key: e.value,
+      },
+      'replyRevisions': null,
+    });
+  }
+
   Future<void> select(TaskModel? choice, {TelegramTask? task}) async {
     if (task == null && choice == null) throw ArgumentError('model');
     final previous = model(TelegramTask.reply);

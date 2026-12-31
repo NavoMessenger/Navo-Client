@@ -6,9 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:navo/community_passport/badge_ton.dart';
-import 'package:navo/components/navo_glass_components.dart';
 import 'package:navo/community_passport/community_badge_models.dart';
 import 'package:navo/community_passport/community_passport_api.dart';
+import 'package:navo/components/navo_glass_components.dart';
 import 'package:navo/resource/owner_session_store.dart';
 import 'package:navo/resource/resource_api.dart';
 
@@ -77,6 +77,93 @@ void main() {
   );
 
   test(
+    'direct mint sends the locked prices, never a client-provided amount or wallet on purchase',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      ResourceApi.configure(
+        baseUrl: 'https://example.invalid',
+        anonKey: 'test',
+      );
+      await OwnerSessionStore.save(
+        220,
+        'issuer-token',
+        '',
+        DateTime.now().millisecondsSinceEpoch ~/ 1000 + 3600,
+      );
+      const token = 'cbfde52c-079f-4d52-909d-23aa04cffdbb';
+      final c = CommunityBadgeCampaign.fromJson({
+        'public_token': token,
+        'ton_testnet': true,
+        'direct_nft': true,
+        'supply': 2,
+        'status': 'active',
+        'style_mode': 'choice',
+        'ton_price_nano': '0',
+        'ton_style_prices': ['0', '200000000'],
+        'styles': [
+          for (final n in [1, 2])
+            {'qty': 1, 'left': 1, 'url': 'https://example.invalid/$n.png'},
+        ],
+      });
+      expect(c.directNft && c.chooseStyle, isTrue);
+      expect(c.priceAt(0), 0);
+      expect(c.priceAt(1), 200000000);
+      expect(directBadgeCost(c, 1), contains('0.3'));
+      var calls = 0;
+      await http.runWithClient(
+        () async {
+          final link = await CommunityPassportApi.testnetLaunch(
+            token: token,
+            userId: 220,
+            issue: true,
+            priceNano: 0,
+            stylePrices: c.stylePrices,
+          );
+          expect(link.queryParameters, {'token': token});
+          final order = await CommunityPassportApi.directOrder(c, 220, 1);
+          expect(order['price_nano'], '200000000');
+          await CommunityPassportApi.directOrder(c, 220, 1, check: true);
+        },
+        () => MockClient((req) async {
+          expect(req.headers['Authorization'], 'Bearer issuer-token');
+          calls++;
+          if (calls == 1) {
+            expect(req.url.path, endsWith('/ton-launch'));
+            expect(jsonDecode(req.body), {
+              'token': token,
+              'tg_user_id': 220,
+              'issue': true,
+              'price_nano': '0',
+              'style_prices': ['0', '200000000'],
+              'creator_percent': 70,
+            });
+            return http.Response(
+              jsonEncode({
+                'ok': true,
+                'data': {'ticket': token + token},
+              }),
+              200,
+            );
+          }
+          expect(req.url.path, endsWith('/ton-buy'));
+          expect(jsonDecode(req.body), {
+            'token': token,
+            'tg_user_id': 220,
+            'style_index': 1,
+            if (calls == 3) 'check': true,
+          });
+          return http.Response(
+            jsonEncode({'ok': true, 'price_nano': '200000000'}),
+            200,
+          );
+        }),
+      );
+      expect(calls, 3);
+    },
+    skip: badgeTestnetOrigin == null,
+  );
+
+  test(
     'split precision and cumulative TON values never round through double',
     () {
       expect(parseBadgePrice('0'), 0);
@@ -142,6 +229,45 @@ void main() {
         tester.widget<NavoGlassButton>(find.byType(NavoGlassButton)).onPressed,
         isNotNull,
       );
+    },
+  );
+
+  testWidgets(
+    'direct issuer edits separate prices, invalid hidden price blocks submit',
+    (t) async {
+      await t.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: BadgePriceSheet(
+                title: 'Pair',
+                direct: true,
+                styleUrls: ['', ''],
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.tap(find.byType(SwitchListTile));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField), '0.5');
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('badge-style-1')));
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(find.byType(TextField)).controller!.text, '0');
+      await t.enterText(find.byType(TextField), '0.000000001');
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('badge-style-0')));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<TextField>(find.byType(TextField)).controller!.text,
+        '0.5',
+      );
+      expect(
+        t.widget<NavoGlassButton>(find.byType(NavoGlassButton)).onPressed,
+        isNull,
+      );
+      expect(t.takeException(), isNull);
     },
   );
 

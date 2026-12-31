@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -148,7 +149,7 @@ void main() {
   });
 
   test(
-    'actual badge generation bootstraps device then forwards both device headers',
+    'direct badge upload bootstraps device then forwards both device headers',
     () async {
       await HttpOverrides.runWithHttpOverrides(() async {
         final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -166,7 +167,25 @@ void main() {
         final paths = <String>[];
         server.listen((request) async {
           paths.add(request.uri.path);
-          await request.drain<void>();
+          if (request.uri.path.endsWith('/artwork-media-v1')) {
+            expect(
+              request.headers.contentType?.mimeType,
+              'application/octet-stream',
+            );
+            final bytes = await request.fold<BytesBuilder>(
+              BytesBuilder(),
+              (b, x) => b..add(x),
+            );
+            final raw = bytes.takeBytes();
+            final end = 4 + ByteData.sublistView(raw).getUint32(0);
+            expect(
+              jsonDecode(utf8.decode(raw.sublist(4, end)))['media_kind'],
+              'gif',
+            );
+            expect(raw.sublist(end), [1, 2, 3, 255]);
+          } else {
+            await request.drain<void>();
+          }
           request.response.headers.contentType = ContentType.json;
           if (request.uri.path.endsWith('/register')) {
             request.response.write(
@@ -202,9 +221,19 @@ void main() {
             artwork: 'data:image/png;base64,fixture',
           );
           expect(job.id, 'test-job');
+          await CommunityPassportApi.uploadArtwork(
+            chatId: -1001,
+            ownerTgUserId: 42,
+            idempotencyKey: '11111111-1111-4111-8111-111111111112',
+            artwork: 'data:image/png;base64,fixture',
+            mediaKind: 'gif',
+            media: Uint8List.fromList([1, 2, 3, 255]),
+          );
+
           expect(paths, [
             '/functions/v1/device/register',
             '/functions/v1/community-badge-ai/artwork-v3',
+            '/functions/v1/community-badge-ai/artwork-media-v1',
           ]);
         } finally {
           FlutterSecureStorage.setMockInitialValues({});

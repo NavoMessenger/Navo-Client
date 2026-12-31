@@ -12,10 +12,7 @@ import 'package:Kelivo/shared/widgets/snackbar.dart';
 import '../../../core/models/media_creation.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/media/media_models.dart';
-import '../../../desktop/desktop_settings_navigation_bus.dart';
-import '../../../utils/platform_utils.dart';
 import '../../model/widgets/creation_default_models.dart';
-import '../../provider/pages/providers_page.dart';
 import 'health_data_selection.dart';
 import 'local_tools_service.dart';
 import 'app_control_ui.dart';
@@ -26,30 +23,8 @@ bool watchHasDefaultImageModel(BuildContext context) =>
       (settings) => resolveDefaultImageModel(settings) != null,
     );
 
-Future<bool> configureChatImageModel(BuildContext context) async {
-  final settings = context.read<SettingsProvider>();
-  bool hasChoices() => settings.providerConfigs.values.any(
-    (provider) => provider.enabledModels.any(
-      (id) => resolveMediaModel(provider, id, MediaMode.image) != null,
-    ),
-  );
-  if (!hasChoices()) {
-    showAppSnackBar(
-      context,
-      message: AppLocalizations.of(context)!.creationConfigureImageProvider,
-      type: NotificationType.info,
-    );
-    if (PlatformUtils.isDesktopTarget) {
-      DesktopSettingsNavigationBus.instance.openProviders();
-      return false;
-    }
-    await Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute(builder: (_) => const ProvidersPage()));
-    if (!context.mounted || !hasChoices()) return false;
-  }
-  return pickCreationDefaultModel(context, CreationModelSlot.image);
-}
+Future<bool> configureChatImageModel(BuildContext context) =>
+    pickCreationDefaultModel(context, CreationModelSlot.image);
 
 /// Flips one entry of [Assistant.localToolIds], asking for the OS permission
 /// the tool needs first.

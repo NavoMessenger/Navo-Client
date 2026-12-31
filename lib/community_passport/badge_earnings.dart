@@ -75,7 +75,7 @@ class _BadgeEarningsState extends State<_BadgeEarnings> {
     final wallet = row['issuer'] as String?;
     final label = price == null
         ? t('旧版合约 · 不参与分账', 'Legacy contract · No split')
-        : '${t('定价', 'Price')} ${badgeTonAmount(price)} TON   ·   ${row['count']} ${t('次升级', 'upgrades')}\n${t('我的分成', 'My share')} ${badgeTonAmount(row['creator'])} TON';
+        : '${row['mixed'] == true ? t('分款定价', 'Per design') : '${t('定价', 'Price')} ${badgeTonAmount(price)} TON'}   ·   ${row['count']} ${t('次铸造', 'mints')}\n${t('我的分成', 'My share')} ${badgeTonAmount(row['creator'])} TON';
     return SettingsCard.rows(
       children: [
         NavigationRow(
@@ -109,7 +109,7 @@ class _BadgeEarningsState extends State<_BadgeEarnings> {
     return NavigationRow(
       title: Text('${item['name']} #${item['serial']}'),
       subtitle: Text(
-        '$stamp\n${t('升级价', 'Price')} ${badgeTonAmount(item['price'])} TON\n${t('我的分成', 'My share')} ${badgeTonAmount(item['creator'])}  ·  Navo ${badgeTonAmount(item['platform'])} TON',
+        '$stamp\n${t('铸造价', 'Price')} ${badgeTonAmount(item['price'])} TON\n${t('我的分成', 'My share')} ${badgeTonAmount(item['creator'])}  ·  Navo ${badgeTonAmount(item['platform'])} TON',
       ),
       trailing: const Icon(Icons.open_in_new, size: 16),
       showChevron: false,
@@ -134,6 +134,15 @@ class _BadgeEarningsState extends State<_BadgeEarnings> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.only(top: 12, bottom: 48),
               children: [
+                if (badgeMarketEnabled)
+                  TextButton.icon(
+                    icon: const Icon(Icons.receipt_long_outlined),
+                    onPressed: () => NavoRouter.pushPage<void>(
+                      context,
+                      _BadgeMarket(account: widget.account, tab: 3),
+                    ),
+                    label: Text(t('转售收入与版税', 'Resale income and royalties')),
+                  ),
                 if (filter != null)
                   Align(
                     alignment: AlignmentDirectional.centerStart,
@@ -167,13 +176,13 @@ class _BadgeEarningsState extends State<_BadgeEarnings> {
                       ),
                       const Divider(height: 24),
                       Text(
-                        '${t('已确认升级', 'Confirmed upgrades')}  ${data['upgrades']}\n${t('升级定价合计', 'Total upgrade prices')}  ${badgeTonAmount(data['gross'])} TON\nNavo $badgeNavoPercent%  ${badgeTonAmount(data['platform'])} TON',
+                        '${t('已确认铸造', 'Confirmed mints')}  ${data['upgrades']}\n${t('铸造定价合计', 'Total mint prices')}  ${badgeTonAmount(data['gross'])} TON\nNavo $badgeNavoPercent%  ${badgeTonAmount(data['platform'])} TON',
                       ),
                       const SizedBox(height: 12),
                       Text(
                         t(
-                          '按已确认铸造的编号统计，免费升级只计次数。分成由合约直接发至各合集的发行钱包。未扣发行成本，不含链上预付款。测试币无实际价值。',
-                          'Confirmed mints only. Free upgrades count toward volume. The contract sends your share directly to each issuing wallet. Issuance costs and chain advances are excluded. Test coins have no real value.',
+                          '按已确认铸造的编号统计，免费铸造只计次数。分成由合约直接发至各合集的发行钱包。未扣发行成本，不含链上预付款。测试币无实际价值。',
+                          'Confirmed mints only. Free mints count toward volume. The contract sends your share directly to each issuing wallet. Issuance costs and chain advances are excluded. Test coins have no real value.',
                         ),
                         style: typography.bodySmall,
                       ),
@@ -189,12 +198,10 @@ class _BadgeEarningsState extends State<_BadgeEarnings> {
                   for (final row
                       in (data['series'] as List).cast<Map<String, dynamic>>())
                     seriesRow(row),
-                  section(t('升级明细', 'Upgrade history')),
+                  section(t('铸造明细', 'Mint history')),
                   if (items.isEmpty)
                     SettingsCard(
-                      children: [
-                        Text(t('暂无已确认的升级', 'No upgrades confirmed yet')),
-                      ],
+                      children: [Text(t('暂无已确认的铸造', 'No mints confirmed yet'))],
                     )
                   else
                     SettingsCard.rows(

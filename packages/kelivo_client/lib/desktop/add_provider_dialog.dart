@@ -301,7 +301,6 @@ class _AddProviderDialogBodyState extends State<_AddProviderDialogBody>
       final display = rawName.isEmpty ? 'OpenAI' : rawName;
       final keyName = uniqueKey('OpenAI', display);
       final base = _openaiBase.text;
-      final promo = base.toLowerCase().contains('aihubmix.com');
       final cfg = ProviderConfig(
         id: keyName,
         enabled: _openaiEnabled,
@@ -324,7 +323,7 @@ class _AddProviderDialogBodyState extends State<_AddProviderDialogBody>
         proxyPort: '8080',
         proxyUsername: '',
         proxyPassword: '',
-        aihubmixAppCodeEnabled: promo,
+        aihubmixAppCodeEnabled: false,
       );
       await settings.setProviderConfig(keyName, cfg);
       createdKey = keyName;
@@ -337,7 +336,6 @@ class _AddProviderDialogBodyState extends State<_AddProviderDialogBody>
       final base = _googleVertex
           ? 'https://aiplatform.googleapis.com'
           : _googleBase.text;
-      final promo = base.toLowerCase().contains('aihubmix.com');
       final cfg = ProviderConfig(
         id: keyName,
         enabled: _googleEnabled,
@@ -362,7 +360,7 @@ class _AddProviderDialogBodyState extends State<_AddProviderDialogBody>
         proxyPort: '8080',
         proxyUsername: '',
         proxyPassword: '',
-        aihubmixAppCodeEnabled: promo,
+        aihubmixAppCodeEnabled: false,
       );
       await settings.setProviderConfig(keyName, cfg);
       createdKey = keyName;
@@ -373,7 +371,6 @@ class _AddProviderDialogBodyState extends State<_AddProviderDialogBody>
       final display = rawName.isEmpty ? 'Claude' : rawName;
       final keyName = uniqueKey('Claude', display);
       final base = _claudeBase.text;
-      final promo = base.toLowerCase().contains('aihubmix.com');
       final cfg = ProviderConfig(
         id: keyName,
         enabled: _claudeEnabled,
@@ -390,7 +387,7 @@ class _AddProviderDialogBodyState extends State<_AddProviderDialogBody>
         proxyPort: '8080',
         proxyUsername: '',
         proxyPassword: '',
-        aihubmixAppCodeEnabled: promo,
+        aihubmixAppCodeEnabled: false,
       );
       await settings.setProviderConfig(keyName, cfg);
       createdKey = keyName;

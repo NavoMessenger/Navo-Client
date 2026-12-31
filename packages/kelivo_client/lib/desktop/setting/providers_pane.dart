@@ -366,38 +366,12 @@ class _DesktopProvidersBodyState extends State<_DesktopProvidersBody> {
     final l10n = AppLocalizations.of(context)!;
     final settings = context.watch<SettingsProvider>();
 
-    // Base providers (same as mobile list)
-    List<({String name, String key})> base() => [
-      (name: 'OpenAI', key: 'OpenAI'),
-      (name: 'Gemini', key: 'Gemini'),
-      (name: 'STA1N API', key: 'STA1N API'),
-      (name: 'OpenRouter', key: 'OpenRouter'),
-      (name: '10dian-API', key: '10dian-API'),
-      (name: 'Sean AI', key: 'Sean AI'),
-      (name: 'DeepSeek', key: 'DeepSeek'),
-      (name: l10n.providersPageSiliconFlowName, key: 'SiliconFlow'),
-      (name: 'AIhubmix', key: 'AIhubmix'),
-      (name: 'LAYSO AI', key: 'LAYSO AI'),
-      (name: 'x6.ai', key: 'x6.ai'),
-      (name: '随想AI中转站', key: '随想AI中转站'),
-      (name: 'Mumu API', key: 'Mumu API'),
-      (name: '芯云', key: '芯云'),
-      (name: 'MaruCode', key: 'MaruCode'),
-      (name: '砂糖酒馆', key: '砂糖酒馆'),
-      (name: 'Vercel AI Gateway', key: 'Vercel'),
-      (name: l10n.providersPageAliyunName, key: 'Aliyun'),
-      (name: l10n.providersPageZhipuName, key: 'Zhipu AI'),
-      (name: 'Claude', key: 'Claude'),
-      (name: 'Grok', key: 'Grok'),
-      (name: l10n.providersPageByteDanceName, key: 'ByteDance'),
-      (name: 'fal', key: 'fal'),
-    ];
-
+    final base = providerPresets(settings, l10n);
     final cfgs = settings.providerConfigs;
-    final baseKeys = {for (final p in base()) p.key};
+    final baseKeys = {for (final p in base) p.key};
     final dynamicItems = <({String name, String key})>[];
     cfgs.forEach((key, cfg) {
-      if (!baseKeys.contains(key)) {
+      if (!SettingsProvider.isBuiltInProvider(key)) {
         dynamicItems.add((
           name: (cfg.name.isNotEmpty ? cfg.name : key),
           key: key,
@@ -405,7 +379,7 @@ class _DesktopProvidersBodyState extends State<_DesktopProvidersBody> {
       }
     });
     // Apply saved order
-    final merged = <({String name, String key})>[...base(), ...dynamicItems];
+    final merged = <({String name, String key})>[...base, ...dynamicItems];
     final order = settings.providersOrder;
     final map = {for (final p in merged) p.key: p};
     final ordered = <({String name, String key})>[];
@@ -1459,7 +1433,6 @@ class _DesktopProviderDetailPaneState extends State<DesktopProviderDetailPane> {
                   editor: _baseEditor!,
                   config: cfg,
                   desktop: true,
-                  enabled: widget.providerKey.toLowerCase() != 'kelivoin',
                   onDetachedUndo: (bare, replaced) =>
                       undoSavedProviderUrl(sp, cfg.id, bare, replaced),
                   restoreDefault: SettingsProvider.isBuiltInProvider(
@@ -1730,10 +1703,7 @@ class _DesktopProviderDetailPaneState extends State<DesktopProviderDetailPane> {
                     label: l10n.providerDetailPageApiPathLabel,
                     controller: _apiPathCtrl,
                     desktop: true,
-                    enabled: !const [
-                      'openai',
-                      'kelivoin',
-                    ].contains(widget.providerKey.toLowerCase()),
+                    enabled: widget.providerKey.toLowerCase() != 'openai',
                     hint: '/chat/completions',
                     onSubmitted: (_) => _saveApiPath(),
                     onChanged: (_) {

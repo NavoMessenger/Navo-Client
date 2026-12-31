@@ -1,4 +1,3 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:navo/community_passport/community_badge_engagement.dart';
@@ -7,23 +6,18 @@ import 'package:navo/community_passport/community_badge_models.dart';
 void main() {
   final previousLocale = Intl.defaultLocale;
   tearDown(() => Intl.defaultLocale = previousLocale);
-  test(
-    'purpose templates contain the community and meaningful editable briefs',
-    () {
-      for (final locale in ['en', 'zh_Hans']) {
-        Intl.defaultLocale = locale;
-        for (final purpose in CommunityBadgePurpose.values.where(
-          (p) => p != CommunityBadgePurpose.custom,
-        )) {
-          final template = badgePurposeTemplate(purpose, 'Community Atlas');
-          expect(template.title, isNot(contains('badgePurpose')));
-          expect(template.tagline, isNotEmpty);
-          expect(template.brief, contains('Community Atlas'));
-          expect(template.brief.characters.length, inInclusiveRange(8, 400));
-        }
+  test('existing campaign purposes still have localized labels', () {
+    for (final locale in ['en', 'zh_Hans']) {
+      Intl.defaultLocale = locale;
+      for (final purpose in CommunityBadgePurpose.values.where(
+        (p) => p != CommunityBadgePurpose.custom,
+      )) {
+        final label = badgePurposeLabel(purpose);
+        expect(label, isNotEmpty);
+        expect(label, isNot(contains('badgePurpose')));
       }
-    },
-  );
+    }
+  });
   CommunityBadgeCampaign fixture({bool targeted = false}) =>
       CommunityBadgeCampaign.fromJson({
         'id': '00000000-0000-4000-8000-000000000001',
@@ -65,7 +59,7 @@ void main() {
       Intl.defaultLocale = 'en';
       final campaign = fixture(targeted: true);
       final caption = badgeDistributionCaption(campaign);
-      expect(caption, contains('Assigned accounts'));
+      expect(caption, contains('assigned accounts'));
       expect(caption.endsWith(campaign.claimUrl), isTrue);
       expect(campaign.purpose, CommunityBadgePurpose.contribution);
       expect(campaign.isTargeted, isTrue);
@@ -79,12 +73,12 @@ void main() {
     Intl.defaultLocale = 'en';
     final campaign = fixture();
     final caption = badgeDistributionCaption(campaign, fromCollector: true);
-    expect(caption, startsWith('I claimed'));
-    expect(caption, contains('Join the community to get yours!'));
+    expect(caption, startsWith(campaign.badgeTitle));
+    expect(caption, isNot(contains('Join the community')));
     expect(caption, endsWith(campaign.claimUrl));
     expect(
       badgeDistributionCaption(fixture(targeted: true), fromCollector: true),
-      contains('Assigned accounts'),
+      contains('assigned accounts'),
     );
   });
 

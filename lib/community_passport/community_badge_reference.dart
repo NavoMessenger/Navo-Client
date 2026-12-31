@@ -5,12 +5,25 @@ import 'dart:ui' as ui;
 import 'package:crypto/crypto.dart';
 
 /// A small PNG keeps transparent community icons intact and fits in the
-/// encrypted studio draft. The provider receives pixels, never a local path.
+/// studio draft. Motion and larger artwork are separate from this cover.
 class CommunityBadgeReference {
-  CommunityBadgeReference._(this.bytes);
+  CommunityBadgeReference._(this.bytes, [this.mediaKind, this.mediaBytes]);
+  // A single color pixel has no foreground to separate.
+  bool get isSwatch =>
+      mediaBytes == null &&
+      bytes.length >= 24 &&
+      ByteData.sublistView(bytes).getUint32(16) == 1 &&
+      ByteData.sublistView(bytes).getUint32(20) == 1;
+  bool get photoFit => _photo;
+  bool _photo = false;
+  CommunityBadgeReference asPhoto() => this.._photo = true;
+  final String? mediaKind;
+  final Uint8List? mediaBytes;
+  CommunityBadgeReference withMedia(String kind, Uint8List data) =>
+      CommunityBadgeReference._(bytes, kind, data);
 
   final Uint8List bytes;
-  late final String digest = sha256.convert(bytes).toString();
+  late final String digest = sha256.convert(mediaBytes ?? bytes).toString();
   static const maxSourceBytes = 10 * 1024 * 1024;
   static const maxBytes = 512 * 1024;
   static const maxDimension = 511;
@@ -49,8 +62,11 @@ class CommunityBadgeReference {
     }
   }
 
-  static Future<CommunityBadgeReference> prepare(Uint8List source) async {
-    if (source.isEmpty || source.length > maxSourceBytes) {
+  static Future<CommunityBadgeReference> prepare(
+    Uint8List source, {
+    int maxInputBytes = maxSourceBytes,
+  }) async {
+    if (source.isEmpty || source.length > maxInputBytes) {
       throw const FormatException('reference_image_too_large');
     }
     final buffer = await ui.ImmutableBuffer.fromUint8List(source);

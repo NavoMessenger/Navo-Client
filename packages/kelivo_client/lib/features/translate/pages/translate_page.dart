@@ -1,3 +1,4 @@
+import '../../../core/services/model_spec/model_availability.dart';
 import '../../../core/models/usage_event.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -18,7 +19,7 @@ import '../../../shared/widgets/snackbar.dart';
 import '../../settings/widgets/language_select_sheet.dart'
     show languageDisplayName, showLanguageSelector;
 import '../../../core/services/haptics.dart';
-import '../../model/widgets/model_select_sheet.dart' show showModelSelector;
+import '../../model/widgets/model_select_sheet.dart' show pickTranslationModel;
 import '../../../theme/app_font_weights.dart';
 import '../widgets/translation_output.dart';
 import 'translation_languages_page.dart';
@@ -71,23 +72,16 @@ class _TranslatePageState extends State<TranslatePage> {
 
   Future<void> _pickModel() async {
     if (_loading) return;
-    final sel = await showModelSelector(
+    final sel = await pickTranslationModel(
       context,
-      initialProviderKey: _providerKey,
-      initialModelId: _modelId,
+      providerKey: _providerKey,
+      modelId: _modelId,
     );
-    if (!mounted) return;
-    if (sel != null) {
-      setState(() {
-        _providerKey = sel.providerKey;
-        _modelId = sel.modelId;
-      });
-      // Persist translate model selection so it’s remembered next time
-      await context.read<SettingsProvider>().setTranslateModel(
-        sel.providerKey,
-        sel.modelId,
-      );
-    }
+    if (!mounted || sel == null) return;
+    setState(() {
+      _providerKey = sel.providerKey;
+      _modelId = sel.modelId;
+    });
   }
 
   Future<void> _pickLanguage() async {
@@ -111,15 +105,11 @@ class _TranslatePageState extends State<TranslatePage> {
     if (txt.isEmpty) return;
     final pk = _providerKey;
     final mid = _modelId;
-    if (pk == null || mid == null) {
-      showAppSnackBar(
-        context,
-        message: l10n.homePagePleaseSetupTranslateModel,
-        type: NotificationType.warning,
-      );
+    final settings = context.read<SettingsProvider>();
+    if (pk == null || mid == null || !canUseChatModel(settings, pk, mid)) {
+      await _pickModel();
       return;
     }
-    final settings = context.read<SettingsProvider>();
     final cfg = settings.getProviderConfig(pk);
     final prompt = formatTranslationPrompt(
       settings.translatePrompt,

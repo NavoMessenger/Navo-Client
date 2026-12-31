@@ -11,6 +11,7 @@ import 'package:navo/l10n/app_localizations.dart';
 
 import '../../chat/chat_invite.dart';
 import '../../chat/telegram_rich_text.dart';
+import '../../community_passport/badge_link.dart';
 import '../../components/app_icons.dart';
 import '../../components/desktop.dart';
 import 'package:navo/theme/glass_surface_style.dart';
@@ -300,4 +301,26 @@ List<MessageTextEntity> scanPlainTextEntities(String text) {
   }
   result.sort((a, b) => a.offset.compareTo(b.offset));
   return result;
+}
+
+/// Short signatures may omit https://, and Telegram can omit just the link
+/// entity while still returning mentions and other formatted spans.
+List<MessageTextEntity> profileBioEntities(
+  String text,
+  List<MessageTextEntity> supplied,
+) {
+  final entities = supplied.isEmpty ? scanPlainTextEntities(text) : supplied;
+  final extra = <MessageTextEntity>[];
+  for (final m in BadgeLink.matches(text)) {
+    if (entities.any((e) => e.offset < m.end && e.end > m.start)) continue;
+    extra.add(
+      MessageTextEntity(
+        type: 'textEntityTypeUrl',
+        offset: m.start,
+        length: m.end - m.start,
+      ),
+    );
+  }
+  if (extra.isEmpty) return entities;
+  return [...entities, ...extra]..sort((a, b) => a.offset.compareTo(b.offset));
 }

@@ -1,3 +1,4 @@
+import '../../../core/services/model_spec/model_availability.dart';
 import '../../../core/models/usage_event.dart';
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
@@ -133,7 +134,9 @@ class TranslationService {
         assistant?.chatModelId ??
         settings.currentModelId;
 
-    if (translateProvider == null || translateModelId == null) {
+    if (translateProvider == null ||
+        translateModelId == null ||
+        !canUseChatModel(settings, translateProvider, translateModelId)) {
       return TranslationResult(type: TranslationResultType.noModelConfigured);
     }
 

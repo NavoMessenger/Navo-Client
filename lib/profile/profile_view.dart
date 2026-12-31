@@ -401,7 +401,7 @@ class _ProfileViewState extends State<ProfileView> {
                       context.colors.action,
                       count > 0 ? '$label · $count' : label,
                       () => _openPage(
-                        BadgeCenterView(showReceived: count > 0),
+                        const BadgeCenterView(showReceived: true),
                         pageKey: 'drawer-badge-center',
                       ),
                     ),

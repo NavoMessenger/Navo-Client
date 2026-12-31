@@ -14,12 +14,15 @@ import '../resource/resource_controller.dart';
 import '../tdlib/json_helpers.dart';
 import '../tdlib/td_client.dart';
 import 'badge_account.dart';
+import 'badge_motion.dart';
 import 'community_badge_models.dart';
 import 'community_badge_wear.dart';
 import 'community_passport_api.dart';
-import 'community_passport_views.dart' show openBadgeTransfers;
+import 'community_passport_views.dart'
+    show openBadgeTransfers, openBadgeSale, BadgeStyleStrip;
 
 part 'badge_pricing.dart';
+part 'badge_dynamic_pricing.dart';
 
 String badgeTonText(String zh, String en) =>
     AppStrings.currentLocaleKey.startsWith('zh') ? zh : en;
@@ -71,10 +74,11 @@ Future<CommunityBadgeCampaign?> completeTestnetIssue(
   CommunityBadgeCampaign campaign, {
   bool resumed = false,
   bool existing = false,
+  BadgeIssuePrice? confirmedPrice,
 }) async {
   if (!existing && !campaign.awaitingTestnetIssue) return campaign;
   if (existing && campaign.tonTestnet) return campaign;
-  await account.requireOwner(campaign.chatId);
+  await account.verify();
   Future<CommunityBadgeCampaign> refresh() async {
     final latest = await CommunityPassportApi.preview(campaign.publicToken);
     account.check();
@@ -114,19 +118,37 @@ Future<CommunityBadgeCampaign?> completeTestnetIssue(
   account.check();
   if (!context.mounted) return null;
   int? price;
-  if (!terms.tonLegacy) {
+  List<int> prices = terms.stylePrices;
+  // Only reuse the review for a fresh, matching issue. Existing collections
+  // and resumptions always use the server's actual terms, including zero.
+  if (confirmedPrice != null &&
+      !existing &&
+      !resumed &&
+      !terms.tonLegacy &&
+      terms.tonPriceNano == null &&
+      prices.isEmpty &&
+      confirmedPrice.direct == terms.directNft &&
+      confirmedPrice.styleCount == terms.styles.length) {
+    price = confirmedPrice.amount;
+    prices = confirmedPrice.prices;
+  } else if (!terms.tonLegacy) {
     price = await showGlassSheet<int>(
       context: context,
       scrollMode: OverlayScrollMode.shell,
       builder: (ctx) => BadgePriceSheet(
         title: terms.badgeTitle,
         lockedPrice: terms.tonPriceNano,
+        styleUrls: terms.styles.map((s) => s.url).toList(),
+        direct: terms.directNft,
+        initialPrices: terms.stylePrices,
+        onStylePrices: (v) => prices = v,
       ),
     );
     if (price == null || !context.mounted || !account.valid) return null;
   }
   final uri = await CommunityPassportApi.testnetLaunch(
     priceNano: price,
+    stylePrices: prices,
     token: campaign.publicToken,
     userId: account.userId,
     issue: true,
@@ -381,9 +403,9 @@ class _BadgeTestnetButtonState extends State<BadgeTestnetButton> {
                 '${claim.campaign.badgeTitle} · #${claim.serialNumber.toString().padLeft(4, "0")} · TON Testnet',
             actions: [
               NavoGlassAction(
-                label: badgeTonText('选择 Navo 联系人', 'Choose a Navo contact'),
+                label: badgeTonText('从聊天中选择', 'Choose from chats'),
                 value: 'person',
-                icon: const Icon(Icons.person_outline_rounded),
+                icon: const Icon(Icons.chat_bubble_outline_rounded),
               ),
               NavoGlassAction(
                 label: badgeTonText('输入钱包地址', 'Enter wallet address'),
@@ -422,6 +444,21 @@ class _BadgeTestnetButtonState extends State<BadgeTestnetButton> {
                 showTelegramIdentityBindingSheet(context));
         if (!current() || result != true) return;
       }
+      if (!mounted || !current()) return;
+      if (!await confirmDialog(
+            context,
+            title: badgeTonText('确认升级 NFT', 'Confirm NFT upgrade'),
+            message:
+                badgeUpgradeCost(claim.campaign.tonPriceNano) +
+                badgeTonText(
+                  '\n确认后锁价 10 分钟。请在钱包页核对实际金额。',
+                  '\nPrice held for 10 minutes. Review the total before signing.',
+                ),
+            confirmText: badgeTonText('锁价并继续', 'Reserve price'),
+          ) ||
+          !mounted ||
+          !current())
+        return;
       final uri = await CommunityPassportApi.testnetLaunch(
         token: claim.publicToken,
         userId: id,
@@ -459,7 +496,9 @@ class _BadgeTestnetButtonState extends State<BadgeTestnetButton> {
       builder: (context, live, _) {
         final state = live ?? claim.nftState;
         final canUpgrade =
-            !widget.publicView && state == BadgeNftState.available;
+            !widget.publicView &&
+            !claim.campaign.directNft &&
+            state == BadgeNftState.available;
         final canGift =
             !widget.publicView &&
             state == BadgeNftState.minted &&
@@ -524,7 +563,8 @@ class _BadgeTestnetButtonState extends State<BadgeTestnetButton> {
                 ),
                 const SizedBox(height: 10),
               ],
-              if (widget.onCollect != null &&
+              if (!claim.campaign.directNft &&
+                  widget.onCollect != null &&
                   state != BadgeNftState.minted &&
                   state != BadgeNftState.gifted) ...[
                 NavoGlassButton(
@@ -547,6 +587,23 @@ class _BadgeTestnetButtonState extends State<BadgeTestnetButton> {
                   icon: const Icon(Icons.open_in_new_rounded, size: 19),
                   onPressed: _busy ? null : () => _launch('view'),
                 ),
+              if (canGift && claim.held && badgeMarketEnabled) ...[
+                const SizedBox(height: 8),
+                NavoGlassButton(
+                  label: badgeTonText('出售 NFT', 'Sell NFT'),
+                  icon: const Icon(Icons.sell_outlined, size: 19),
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          await openBadgeSale(
+                            context,
+                            account: widget.account,
+                            claim: claim,
+                          );
+                          if (mounted) await _refresh(afterWallet: true);
+                        },
+                ),
+              ],
               if (canGift) ...[
                 const SizedBox(height: 8),
                 NavoGlassButton(
@@ -583,4 +640,136 @@ class BadgeWearControl extends StatelessWidget {
       },
     );
   }
+}
+
+String directBadgeCost(CommunityBadgeCampaign c, int? style) {
+  const t = badgeTonText;
+  if (!c.isAvailable) return t('NFT 领取已结束', 'Minting has closed');
+  if (c.chooseStyle && style == null) {
+    return t('请先选款查看费用 · TON 测试网', 'Select a design to see fees · TON testnet');
+  }
+  final price = c.priceAt(style);
+  if (price == null) return t('尚未完成发行', 'Issuance pending');
+  return t(
+        '直接领取 NFT · 链上确认后到账。',
+        'Mint directly. Delivered after confirmation. ',
+      ) +
+      badgeUpgradeCost(price, direct: true);
+}
+
+// A browser return is never proof of minting. Only accept the authenticated
+// claim produced after the testnet reader has verified the numbered item.
+Future<CommunityBadgeClaim?> claimDirectNft(
+  BuildContext context,
+  CommunityBadgeCampaign campaign,
+  int user,
+  int? style,
+  bool Function() current, {
+  String? appearance,
+}) async {
+  if (!await confirmDialog(
+        context,
+        title: badgeTonText('确认领取 NFT', 'Confirm mint'),
+        message:
+            directBadgeCost(campaign, style) +
+            badgeTonText(
+              '\n确认后锁价 10 分钟，已有订单按原价继续。',
+              '\nOrders hold their price for 10 minutes. Existing reservations keep the original price.',
+            ),
+        confirmText: badgeTonText('确认并继续', 'Continue'),
+      ) ||
+      !current() ||
+      !context.mounted)
+    return null;
+  final result = await CommunityPassportApi.directOrder(
+    campaign,
+    user,
+    style,
+    appearance: appearance,
+  );
+  if (!context.mounted || !current()) return null;
+  CommunityBadgeClaim readClaim(Map<String, dynamic> data) {
+    final row = Map<String, dynamic>.from(data['claim'] as Map);
+    final claim = CommunityBadgeClaim.fromJson(
+      row,
+      wallet: row['wallet'] as String? ?? '',
+    );
+    if (claim.campaign.id != campaign.id ||
+        !claim.campaign.directNft ||
+        !claim.onChain) {
+      throw const CommunityPassportException('invalid_response');
+    }
+    return claim;
+  }
+
+  if (result['claim'] is Map) return readClaim(result);
+  if (result['pending'] != true) {
+    final token = result['token'],
+        ticket = result['ticket'],
+        index = result['style_index'];
+    if (token is! String ||
+        !RegExp(r'^[0-9a-f-]{36}$').hasMatch(token) ||
+        ticket is! String ||
+        !RegExp(r'^[0-9a-f-]{72}$').hasMatch(ticket) ||
+        (campaign.chooseStyle && index != style) ||
+        int.tryParse('${result['price_nano']}') == null) {
+      throw const CommunityPassportException('invalid_response');
+    }
+    final locked = int.parse(result['price_nano'].toString());
+    final reserved = result['appearance'];
+    final changedLook =
+        reserved != null && appearance != null && reserved != appearance;
+    final names = badgeEffects[reserved];
+    if (changedLook && names == null) {
+      throw const CommunityPassportException('invalid_response');
+    }
+    if (changedLook ||
+        locked != campaign.priceAt(campaign.chooseStyle ? style : null)) {
+      if (!await confirmDialog(
+            context,
+            title: changedLook
+                ? badgeTonText('确认已锁定的外观', 'Review reserved look')
+                : badgeTonText('核对订单锁定价', 'Review locked price'),
+            message:
+                (changedLook && names != null
+                    ? badgeTonText(
+                        '此订单已锁定「${names.first}」。如需更换，请等订单过期后重选。\n',
+                        'Reserved look: ${names.last}. To change it, wait for the order to expire.\n',
+                      )
+                    : '') +
+                badgeUpgradeCost(locked, direct: true),
+            confirmText: badgeTonText('前往钱包', 'Continue to wallet'),
+          ) ||
+          !current() ||
+          !context.mounted)
+        return null;
+    }
+    await _openWallet(
+      badgeTestnetOrigin!.replace(
+        path: '/pass.html',
+        queryParameters: {'claim': token},
+        fragment: 'ton=$ticket',
+      ),
+    );
+  }
+  if (!context.mounted || !current()) return null;
+  final check = await confirmDialog(
+    context,
+    title: badgeTonText('等待 NFT 到账', 'Waiting for your NFT'),
+    message: badgeTonText(
+      '请在钱包确认一次即可。链上确认后会自动加入「我领取的」。未完成的付款将在约 10 分钟后释放名额。',
+      'Confirm once in your wallet. Your NFT will appear after confirmation. Unpaid reservations expire in about 10 minutes.',
+    ),
+    confirmText: badgeTonText('检查领取结果', 'Check status'),
+    cancelText: badgeTonText('稍后查看', 'Later'),
+  );
+  if (!check || !current()) return null;
+  final latest = await CommunityPassportApi.directOrder(
+    campaign,
+    user,
+    style,
+    check: true,
+  );
+  if (latest['claim'] is Map) return readClaim(latest);
+  throw const CommunityPassportException('payment_pending');
 }

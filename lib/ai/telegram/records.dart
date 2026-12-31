@@ -19,6 +19,12 @@ import 'preferences.dart';
 import 'settings.dart';
 import 'sources.dart';
 
+String _recordName(String name) {
+  final task = TelegramTask.values.where((t) => t.name == name).firstOrNull;
+  if (task != null) return taskName(task);
+  return name == 'badge' ? tgText('徽章', 'Badge') : tgText('历史记录', 'History');
+}
+
 class TelegramRecordsPage extends StatefulWidget {
   const TelegramRecordsPage({super.key});
   @override
@@ -185,7 +191,7 @@ class _RecordsState extends State<TelegramRecordsPage> {
                   key: ValueKey(r['key']),
                   title: Text(r['title']),
                   subtitle: Text(
-                    '${taskName(TelegramTask.values.byName(r["task"]))} · ${DateTime.fromMillisecondsSinceEpoch(r["at"]).toString().split(".").first}',
+                    '${_recordName(r["task"] as String? ?? "")} · ${DateTime.fromMillisecondsSinceEpoch(r["at"]).toString().split(".").first}',
                   ),
                   children: [
                     if (r['legacy'] == true)
@@ -306,6 +312,7 @@ class _AnalysisState extends State<AnalysisPage> {
       context,
       owner,
       () => mounted && owner.generation == gen,
+      task: TelegramTask.search,
     ))
       return;
     final snapshot = owner.telegram.revision, del = owner.telegram.deletion;

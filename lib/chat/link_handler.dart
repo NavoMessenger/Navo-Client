@@ -28,6 +28,10 @@ import '../app/navo_router.dart';
 import '../boost/chat_boost_view.dart';
 import '../call/group/group_call_ui.dart';
 import '../chats/search_view.dart';
+import '../community_passport/badge_link.dart';
+import '../community_passport/badge_market_value.dart';
+import '../community_passport/community_badge_models.dart' show badgeMarketEnabled;
+import '../community_passport/community_passport_views.dart';
 import '../components/app_icons.dart';
 import '../components/confirm_dialog.dart';
 import '../components/desktop.dart';
@@ -112,6 +116,36 @@ Future<void> openLink(
   StickerPreviewSender? onSendSticker,
 }) async {
   invalidateTelegramOauthFlow();
+  if (!badgeMarketEnabled && isBadgeMarketUrl(url.trim())) {
+    ++_linkOpenGeneration;
+    return;
+  }
+  if (url.startsWith('https://badge.navo.im/market/') && context.mounted) {
+    ++_linkOpenGeneration;
+    if (await openBadgeMarketLink(context, url) || !context.mounted) return;
+  }
+  final miniStart = BadgeLink.miniStart(url);
+  if (miniStart != null && context.mounted) {
+    ++_linkOpenGeneration;
+    await openMiniAppFromWebAppLink(
+      context,
+      botUsername: 'hisou_bot',
+      webAppShortName: 'mini',
+      startParameter: miniStart,
+    );
+    return;
+  }
+  final badge = BadgeLink.parse(url);
+  if (badge != null && context.mounted) {
+    ++_linkOpenGeneration;
+    NavoRouter.openPage(
+      context,
+      badge.personal
+          ? CommunityBadgeWearDetailView.proof(token: badge.token)
+          : CommunityBadgeClaimView(token: badge.token),
+    );
+    return;
+  }
   final themePack = ThemePack.tryParseLink(url);
   if (themePack != null) {
     if (context.mounted) await applyThemePackFromLink(context, themePack);

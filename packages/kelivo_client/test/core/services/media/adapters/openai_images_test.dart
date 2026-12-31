@@ -472,39 +472,46 @@ void main() {
     }
   });
 
-  test('Codex edits use a JSON data URI and an image turn ID', () async {
-    final directory = await Directory.systemTemp.createTemp('codex-image-test');
-    addTearDown(() => directory.delete(recursive: true));
-    final reference = await File(
-      '${directory.path}/reference.png',
-    ).writeAsString('pixels');
-    final client = MockClient((request) async {
-      expect(
-        request.url.toString(),
-        '${OAuthProvider.chatgpt.baseUrl}/images/edits',
+  test(
+    'Unsupported ChatGPT plan generations and edits never send content',
+    () async {
+      var sent = 0;
+      final client = MockClient((request) async {
+        sent++;
+        return http.Response('', 400);
+      });
+      addTearDown(client.close);
+      final context = _context(
+        OAuthProvider.chatgpt.baseUrl,
+        client,
+        oauth: OAuthProvider.chatgpt,
       );
-      expect(request.headers['x-codex-image-turn-id'], 'media-turn-fixture');
-      final body = jsonDecode(request.body) as Map;
-      expect(body['model'], _model);
-      expect(body['images'], [
-        {'image_url': 'data:image/png;base64,cGl4ZWxz'},
-      ]);
-      expect(body.containsKey('n'), isFalse);
-      expect(body.containsKey('stream'), isFalse);
-      return http.Response('{"data":[{"b64_json":"ZmluYWw="}]}', 200);
-    });
-    final events = await _adapter
-        .generate(
-          _context(
-            OAuthProvider.chatgpt.baseUrl,
-            client,
-            oauth: OAuthProvider.chatgpt,
+      expect(
+        const MediaAdapterResolver().resolve(
+          context.provider,
+          MediaMode.image,
+          modelId: _model,
+        ),
+        isNull,
+      );
+      for (final request in [
+        _image,
+        _image.copyWith(references: const [MediaReference('/missing.png')]),
+      ]) {
+        await expectLater(
+          _adapter.generate(context, request).toList(),
+          throwsA(
+            isA<MediaFailure>().having(
+              (e) => e.kind,
+              'kind',
+              MediaFailureKind.unavailable,
+            ),
           ),
-          _image.copyWith(references: [MediaReference(reference.path)]),
-        )
-        .toList();
-    expect((events.single as MediaOutput).results.single.base64, 'ZmluYWw=');
-  });
+        );
+      }
+      expect(sent, 0);
+    },
+  );
 
   for (final (model, fieldName, referenceLimit) in [
     (_model, 'image[]', 16),

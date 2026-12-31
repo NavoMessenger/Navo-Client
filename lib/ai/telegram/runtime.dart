@@ -1,5 +1,7 @@
 import 'package:Kelivo/core/services/network/request_logger.dart';
+import 'package:Kelivo/navo/ai_device_check.dart';
 import 'dart:async';
+import 'dart:io' show SocketException, HandshakeException;
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:Kelivo/core/models/model_spec.dart';
@@ -19,9 +21,7 @@ class TelegramRuntime {
   static List<TaskModel> choices(SettingsProvider settings) {
     final result = <TaskModel>[];
     for (final config in settings.providerConfigs.values) {
-      if (!config.enabled ||
-          config.isOAuth && config.oauthCredentials?.requiresLogin != false)
-        continue;
+      if (!ChatApiService.isConfiguredForChat(config)) continue;
       final auth = config.oauthCredentials;
       final identity = sha256
           .convert(
@@ -35,7 +35,8 @@ class TelegramRuntime {
             ),
           )
           .toString();
-      for (final id in config.enabledModels) {
+      for (final id in config.enabledModels.toSet()) {
+        if (id.trim().isEmpty) continue;
         final spec = ModelSpecResolver.instance.spec(config, id);
         if (spec.type != ModelType.chat) continue;
         result.add(
@@ -48,6 +49,12 @@ class TelegramRuntime {
         );
       }
     }
+    final active = result.indexWhere(
+      (m) =>
+          m.provider == settings.currentModelProvider &&
+          m.id == settings.currentModelId,
+    );
+    if (active > 0) result.insert(0, result.removeAt(active));
     return result;
   }
 
@@ -97,6 +104,7 @@ class TelegramRuntime {
     }
 
     Future<void> run() async {
+      if (task == TelegramTask.reply) aiStep(AiStep.modelStarted);
       owner.addListener(changed);
       try {
         if (model == null || !current())
@@ -111,6 +119,7 @@ class TelegramRuntime {
               AiErrorKind.modelNotFound,
               'model_not_found',
             );
+          if (task == TelegramTask.reply) aiStep(AiStep.modelConnected);
           final config = settings.getProviderConfig(model.provider);
           final buffer = StringBuffer();
           int? tokens;
@@ -141,6 +150,10 @@ class TelegramRuntime {
               if (event is Usage && !event.estimated)
                 tokens = event.usage.totalTokens;
               if (event is! TextDelta) continue;
+              if (task == TelegramTask.reply &&
+                  buffer.isEmpty &&
+                  event.text.isNotEmpty)
+                aiStep(AiStep.modelText);
               buffer.write(event.text);
               if (buffer.length > AiGateway.maxOutputChars)
                 throw StateError('overflow');
@@ -164,6 +177,7 @@ class TelegramRuntime {
             if (visible.trim().isEmpty)
               throw AiGatewayException(AiErrorKind.empty, 'empty');
             if (visible.length > shown) output.add(visible.substring(shown));
+            if (task == TelegramTask.reply) aiStep(AiStep.modelFinished);
           } finally {
             timer.cancel();
             if (owner.generation == generation)
@@ -176,11 +190,18 @@ class TelegramRuntime {
         });
       } catch (e, st) {
         if (!output.isClosed && output.hasListener) {
+          if (task == TelegramTask.reply) aiStep(AiStep.rejected);
           final reason = e.toString();
           final kind = cancelled
               ? AiErrorKind.cancelled
               : e is TimeoutException
               ? AiErrorKind.timeout
+              : e is SocketException || e is HandshakeException
+              ? AiErrorKind.network
+              : e is StateError && e.message == 'ai_personal_key_required'
+              ? AiErrorKind.notConfigured
+              : reason.contains('402') || reason.contains('insufficient_quota')
+              ? AiErrorKind.quota
               : reason.contains('401') || reason.contains('403')
               ? AiErrorKind.auth
               : reason.contains('429')
@@ -197,9 +218,26 @@ class TelegramRuntime {
       }
     }
 
+    // A reply is usable for 120 seconds from the original message. Bound
+    // the whole operation, including cold session startup and credential
+    // refresh, leaving time to verify the source and use the draft.
+    Timer? deadline;
     output = StreamController(
-      onListen: () => unawaited(RequestLogger.withoutLogging(run)),
-      onCancel: stop,
+      onListen: () {
+        if (task == TelegramTask.reply) {
+          deadline = Timer(timeout ?? const Duration(seconds: 90), () {
+            if (output.isClosed || !output.hasListener) return;
+            stop();
+            output.addError(AiGatewayException(AiErrorKind.timeout, 'timeout'));
+            unawaited(output.close());
+          });
+        }
+        unawaited(RequestLogger.withoutLogging(run));
+      },
+      onCancel: () {
+        deadline?.cancel();
+        stop();
+      },
     );
     return output.stream;
   }

@@ -1,5 +1,6 @@
 import '../telegram/sources.dart';
 import '../telegram/preferences.dart';
+import '../telegram/settings.dart' show prepareOwnWriting;
 import '../../chat_tools/tools_store.dart' show bodyOf;
 //
 //  drafts_sheet.dart
@@ -112,15 +113,26 @@ class _DraftsSheetState extends State<_DraftsSheet> {
         : widget.message.text.trim().isNotEmpty
         ? widget.message.text.trim()
         : summaryLineForMessage(widget.message);
-    if (!summary.isConfigured || target.isEmpty) {
+    final generation = ++_generation;
+    bool current() => mounted && _currentAccount && generation == _generation;
+    final ready =
+        target.isNotEmpty &&
+        (summary.integrated
+            ? await prepareOwnWriting(
+                context,
+                summary,
+                current,
+                task: TelegramTask.draft,
+              )
+            : summary.isConfigured);
+    if (!current()) return;
+    if (!ready) {
       setState(() {
         _loading = false;
-        _error = summary.isConfigured ? 'empty' : 'not_configured';
+        _error = target.isEmpty ? 'empty' : 'not_configured';
       });
       return;
     }
-    final generation = ++_generation;
-    bool current() => mounted && _currentAccount && generation == _generation;
     setState(() {
       _loading = true;
       _error = null;
@@ -193,6 +205,10 @@ class _DraftsSheetState extends State<_DraftsSheet> {
 
   Future<void> _openSettings() async {
     final summary = context.read<SummaryController>();
+    if (summary.integrated && _error == 'not_configured') {
+      await _run();
+      return;
+    }
     final before = (
       summary.isConfigured,
       summary.baseUrl,
